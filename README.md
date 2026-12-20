@@ -1,12 +1,20 @@
 # EmptyEpsilon TV
 
+**[Play in your browser](https://tmansmann0.github.io/EmptyEpsilon-TV/)** · [Download the Linux host](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.1.0) · [Try the projector](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) · [Visit the cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/)
+
 Host a starship bridge on your Linux TV box. Your crew scans a QR code, picks stations on phones or tablets and shares one forward viewscreen. The first player to join can control the TV from their device.
 
 ![Lobby with USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)
 
-## Play
+## Play solo in a browser
 
-For a TV box with Chromium, the [offline install](bridge/docs/linux.md#install-from-the-offline-archive) bundles Node and the game dependencies for both x86-64 and ARM64 Linux. Build it on another computer with `./bridge/linux/build.sh --offline` and transfer the archive to your TV box.
+Start [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/play/) or [The Borrowed Dawn](https://tmansmann0.github.io/EmptyEpsilon-TV/play/?mission=dawn) directly on GitHub Pages. Both scripted missions run on one device without an account. Choose a station from its name in the top left, or use keys **1–6**. Choose **View** or press **V** for the viewscreen and tap it to return. The settings button opens mission controls. **P** pauses or resumes.
+
+With browser storage enabled, reloading the same tab restores the mission paused. Leaving the mission clears its progress. For a shared bridge, saved replays, optional AI and real room devices, run the host below. [Build the browser version](bridge/site/README.md).
+
+## Host a crew
+
+For a TV box with Chromium, [download the offline archive and its checksum](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.1.0) and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). The archive bundles Node and the game dependencies for x86-64 and ARM64 Linux. To build it yourself, use `./bridge/linux/build.sh --offline`.
 
 For a source install, use Node.js 22.13 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
 

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050914">
+  <title>EmptyEpsilon TV — A co-op starship game for your TV and phones</title>
+  <meta property="og:title" content="EmptyEpsilon TV">
+  <meta property="og:description" content="Fly solo in your browser or host a six-station starship bridge on your Linux TV box.">
+  <meta property="og:image" content="https://tmansmann0.github.io/EmptyEpsilon-TV/docs/main-screen.webp">
+  <meta property="og:type" content="website">
+  <meta name="description" content="Command the USS Epsilon. Play both missions solo in your browser, or host a crew on your Linux TV box and use phones as bridge stations.">
+  <link rel="icon" href="./client/assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./client/assets/icon-180.png">
+  <link rel="preload" href="./fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./home.css">
+  <script defer src="./home.js"></script>
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="symbols">
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3l14 9-14 9z"/></symbol>
+    <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></symbol>
+  </svg>
+  <main>
+    <div class="lobby">
+      <header class="wrap mast">
+        <img src="./client/assets/title.svg" width="1826" height="278" alt="EmptyEpsilon TV">
+        <button hidden class="menu" aria-controls="navigation" aria-expanded="false">Menu
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+        </button>
+        <nav aria-label="Main" id="navigation">
+          <a href="#missions">Missions</a>
+          <a href="./projector/">Projector test</a>
+          <a href="./cast/">Cast studio</a>
+          <a href="https://github.com/tmansmann0/EmptyEpsilon-TV">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+        </nav>
+      </header>
+
+      <section class="wrap intro" aria-labelledby="tagline">
+        <div class="sky" aria-hidden="true">
+          <img class="planet" src="./media/veyra.webp" width="2400" height="1200" alt="">
+          <img class="ship" src="./media/epsilon.webp" width="1800" height="1100" fetchpriority="high" alt="">
+        </div>
+        <div class="lead">
+          <p class="kicker">Co-op starship game</p>
+          <h1 id="tagline">Your TV is<br><em>the bridge</em></h1>
+          <p>Fly the USS Epsilon solo in your browser. With friends, each phone becomes a station.</p>
+          <div class="actions">
+            <a class="button launch" href="./play/"><svg aria-hidden="true"><use href="#play"/></svg>Play solo</a>
+            <a class="button host" href="#host"><svg aria-hidden="true"><use href="#screen"/></svg>Host a crew</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap stations" aria-labelledby="preview">
+        <div class="rule">
+          <h2 id="preview">Preview six stations</h2>
+          <a href="#missions">Missions <svg aria-hidden="true" class="down"><use href="#right"/></svg></a>
+        </div>
+        <div class="crew">
+          <!-- The six station marks and colors match client/ui/icons.js and bridge.css. -->
+          <a href="./media/captain.webp" style="--color:var(--gold)" data-duty="Decide how to answer a blockade. Set the alert level, choose the main view and direct the crew.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6l9-4 9 4M3 12l9-4 9 4M3 18l9-4 9 4"/><path fill="currentColor" d="M11 20l1-1 1 1-1 1z"/></svg>
+            <span><b>Captain</b>Give orders</span>
+          </a>
+          <a href="./media/helm.webp" style="--color:#91befc" data-duty="Set a course, engage warp and match speed with the evacuation ferry to keep it inside your shields.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 19-9-5-9 5zM12 16V9"/></svg>
+            <span><b>Helm</b>Pilot the ship</span>
+          </a>
+          <a href="./media/weapons.webp" style="--color:#ff8d76" data-duty="Raise shields to protect the ferry. Lock on to approaching drones and choose between beams and torpedoes.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="3"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg>
+            <span><b>Weapons</b>Defend the crew</span>
+          </a>
+          <a href="./media/engineering.webp" style="--color:#eba2ad" data-duty="Divert power to engines or shields, keep the systems cool and repair damage before the next hit.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3.6"/></svg>
+            <span><b>Engineering</b>Route power</span>
+          </a>
+          <a href="./media/science.webp" style="--color:#7fdfbd" data-duty="Deploy probes and scan Veyra’s atmosphere. Bring the captain evidence of what’s happening to the air.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.4"/><ellipse cx="12" cy="12" rx="12" ry="3.2" transform="rotate(-31 12 12)"/><circle cx="20" cy="4" r="1" fill="currentColor"/></svg>
+            <span><b>Science</b>Scan contacts</span>
+          </a>
+          <a href="./docs/comms.webp" style="--color:#c3b2f0" data-duty="Put a caller on the main screen. Question witnesses and negotiate safe passage with the marshal.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M8 7a6.4 6.4 0 0 0 0 10m8-10a6.4 6.4 0 0 1 0 10M5 4a10.5 10.5 0 0 0 0 16M19 4a10.5 10.5 0 0 1 0 16"/></svg>
+            <span><b>Comms</b>Answer hails</span>
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <section class="wrap section" id="missions" aria-labelledby="mission-title">
+      <h2 id="mission-title">Choose a mission</h2>
+      <p>Switch between all six stations in your browser. Solo play needs no account or API key.</p>
+      <div class="programmes">
+        <a href="./play/?mission=tutorial">
+          <div class="still">
+            <img src="./media/captain.webp" alt="" width="1266" height="585" loading="lazy">
+          </div>
+          <p class="label">Training <span>8–12 min</span></p>
+          <h3><svg aria-hidden="true"><use href="#play"/></svg>Bridge Certification</h3>
+          <p>Hail the academy, fly to a beacon and shoot down practice drones as you learn the stations.</p>
+        </a>
+        <a href="./play/?mission=dawn">
+          <div class="still">
+            <img src="./docs/main-screen.webp" alt="" width="1440" height="810" loading="lazy">
+          </div>
+          <p class="label">Story mission <span>45 min</span></p>
+          <h3><svg aria-hidden="true"><use href="#play"/></svg>The Borrowed Dawn</h3>
+          <p>A city is running out of air. Can you get 600 evacuees past Marshal Voss and his blockade?</p>
+        </a>
+        <a class="demo" href="./projector/">
+          <div class="still windows"><img src="./docs/projector.webp" width="1480" height="833" loading="lazy" alt=""></div>
+          <div><h3>Projector test <svg aria-hidden="true"><use href="#right"/></svg></h3>
+            <p>Try the 3D side windows and check wireless display lag.</p></div>
+        </a>
+        <a class="demo" href="./cast/">
+          <div class="still cast"><img src="./docs/performances.webp" width="1100" height="2215" loading="lazy" alt=""></div>
+          <div><h3>Cast studio <svg aria-hidden="true"><use href="#right"/></svg></h3>
+            <p>Meet the three leads and direct their 3D performances.</p></div>
+        </a>
+      </div>
+    </section>
+
+    <section class="wrap section setup" id="host" aria-labelledby="host-title">
+      <div>
+        <p class="kicker">Local multiplayer</p>
+        <h2 id="host-title">Host a crew</h2>
+        <p>Install the game on a 64-bit Linux TV box with Chromium. Open EmptyEpsilon TV and have friends scan the TV’s QR code on the same Wi-Fi.</p>
+        <p>The host saves sessions and active microphone audio. You can also pair projectors and enable optional AI.</p>
+        <div class="actions">
+          <a class="button launch" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.1.0/EmptyEpsilon-TV-0.1.0-linux-offline.tar.xz">
+            <svg aria-hidden="true"><use href="#download"/></svg>Download for Linux
+          </a>
+          <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/linux.md">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+        </div>
+        <p class="platforms">Offline installer · v0.1.0 · x86-64 &amp; ARM64 · <a href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.1.0/EmptyEpsilon-TV-0.1.0-linux-offline.tar.xz.sha256">SHA-256</a></p>
+      </div>
+      <div class="theatre">
+        <img src="./docs/long-port.webp" width="1480" height="833" loading="lazy" alt="Side window projected on a wall during red alert">
+        <img src="./docs/comms.webp" width="844" height="390" loading="lazy" alt="A phone at the Comms station answering Warden Orr">
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <img src="./client/assets/title.svg" alt="EmptyEpsilon TV" width="1826" height="278">
+    <a href="https://github.com/tmansmann0/EmptyEpsilon-TV">Source on GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+    <a href="#top">Back to top <svg aria-hidden="true" class="up"><use href="#right"/></svg></a>
+  </footer>
+
+  <dialog id="station" aria-labelledby="station-name" aria-describedby="duty">
+    <div class="view">
+      <div class="toolbar">
+        <h2 id="station-name" aria-live="polite"></h2>
+        <button aria-label="Previous station" id="previous"><svg aria-hidden="true" class="back"><use href="#right"/></svg></button>
+        <button aria-label="Next station" id="next"><svg aria-hidden="true"><use href="#right"/></svg></button>
+        <button aria-label="Close preview" id="close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+      </div>
+      <img width="1266" height="585" alt="">
+      <p id="duty"></p>
+    </div>
+  </dialog>
+</body>
+</html>

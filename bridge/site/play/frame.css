@@ -1,0 +1,57 @@
+.phone > header .admin-btn.ring { color:var(--ink); background:var(--green) }
+.dock .outcome { display:grid; gap:12px; margin:auto; padding-block:18px }
+.dock .outcome .btn { justify-content:center }
+.tv-game .interrupt .btn, .tv-game .interrupt .tv-controls { display:none }
+.tv-game .interrupt .outcome { font-size:clamp(13px,2.5vw,21px) }
+.tv-game .interrupt .outcome h2 { font-size:clamp(21px,4vw,42px) }
+.tv-game .interrupt .outcome .overline { font-size:clamp(14px,2.5vw,20px) }
+.settings .menu { display:grid; gap:8px }
+.settings .menu button { width:100% }
+@media(max-height:400px) and (orientation:landscape) {
+  .dock .outcome { gap:6px; padding:6px 0 }
+  .dock .outcome h2 { font-size:22px }
+  .dock .outcome .btn { min-height:38px }
+}
+
+/* A split desktop puts a nearly square station next to the 16:9 TV. Give
+   the captain a full radar row and keep the three-way controls legible. */
+@media (min-width:550px) and (min-height:510px) and (max-aspect-ratio:3/2) {
+  .phone {
+    --pad:clamp(12px,2vw,25px);
+    --side:clamp(14px,3vw,32px);
+    --space:clamp(12px,2vw,22px);
+    --gap:clamp(4px,.75vw,9px);
+    --key:clamp(46px,6.6vw,68px);
+    --word:clamp(17px,2.5vw,26px);
+    --reading:clamp(16px,2.2vw,22px);
+  }
+  .captain {
+    grid-template-columns:minmax(0, 42%) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) minmax(125px, 29%);
+  }
+  .captain .left { grid-area:1/1/2/2;justify-content:flex-start }
+  .captain .left .stat:nth-last-child(2) { margin-top:auto }
+  .captain .scope { grid-area:1/2/2/3 }
+  .captain .zoom { display:flex }
+  .captain .right {
+    grid-column:1/-1;display:grid;grid-template-columns:1.1fr 1fr;
+    grid-template-rows:auto 1fr;gap:10px var(--space);
+    border-top:1px solid var(--line);padding-top:var(--space);align-content:start
+  }
+  .captain .right h3,.captain .right p { grid-column:1 }
+  .captain .right:not(:has(.choices)) { grid-template-columns:1fr }
+  .captain .right .choices { grid-area:1/2/3/3;margin:0;align-self:start }
+  .captain .right .choices b { display:flex }
+  .captain .segments button { font-size:clamp(15px,2.34vw,25px);white-space:nowrap }
+  .captain .segments button:last-child { flex:1.19 }
+  .orders span { white-space:normal;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:clamp(14px,1.92vw,20px) }
+  .orders strong { flex:none;margin:0 }
+  .orders button:first-child { min-width:0 }
+  .instruments:not(.captain) .bank { --word:clamp(16px,2.4vw,25px) }
+  .vitals { gap:1.5vw }
+  .console .vitals .meter { font-size:clamp(14px,2vw,22px) }
+}
+@media (min-aspect-ratio:3/2) and (min-width:620px) {
+  .captain .segments button { font-size:clamp(13px,1.96vw,25px);white-space:nowrap }
+  .captain .segments button:last-child { flex:1.24 }
+}
