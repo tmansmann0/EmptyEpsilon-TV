@@ -1,13 +1,5 @@
 // A native <img> starts looping at load time. Decode once and step only
 // from the output of the radio, so a silent character holds the rest pose.
-export function speechLevel(samples) {
-  if (!samples?.length) return 0
-  let energy = 0
-  for (const v of samples) energy += v * v
-  const rms = Math.sqrt(energy / samples.length)
-  return rms < .008 ? 0 : Math.min(1, rms * 5.2)
-}
-
 export class TalkingFrames {
   constructor(frames, poses = false) {
     this.frames = frames
@@ -35,7 +27,7 @@ export class TalkingFrames {
 }
 
 let cached
-async function decodePortrait(url) {
+export async function decodePortrait(url) {
   const [{decode, decodeFrames}, response] = await Promise.all([import('modern-gif'), fetch(url)])
   if (!response.ok) throw Error('No portrait available')
   const source = await response.arrayBuffer()
@@ -46,8 +38,48 @@ async function decodePortrait(url) {
     ({image: new ImageData(data, width, height), delay}))
 }
 
-export function animatePortrait(canvas, time, level) {
+export function releasePortrait(canvas) {
+  canvas.rigToken = null
+  canvas.rig?.dispose()
+  canvas.rig = null
+  if (canvas.rigShown) {
+    canvas.drawn = undefined
+    canvas.rigShown = false
+  }
+}
+
+function loadRig(canvas,appearance) {
+  const token = {}
+  canvas.rigToken = token
+  const name = canvas.dataset.key.split('/').at(-1).split('.')[0]
+  import('./space/cast/stage.js')
+    .then(m => m.createPerformance(appearance?.species || name, canvas.player?.frames.map(f => f.image), appearance))
+    .then(rig => {
+      if (canvas.rigToken === token && canvas.isConnected) canvas.rig = rig
+      else rig.dispose()
+    })
+    .catch(error => console.warn('Using GIF portrait', error))
+}
+
+export function animatePortrait(canvas, time, level, state, shape) {
   if (!canvas) return
+  const npc=state.game?.hail?.npc
+  if (npc) {
+    if (!canvas.rigToken) {
+      canvas.width=832
+      canvas.height=466
+      loadRig(canvas,npc)
+    }
+    if (canvas.rig) {
+      try {canvas.rig.draw(canvas,time,level,shape,state)}
+      catch (error) {
+        releasePortrait(canvas)
+        canvas.rigToken='unavailable'
+        console.warn('Character video unavailable',error)
+      }
+    }
+    return
+  }
   if (!canvas.loading) {
     const url = canvas.dataset.key
     if (cached?.url !== url) cached = {url, loading: decodePortrait(url)}
@@ -62,6 +94,19 @@ export function animatePortrait(canvas, time, level) {
     })
   }
   if (!canvas.player) return
+  if (state.settings.rigged && canvas.player.poses) {
+    if (!canvas.rigToken) loadRig(canvas)
+    if (canvas.rig) {
+      try {
+        canvas.rig.draw(canvas,time,level,shape,state)
+        return
+      } catch (error) {
+        console.warn('Using GIF portrait',error)
+        releasePortrait(canvas)
+        canvas.rigToken = 'unavailable'
+      }
+    }
+  } else if (canvas.rigToken) releasePortrait(canvas)
   const index = canvas.player.step(time, level)
   if (canvas.drawn === index) return
   canvas.getContext('2d').putImageData(canvas.player.frames[index].image, 0, 0)

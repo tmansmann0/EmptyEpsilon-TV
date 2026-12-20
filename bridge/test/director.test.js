@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {MockLanguageModelV4} from 'ai/test'
 import {Engine} from '../server/engine.js'
 import {Director,contextFor,sameHail,toolsFor} from '../server/agents.js'
+import {tickNPCs} from '../server/sim/flight.js'
+import dawn from '../scenarios/dawn.js'
 
 const usage={inputTokens:{total:20,noCache:20},outputTokens:{total:10,text:10}}
 const response=text=>({content:[{type:'text',text}],finishReason:{unified:'stop',raw:'stop'},usage})
@@ -140,4 +142,65 @@ test('no rescue turn is triggered solely by low hull when assist is false; sched
   assert.match(prompt,/Current act instructions/)
   assert.match(prompt,/There is no safety net/)
   assert.equal(engine.state.player.hull,15)
+})
+
+test('Dawn allows character beats while reserving routes, witnesses and urgent hails for the script',async()=>{
+  const engine=new Engine(dawn)
+  const model=new MockLanguageModelV4({doGenerate:[]})
+  const director=new Director(engine,{cap:12,interval:30},{ai:true,ships:true},()=>{},model)
+  const gm=toolsFor(engine,null,()=>true)
+  for (const id of ['crown','lantern','hearthline']) {
+    const actor=toolsFor(engine,id,()=>true,true,true)
+    assert.equal((await actor.maneuver.execute({order:'retreat',target:'player'})).ok,false)
+    assert.equal((await actor.diplomacy.execute({relation:'hostile'})).ok,false)
+    assert.equal((await gm.balance.execute({id,shieldDelta:-20,aggression:90})).ok,false)
+  }
+  engine.story.act='hearing'
+  engine.state.hail=null
+  for (const id of ['crown','lantern','hearthline']) assert.equal(await director.accepts(id),true)
+  assert.equal(model.doGenerateCalls.length,0)
+  assert.match(contextFor(engine,'crown').direction,/hearing/i)
+  engine.setHail('crown',{name:'Voss',options:[],lines:[]})
+  const actor=toolsFor(engine,'crown',()=>true,true,true)
+  assert.equal((await actor.showEmotion.execute({emotion:'wary',intensity:.89})).ok,true)
+  assert.equal(engine.state.hail.performance.emotion,'wary')
+})
+
+test('Dawn limits hostile backup, including stance changes, expiry and the start of the hearing',async()=>{
+  const engine=new Engine(dawn)
+  const gm=()=>toolsFor(engine,null,()=>true)
+  const spec={id:'picket',name:'Shale',kind:'ship',model:'patrol',faction:'Osari Tide Guard',relation:'hostile',
+    x:engine.state.player.x+50,y:engine.state.player.y,hull:55,shields:35,aggression:100,
+    description:'Scout.',persona:'Proud sentry.',goal:'Keep the corridor clear.'}
+  assert.equal((await gm().place.execute(spec)).ok,false)
+  engine.story.act='collector'
+  assert.equal((await gm().place.execute({...spec,x:engine.state.player.x+22})).ok,false)
+  const posted=await gm().place.execute(spec)
+  assert.equal(posted.ok,true)
+  const object=engine.getObject(posted.id)
+  assert.equal(object.npc.name,posted.captain)
+  assert.equal(object.aggression,60)
+  assert.equal(object.damage,3)
+  assert.equal((await gm().place.execute({...spec,id:'other'})).ok,false)
+  const second=await gm().place.execute({...spec,id:'other',relation:'neutral'})
+  assert.equal(second.ok,true)
+  const challenge=()=>gm().diplomacy.execute({id:second.id,relation:'hostile'})
+  assert.equal((await challenge()).ok,false)
+  assert.equal((await gm().maneuver.execute({id:posted.id,order:'attack',target:'hearthline'})).ok,false)
+  engine.state.time+=64.99
+  tickNPCs(engine,.01)
+  assert.equal(object.relation,'hostile')
+  engine.state.time+=.02
+  tickNPCs(engine,.02)
+  assert.equal(object.order,'retreat')
+  assert.equal(object.relation,'neutral')
+  assert.equal((await gm().diplomacy.execute({id:posted.id,relation:'hostile'})).ok,false)
+  assert.equal((await challenge()).ok,true)
+  engine.story.act='hearing'
+  tickNPCs(engine,.01)
+  assert.equal(engine.getObject(second.id).order,'retreat')
+  assert.equal((await challenge()).ok,false)
+  engine.state.time+=19
+  tickNPCs(engine,.01)
+  assert.ok(!engine.getObject(posted.id) && !engine.getObject(second.id))
 })

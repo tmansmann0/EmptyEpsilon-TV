@@ -16,7 +16,7 @@ function join(s, ui, api) {
       ${stationPicker(s, ui.role)}
     </section>
     <footer><button class="btn" type="submit">Join as ${stations[ui.role][0]} ${icon('right')}</button>
-      <p>${s.crew.length ? 'Switch stations at any time.' : 'First to join controls the main screen.'}</p></footer>
+      <p>${s.crew.length ? '' : 'First to join is admin. '}${s.storageWarning ? 'Recording unavailable. Check host storage.' : 'Sessions and active mic audio stay on the host indefinitely.'}</p></footer>
   </form>`
 }
 
@@ -48,7 +48,8 @@ function header(s, ui, playing) {
       ${meter(p.shieldsUp ? 'Shield ↑' : 'Shield ↓', p.shields, p.shieldsUp ? 'blue' : 'muted')}
       ${meter('Energy', p.energy, 'gold')}
     </div>` : '<i class="stripe"></i>'}
-    ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin">${icon('tv')} Admin${ui.unread ? '<i aria-label="New GM message"></i>' : ''}</button>` : ''}
+    ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin">${icon('tv')} ${s.replay?'Replay':'Admin'}${ui.unread ? '<i aria-label="New GM message"></i>' : ''}</button>` : ''}
+    ${s.roomMic || s.callMic || ui.dictating ? '<span class="mic-record" role="status" title="Microphone recording">● REC</span>' : ''}
     ${control('open', 'settings', 'Settings', 'settings')}
   </header>`
 }

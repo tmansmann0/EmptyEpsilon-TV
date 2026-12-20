@@ -8,6 +8,33 @@ function noise(x) {
   return n-Math.floor(n)
 }
 
+// Only the remote camera breaks up when its ship is hit. Leave Epsilon's
+// own deck, alert and power indicators attached to its own simulation.
+export function remoteImpact(game,time=game.time,reduced=false) {
+  const channel=game.hail, impact=channel?.impact
+  if (!channel?.onScreen || channel.ringing || channel.id!==impact?.to.id) return null
+  const age=time-impact.time
+  if (age<0 || age>=8) return null
+  const dx=impact.from.x-impact.to.x, dy=impact.from.y-impact.to.y
+  const heading=(impact.heading || 0)*Math.PI/180
+  const lateral=dx*Math.cos(heading)-dy*Math.sin(heading)
+  const side=Math.abs(lateral)<.001 ? (impact.id%2 ? 1 : -1) : Math.sign(lateral)
+  const shield=!impact.hullDamage && impact.absorbed>0
+  const base=impact.weapon==='torpedo' ? .68 : .16
+  const strength=clamped(base+(impact.hullDamage+.48*impact.absorbed)/32)
+  return {id:impact.id,age,side,shield,strength,reduced}
+}
+
+export function reception(state,impact) {
+  if (!impact || impact.reduced || impact.age>1.8) return state
+  const {age,strength}=impact
+  const interruption=strength*(pulse(age,.067,.05)+.51*pulse(age,.365,.046)+.19*pulse(age,.665,.071))
+  const lostSync=strength*Math.exp(-age*2.85)
+  return {...state,stress:clamped(state.stress+.88*lostSync+.82*interruption),
+    fault:clamped(state.fault+.54*lostSync),
+    brightness:state.brightness*(1-.91*interruption)}
+}
+
 export function signalState(game,time,reduced=false) {
   const p=game.player
   const e=game.events.findLast(e=>e.type==='impact' && e.to.id==='player')

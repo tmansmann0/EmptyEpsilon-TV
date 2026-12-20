@@ -153,7 +153,7 @@ export function createTube() {
     const tactical=!hail && game.view==='tactical'
     const img=hail && document.querySelector('.channel img')
     const actor=hail && document.querySelector('.channel .actor')
-    const source=actor?.drawn!=null ? actor : img?.naturalWidth && img.complete?img:tactical?document.querySelector('#tactical-feed'):null
+    const source=actor?.drawn!=null || actor?.rigShown ? actor : img?.naturalWidth && img.complete?img:tactical?document.querySelector('#tactical-feed'):null
     const trace=hail && document.querySelector('.channel #signal')
     const mode=hail && !source?3:hail?1:tactical&&source?2:0
     mesh.visible=mode!==0 || state.fault>0 || state.stress>.002

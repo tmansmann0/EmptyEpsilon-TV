@@ -144,10 +144,13 @@ function hail(engine, action) {
   if (!object) return failure('Select a valid comms contact.');
   if (object.kind === 'asteroid' || object.kind === 'planet') return failure('No communications channel detected.');
   if (engine.distance(object.id) > RANGES.hail) return failure('Contact is outside communications range.');
-  if (engine.state.hail?.id === object.id) return success();
+  if (engine.state.hail?.id === object.id) {
+    engine.state.hail.ringing = false;
+    return success();
+  }
   engine.setHail(object.id, {
     generic: true,
-    lines: [{ speaker: object.name, text: object.greeting ?? 'We receive you. What is your intention?' }],
+    lines: [{ speaker: object.npc?.name ?? object.name, text: object.greeting ?? 'We receive you. What is your intention?' }],
     options: [{ id: 'identity', label: 'Identify yourself' }, { id: 'status', label: 'Request your status' }],
   });
   engine.scenario.onHail?.(engine, object.id);
@@ -159,6 +162,7 @@ function reply(engine, action) {
   if (!hailState) return failure('Open a communications channel first.');
   const option = hailState.options.find(option => option.id === action.id);
   if (!option) return failure('That response is no longer available.');
+  hailState.ringing = false;
   engine.addLine(hailState.id, engine.state.player.name, option.label);
   return success();
 }
@@ -193,6 +197,7 @@ const handlers = {
     screen: (engine, action) => {
       if (!engine.state.hail) return failure('No active communications channel.');
       if (typeof action.enabled !== 'boolean') return failure('Select whether the channel is on screen.');
+      engine.state.hail.ringing = false;
       engine.state.hail.onScreen = action.enabled;
       return success();
     },

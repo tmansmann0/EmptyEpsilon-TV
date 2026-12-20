@@ -1,8 +1,19 @@
 import {AlertSound} from './klaxon.js'
+import {RemoteFX} from './impact-sound.js'
 
 function requireMic() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
     throw Error('Microphone access requires HTTPS or localhost. Use text on this connection.')
+}
+
+// The browser can enumerate the same microphone both by name and as
+// the system default. Keep device IDs local to this display.
+export function sameInput(a,b) {
+  if (!a || !b) return false
+  const first=a.getSettings?.(), second=b.getSettings?.()
+  if (first?.deviceId && second?.deviceId && first.deviceId===second.deviceId) return true
+  return !!(first?.groupId && first.groupId===second?.groupId &&
+    [first.deviceId,second.deviceId].some(id=>!id || id==='default' || id==='communications'))
 }
 
 function wave(chunks) {
@@ -39,10 +50,15 @@ export class Radio {
     this.onError=onError
     this.onAudio=onAudio
     this.micId=localStorage.getItem('epsilon-mic')||''
+    this.inputSource=localStorage.getItem('epsilon-input') || (window.isSecureContext?'device':'host')
+    this.roomPlaying=new Set()
+    this.mixTimes=new Map()
     this.playing=new Set()
     this.volume=0.75
     this.next=0
     this.generation=0
+    this.shareEpoch=0
+    this.roomEpoch=0
   }
   unlock() {
     if (!this.ctx) {
@@ -50,8 +66,10 @@ export class Radio {
       this.gain=this.ctx.createGain()
       this.meter=this.ctx.createAnalyser()
       this.meter.fftSize=2048
+      this.meter.smoothingTimeConstant=.22
       this.master=this.ctx.createGain()
       this.gain.connect(this.meter).connect(this.master).connect(this.ctx.destination)
+      this.effects=new RemoteFX(this.ctx,this.master)
       if (this.tv) this.alert=new AlertSound(this.ctx,this.master)
       this.setVolume(this.volume)
     }
@@ -66,12 +84,63 @@ export class Radio {
     if (game?.alert==='red' && !this.ctx) this.unlock()
     this.alert?.update(game,this.playing.size>0 || !!game?.hail?.onScreen)
   }
+  updateSignal(state) {
+    const hail=state.game?.hail, hit=hail?.impact
+    if (!hit || hail.ringing || state.status!=='running') {
+      this.lastHit=null
+      this.effects?.stop()
+      return
+    }
+    if (this.lastHit===hit.id || state.game.time-hit.time>.35) return
+    if (!this.ctx && this.tv && hail.onScreen) this.unlock()
+    if (!this.ctx) return
+    this.lastHit=hit.id
+    if (this.tv===!!hail.onScreen && (hit.weapon==='torpedo' || hit.hullDamage>=8)) this.effects.play(hit)
+    if (state.settings.reduced) return
+    const t=this.ctx.currentTime, gain=this.gain.gain
+    const loss=hit.weapon==='torpedo' ? .95 : Math.min(.62,hit.damage*.035)
+    gain.cancelScheduledValues(t)
+    gain.setValueAtTime(gain.value,t)
+    gain.linearRampToValueAtTime(1-loss,t+.026)
+    gain.setValueAtTime(1-loss,t+.092)
+    gain.linearRampToValueAtTime(1,t+.145)
+    gain.linearRampToValueAtTime(1-.57*loss,t+.31)
+    gain.linearRampToValueAtTime(1,t+.38)
+  }
   mute(value) { this.muted=value; this.setVolume(this.volume) }
   silence() {
     this.generation++
+    if (this.gain) {
+      this.gain.gain.cancelScheduledValues(this.ctx.currentTime)
+      this.gain.gain.value=1
+    }
     for (const src of this.playing) src.stop()
     this.playing.clear()
     this.next=0
+  }
+  stopMix() {
+    for (const src of this.roomPlaying) src.stop()
+    this.roomPlaying.clear()
+    this.mixTimes.clear()
+    this.effects?.stop()
+  }
+  playRecorded(packet) {
+    // Player and room audio bypass the NPC's mouth and waveform analyser.
+    this.unlock()
+    const bytes=Uint8Array.from(atob(packet.data),c=>c.charCodeAt(0))
+    const pcm=new Int16Array(bytes.buffer)
+    const {ctx}=this
+    const buffer=ctx.createBuffer(1,pcm.length,24000)
+    const samples=buffer.getChannelData(0)
+    for (let i=0;i<pcm.length;i++) samples[i]=pcm[i]/32768
+    const src=ctx.createBufferSource()
+    src.buffer=buffer
+    src.connect(this.master)
+    const start=Math.max(this.mixTimes.get(packet.track)||0,ctx.currentTime+.02)
+    src.start(start)
+    this.mixTimes.set(packet.track,start+buffer.duration)
+    this.roomPlaying.add(src)
+    src.onended=()=>this.roomPlaying.delete(src)
   }
   async play(packet) {
     this.unlock()
@@ -97,19 +166,23 @@ export class Radio {
     const src=ctx.createBufferSource()
     src.buffer=buffer
     src.connect(this.gain)
-    const start=Math.max(this.next,ctx.currentTime+0.015)
+    const start=Math.max(this.next,ctx.currentTime+(/-(player|fleet|other)\.mp3$/.test(packet.url)?.19:.015))
     if (packet.type==='pcm' && start-ctx.currentTime>2) return
-    src.start(start)
-    this.next=start+buffer.duration
+    const offset=packet.offset||0
+    if (offset>=buffer.duration) return
+    src.start(start,offset)
+    this.next=start+buffer.duration-offset
     src.onended=()=>this.playing.delete(src)
     this.playing.add(src)
     if (!this.frame) this.measure()
   }
   measure() {
     const samples=new Float32Array(this.meter.fftSize)
+    const bins=new Float32Array(this.meter.frequencyBinCount)
     const draw=()=>{
       this.meter.getFloatTimeDomainData(samples)
-      this.onAudio(this.playing.size ? samples : null)
+      this.meter.getFloatFrequencyData(bins)
+      this.onAudio(this.playing.size ? samples : null,bins,this.ctx.sampleRate)
       this.frame=this.playing.size?requestAnimationFrame(draw):null
     }
     draw()
@@ -121,7 +194,7 @@ export class Radio {
     stream.getTracks().forEach(t=>t.stop())
     return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')
   }
-  async capture(consume) {
+  async capture(consume,input=this.micId) {
     requireMic()
     if (this.stream || this.acquiring) throw Error('The microphone is already in use.')
     this.unlock()
@@ -131,7 +204,7 @@ export class Radio {
       this.worklet ||= this.ctx.audioWorklet.addModule('/mic.js')
       await this.worklet
       const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,
-        ...(this.micId && {deviceId:{exact:this.micId}})}})
+        ...(input && {deviceId:{exact:input}})}})
       if (generation!==(this.captureEpoch||0)) {
         stream.getTracks().forEach(t=>t.stop())
         throw Error('Capture cancelled.')
@@ -149,42 +222,138 @@ export class Radio {
     this.live=false
     this.confirmed=false
     this.listening=false
+    this.forwarding=false
     this.stream?.getTracks().forEach(t=>t.stop())
     this.stream=null
     this.source?.disconnect()
     this.processor?.disconnect()
     this.processor?.port.close()
   }
+  revokeSharing() {
+    this.shareEpoch++
+    this.roomEpoch++
+    this.armed=this.roomArmed=this.recordedRoom=false
+    this.sharedInputs=[]
+    this.updateRecorder(null)
+    this.stop()
+  }
+  setInput(value) {
+    this.inputSource=value
+    localStorage.setItem('epsilon-input',value)
+  }
+  get tvMic(){return this.hostAvailable && this.inputSource!=='device'}
+  get hostIndex(){return this.inputSource.startsWith('host-') ? Number(this.inputSource.slice(5)) : -1}
+  hostDevice(index) {
+    if (!this.tv || !this.armed) throw Error('Host mic access is off.')
+    if (index===-1 || index===undefined) return this.micId
+    if (!Number.isInteger(index) || !this.sharedInputs?.[index]) throw Error('Host mic no longer available.')
+    return this.sharedInputs[index].deviceId
+  }
   async armTVMic(enabled) {
     if (!this.tv) return
+    const epoch=++this.shareEpoch
+    if (enabled) {
+      const inputs=(await this.devices()).slice(0,16)
+      if (epoch!==this.shareEpoch)return
+      this.sharedInputs=inputs
+    }
+    else {
+      this.sharedInputs=[]
+      this.stop()
+    }
+    this.armed=enabled
+    this.send({type:'armTV',enabled,inputs:this.sharedInputs.map((d,i)=>d.label||'Mic '+(i+1))})
+  }
+  async captureForTV(input) {
+    await this.capture(chunk=>{
+      if (!this.armed) return
+      this.forwarding=true
+      this.send(chunk.buffer)
+    },this.hostDevice(input))
+  }
+  async dictateForTV({id,input}) {
+    const epoch=this.shareEpoch
+    let mirrored=false
+    const data=await this.collect(this.hostDevice(input),()=>{
+      mirrored=sameInput(this.stream?.getAudioTracks()[0],this.roomInput?.stream?.getAudioTracks()[0])
+    })
+    if (this.armed && epoch===this.shareEpoch) this.send({type:'hostDictation',id,data,mirrored})
+  }
+  async armRoom(enabled) {
+    if (!this.tv) return
+    const epoch=++this.roomEpoch
     if (enabled) {
       requireMic()
       const stream=await navigator.mediaDevices.getUserMedia({audio:this.micId?{deviceId:{exact:this.micId}}:true})
-      stream.getTracks().forEach(track=>track.stop())
-    } else this.stop()
-    this.armed=enabled
-    this.send({type:'armTV',enabled})
+      stream.getTracks().forEach(t=>t.stop())
+      if (epoch!==this.roomEpoch || this.latestState?.replay || this.latestState?.status==='ended')return
+    }
+    this.roomArmed=enabled
+    this.updateRecorder(this.latestState)
   }
-  async captureForTV() {
-    await this.capture(chunk=>{ if (this.armed) this.send(chunk.buffer) })
+  updateRecorder(state) {
+    if (state?.replay || state?.status==='ended' || (state?.status==='lobby' && this.latestState?.game))
+      this.roomEpoch++
+    this.latestState=state
+    if (!this.tv) return
+    const active=this.roomArmed && state?.status==='running' && state.recording && !state.replay
+    if (!active) {
+      if (this.roomInput) {
+        this.roomInput.stop()
+        this.roomInput.ctx?.close().catch(()=>{})
+        this.roomInput=null
+        this.send({type:'roomMic',enabled:false})
+      }
+      if (state?.replay || state?.status==='ended' || (state?.status==='lobby' && this.recordedRoom)) {
+        this.recordedRoom=this.roomArmed=false
+      }
+      return
+    }
+    if (this.roomInput) return
+    const input=this.roomInput=new Radio(this.send,this.onError,()=>{})
+    this.recordedRoom=true
+    input.capture(chunk=>{
+      if (!this.roomArmed || this.roomInput!==input) return
+      if (this.forwarding && sameInput(this.stream?.getAudioTracks()[0],input.stream?.getAudioTracks()[0])) return
+      const frame=new Uint8Array(1+chunk.byteLength)
+      frame[0]=1
+      frame.set(new Uint8Array(chunk.buffer),1)
+      this.send(frame.buffer)
+    },this.micId).then(()=>{
+      if (this.roomInput===input) this.send({type:'roomMic',enabled:true})
+    }).catch(error=>{
+      if (this.roomInput!==input) return
+      this.roomArmed=false
+      this.updateRecorder(state)
+      this.onError(error.message)
+    })
   }
   async toggleLive() {
     if (this.live) { this.send({type:'liveStop'}); this.stop(); return }
     if (!this.tvMic) await this.capture(chunk=>{ if (this.live) this.send(chunk.buffer) })
     this.live=true
-    this.send({type:'liveStart',tvMic:this.tvMic})
+    this.send({type:'liveStart',tvMic:this.tvMic,input:this.hostIndex})
   }
-  async dictate() {
+  async collect(input,onStart) {
     const chunks=[]
-    await this.capture(chunk=>chunks.push(chunk))
+    await this.capture(chunk=>chunks.push(chunk),input)
+    onStart?.()
+    const epoch=this.captureEpoch
     this.listening=true
     await new Promise(resolve=>setTimeout(resolve,6500))
-    if (!this.listening) return ''
+    if (!this.listening || epoch!==this.captureEpoch) return ''
     this.stop()
+    return wave(chunks)
+  }
+  async dictate() {
+    if (this.live) throw Error('End the live link before dictating a message.')
+    const tvMic=this.tvMic
+    const data=tvMic ? undefined : await this.collect(this.micId)
+    if (!tvMic && !data) return ''
     return new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>{ this.finish=null; reject(Error('Transcription timed out.')) },23000)
+      const timeout=setTimeout(()=>{ this.finish=null; reject(Error('Transcription timed out.')) },31000)
       this.finish=text=>{ clearTimeout(timeout); this.finish=null; resolve(text) }
-      this.send({type:'dictate',data:wave(chunks)})
+      this.send({type:'dictate',tvMic,input:this.hostIndex,data})
     })
   }
 }

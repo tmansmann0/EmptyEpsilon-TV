@@ -1,5 +1,6 @@
 import {icon} from './icons.js'
 import {selection} from './scope.js'
+import {archive,journal,playback} from './archive.js'
 import {clock, control, disabled, esc, joinCard, launchMenu, logEntries, mission, roster, stationPicker} from './shared.js'
 
 const hints = {
@@ -12,14 +13,18 @@ const hints = {
 }
 
 function admin(s, ui) {
+  if (s.replay) return playback(s)
   const playing = s.status === 'running'
   const active = playing || s.status === 'paused'
   return `<div class="menu">
+    ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
     ${s.status === 'lobby' ? launchMenu(s) : `
       <h3>${esc(mission(s).title)}</h3>
       ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}">
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
+    ${s.status==='lobby'?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
+    ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
     <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
@@ -60,11 +65,23 @@ function invite(s) {
 }
 
 function scenario(s) {
-  return s.scenarios.map(m => `<button class="scenario" data-act="select" data-value="${esc(m.id)}" aria-pressed="${s.selected === m.id}">
-    <span>${esc(m.duration)}</span>
-    <h3>${esc(m.title)} ${s.selected === m.id ? icon('check') : ''}</h3>
-    <p>${esc(m.description)}</p>
-  </button>`).join('')
+  return s.scenarios.flatMap(m => {
+    const entry = (mode, label, summary, unavailable = false) => {
+      const current = s.selected === m.id && (mode === 'assisted') === !!(m.ai.text && s.settings.ai)
+      return `<button class="scenario" data-act="select" data-value="${esc(m.id)}" data-mode="${mode}" aria-pressed="${current}"${disabled(unavailable)}>
+        <span>${esc(m.duration)} · ${label}</span>
+        <h3>${esc(m.title)} ${current ? icon('check') : ''}</h3>
+        <p>${esc(summary)}</p>
+      </button>`
+    }
+    if (!m.ai.text) return entry('scripted', 'Training', m.description)
+    return [
+      entry('scripted', 'Scripted · Offline', m.description + ' Choose written replies and hear the recorded cast.'),
+      entry('assisted', 'AI-assisted', s.settings.hasKey ?
+        'Negotiate by text with ship captains and let the GM adapt the story. Enable two-way voice in settings.' :
+        'Add an OpenAI or OpenRouter key on the host for free-form negotiations and an AI game master.', !s.settings.hasKey)
+    ]
+  }).join('')
 }
 
 function settings(s, ui, api) {
@@ -87,6 +104,7 @@ function settings(s, ui, api) {
   const bridge = `<h3>Main screen</h3>
     <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
+    <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Animate faces from incoming speech. Off uses GIFs.</small></span><i></i></button>
     <label class="select-label">Graphics quality
       <select data-setting="quality">${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${q === st.quality ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}</select>
     </label>
@@ -110,11 +128,20 @@ function settings(s, ui, api) {
       </label>`).join('')}
       <p class="models">${[st.model, st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}`
   return `<section class="settings">
+    ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
+    ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
     <h3>This device</h3>
     <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
-    <label class="select-label">Microphone
-      <select id="mic">
+    ${s.me?.role==='comms' ? `<label class="select-label">Comms microphone
+      <select id="mic-source"${disabled(api.live || ui.dictating)}>
+        <option value="device" ${!api.tvMic ? 'selected' : ''}>This device</option>
+        <option value="host" ${api.tvMic && api.hostIndex<0 ? 'selected' : ''}${disabled(!st.tvMic)}>Host · ${st.tvMic?'Selected input':'Not shared'}</option>
+        ${(s.hostInputs||[]).map((name,i)=>`<option value="host-${i}" ${api.tvMic && api.hostIndex===i ? 'selected' : ''}>Host · ${esc(name)}</option>`).join('')}
+      </select></label>
+      <p>${st.tvMic?'Use the selected input for live hails and dictation.':'Enable microphone sharing in TV settings to use a host input.'} Calls and dictation are saved with the mission.</p>` : ''}
+    <label class="select-label">${s.tv?'Host microphone':'Local input'}
+      <select id="mic"${disabled(api.roomArmed || api.live || ui.dictating || (s.tv && s.callMic))}>
         <option value="">System default</option>
         ${api.micId && !ui.mics.length ? `<option value="${esc(api.micId)}" selected>Saved microphone</option>` : ''}
         ${ui.mics.map((mic, i) => `<option value="${esc(mic.deviceId)}" ${mic.deviceId === api.micId ? 'selected' : ''}>${esc(mic.label || 'Microphone ' + (i + 1))}</option>`).join('')}
@@ -123,8 +150,12 @@ function settings(s, ui, api) {
     <button class="btn soft" data-act="mics"${disabled(ui.loadingMics)}>${icon('mic')} ${ui.loadingMics ? 'Checking inputs…' : 'Find microphones'}</button>
     ${ui.micMessage ? `<p>${esc(ui.micMessage)}</p>` : ''}
     ${s.tv ? `<button class="switch" role="switch" aria-checked="${!!st.tvMic}" data-act="tvMic"${disabled(ui.arming)}>
-      <span>Allow TV mic for live hails<small>Comms can open the selected TV mic during live calls. Turns off on reload.</small></span><i></i>
+      <span>Share host microphones<small>Comms may choose an input for live calls or dictation. Access ends on reload.</small></span><i></i>
+    </button>
+    <button class="switch" role="switch" aria-checked="${!!api.roomArmed}" data-act="roomMic"${disabled(ui.arming || s.replay || s.storageWarning)}>
+      <span>Record bridge conversation<small>Use the selected host mic while this mission runs. Everyone in the room should know audio is kept on this host indefinitely. No AI receives this room track.</small></span><i></i>
     </button>` : ''}
+    ${s.storageWarning ? '' : '<p>Sessions and active mic audio are stored on this host without automatic deletion. The admin can replay them on the bridge.</p>'}
     ${s.tv || s.me?.admin ? bridge : ''}
     ${s.me ? '<button class="btn soft leave" data-act="leave">Leave crew</button>' : ''}
   </section>`
@@ -133,7 +164,9 @@ function settings(s, ui, api) {
 export function panel(s, ui, api) {
   const id = ui.stack.at(-1)
   const panels = {
-    admin: ['Admin menu', admin],
+    admin: [s.replay?'Replay controls':'Admin menu', admin],
+    archive:['Saved sessions',archive],
+    journal:['Recorded events',journal],
     database: ['Science database', () => {
       const o = selection(s.game, 'science', ui)
       return !o?.scanned ? '<p>Signal lost</p>' : `<h3>${esc(o.name)}</h3><p>${esc(o.description)}</p>

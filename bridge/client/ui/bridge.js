@@ -1,10 +1,11 @@
 import {connect} from '/connection.js'
+import {previewTime} from './archive.js'
 import {tv} from './tv.js'
 import {phone} from './phone.js'
 import {panel} from './panels.js'
 import {paintTactical} from './tactical.js'
-import {signalState} from '../signal.js'
-import {animatePortrait} from '../portraits.js'
+import {signalState,remoteImpact,reception} from '../signal.js'
+import {animatePortrait, releasePortrait} from '../portraits.js'
 import {tapScope} from './scope.js'
 
 const display = document.querySelector('#display')
@@ -16,8 +17,8 @@ const ui = {
   unread: false, gmDraft: '',
   focus: {}, zoom: 1, place: '', relay: '',
 }
-let state, timeout, samples, activeSlider, actor, amplitude = 0, lastAudio = -Infinity
-let currentView = '', signal, animating = false
+let state, timeout, samples, activeSlider, actor, vocalShape, amplitude = 0, lastAudio = -Infinity
+let currentView = '', signal, animating = false, closeEditor
 
 function notify(message) {
   clearTimeout(timeout)
@@ -29,9 +30,36 @@ function notify(message) {
 }
 
 const api = connect({
+  onArchive(packet) {
+    if (!(state.me?.admin || state.tv)) return
+    if (packet.journal) {
+      if (ui.journalId!==packet.id) return
+      ui.journal=packet.journal
+    } else ui.library=packet
+    render()
+    sheet.scrollTop=0
+  },
+  async onCast({contacts,roster,more,offset,search}) {
+    if (!contacts) return closeEditor?.receive?.({roster,more,offset,search})
+    ui.stack=[]
+    render()
+    closeEditor?.()
+    const {openNPCEditor}=await import('./npc-editor.js')
+    if (!(state.me?.admin || state.tv) || !state.game || state.replay) return
+    const host=document.createElement('div')
+    document.body.append(host)
+    const teardown=openNPCEditor({host,contacts,roster,more,
+      onSearch:(search,offset)=>api.send({type:'cast',search,offset}),
+      onSave:({npc,contactId})=>api.send({type:'posting',npc,contactId}),
+      onClose:()=>{host.remove();closeEditor=null}
+    })
+    closeEditor=()=>{teardown();host.remove();closeEditor=null}
+    closeEditor.receive=teardown.receive
+  },
   onState(snapshot) {
     const previous = state
     state = snapshot
+    if ((!state.me?.admin && !state.tv) || !state.game || state.replay || state.status==='ended') closeEditor?.()
     const latest = state.gmChat?.messages.at(-1)
     const prior = previous?.gmChat?.messages.at(-1)
     if (!state.me?.admin || state.status === 'lobby') {
@@ -40,7 +68,8 @@ const api = connect({
     } else if (latest?.sender === 'gm' && (prior?.text !== latest.text || prior?.time !== latest.time)) {
       ui.unread = true
     }
-    const view = [state.tv, state.status, state.me?.role, state.me?.admin].join('-')
+    const view = [state.tv, state.replay?.id || state.status, state.me?.role, state.me?.admin].join('-')
+    if (!state.tv && !state.me?.admin) ui.library=ui.journal=null
     if (view !== currentView) {
       currentView = view
       ui.stack = []
@@ -55,10 +84,12 @@ const api = connect({
       ui.place = ''
     }
     if (state.notice && state.notice !== previous?.notice) notify(state.notice)
+    if (state.storageWarning && state.storageWarning !== previous?.storageWarning) notify(state.storageWarning)
     queueMicrotask(render)
   },
   onError: notify,
-  onAudio(value, level) {
+  onAudio(value, level, shape) {
+    vocalShape = shape
     samples = value
     amplitude = level
     lastAudio = performance.now()
@@ -128,13 +159,15 @@ function render() {
     }
   } else if (state.game?.hail && state.me?.role === 'comms') {
     const reduced = state.settings.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches
-    const fault = signalState(state.game, state.game.time, reduced)
+    const fault = reception(signalState(state.game, state.game.time, reduced), remoteImpact(state.game, state.game.time, reduced))
     display.style.setProperty('--strength', fault.brightness)
     display.style.setProperty('--static', .12 + fault.fault * .4 + fault.stress * .2)
     display.style.setProperty('--sweep', reduced ? '-100%' : (1 - (state.game.time * .173) % 1) * 125 - 20 + '%')
     display.style.setProperty('--drift', (fault.stress * Math.sin(state.game.time * 47) * 5) + 'px')
   }
-  actor = display.querySelector('.camera .actor')
+  const nextActor = display.querySelector('.camera .actor')
+  if (actor && actor !== nextActor) releasePortrait(actor)
+  actor = nextActor
   signal = document.querySelector('#signal')
   if (signal && !animating) {
     animating = true
@@ -167,7 +200,9 @@ function render() {
 function waveform(t) {
   if (!signal) { animating = false; return }
   const speaking = state?.status === 'running' && t - lastAudio < 180 && !api.muted
-  animatePortrait(actor, t, speaking ? amplitude : 0)
+  const recorded=state?.replay?.vocalPose
+  animatePortrait(actor, t, recorded ? recorded.level/255 : speaking ? amplitude : 0, state,
+    recorded ? recorded.shape?.map(n=>n/255) : vocalShape)
   const context = signal.getContext('2d')
   const w = signal.width, h = signal.height
   context.clearRect(0, 0, w, h)
@@ -245,8 +280,31 @@ async function voice(action) {
 
 const set = patch => api.send({type: 'settings', patch})
 
-async function perform({act, value}) {
+async function perform({act, value, mode, at}) {
   switch (act) {
+    case 'archive':
+      if (ui.stack.at(-1)!=='archive') ui.stack.push('archive')
+      ui.library=null
+      api.send({type:'archive',offset:Number(value)||0})
+      break
+    case 'journal':
+      ui.journalId=value
+      ui.stack.push('journal')
+      value=0
+      // falls through
+    case 'journalPage':
+      ui.journal=null
+      api.send({type:'journal',id:ui.journalId,offset:Number(value)})
+      break
+    case 'continue':case 'replay':
+      api.send({type:act,id:value,at:Number(at)||0})
+      break
+    case 'jump':
+      ui.stack.pop()
+      api.send({type:'seek',at:Number(at)})
+      break
+    case 'skipReplay':return api.send({type:'seek',at:state.replay.at+Number(value)})
+    case 'cast':return api.send({type:'cast'})
     case 'open': ui.stack.push(value); break
     case 'close': ui.stack = []; break
     case 'back': ui.stack.pop(); break
@@ -256,6 +314,13 @@ async function perform({act, value}) {
       else await document.documentElement.requestFullscreen()
       break
     case 'mics': return findMics()
+    case 'roomMic':
+      if (!state.tv || ui.arming) return
+      ui.arming=true
+      render()
+      try {await api.armRoom(!api.roomArmed)}
+      finally {ui.arming=false;render()}
+      return
     case 'tvMic':
       if (!state.tv || ui.arming) return
       ui.arming = true
@@ -272,7 +337,7 @@ async function perform({act, value}) {
       } else ui.role = value
       break
     case 'select':
-      api.send({type: 'select', id: value})
+      api.send({type: 'select', id: value, mode})
       ui.stack.pop()
       break
     case 'dictate': case 'live': return voice(act)
@@ -293,6 +358,7 @@ async function perform({act, value}) {
     case 'stop': return api.send({type: 'throttle', value: 0})
     case 'warp': return api.send({type: act, enabled: !state.game.player.warp})
     case 'shields': return api.send({type: act, enabled: !state.game.player.shieldsUp})
+    case 'answer': return api.send({type:'screen', enabled:value==='screen'})
     case 'screen': return api.send({type: act, enabled: !state.game.hail?.onScreen})
     case 'fire': return api.send({type: act, weapon: value})
     case 'repair': return api.send({type: act, system: value})
@@ -315,6 +381,7 @@ document.addEventListener('click', event => {
 
 document.addEventListener('input', ({target}) => {
   if (target.id === 'gm-message') ui.gmDraft = target.value
+  if (target.hasAttribute('data-playhead')) {activeSlider=target;previewTime(target);return}
   if (!target.dataset.slider) return
   activeSlider = target
   target.style.setProperty('--amount', (target.value - target.min) * 100 / (target.max - target.min) + '%')
@@ -330,10 +397,12 @@ document.addEventListener('change', ({target}) => {
     case 'alert': return perform({act: 'alert', value: target.value})
   }
   if (target.dataset.setting) set({[target.dataset.setting]: target.value})
+  if (target.id === 'mic-source') {api.setInput(target.value);render()}
   if (target.id === 'mic') api.setMic(target.value)
   activeSlider = null
   const type = target.dataset.slider
   const value = Number(target.value)
+  if (target.hasAttribute('data-playhead')) return api.send({type:'seek',at:value})
   if (type === 'volume') set({volume: value})
   if (type === 'power' || type === 'coolant') api.send({type, system: target.dataset.value, value})
   if (type === 'course') api.send({type, heading: value})
@@ -343,7 +412,7 @@ document.addEventListener('change', ({target}) => {
 document.addEventListener('pointercancel', () => { activeSlider = null })
 document.addEventListener('fullscreenchange', render)
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && state?.tv && state.status === 'running' && !sheet.open) {
+  if (event.key === 'Escape' && state?.tv && (state.status === 'running' || state.replay) && !sheet.open) {
     event.preventDefault()
     perform({act: 'open', value: 'admin'})
   }

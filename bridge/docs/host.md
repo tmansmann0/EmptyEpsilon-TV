@@ -15,8 +15,32 @@ The window, graphics quality, volume, alarm, reduced motion, optional providers 
 
 - **Auto** caps the scene at 1920 pixels wide. **Low** cuts it to 960 and lowers the update rate. **High** can reach 3840. **FSR 2** reconstructs up to 1920 pixels wide from a smaller image, using depth, motion vectors and history on WebGPU. It falls back to WebGL if unavailable. This uses the unofficial [sp-fidelity port](https://crates.io/crates/sp-fidelity/0.3.5) of AMD FSR 2.3.3. Software GPU adapters can be slow.
 - The CRT affects radio and tactical transmissions. Power diverted from Sensors, low reserves and hull damage degrade the image and console lights. Hits can briefly knock the feed out of sync. **Reduce motion and flicker** suppresses shaking, flashing and moving interference. It also selects steady WLED scenes.
-- Spoken characters are synthetic. Three locally generated Qwen3-TTS greetings ship with the game. The **Voice playback** switch controls recorded greetings and generated line readings. **Live two-way voice** is separate. The playing device drives both portrait monitors from the received speech. The red alert alarm and your microphone cannot animate a character.
-- On a regular HTTP LAN connection, arm the **TV microphone** at the TV itself for a live link. The TV only begins capture when Comms starts the link and the provider is ready. Disconnecting disarms the TV. To use phone microphones for dictation or duplex hails, serve trusted HTTPS as described in [the TV box guide](linux.md). Choose the input under **This device** and grant microphone permission on that device. Headphones help prevent feedback.
+- The 104 bundled recordings include all scripted responses, three lead greetings, nine reactions to impacts and six supporting voices. **Voice playback** plays recorded or generated speech. **Live two-way voice** opens a separate duplex conversation. The playing device measures the character's speech for the other monitor. Room sound and crew audio never drive the actor's lips.
+- **3D characters** enables the lead performances. Choose GIFs to show the four-pose originals, which hold still during silence. The 3D actors continue breathing, blinking and responding to the situation after a line. Generated officers need WebGL to show their custom faces. Check [the character studio](http://localhost:8080/cast.html) before play.
+
+## Answering a hail
+
+Comms can answer with just audio or put a call on the main screen. Only an active on-screen call displays a character on either device. Switch the screen off to keep talking privately at Comms. End the call to stop audio and remove the image. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
+
+**Scripted · Offline** uses the recorded branching conversations. **AI-assisted** adds free-form messages. Comms can type during a Live call. A typed exchange is passed to the speaking captain as context. Scripted choices continue to trigger the authored mission actions. Select **Live** for two-way speech or use dictation to send one spoken line. If a ship declines an optional hail, try again. Time-critical witness calls skip the decision step.
+
+### Microphones and recording
+
+- On the TV, open **Settings → This device**, choose **Find microphones**, select the preferred device and enable **Share host microphones**. A local browser permission prompt may appear. Only the TV can share its microphones. Sharing ends on reload or disconnect.
+- At Comms, choose **Comms microphone → Host** or a named host input. This works with a phone connected over ordinary LAN HTTP. To use **This device**, open the phone page with [trusted HTTPS](linux.md#enable-phone-microphones-with-https), then select a local input. End a call or finish dictation before switching. Headphones can reduce echo.
+- Sharing permits Comms to use a host input for an active call or dictation. Recording the whole room is a separate choice. Enable **Record bridge conversation** on the TV to capture the selected host microphone during play. Let everyone in the room know before turning this on. The room track stays on the host. A microphone used for a call or dictation also goes to its selected voice provider.
+- **Active microphone audio is saved.** This includes both halves of a Live call, player dictation and any enabled room track. Guests can hear the recordings during a bridge replay. Leave capture off and use the text controls when the crew wants to avoid recording their voices.
+
+## Saved sessions and returning characters
+
+The TV host saves each mission as it runs, including offline missions. There is no automatic expiry. Sessions live in `$XDG_DATA_HOME/emptyepsilon-tv/recordings/campaign.sqlite`, normally `~/.local/share/emptyepsilon-tv/recordings/campaign.sqlite`. Set `SAVE_DIR` to a different absolute directory before starting the host to use another disk. Protect that directory and check free space. Each continuous 24 kHz, 16-bit mono track uses about 173 MB per hour, plus the simulation, events and clips. To make a backup, stop the host and copy the entire recordings directory. The app saves no provider credentials, access tokens or private GM chat in a session.
+
+1. From the lobby, the admin or TV opens **Saved sessions**. Choose **Replay** or **Event log**. Click an event to jump just before it, or scrub and use the 15-second controls. The host replays the recorded state and original speech without running the models again. TV controls are hidden during flight. Press Escape on the TV or use the admin phone.
+2. Pause before an ending and choose **Continue as new session** to start a branch. The earlier recording stays intact. The new crew can take stations, change course and open new calls. Live microphone capture must be started again.
+3. During a mission open **Admin → NPC editor**. Customize an officer, audition the voice and assign them to a new ship or an available posting. Named leads, uncrewed objects and active calls are reserved. Export JSON to share a design. **Roster** searches all saved officers by name, species or voice. An operator can deliberately reuse a character from another branch.
+4. An AI game master can search by name or key with `findCaptain` and appoint a returning captain with `cast`. The automated history follows the selected branch. It includes earlier encounters, surviving ships, attacks, negotiations and mission outcomes. Current scenario rules still determine what can happen.
+
+This is a simulation replay with recorded audio. Rendering, frame cadence and speaker latency can vary by device. A host interruption leaves the last committed checkpoint available. If storage fails, a warning appears and the game can continue without recording further changes.
 
 ## Provider routes
 
@@ -26,6 +50,7 @@ All internet services are opt-in. Set a key for each provider you intend to use 
 | --- | --- | --- |
 | Key | `OPENAI_API_KEY` | `OPENROUTER_API_KEY` |
 | Text, structured decisions, game master and ship agents | `OPENAI_MODEL=gpt-6.2-sol` | `GM_MODEL=openai/gpt-6.2-sol` |
+| Optional hail decisions | `OPENAI_DECISION_MODEL=gpt-6-luna` | `DECISION_MODEL=liquid/d1.2` |
 | Live hails | `LIVE_MODEL=gpt-live-1.2` | Same setting, routed as `openai/gpt-live-1.2` |
 | Reading radio lines | `OPENAI_SPEECH_MODEL=gpt-realtime-2.1-mini` | `SPEECH_MODEL=google/gemini-2.5-flash-tts` |
 | Microphone dictation | `OPENAI_TRANSCRIPTION_MODEL=gpt-transcribe` | `TRANSCRIPTION_MODEL=openai/whisper-1` |
@@ -35,6 +60,20 @@ Set `AI_PROVIDER`, `AUDIO_PROVIDER` or `LIVE_PROVIDER` to `openai` or `openroute
 [OpenAI Live delegation](https://developers.openai.com/api/docs/guides/live-delegation) lets a speaking character ask the host's ship agent to act. The host checks orders and returns the result. The [OpenRouter Live route](https://openrouter.ai/openai/gpt-live-1.2) is an alpha integration. It also supports a transcript-driven path to the local decision agent when delegation is unavailable. Direct OpenAI is preferred for live interaction. An NPC can decline the first hail when ship decisions are enabled. A retry stays available for mission-critical contacts.
 
 Keep keys on the host. When enabled, online services receive relevant game state, radio dialogue, the private GM conversation for GM requests, or microphone audio for voice requests. Discuss this with the crew before enabling recording or online AI. Providers may bill for usage. `GM_INTERVAL` is measured in game seconds and defaults to 90 with a minimum of 30. `AGENT_TURNS` defaults to 80 shared requests per mission, with a separate allowance of the same size for generated lines. A tool turn can involve multiple model calls. Dictation and live audio are billed separately. Each live link closes after ten minutes and may be reopened. These limits are not a dollar budget.
+
+For a scenario with `ai.decisions`, optional hails use the selected text provider’s [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions) or [OpenRouter Decisions](https://openrouter.ai/blog/announcements/decisions-api-v1/) route. Each receives only the contacted ship’s view. A refusal, weak result or timeout lets the call proceed. Set the relevant decision model to `structured` to use a structured response from the configured text model instead.
+
+### Live voice design
+
+By default, Voss uses `vesper`, Nera uses `willow` and Sela uses `gleam`. With direct OpenAI the host can use a saved project voice. To preview the written briefs from the local Qwen auditions, run `npm run voices:design` in `bridge` or the installed app directory. The preview is local. To create one project voice, use the command below with a configured `OPENAI_API_KEY`. This sends the written description and opening line to OpenAI, creates a resource and may incur charges.
+
+```sh
+npm run voices:design -- --create voss
+```
+
+Choose `voss`, `nera` or `sela`. With no names, `--create` requests all three. Copy the printed `LIVE_*` lines to the host configuration file and restart. On an installed box the file is separate from the application directory. You can also run `node --env-file="$HOME/.config/emptyepsilon-tv/.env" server/voice-design.js --create nera` there. A configured project voice is skipped. Each project ID stays on its direct route. OpenRouter Live uses built-in alternatives.
+
+These are new interpretations of the same characters. The setup never sends an audition recording. OpenAI's [custom voices](https://developers.openai.com/api/docs/guides/custom-voices) created from a prompt are for Live. Creating a voice from an audio sample requires the corresponding consent recording and account access. For direct generated line readings, `SPEECH_VOSS`, `SPEECH_NERA` and `SPEECH_SELA` may reference authorized voice IDs compatible with Realtime speech. Recorded dialogue remains available regardless of these settings.
 
 ## Co-directing a mission
 
@@ -46,7 +85,7 @@ The story controls the acts, admissible player choices, evidence, clocks and end
 
 Register an exported scenario in the host's `server/room.js` mission list. Define the mission clock and consequences in `setup`, `tick` and the scenario action hooks. Use the tutorial as a small example and Dawn for the full story arc.
 
-- In `ai`, set `text`, `gm`, `ships`, `voice`, `duplex` and `assist` independently. The host checks capabilities alongside runtime switches. Use `prompt` and per-act direction for artistic intent. Protect story objects with `protected` and restrict ship movement with `anchored`.
+- In `ai`, set `text`, `gm`, `ships`, `decisions`, `voice`, `duplex` and `assist` independently. The host checks capabilities alongside runtime switches. Use `prompt` and per-act direction for artistic intent. Protect story objects with `protected` and restrict ship movement with `anchored`.
 - In `server/agents.js`, `Director.text` generates prose and `Director.decide` requests a validated structured answer. [AI SDK ToolLoopAgent](https://ai-sdk.dev/docs/reference/ai-sdk-core/tool-loop-agent) runs bounded turns. `contextFor` builds GM and ship-specific observations from decisions, positions, health, objectives, recent crew activity, events and relevant dialogue. `toolsFor` keeps scene creation with the GM and restricts each captain to its own ship and current offers.
 - Put an image or GIF under `client/assets` and set `portrait` on a ship or hail to its local URL. Compose in 16∶9. Give GIFs a neutral first frame for silence. Use at most 20 million pixels across all decoded frames. The supplied characters use four registered mouth poses, and other GIFs advance at their encoded cadence only during speech.
 - Private GM messages are kept apart from public dialogue and ship observations. The simulation validates tool calls and rejects stale results after a pause or channel change.

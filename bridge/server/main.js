@@ -80,7 +80,7 @@ export async function host(config=configuration()) {
       ws.on('error',()=>ws.terminate())
       ws.on('message',(data,binary)=>{
         if (binary) {
-          if (room.audioSource===client && data.length<=12000) room.live?.input(data)
+          room.inputAudio(client,data)
           return
         }
         const now=Date.now()
@@ -89,7 +89,8 @@ export async function host(config=configuration()) {
         if (budget<0) return
         let a
         try { a=JSON.parse(data.toString()) } catch { return }
-        if (data.length>3000 && a?.type!=='dictate') return
+        if (data.length>3000 && a?.type!=='dictate' && !(client.tv && a?.type==='hostDictation') &&
+            !(a?.type==='posting' && data.length<=10000)) return
         if (a?.type==='join') {
           const attempts=failures.get(addr) || []
           const recent=attempts.filter(t=>now-t<30000)

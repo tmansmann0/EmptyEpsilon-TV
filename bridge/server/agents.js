@@ -2,6 +2,10 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { ToolLoopAgent, generateText, Output, tool, isStepCount } from 'ai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { z } from 'zod'
+import { emotions } from '../client/performance.js'
+import { humanPresets, npcChoices, npcKey, voiceOptions } from '../client/npc.js'
+import { assign, randomCommander } from './cast.js'
+import { hailDecision } from './decisions.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/)
 const relation = z.enum(['ally', 'neutral', 'hostile'])
@@ -16,12 +20,44 @@ export function sameHail(first,second) {
     (first.session!==undefined ? first.session===second.session : first===second)
 }
 
+// Deliberately separate a performer's public scene direction from the
+// director's full plot, future branches, evidence and private notes.
+export function shipDirection(engine,shipId) {
+  return engine.scenario.ai?.brief?.(engine,shipId)
+}
+
+function locked(engine,id,shipId) {
+  const policy=engine.scenario.ai || {}
+  return (!shipId && policy.protected?.includes(id)) || policy.scriptedOrders?.includes(id) ||
+    engine.getObject(id)?.uncrewed || !!engine.npcs.get(id)?.departAt
+}
+
+function mayEngage(engine,object,dist) {
+  const {player,objects}=engine.state
+  const policy=engine.scenario.ai || {}
+  const budget=policy.reinforcements
+  if (budget && (!budget.acts.includes(engine.story.act) || object.kind!=='ship')) return false
+  if (object.relation==='hostile' && engine.getObject(object.id)===object) return true
+  const threats=objects.filter(o=>o.id.startsWith('gm-') && o.relation==='hostile').length
+  return dist>=32 && (!policy.assist || player.hull>=45) && threats<(budget?.count??3)
+}
+
+function applyBudget(engine,object) {
+  const limits=engine.scenario.ai?.reinforcements
+  if (!limits || object?.kind!=='ship' || !object.id.startsWith('gm-')) return
+  object.damage=limits.damage
+  object.aggression=Math.min(limits.aggression,object.aggression??65)
+  const runtime=engine.npcs.get(object.id)
+  if (object.relation==='hostile') runtime.retreatAt??=engine.state.time+limits.seconds
+}
+
 function contactBrief(object,description=false) {
   return {
     id:object.id, name:object.name, kind:object.kind, faction:object.faction, relation:object.relation,
     x:Math.round(object.x*10)/10, y:Math.round(object.y*10)/10, heading:Math.round(object.heading),
     hull:Math.round(object.hull), shields:Math.round(object.shields), scanned:object.scanned,
-    order:object.order, target:object.target, description:description ? object.description : undefined
+    order:object.order, target:object.target, description:description ? object.description : undefined,
+    captain:object.npc ? {name:object.npc.name,species:object.npc.species} : undefined
   }
 }
 
@@ -73,9 +109,11 @@ export function contextFor(engine,shipId) {
     dialogueHistory:dialogueHistory(history,hail,shipId)}
   if (shipId) {
     const self=game.objects.find(object=>object.id===shipId)
-    return {...result,self:self && {...contactBrief(self,true),agent:self.agent}}
+    return {...result,direction:shipDirection(engine,shipId),self:self && {...contactBrief(self,true),agent:self.agent,
+      previousEncounters:self.npc ? engine.campaign?.encounters(npcKey(self.npc)) : undefined}}
   }
   return {...result,objective,guidance,view,choices,waypoints,coolantBudget,log:log.slice(-18),
+    campaign:engine.campaign?.brief(),
     agents:game.objects.filter(object=>object.agent).map(({id,agent})=>({id,agent})),
     decisions:recent.filter(event=>['choose','reply'].includes(event.action?.type)).slice(-25),story,history:recent.slice(-40)}
 }
@@ -92,6 +130,22 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
       execute:async()=>current() ? contextFor(engine, shipId) : {error:'Session ended'}})
   }
   if (shipId && responding) {
+    // An acting choice is visible to the crew but has no tactical effect
+    // and uses none of the ship's two order slots.
+    const speaking=engine.state.hail
+    let performed=false
+    tools.showEmotion=tool({
+      description:'Give this speaker one brief facial tell on camera, true to the character and stakes. Use sparingly. This makes no commitment and orders no ship.',
+      inputSchema:z.object({emotion:z.enum(emotions),intensity:z.number().min(0).max(1)}),
+      execute:async ({emotion,intensity})=>{
+        if (performed || !current() || engine.state.outcome || speaking?.id!==shipId ||
+            !sameHail(speaking,engine.state.hail) || !emotions.includes(emotion) ||
+            !Number.isFinite(intensity) || intensity<0 || intensity>1) return {ok:false,error:'Acting cue unavailable.'}
+        performed=true
+        engine.state.hail.performance={emotion,intensity,until:engine.state.time+5}
+        return {ok:true}
+      }
+    })
     let accepted=false
     tools.acceptOffer=tool({
       description:'Recognize a single explicit spoken or typed crew proposal that precisely matches one current dialogue option. Never volunteer or invent crew choices.',
@@ -114,10 +168,12 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
     inputSchema:z.object({...(shipId ? {} : {id}),order,target:id.nullable()}),
     execute:run(a=>{
       const who = shipId || a.id, object = engine.getObject(who)
-      if (!shipId && engine.scenario.ai?.protected?.includes(who)) return {ok:false,error:'This contact is controlled by the scenario.'}
+      if (locked(engine,who,shipId)) return {ok:false,error:'This contact is controlled by the scenario.'}
       if (engine.scenario.ai?.anchored?.includes(who) && a.order !== 'hold')
         return {ok:false,error:'This contact must remain on its assigned route.'}
-      if (a.order==='attack' && engine.scenario.ai?.protected?.includes(a.target))
+      const policy=engine.scenario.ai
+      if (a.order==='attack' && (policy?.protected?.includes(a.target) ||
+          (policy?.reinforcements && !policy.reinforcements.acts.includes(engine.story.act))))
         return {ok:false,error:'This encounter is controlled by the scenario.'}
       if (object?.kind !== 'ship' || (a.order === 'attack' && (!a.target || (a.target === 'player' && object.relation !== 'hostile')))) return {ok:false,error:'No valid ship or enemy.'}
       return engine.applyAI({type:'order',id:who,order:a.order,target:a.target ?? undefined})
@@ -128,10 +184,14 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
     inputSchema:z.object({...(shipId ? {} : {id}),relation}),
     execute:run(a=>{
       const who=shipId || a.id
-      if (!shipId && engine.scenario.ai?.protected?.includes(who)) return {ok:false,error:'Stance locked by mission.'}
-      if (engine.getObject(who)?.kind!=='ship' || (a.relation==='hostile' && engine.scenario.ai?.anchored?.includes(who)))
+      const object=engine.getObject(who)
+      if (locked(engine,who,shipId)) return {ok:false,error:'Stance locked by mission.'}
+      if (object?.kind!=='ship' || (a.relation==='hostile' && (engine.scenario.ai?.anchored?.includes(who) ||
+          (!mayEngage(engine,object,engine.distance(who)) && (object.id.startsWith('gm-') || engine.scenario.ai?.reinforcements)))))
         return {ok:false,error:'Stance locked by mission.'}
-      return engine.applyAI({type:'relation',id:who,relation:a.relation})
+      const result=engine.applyAI({type:'relation',id:who,relation:a.relation})
+      if (result.ok) applyBudget(engine,object)
+      return result
     })
   })
   if (shipId) return tools
@@ -144,8 +204,9 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
     execute:run(a=>{
       const obj=engine.getObject(a.id)
       if (!obj || a.id === 'player' || obj.kind !== 'ship') return {ok:false,error:'Select an NPC ship.'}
-      if (engine.scenario.ai?.protected?.includes(a.id)) return {ok:false,error:'This contact is controlled by the scenario.'}
-      return engine.applyAI({type:'adjust',id:a.id,shields:Math.max(0,Math.min(100,obj.shields+a.shieldDelta)),aggression:a.aggression})
+      if (locked(engine,a.id)) return {ok:false,error:'This contact is controlled by the scenario.'}
+      const aggression=Math.min(a.aggression,engine.scenario.ai?.reinforcements?.aggression??100)
+      return engine.applyAI({type:'adjust',id:a.id,shields:Math.max(0,Math.min(100,obj.shields+a.shieldDelta)),aggression})
     })
   })
   tools.place = tool({
@@ -159,12 +220,45 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
       const dist=Math.hypot(player.x-spec.x,player.y-spec.y)
       const additional=objects.filter(o=>o.id.startsWith('gm-'))
       if (dist > 160 || dist < 8 || additional.length >= 8 ||
-          (spec.relation === 'hostile' && (dist < 32 || player.hull < 45 || additional.filter(o=>o.relation==='hostile').length >= 3))) {
-        return {ok:false,error:'Outside encounter budget. Keep 8–160 km away and hostiles 32+ km from a healthy crew.'}
+          (spec.relation === 'hostile' && !mayEngage(engine,spec,dist))) {
+        return {ok:false,error:'Outside the current encounter limit. Keep 8–160 km away and hostiles 32+ km away. Respect the current act.'}
       }
       const object={...spec,id:'gm-'+spec.id, ...(spec.kind==='ship' && {agent:{persona,goal}})}
-      return {...engine.applyAI({type:'spawn',object}),id:object.id}
+      const result=engine.applyAI({type:'spawn',object})
+      if (result.ok && spec.kind==='ship') {
+        applyBudget(engine,engine.getObject(object.id))
+        const captain=randomCommander(engine,engine.getObject(object.id),{persona,goal})
+        return {...result,id:object.id,captain:captain.name,key:captain.key}
+      }
+      return {...result,id:object.id}
     })
+  })
+  tools.cast=tool({
+    description:'Appoint a randomly generated captain to an available contact, including a newly placed ship. Use a roster key to bring someone back exactly. For a new character use null for any traits you want randomized. Weight and age use 0 to 1. Keep prior consequences intact.',
+    inputSchema:z.object({
+      id,rosterKey:z.string().max(64).nullable(),name:z.string().min(1).max(48).nullable(),
+      species:z.enum(npcChoices.species).nullable(),sex:z.enum(npcChoices.sex).nullable(),
+      ancestry:z.enum(humanPresets.map(p=>p.id)).nullable(),
+      weight:z.number().min(0).max(1).nullable(),age:z.number().min(0).max(1).nullable(),
+      scar:z.enum(npcChoices.scar).nullable(),hair:z.enum(npcChoices.hair).nullable(),beard:z.enum(npcChoices.beard).nullable(),
+      uniform:z.enum(npcChoices.uniform).nullable(),background:z.enum(npcChoices.background).nullable(),
+      voice:z.enum(voiceOptions.map(v=>v.id)).nullable(),persona:sentence.nullable(),goal:sentence.nullable()
+    }),
+    execute:run(({id,rosterKey,...traits})=>{
+      const object=engine.getObject(id)
+      if (!object) return {ok:false,error:'Unknown contact.'}
+      if (rosterKey) {
+        const saved=engine.campaign?.recall(rosterKey)
+        if (!saved) return {ok:false,error:'No captain by that key.'}
+        return assign(engine,object,saved)
+      }
+      return randomCommander(engine,object,traits)
+    })
+  })
+  tools.findCaptain=tool({
+    description:'Look up a prior NPC by name or key and read past encounters before reintroducing them.',
+    inputSchema:z.object({query:z.string().max(64)}),
+    execute:async({query})=>current()?engine.campaign?.find(query) || []:[]
   })
   return tools
 }
@@ -227,12 +321,19 @@ export class Director {
   async accepts(shipId) {
     const contact=this.engine.getObject(shipId)
     const phase=this.engine.state.phase
-    if (!this.enabled('ships') || !contact?.agent || this.declined.has(shipId)) return true
+    if (!this.enabled('ships') || !contact?.agent || this.declined.has(shipId) ||
+        this.engine.state.hail?.id===shipId || this.policy.requiredHail?.(this.engine,shipId)) return true
     // Refusal is a character beat. A second hail must never lock a scripted objective.
     try {
-      const {accept,reason}=await this.decide('Act as self. Decide whether to take a hail. Accept by default unless immediate danger or a specific faction reason warrants a refusal. Give a brief in-character public reason.',
-        contextFor(this.engine,shipId),z.object({accept:z.boolean(),reason:sentence}))
+      const view=contextFor(this.engine,shipId)
+      const model=this.config.decisionModels?.[this.config.provider]
+      const {accept,reason}=this.policy.decisions && model && model!=='structured'
+        ? await this.request(signal=>hailDecision(this.config,view,signal,this.config.decisionTransport),
+            [AbortSignal.timeout(3000)])
+        : await this.decide('Act as self. Decide whether to take a hail. Accept by default unless immediate danger or a specific faction reason warrants a refusal. Give a brief in-character public reason.',
+            view,z.object({accept:z.boolean(),reason:sentence}))
       if (this.engine.getObject(shipId)!==contact || this.engine.state.phase!==phase) return true
+      this.engine.record('hailDecision',{id:shipId,accept,...(!accept && {reason})})
       if (!accept) {
         this.declined.add(shipId)
         this.engine.log(this.engine.getObject(shipId).name+' declines the hail. '+reason)
@@ -255,12 +356,14 @@ export class Director {
     const role=shipId
       ? 'Act solely as the contact identified by self and follow its faction, goals and persona. Acknowledge concessions through tools. Never invent mission milestones, rewrite established evidence, decide for the crew, or target an unrelated civilian. The scripted mission controls the current scene and its consequences.'
       : ['You are the invisible game master.',this.policy.prompt,this.policy.acts?.[this.engine.story.act],
+          'Respect the recorded history in campaign. Let surviving captains remember prior treatment and carry unresolved obligations forward when appropriate. Look up returning people with findCaptain and cast them by key. A lost ship is not proof that its captain survived. Keep the current scenario authoritative.',
         this.policy.assist ? 'When the crew is in real danger, offer a plausible escape opening without resolving the objective.'
           : 'There is no safety net. Never intervene because the crew is losing. Preserve the consequences of losses and let failure stand.'].join('\n')
     const actions=[]
     try {
       return await this.request(async abortSignal=>{
-        const tools=toolsFor(this.engine,shipId,()=>current() && !abortSignal.aborted,!shipId || this.enabled('ships'),!!channel)
+        const tools=toolsFor(this.engine,shipId,()=>current() && !abortSignal.aborted,
+          !shipId || (this.enabled('ships') && !locked(this.engine,shipId,shipId)),!!channel)
         for (const [name,operation] of Object.entries(tools)) {
           const execute=operation.execute
           operation.execute=async args=>{
@@ -269,7 +372,8 @@ export class Director {
             return result
           }
         }
-        const instruction=memory.length || privateChat ? coGMPolicy : ''
+        const instruction=channel ? 'Use showEmotion for a meaningful visible reaction when warranted by the dialogue. Let the face hint at the stakes. Do not write a stage direction or disclose an acting cue in speech.' :
+          memory.length || privateChat ? coGMPolicy : ''
         const payload=contextFor(this.engine,shipId)
         if (memory.length) payload.privateCoGM=memory
         const agent=new ToolLoopAgent({model:this.model,instructions:[role,safety,instruction,task].join('\n'),tools,
@@ -330,7 +434,7 @@ export class Director {
       work=this.turn('Evaluate the dramatic beat and recent choices. Use tools only for meaningful consequences. Backup threats may be bluffs. Quiet is often the right choice. Do not solve the objective or alter the scripted timeline. Only broadcasts appear to the crew.')
     } else if (this.enabled('ships') && time>=this.nextShip) {
       this.nextShip=time+this.config.interval
-      const agents=objects.filter(o=>o.agent && o.kind==='ship' && o.id!==hail?.id)
+      const agents=objects.filter(o=>o.agent && o.kind==='ship' && o.id!==hail?.id && !locked(this.engine,o.id,o.id))
       if (!agents.length) return
       work=this.turn('Decide how your ship should react to events. Use maneuver or diplomacy only if justified. Otherwise keep your current orders.',agents[this.cursor++ % agents.length].id)
     }

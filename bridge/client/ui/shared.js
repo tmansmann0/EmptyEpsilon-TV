@@ -61,7 +61,7 @@ export function mission(s) {
 export function launchMenu(s) {
   return `<div class="launch-menu">
     <button class="btn" data-act="open" data-value="scenario">${icon('mission')}
-      <span><small>Scenario</small>${esc(mission(s).title)}</span>${icon('down')}</button>
+      <span><small>${mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}</button>
     <button class="btn" data-act="start">${icon('play')} Start mission</button>
   </div>`
 }
@@ -71,8 +71,8 @@ export function logEntries(game, count = 8) {
 }
 
 export function camera(hail, label = true) {
-  const portrait = /\.gif($|[?#])/i.test(hail.portrait)
-    ? `<canvas class="actor" data-key="${esc(hail.portrait)}" role="img" aria-label="${esc(hail.name)}"></canvas>`
+  const portrait = hail.npc || /\.gif($|[?#])/i.test(hail.portrait)
+    ? `<canvas class="actor" data-key="${hail.npc ? 'npc-'+hail.session : esc(hail.portrait)}" role="img" aria-label="${esc(hail.name)}"></canvas>`
     : hail.portrait ? `<img src="${esc(hail.portrait)}" alt="${esc(hail.name)}">` : ''
   return `<div class="camera">
     ${icon('comms')}
@@ -85,6 +85,11 @@ export function outcome(s) {
   const result = s.game?.outcome
   const ended = s.status === 'ended'
   const admin = s.tv || s.me?.admin
+  if (s.replay) return `<section class="outcome">
+    <small class="overline">Replay · ${clock(s.replay.at/1000)}</small>
+    <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>
+    ${admin ? '<button class="btn" data-act="open" data-value="admin">Replay controls</button>' : '<p>Waiting for the bridge admin</p>'}
+  </section>`
   return `<section class="outcome">
     <small class="overline">${ended ? (result?.success ? 'Mission complete' : 'Mission ended') : 'Simulation paused'}</small>
     <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>

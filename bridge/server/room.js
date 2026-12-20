@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { Engine } from './engine.js'
+import { Archive } from './archive.js'
+import { Replay, continueFrom } from './replay.js'
 import { Director } from './agents.js'
 import { GMChat } from './gm-chat.js'
 import { Wled } from './wled.js'
 import { LiveHail, speak, transcribe } from './voice.js'
 import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
+import { recordings } from '../scenarios/recordings.js'
+import { distress, distressLine } from '../scenarios/impact.js'
+import { voiceOptions } from '../client/npc.js'
+import { assignable, createPosting } from './cast.js'
 
 const missions = [tutorial,dawn]
 const roles = ['captain','helm','weapons','engineering','science','comms']
@@ -15,6 +21,11 @@ const catalogue = missions.map(({id,title,duration,description,ai})=>({id,title,
   ai:Object.fromEntries(capabilities.map(k=>[k,!!ai[k]]))}))
 const providers = ['provider','audioProvider','liveProvider']
 const voiceNames = ['voss','nera','sela']
+const bank=new Map(Object.entries(recordings).flatMap(([voice,lines])=>Object.entries(lines)
+  .map(([cue,text])=>[voice+'|'+text,'/assets/voice/'+voice+'-'+cue+'.mp3'])))
+for (const v of voiceOptions) bank.set(v.id+'|'+v.greeting,v.sample)
+for (const [speaker,variants] of Object.entries(distress)) for (const [blame,line] of Object.entries(variants))
+  bank.set(speaker+'|'+line,'/assets/voice/'+speaker+'-'+blame+'.mp3')
 
 export class Room {
   constructor(config,invite) {
@@ -22,13 +33,27 @@ export class Room {
     this.invite=invite
     this.sessions=new Map()
     this.clients=new Set()
+    const storageFailure=error=>{
+      console.error('Recording stopped.',error.code,error.message)
+      this.storageWarning='Recording stopped. Check the save folder and free space, then restart the host. Play can continue without a recording.'
+      this.roomSource=null
+      this.notify(this.storageWarning)
+    }
+    try {this.archive=new Archive(config.saveDir,config.saveClock,storageFailure)}
+    catch (error) {
+      if (!/^(ERR_SQLITE|SQLITE_|ENOSPC|EIO|EACCES|EROFS|ENOTDIR|EEXIST)/.test(error.code)) throw error
+      this.archive=new Archive(':memory:',config.saveClock)
+      this.archive.failed=true
+      storageFailure(error)
+    }
     this.gmChat=new GMChat()
+    this.tvInputs=[]
     this.selected=tutorial.id
     this.status='lobby'
     this.wled=new Wled(config.wled,text=>this.notify(text))
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
     const provider=hasOpenRouter?'openrouter':'openai'
-    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,tvMic:false,reduced:false,klaxon:true,
+    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,rigged:true,tvMic:false,reduced:false,klaxon:true,
       quality:'auto',volume:75,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
@@ -42,7 +67,7 @@ export class Room {
     const s=this.settings
     const wasPrivateGM=s.gmChat && s.gm && s.ai
     if (s.voice && patch.voice===false && !this.live) this.stopPlayback()
-    for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','reduced','klaxon']) {
+    for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','rigged','reduced','klaxon']) {
       if (typeof patch[key]==='boolean') s[key]=patch[key]
     }
     if (!s.hasKey) s.ai=false
@@ -57,7 +82,7 @@ export class Room {
       this.gmChat.cancel(this.engine?.state.time)
       this.director?.cancelPrivateGM()
     }
-    if (this.engine && Object.keys(patch).some(k=>[...providers,'ai','gm','ships','duplex'].includes(k))) {
+    if (this.engine && this.director && Object.keys(patch).some(k=>[...providers,'ai','gm','ships','duplex'].includes(k))) {
       this.gmChat.cancel(this.engine.state.time)
       this.stopAudio()
       this.director.cancel()
@@ -100,6 +125,8 @@ export class Room {
   detach(client) {
     this.clients.delete(client)
     if (client===this.playback) this.stopPlayback()
+    if (client===this.roomSource) this.roomSource=null
+    if (client===this.pendingDictation?.client) this.cancelDictation()
     if (client===this.tvMic) this.armTV(client,false)
     if (client===this.microphone) this.stopAudio()
     const session=client.member
@@ -109,6 +136,7 @@ export class Room {
       this.director?.cancelPrivateGM()
     }
     session.client=null
+    if (this.archive.active) this.archive.capture(this)
     session.timeout=setTimeout(()=>{
       if (!session.client) {
         this.sessions.delete(session.token)
@@ -116,15 +144,55 @@ export class Room {
       }
     },15000).unref()
   }
-  armTV(client,enabled) {
+  armTV(client,enabled,inputs=[]) {
     if (!client.tv || typeof enabled!=='boolean') return
-    if (this.live) this.stopAudio()
+    if (this.audioSource===this.tvMic && this.live) this.stopAudio()
+    this.cancelDictation()
     this.tvMic=enabled?client:null
+    this.tvInputs=enabled && Array.isArray(inputs)?inputs.filter(x=>typeof x==='string').slice(0,16).map(x=>x.slice(0,72)):[]
     this.settings.tvMic=enabled
     this.sync()
   }
+  cancelDictation() {
+    const job=this.pendingDictation
+    if (!job) return
+    this.pendingDictation=null
+    clearTimeout(job.timeout)
+    this.tvMic?.send({type:'tvCapture',active:false})
+    job.client.send({type:'dictation',text:''})
+  }
+  // Mic streams are never broadcast live to other browsers. Room capture
+  // is available only from a locally authorized display and stays local.
+  inputAudio(client,data) {
+    if (this.replay || this.status!=='running' || !Buffer.isBuffer(data)) return
+    if (client.tv && client===this.roomSource && data.length===2401 && data[0]===1) {
+      return this.archive.audio('room','pcm',data.subarray(1),'Bridge')
+    }
+    if (client!==this.audioSource || !this.live?.ready || !data.length || data.length>12000 || data.length%2) return
+    this.archive.audio('crew','pcm',data,this.microphone?.member?.name||'Comms')
+    this.live.input(data)
+  }
+  async dictation(client,data,channel,mirrored=false) {
+    const director=this.director
+    this.dictating=true
+    this.nextDictation=Date.now()+8000
+    try {
+      if (typeof data!=='string' || data.length>800000) throw Error('Input too large.')
+      const wav=Buffer.from(data,'base64')
+      if (wav.length<46 || wav.length%2 || wav.toString('ascii',0,4)!=='RIFF' ||
+          wav.toString('ascii',8,16)!=='WAVEfmt ' || wav.readUInt16LE(20)!==1 || wav.readUInt16LE(22)!==1 ||
+          wav.readUInt32LE(24)!==24000 || wav.readUInt16LE(34)!==16 || wav.toString('ascii',36,40)!=='data' ||
+          wav.readUInt32LE(40)!==wav.length-44) throw Error('Invalid audio')
+      this.archive.dictation(wav.subarray(44),client.member.name,mirrored)
+      const text=await (this.config.transcriber || transcribe)(this.routes(),data)
+      if (director===this.director && this.status==='running' && this.engine.state.hail?.session===channel.session &&
+        client.member?.role==='comms') client.send({type:'dictation',text})
+    } catch { client.error('Transcription failed. Check the voice service.') }
+    finally { this.dictating=false }
+  }
   leave(client) {
     if (this.microphone===client) this.stopAudio()
+    if (this.pendingDictation?.client===client) this.cancelDictation()
     if (client.member) {
       if (this.joinedAdmin(client)) {
         this.gmChat.clear()
@@ -136,10 +204,11 @@ export class Room {
     }
   }
   sync(only) {
+    if (this.archive.active && !only) this.archive.capture(this)
     if (this.gmChat.setOwner(this.adminSession()?.id || null)) this.director?.cancelPrivateGM()
     const crew=[...this.sessions.values()].map(({id,name,role},i)=>({id,name,role,admin:i===0}))
     const game=this.engine?.snapshot() || null
-    if (game?.hail) game.hail.pending=!!this.director.pending
+    if (game?.hail) game.hail.pending=!!this.director?.pending
     const common={scenarios:catalogue,selected:this.selected,settings:this.settings,status:this.status,notice:''}
     for (const client of only?[only]:this.clients) {
       const me=crew.find(c=>c.id===client.member?.id) || null
@@ -147,6 +216,10 @@ export class Room {
       const room=admitted ? this.invite : {code:'',url:'',address:'',local:'',qr:''}
       client.send({type:'state',state:{...common,room,me,tv:client.tv,
         crew:admitted ? crew : crew.map(()=>({})),game:admitted ? game : null,
+        replay:admitted ? this.replay?.summary : undefined, recording:!!this.archive.active,
+        storageWarning:this.storageWarning,
+        roomMic:!!this.roomSource, callMic:!!this.pendingDictation || !!this.live?.ready,
+        hostInputs:me?.role==='comms'?this.tvInputs:undefined,
         ...(this.joinedAdmin(client) ? {gmChat:this.gmChat.snapshot()} : {})}})
     }
   }
@@ -155,10 +228,32 @@ export class Room {
   }
   admin(client,action) {
     if (!client.tv && (!client.member || client.member!==this.sessions.values().next().value)) return client.error('Admin access required.')
+    if (this.replay) {
+      if (action.type==='pause') {this.status='paused';this.stopAudio()}
+      if (action.type==='resume') {
+        if (this.status==='paused') {
+          this.status='running'
+          if (this.replay.cursor.at>=this.replay.record.duration) this.replay.seek(0)
+          else this.replay.resumeSound()
+        }
+      }
+      if (action.type==='settings') {
+        const {volume,reduced,quality,klaxon}=action.patch||{}
+        this.configure({volume,reduced,quality,klaxon})
+      }
+      if (action.type!=='lobby') return this.sync()
+      this.replay.leave()
+    }
     switch (action.type) {
       case 'settings': this.configure(action.patch); break
       case 'select':
-        if (this.status==='lobby' && missions.some(m=>m.id===action.id)) this.selected=action.id
+        if (this.status!=='lobby' || !missions.some(m=>m.id===action.id)) return
+        if (action.mode==='assisted') {
+          if (action.id!==dawn.id || !this.settings.hasKey) return client.error('Add an OpenAI or OpenRouter key to use AI-assisted play.')
+          this.configure({ai:true,gm:true,ships:true})
+        } else if (action.mode==='scripted') this.configure({ai:false})
+        else if (action.mode!==undefined) return client.error('Select a valid mission mode.')
+        this.selected=action.id
         break
       case 'start':
         if (this.status!=='lobby') return
@@ -166,8 +261,9 @@ export class Room {
         this.engine=new Engine(missions.find(m=>m.id===this.selected))
         this.director=this.createDirector()
         this.status='running'
-        this.voiceLine=null
+        this.voiceLine=this.lastStrike=null
         this.speechCount=0
+        this.archive.begin(this)
         this.checkAudio()
         break
       case 'pause':
@@ -181,8 +277,9 @@ export class Room {
       case 'resume': if (this.status==='paused') this.status='running'; break
       case 'lobby':
         this.gmChat.clear()
-        this.status='lobby'
         this.stopAudio()
+        this.archive.end(this)
+        this.status='lobby'
         this.director?.cancel()
         this.engine=this.director=null
         break
@@ -191,16 +288,66 @@ export class Room {
   }
   async receive(client,a) {
     if (!a || typeof a.type!=='string') return
-    if (a.type==='envelope') {
-      if (client!==this.playback || this.status!=='running' || this.engine?.state.hail?.session!==a.session ||
-          !Number.isInteger(a.level) || a.level<0 || a.level>255) return
-      for (const other of this.clients) {
-        if (client!==other && (other.tv || other.member?.role==='comms'))
-          other.send({type:'envelope',session:a.session,level:a.level})
+    if (['archive','journal','replay','seek','continue'].includes(a.type)) {
+      if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
+      if (a.type==='archive') return client.send({type:'archive',...this.archive.list(a.offset)})
+      if (a.type==='journal') {
+        if (!this.archive.session(a.id)) return client.error('Recording not found.')
+        return client.send({type:'archive',id:a.id,journal:this.archive.journal(a.id,a.offset)})
+      }
+      if (a.type==='seek') return this.replay?.seek(a.at)
+      if (this.status!=='lobby' && !(this.replay && a.type==='continue' && this.replay.record.id===a.id))
+        return client.error('Return to the lobby to open a recording.')
+      try {
+        if (a.type==='continue') return continueFrom(this,missions,a.id,a.at)
+        new Replay(this,missions,a.id,a.at)
+      } catch (e) {
+        client.error(e.message==='Select an earlier point before the ending.' ? e.message : 'Unable to open that checkpoint.')
       }
       return
     }
-    if (a.type==='armTV') return this.armTV(client,a.enabled)
+    if (a.type==='envelope') {
+      if (client!==this.playback || this.status!=='running' || this.engine?.state.hail?.session!==a.session ||
+          !Number.isInteger(a.level) || a.level<0 || a.level>255) return
+      const shape=this.settings.rigged && Array.isArray(a.shape) && a.shape.length===4 &&
+        a.shape.every(v=>Number.isInteger(v) && v>=0 && v<=255) ? a.shape : undefined
+      if (!this.replay) this.vocalPose=a.level ?
+        {session:a.session,time:this.engine.state.time,level:a.level,shape} : null
+      for (const other of this.clients) {
+        if (client!==other && (other.tv || other.member?.role==='comms'))
+          other.send({type:'envelope',session:a.session,level:a.level,shape})
+      }
+      return
+    }
+    if (a.type==='armTV') return this.armTV(client,a.enabled,a.inputs)
+    if (a.type==='roomMic' && client.tv) {
+      if (a.enabled===true && this.archive.active && this.status==='running') this.roomSource=client
+      else if (client===this.roomSource) this.roomSource=null
+      return this.sync()
+    }
+    if (a.type==='hostDictation' && client===this.tvMic) {
+      const job=this.pendingDictation
+      if (!job || job.id!==a.id || this.status!=='running' || this.replay) return
+      this.pendingDictation=null
+      clearTimeout(job.timeout)
+      if (!a.data || job.session!==this.engine.state.hail?.session || job.client.member?.role!=='comms')
+        return job.client.error('Host microphone unavailable.')
+      return this.dictation(job.client,a.data,this.engine.state.hail,a.mirrored===true)
+    }
+    if (a.type==='cast' || a.type==='posting') {
+      if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
+      if (!['running','paused'].includes(this.status) || !this.engine || this.replay) return client.error('Start a live mission to assign a character.')
+      if (a.type==='cast') {
+        const page=this.engine.campaign?.roster(a.search,a.offset) || {roster:[],more:false}
+        if (a.search!==undefined) return client.send({type:'cast',...page})
+        const contacts=this.engine.state.objects.filter(o=>assignable(this.engine,o)).map(({id,name,faction,relation,x,y,npc})=>({id,name,faction,relation,x,y,npc}))
+        return client.send({type:'cast',contacts,...page})
+      }
+      const result=createPosting(this.engine,a)
+      if (!result.ok) return client.error(result.error)
+      client.send({type:'notice',message:result.name+' is now aboard '+this.engine.getObject(result.id).name+'.'})
+      return this.sync()
+    }
     if (a.type==='restore' && !client.tv && !client.member) {
       const session=this.sessions.get(a.token)
       if (session) {
@@ -216,6 +363,7 @@ export class Room {
         }
         client.member=session
         session.client=client
+        if (this.archive.active) this.archive.capture(this)
       }
       return this.sync(client)
     }
@@ -238,53 +386,56 @@ export class Room {
     }
     if (a.type==='role' && roles.includes(a.role)) {
       if (this.microphone===client) this.stopAudio()
+      if (this.pendingDictation?.client===client) this.cancelDictation()
       client.member.role=a.role
       return this.sync()
     }
+    if (this.replay) return client.error('This is a recording. Continue from this point to take command.')
     if (this.status!=='running') return client.error('Mission is not running.')
     const engine=this.engine, role=client.member.role, director=this.director
     if (role==='comms') {
       const channel=engine.state.hail
+      if (channel?.ringing && ['liveStart','dictate','say','reply'].includes(a.type)) return client.error('Answer the hail first.')
       if (a.type==='liveStop') {
         if (this.microphone===client) this.stopAudio()
         return
       }
       if (a.type==='liveStart') {
         if (!channel || !director.enabled('duplex') || this.live) return client.error('Live link is unavailable or already in use.')
-        if (!!a.tvMic!==!!this.tvMic) return client.error('Microphone changed. Start the link again.')
+        if (this.pendingDictation || (a.tvMic && !this.tvMic)) return client.error('Microphone unavailable. Start the link again.')
         this.microphone=client
-        this.audioSource=this.tvMic || client
+        this.audioSource=a.tvMic ? this.tvMic : client
         this.stopPlayback()
         this.live=new LiveHail(director,{
           ready:()=>{
-            this.tvMic?.send({type:'tvCapture',active:true})
+            if (this.audioSource===this.tvMic) this.tvMic.send({type:'tvCapture',active:true,input:a.input})
             client.send({type:'live',active:true})
           },
           audio:buffer=>this.play({type:'pcm',data:buffer.toString('base64')}),
           end:reason=>{
-            this.tvMic?.send({type:'tvCapture',active:false})
+            if (this.audioSource===this.tvMic) this.tvMic.send({type:'tvCapture',active:false})
             this.live=this.microphone=this.audioSource=null
             client.send({type:'live',active:false})
             if (reason) client.error(reason)
           }
-        })
+        },this.config.liveTransport)
         return
       }
       if (a.type==='dictate') {
-        if (!channel || !director.enabled('text') || this.dictating || Date.now()<this.nextDictation) return client.error('Dictation is unavailable.')
-        this.dictating=true
-        this.nextDictation=Date.now()+8000
-        try {
-          const text=await transcribe(this.routes(),a.data)
-          if (director===this.director && this.status==='running' && engine.state.hail?.session===channel.session &&
-            client.member?.role==='comms') client.send({type:'dictation',text})
-        } catch { client.error('Transcription failed. Check the voice service.') }
-        finally { this.dictating=false }
+        if (!channel || !director.enabled('text') || this.dictating || this.live || this.pendingDictation || Date.now()<this.nextDictation) return client.error('Dictation is unavailable.')
+        if (!a.tvMic) return this.dictation(client,a.data,channel)
+        if (!this.tvMic) return client.error('The host microphone is unavailable.')
+        const id=randomUUID()
+        this.pendingDictation={client,id,session:channel.session,timeout:setTimeout(()=>this.cancelDictation(),10000)}
+        this.tvMic.send({type:'tvDictate',input:a.input,id})
         return
       }
       if (a.type==='say') {
         if (!channel || !director.enabled('text') || director.pending || !a.text?.trim?.()) return client.error('No open AI channel.')
-        await director.converse(a.text.trim().slice(0,500))
+        const text=a.text.trim().slice(0,500)
+        const live=this.live
+        const answer=await director.converse(text)
+        if (live && this.live===live && answer?.text) live.written(text,answer.text)
         return
       }
       if (a.type==='hail' && engine.distance(a.id)<=100 && director.enabled('ships')) {
@@ -297,16 +448,23 @@ export class Room {
         } finally { this.dialing=false }
       }
     }
+    engine.operator=client.member.name
     const result=engine.act(role,a)
+    engine.operator=null
     if (!result.ok) return client.error(result.error)
+    if (role==='comms' && a.type==='reply') this.live?.scripted(engine.state.hail?.lines.at(-1))
     this.checkAudio()
     this.sync()
   }
   stopAudio() {
+    this.cancelDictation()
+    if (this.replay) for (const client of this.clients) if (client.tv || client.member) client.send({type:'mixStop'})
     this.live?.close()
     this.stopPlayback()
   }
   stopPlayback() {
+    if (this.playback) this.archive.packet({type:'silence'})
+    this.vocalPose=null
     this.playback=null
     for (const c of this.clients) if (c.member || c.tv) c.send({type:'silence'})
   }
@@ -316,24 +474,40 @@ export class Room {
     const primary=screen && tv || this.microphone || [...this.clients].find(c=>c.member?.role==='comms') || tv
     if (this.playback && this.playback!==primary) this.stopPlayback()
     this.playback=primary
+    this.archive.packet(packet)
     primary?.send({...packet,session:this.engine?.state.hail?.session})
   }
   checkAudio() {
     const channel=this.engine.state.hail
+    if (this.pendingDictation && this.pendingDictation.session!==channel?.session) this.cancelDictation()
     if (this.live && this.live.channel.session!==channel?.session) this.stopAudio()
-    if (!channel) {
-      if (this.voiceLine) this.stopAudio()
+    if (!channel || channel.ringing) {
+      if (this.voiceLine || this.playback || this.live) this.stopAudio()
       this.voiceLine=null
       return
+    }
+    const hit=channel.impact
+    this.live?.scene?.()
+    if (hit && hit.id!==this.lastStrike) {
+      this.lastStrike=hit.id
+      if (!this.live && this.engine.state.time-hit.time<.5) {
+        const reaction=distressLine(channel,hit)
+        if (reaction && (channel.lastCry==null || hit.time-channel.lastCry>4)) {
+          channel.lastCry=hit.time
+          this.engine.addLine(channel.id,channel.name,reaction)
+        }
+      }
     }
     const line=channel.lines.at(-1)
     if (!line || line===this.voiceLine) return
     if (!this.live && this.voiceLine) this.stopPlayback()
     this.voiceLine=line
+    if (this.live && line.announcement) this.live.scripted(line)
     if (this.live || !this.settings.voice || !this.engine.scenario.ai.voice || line.speaker==='USS Epsilon') return
     const greeting=channel.voice && voiceNames.includes(channel.voice) && this.engine.scenario.greetings?.[channel.id]
-    if (greeting && line.text===greeting) {
-      this.play({type:'clip',url:'/assets/voice/'+channel.voice+'.mp3'})
+    const clip=greeting && line.text===greeting ? '/assets/voice/'+channel.voice+'.mp3' : bank.get(channel.voice+'|'+line.text)
+    if (clip) {
+      this.play({type:'clip',url:clip})
     } else if (this.settings.ai && this.settings.hasKey && this.speechCount++ < this.config.cap) {
       const director=this.director
       const mime=this.settings.audioProvider==='openai'?'audio/wav':'audio/mpeg'
@@ -344,6 +518,7 @@ export class Room {
     }
   }
   tick(dt) {
+    if (this.replay) return this.replay.tick(dt)
     if (this.status==='running') {
       this.engine.tick(dt)
       this.director.update()
@@ -353,6 +528,7 @@ export class Room {
         this.gmChat.clear()
         this.director.cancel()
         this.stopAudio()
+        this.archive.end(this)
       }
       this.sync()
     }
@@ -362,6 +538,8 @@ export class Room {
     this.gmChat.clear()
     this.director?.cancel()
     this.stopAudio()
+    this.archive.end(this)
+    this.archive.close()
     for (const s of this.sessions.values()) clearTimeout(s.timeout)
     await this.wled.close()
   }

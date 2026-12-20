@@ -1,4 +1,5 @@
-import { networkInterfaces } from 'node:os'
+import { networkInterfaces, homedir } from 'node:os'
+import { join } from 'node:path'
 import { randomInt } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import mdns from 'multicast-dns'
@@ -22,15 +23,19 @@ export function configuration(env = process.env) {
   if (!/^[a-z0-9.-]+$/.test(joinHost)) throw new Error('Set JOIN_HOST to just a DNS name or IPv4 address.')
   return {
     ip, port, hostname, tls, bind: env.BIND || '0.0.0.0', mdns: env.MDNS !== '0' && ip !== '127.0.0.1',
+    saveDir:env.SAVE_DIR || join(env.XDG_DATA_HOME || join(env.HOME || homedir(),'.local','share'),'emptyepsilon-tv','recordings'),
     joinHost, wled: env.WLED_URL, key: env.OPENROUTER_API_KEY,
     liveKey: env.OPENAI_API_KEY, model: env.GM_MODEL || 'openai/gpt-6.2-sol',
     openAIModel:env.OPENAI_MODEL || 'gpt-6.2-sol',
     openAISpeech:env.OPENAI_SPEECH_MODEL || 'gpt-realtime-2.1-mini',
     openAITranscription:env.OPENAI_TRANSCRIPTION_MODEL || 'gpt-transcribe',
     routes:{provider:env.AI_PROVIDER,liveProvider:env.LIVE_PROVIDER,audioProvider:env.AUDIO_PROVIDER},
+    decisionModels:{openai:env.OPENAI_DECISION_MODEL || 'gpt-6-luna',openrouter:env.DECISION_MODEL || 'liquid/d1.2'},
     liveModel: env.LIVE_MODEL || 'gpt-live-1.2', speechModel: env.SPEECH_MODEL || 'google/gemini-2.5-flash-tts',
     transcriptionModel: env.TRANSCRIPTION_MODEL || 'openai/whisper-1',
-    voices: { voss: env.LIVE_VOSS || 'vesper', nera: env.LIVE_NERA || 'willow', sela: env.LIVE_SELA || 'gleam' },
+    voices: { voss: env.LIVE_VOSS || 'vesper', nera: env.LIVE_NERA || 'willow', sela: env.LIVE_SELA || 'gleam',
+      flint:'stone',reed:'cedar',kite:'verse',lake:'marin',vale:'sage',lark:'shimmer' },
+    speechVoices: { voss: env.SPEECH_VOSS, nera: env.SPEECH_NERA, sela: env.SPEECH_SELA },
     interval: Math.max(30, Number(env.GM_INTERVAL) || 90),
     cap: Math.max(1, Number(env.AGENT_TURNS) || 80)
   }

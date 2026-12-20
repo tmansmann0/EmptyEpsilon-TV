@@ -85,6 +85,44 @@
 .monitor .camera :is(img,.actor) { object-fit: cover }
 .monitor .screen-label { left: 0; bottom: 0; padding: .34em .8em; font-size: var(--word); letter-spacing: .045em; border-radius: 0 var(--round) 0 0; padding-right: 1.3em }
 .monitor #signal { height: clamp(24px, 7.5vmin, 50px); width: 100%; margin: 0; display: block; flex: none }
+.radio-contact {
+  --channel: var(--green);
+  display: flex; flex: 1; flex-direction: column; justify-content: space-between;
+  padding: var(--space) var(--side); border-radius: calc(var(--side) * 1.2) 0 0 0;
+  background:
+    repeating-radial-gradient(circle at 106% 50%, transparent 0 1.25em, #989af526 1.28em 1.33em, transparent 1.36em 1.75em),
+    linear-gradient(110deg, #10121f 35%, #262549);
+}
+.radio-status {
+  display: flex; gap: .45em; align-items: center; color: var(--channel);
+  font: 600 var(--word)/1 var(--display); text-transform: uppercase; letter-spacing: .08em;
+}
+.caller { margin-block: auto; padding-block: var(--gap) }
+.caller h2 { font-size: calc(var(--word) * 1.72); font-weight: 700; line-height: 1 }
+.caller p { color: #ded7fa; font-size: 1.08em }
+.radio-data { display: flex; justify-content: space-between; border-top: 1px solid #72739588; padding-top: .4em }
+.radio-data .stat { flex-direction: column; align-items: flex-start; gap: .1em }
+.radio-data .stat:last-child b { color: var(--gold) }
+.radio-data[data-relation=ally] .stat:last-child b { color: var(--green) }
+.radio-data[data-relation=hostile] .stat:last-child b { color: var(--coral) }
+
+.incoming { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) }
+.incoming .radio-contact { --channel: var(--accent); padding: var(--side) }
+.incoming .radio-status { font-size: calc(var(--word) * 1.36) }
+.incoming .radio-status::after {
+  content: ''; flex: 1; height: .6em;
+  background: repeating-linear-gradient(-60deg, transparent 0 4px, currentColor 4px 8px);
+}
+.incoming .caller h2 { font-size: calc(var(--word) * 2.24) }
+.incoming .caller p { font-size: 1.28em }
+.incoming .stat { font-size: calc(var(--word) * 1.23) }
+.answers { display: grid; grid-auto-rows: 1fr; gap: var(--gap) }
+.answers .btn {
+  border-radius: 0 var(--round) var(--round) 0; justify-content: flex-start;
+  font-size: calc(var(--word) * 1.38); gap: .85em; padding-left: 1em;
+}
+.answers [data-value=audio] { background: var(--green) }
+.answers [data-act=hangup] { background: var(--coral) }
 .transport { display: flex; gap: var(--gap) }
 .transport .btn { width: auto; padding: .25em .45em; gap: .3em; flex: 1 0 auto; background: var(--rose); font-size: var(--word) }
 .transport .btn[data-act=live] { flex: 1 1 auto; padding-inline: .3em }
@@ -102,7 +140,8 @@
 }
 .transcript b { color: var(--tint); font: 600 1.07em var(--display); letter-spacing: .025em; text-transform: uppercase; margin-right: .3em }
 .transcript p + p { margin-top: .6em }
-.replies { flex: none; max-height: 67%; overflow-y: auto }
+.replies { max-height: 67%; overflow-y: auto }
+.replies small { color: #393447; font-size: .76em; margin-left: .08em }
 .dialogue:has(#say) .replies { max-height: 54% }
 .choices { display: grid; gap: var(--gap) }
 .choices button {
@@ -118,6 +157,7 @@
 }
 .choices b { width: calc(var(--key) * 1.12); justify-content: center; font-size: 1.13em; font-weight: 700 }
 .choices span { flex: 1; justify-content: space-between; gap: .3em; padding: .36em .8em; border-radius: 0 var(--round) var(--round) 0 }
+.replies .choices span { padding-block: .2em }
 .choices .icon { width: .86em; stroke-width: 2.5 }
 #say { display: flex; gap: var(--gap); min-height: var(--key) }
 #say input { min-height: var(--key); font-size: var(--reading); color: var(--paper); flex: 1; background: #191725; border: 0; border-radius: 0; border-bottom: 3px solid var(--tint) }
@@ -137,26 +177,50 @@
   .console .spine::before { display: none }
   .orders span { display: none }
   .orders strong { flex: 1; justify-content: space-between; margin-left: var(--gap) }
-  .comms { grid-template-columns: 100%; grid-template-rows: minmax(0, .96fr) minmax(0, 1.12fr); gap: 12px }
-  .comms:not(:has(#say)) { grid-template-rows: 1fr 1fr }
-  .transcript { padding: 0; font-size: clamp(16px, 4.3vmin, 24px) }
   .choices button { text-transform: none; font: 600 var(--reading)/1.12 Barlow, sans-serif }
   .choices span { padding-inline: .68em }
   .choices b { font: 700 var(--word) var(--display) }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 549px) {
+  .comms { grid-template-columns: 100%; grid-template-rows: minmax(0, .96fr) minmax(0, 1.12fr); gap: 12px }
+  .comms:not(:has(form)) { grid-template-rows: 1fr 1fr }
+  .comms:has(.monitor .radio-contact) { grid-template-rows: minmax(max-content, .84fr) minmax(0, 1.16fr) }
+  .monitor .radio-contact { flex: auto }
+  .transcript { padding: 0; font-size: clamp(16px, 4.3vmin, 24px) }
   .dialogue:has(#say) .replies { max-height: 56% }
 }
+/* On compact landscape phones keep the answer keys beside the caller. */
+@media (orientation: landscape) and (min-width: 550px) and (max-width: 619px) {
+  .comms { grid-template-rows: minmax(0, 1fr); gap: 10px }
+  .comms .radio-contact { min-height: 0; overflow-y: auto }
+  .incoming .caller h2 { font-size: 30px }
+  .incoming .caller p { font-size: 18px }
+  .answers .btn { font-size: 21px; gap: .6em; padding-inline: .75em }
+  .monitor .radio-contact { padding: 4px 8px }
+  .monitor .caller { padding-block: 2px }
+  .monitor .caller h2 { font-size: 22px }
+  .monitor .caller p { font-size: 15px; line-height: 1.1 }
+  .monitor .radio-data { padding-top: 2px }
+  .monitor .radio-data .stat { font-size: 14px }
+  .dialogue:not(:has(#say)) .replies { max-height: 60% }
+  .transport:has([data-act=live]) .btn { font-size: 15px; padding-inline: .25em }
+  .transport:has([data-act=live]) .icon { display: none }
+}
 @media (max-height: 719px) and (max-aspect-ratio: 1/1) {
-  .comms:has(#say) { grid-template-rows: minmax(0, .79fr) minmax(0, 1.21fr) }
+  .comms:has(form) { grid-template-rows: minmax(0, .79fr) minmax(0, 1.21fr) }
 }
 @media (max-width: 374px), (max-height: 369px) {
   .console { --pad: 7px; --space: 8px; --side: 12px; --key: 41px; --word: 17px }
   .phone > header .admin-btn { padding-inline: .56em }
   .admin-btn .icon, .transport:has([data-act=live]) [data-act=screen] .icon { display: none }
+  .transport [data-act=live] .icon { display: none }
   .dialogue { gap: 5px }
   .choices button { font-size: 16px }
 }
 @media (min-width: 620px) and (max-width: 729px) and (orientation: landscape) {
   .phone > header .admin-btn .icon, .transport:has([data-act=live]) [data-act=screen] .icon { display: none }
+  .transport [data-act=live] .icon { display: none }
+  .replies { max-height: 64% }
   .vitals { margin-inline: 4px; gap: 6px }
   .vitals .meter { font-size: 14px }
 }

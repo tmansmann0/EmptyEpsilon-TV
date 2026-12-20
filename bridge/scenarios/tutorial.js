@@ -5,10 +5,11 @@ const beaconId = 'survey';
 const droneId = 'drone';
 const torpedoId = 'target';
 
-function guide(e, text, label = 'Acknowledge instructions', onScreen = true) {
+function guide(e, text, label = 'Acknowledge instructions', onScreen = e.state.hail?.id === instructorId && !!e.state.hail.onScreen) {
   const last = e.state.hail?.id === instructorId ? e.state.hail.lines : [];
   e.setHail(instructorId, {
     name: instructor, portrait: '/assets/portraits/sela.gif', onScreen,
+    ringing: e.state.hail?.id !== instructorId,
     lines: [...last.slice(-5), { speaker: instructor, text }],
     options: [option('ack', label)],
   });

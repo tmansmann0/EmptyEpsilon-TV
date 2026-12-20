@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { remoteImpact, reception } from '../signal.js'
 import { createTube } from './crt.js'
 import { buildBulkhead } from './bulkhead.js'
 import { buildConsole } from './console.js'
@@ -98,10 +99,11 @@ function createStage() {
     const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
     if (node.width!==w || node.height!==h) renderer.setSize(w,h,false)
     const state=powerState(game,time,reduced)
-    const source=tube.update(game,state,time,reduced,frame,w,h)
+    const signal=reception(state,remoteImpact(game,time,reduced))
+    const source=tube.update(game,signal,time,reduced,frame,w,h)
     wall.visible=desk.visible=frame
     if (frame) feed.sample(source || (game.hail?.onScreen ? null : canvas),game,ms,low)
-    feed.brightness.value=state.brightness**1.8
+    feed.brightness.value=signal.brightness**1.8
     lights(state,frame)
     camera.position.x=state.kick*state.side*.05
     camera.position.y=state.kick*.028

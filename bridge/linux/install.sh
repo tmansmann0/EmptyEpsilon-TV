@@ -22,8 +22,8 @@ esac
 for program in node npm flock; do
     command -v "$program" >/dev/null || fail "Install $program and make it available on PATH."
 done
-node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)' ||
-    fail 'Node.js 22.12 or newer is required.'
+node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 13) ? 0 : 1)' ||
+    fail 'Node.js 22.13 or newer is required.'
 node_bin="$(command -v node)"
 flock_bin="$(command -v flock)"
 npm_bin="$(command -v npm)"

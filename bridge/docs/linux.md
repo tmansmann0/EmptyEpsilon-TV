@@ -5,7 +5,7 @@ The TV box runs the game server and a fullscreen Chromium display. Crew members 
 ## Requirements
 
 - An amd64 (x86-64) or arm64 (AArch64) TV box running a 64-bit Debian or Ubuntu desktop. Raspberry Pi OS 64-bit with a desktop also fits these requirements.
-- Node.js 22.12 or newer with npm. Check both with `node --version` and `npm --version`. If your distribution ships an older Node, install a current supported Node release for your CPU from [nodejs.org](https://nodejs.org/en/download).
+- Node.js 22.13 or newer with npm. Check both with `node --version` and `npm --version`. If your distribution ships an older Node, install a current supported Node release for your CPU from [nodejs.org](https://nodejs.org/en/download).
 - Chromium or Google Chrome, with functioning graphics acceleration and the system audio output set to the TV or speakers.
 - Bash and `flock` from the `util-linux` package. An internet connection to install the dependencies.
 
@@ -86,6 +86,7 @@ Edit the configuration in an ordinary text editor while the game is stopped. Use
 | `MDNS=0` | Turn off mDNS advertising when local DNS or the IP address is enough. |
 | `CHROMIUM_BIN` | Override the detected browser executable with an absolute path. |
 | `TLS_CERT`, `TLS_KEY` | PEM certificate (including chain) and private key for HTTPS. Relative paths resolve beside the configuration file. |
+| `SAVE_DIR` | Absolute path for persistent recordings. The default is `$XDG_DATA_HOME/emptyepsilon-tv/recordings`, normally `~/.local/share/emptyepsilon-tv/recordings`. |
 | `WLED_URL` | Optional WLED controller base URL, such as `http://192.168.1.50`. |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY` | Optional keys for AI game master and voice services. Keep these on the host. |
 
@@ -93,7 +94,7 @@ Phones join using the QR code or the manual address shown on the TV. If the fire
 
 ### Enable phone microphones with HTTPS
 
-Browsers require a secure context for access to the microphone on a phone. Over ordinary LAN HTTP, you can use a microphone on the TV box for live hails. On the TV, go to **Settings → This device**, select the microphone and allow the TV microphone. Capture begins when Comms opens a live link and a provider connects. The TV forgets this permission setting on disconnect. Phone dictation and capture from the phone itself need trusted HTTPS.
+The host can handle both dictation and Live hails on an ordinary HTTP LAN. On the TV open **Settings → This device → Find microphones**, select an input and enable **Share host microphones**. Comms can then choose a shared host microphone. Reloading or disconnecting the TV ends sharing. For the phone’s own microphone, serve the controller over trusted HTTPS.
 
 1. Select the hostname or LAN IP that the phones will use, and set `JOIN_HOST` to it. For a custom DNS name, ensure it resolves to the TV box on the LAN.
 2. Obtain a certificate and private key from a CA trusted by the TV box and all crew devices. The certificate must cover both the name or IP in `JOIN_HOST` and `localhost`, because the kiosk uses `https://localhost:<port>/tv`. For a private CA, configure trust on the host's Chromium and the crew's devices before play.
@@ -111,6 +112,8 @@ To remove the game, desktop entry, and autostart entry while retaining configura
 ```sh
 ~/.local/share/emptyepsilon-tv/app/uninstall.sh
 ```
+
+Sessions and recordings are retained even with `--purge`. Stop the host and back up the whole recordings directory before changing storage devices. [Saved sessions and returning characters](host.md#saved-sessions-and-returning-characters) explains playback, continuation and audio retention.
 
 To also remove the game's configuration, logs, and temporary browser data, append `--purge` to the uninstall command. You can also run `./uninstall.sh` from the extracted archive. Node and the browser remain available for other applications.
 

@@ -28,7 +28,7 @@ function lobby(s, ui) {
     <nav class="launch" aria-label="Mission controls">
       <button data-act="start">${icon('play')} Start mission</button>
       <button data-act="open" data-value="scenario">${icon('mission')}
-        <span><small>Scenario</small>${esc(mission(s).title)}</span>${icon('down')}
+        <span><small>${mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}
       </button>
       <button data-act="open" data-value="settings">${icon('settings')} Settings</button>
     </nav>
@@ -41,7 +41,7 @@ export function tv(s, ui) {
   if (!s.game || s.status === 'lobby') return lobby(s, ui)
   const g = s.game
   const hail = g.hail?.onScreen && g.hail
-  const paused = s.status !== 'running'
+  const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
   return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}">
     ${hail ? `<section class="channel">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
       g.view === 'tactical' ? `<canvas id="tactical-feed" role="img" aria-label="Main tactical radar, north up"></canvas>` : ''}

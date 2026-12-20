@@ -106,6 +106,24 @@ export function tickNPCs(engine, dt) {
   for (const object of [...engine.state.objects]) {
     if (!engine.getObject(object.id)) continue;
     const runtime = engine.npcs.get(object.id);
+    // A picket admitted near the end of a combat scene must also respect
+    // the transition into a ceasefire or a hearing.
+    const windows = engine.scenario.ai?.reinforcements?.acts;
+    if (runtime.retreatAt && (engine.state.time >= runtime.retreatAt ||
+        (windows && !windows.includes(engine.story.act)))) {
+      delete runtime.retreatAt;
+      if (object.relation === 'hostile') {
+        object.relation = 'neutral';
+        object.aggression = 0;
+        engine.setOrder(object.id, 'retreat', 'player');
+        runtime.departAt = engine.state.time + 18;
+        engine.log(`${object.name} breaks off its attack and withdraws.`);
+      }
+    }
+    if (runtime.departAt && engine.state.time >= runtime.departAt && engine.state.hail?.id !== object.id) {
+      engine.removeObject(object.id);
+      continue;
+    }
     if (object.shields < runtime.maxShields && engine.state.time - runtime.lastHit > 7) {
       object.shields = Math.min(runtime.maxShields, object.shields + (object.shieldRegen ?? 0.4) * dt);
     }

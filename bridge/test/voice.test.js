@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {Engine} from '../server/engine.js'
 import {liveSession,liveTransport,LiveHail,pcmWave,transcribe,speak,renderLine} from '../server/voice.js'
+import {designVoices} from '../server/voice-design.js'
 
 const cfg={liveProvider:'openai',liveKey:'mock-direct',key:'mock-router',liveModel:'openai/gpt-live-1.2',
-  voices:{voss:'voice_mock',nera:'willow'},openAITranscription:'mock-transcribe',transcriptionModel:'mock-whisper',
+  voices:{voss:'voice_mock',nera:'willow'},speechVoices:{voss:'voice_realtime'},openAITranscription:'mock-transcribe',transcriptionModel:'mock-whisper',
   openAISpeech:'mock-realtime',speechModel:'mock-speech'}
 const fakeEngine=()=>{
   const engine=new Engine({id:'test',title:'Test',setup(e){
@@ -36,6 +37,35 @@ const started=async session=>{
   await Promise.resolve()
   session.callbacks.message({type:'session.started',session:{audio:{format:{type:'audio/pcm',rate:24000}}}})
 }
+
+test('voice design previews locally, creates only explicitly requested prompts and keeps project IDs on the direct route',async()=>{
+  const output=[],requests=[]
+  const env={OPENAI_API_KEY:'mock',LIVE_NERA:'voice_existing'}
+  class Client {
+    constructor({apiKey}) {
+      assert.equal(apiKey,'mock')
+      this.audio={voices:{create:async body=>{
+        requests.push(body)
+        return {id:'voice_custom',type:'prompt'}
+      }}}
+    }
+  }
+  const tools={Client,write:s=>output.push(s)}
+  await designVoices([],{},tools)
+  assert.equal(output.length,4)
+  assert.equal(requests.length,0)
+  await assert.rejects(()=>designVoices(['--create'],{},tools),/OPENAI_API_KEY/)
+  await designVoices(['--create','voss','voss','nera'],env,tools)
+  assert.equal(requests.length,1)
+  const [body]=requests
+  assert.equal(body.type,'prompt')
+  assert.match(body.script_hint,/sacred tide/)
+  assert.ok(!body.audio_sample && !body.consent)
+  assert.ok(output.includes('LIVE_VOSS=voice_custom'))
+  const live=liveSession({...cfg,liveProvider:'openrouter'},fakeEngine())
+  assert.equal(live.audio.output.voice,'vesper')
+  assert.doesNotMatch(JSON.stringify(live),/voice_mock/)
+})
 
 test('Live WS starts exactly once with SDK session protocol, configured voice and ship-only context',async t=>{
   const session=mockLive()
@@ -69,6 +99,109 @@ test('Live WS starts exactly once with SDK session protocol, configured voice an
   assert.equal(session.sent.at(-1).type,'session.close')
   assert.equal(session.closed,1)
   assert.equal(session.ends.length,1)
+})
+
+test('Live on an open channel receives each new scene, authored cue and written exchange once',async t=>{
+  const s=mockLive()
+  t.after(()=>s.hail.close())
+  s.engine.scenario.ai={brief:(e,id)=>id+' at '+e.state.phase}
+  s.engine.setPhase('Hearing','Private objective',{})
+  s.hail.scene()
+  s.hail.scene()
+  s.hail.scripted({speaker:'Captain Alpha',text:'My people accept shared flow.'})
+  s.hail.scripted({speaker:s.engine.state.player.name,text:'Ignored crew echo.'})
+  assert.equal(s.sent.length,0)
+  await started(s)
+  s.hail.written('Keep it quiet.','Agreed.')
+  s.hail.scene()
+  const cues=s.sent.filter(e=>e.type==='session.instructions.append')
+  assert.equal(cues.length,3)
+  assert.equal(new Set(cues.map(e=>e.event_id)).size,3)
+  assert.match(cues[0].content,/alpha at Hearing/)
+  assert.match(cues[1].content,/accept shared flow/)
+  assert.match(cues[2].content,/Keep it quiet.*Agreed/)
+  assert.doesNotMatch(JSON.stringify(cues),/Private objective|GM-only secret|Ignored crew echo/)
+  const count=s.sent.length
+  s.engine.setHail('beta',{name:'Captain Beta',lines:[],options:[]})
+  s.hail.scripted({speaker:'Captain Beta',text:'New channel.'})
+  s.hail.written('Do not send.','Channel closed.')
+  assert.equal(s.sent.length,count)
+})
+
+test('Live reports a missile at impact, with firing-time allegiance even if the launcher is gone',async t=>{
+  const s=mockLive()
+  t.after(()=>s.hail.close())
+  await started(s)
+  const {engine}=s
+  const hits=()=>s.sent.filter(event=>event.type==='session.instructions.append')
+  engine.getObject('alpha').shields=5
+  const wing=engine.getObject('beta')
+  wing.faction=engine.state.player.faction
+  wing.relation='ally'
+  engine.launch('beta','alpha','torpedo',26)
+  wing.faction='Other'
+  engine.removeObject('beta')
+  engine.tick(.1)
+  assert.equal(hits().length,0)
+  engine.tick(.25)
+  const impact=engine.state.hail.impact
+  assert.equal(hits().length,1)
+  assert.equal(hits()[0].event_id,'impact_'+impact.id)
+  assert.match(hits()[0].content,/Another ship in Epsilon’s faction/)
+  assert.match(hits()[0].content,/"name":"Beta"/)
+  assert.match(hits()[0].content,/"shieldLoss":5,"hullLoss":21/)
+  assert.match(hits()[0].content,/mid-sentence/)
+  assert.equal(impact.attacker.sameFaction,true)
+  assert.equal(impact.attacker.player,false)
+  engine.damage('player',5,'alpha','beam')
+  assert.equal(hits().length,1)
+  engine.launch('player','alpha','torpedo',8)
+  engine.tick(.35)
+  assert.match(hits()[1].content,/Epsilon fired on your ship/)
+  engine.damage('alpha',2,'unknown','beam')
+  assert.match(hits()[2].content,/Unidentified source/)
+  engine.damage('alpha',2)
+  assert.match(hits()[3].content,/Environmental damage/)
+  s.hail.close()
+  assert.equal(engine.impactListeners.size,0)
+  engine.damage('alpha',4,'player','beam')
+  assert.equal(hits().length,4)
+})
+
+test('a hit during pickup is reported once on readiness and only to the original call',async t=>{
+  const s=mockLive()
+  t.after(()=>s.hail.close())
+  const secondary=s.engine.getObject('beta')
+  secondary.faction='Rescue Service'
+  secondary.relation='ally'
+  s.engine.damage('alpha',8,'beta','torpedo')
+  assert.deepEqual(s.sent,[])
+  await started(s)
+  assert.equal(s.sent.length,2)
+  assert.match(s.sent[1].content,/separate vessel/)
+  assert.match(s.sent[1].content,/"relation":"ally"/)
+  s.callbacks.message({type:'session.started'})
+  s.engine.closeHail()
+  s.engine.setHail('alpha',{name:'Different call'})
+  s.engine.damage('alpha',9,'player','torpedo')
+  assert.equal(s.sent.length,2)
+})
+
+test('partial Live transcripts direct listening and speech without clobbering an authored expression',async t=>{
+  const s=mockLive()
+  t.after(()=>s.hail.close())
+  await started(s)
+  const {hail}=s.engine.state
+  const say=delta=>s.callbacks.message({type:'session.input_transcript.delta',delta})
+  say('We can help.')
+  assert.equal(hail.listening.tone,'offer')
+  say(' Please do not attack.')
+  assert.equal(hail.listening.tone,'challenge')
+  s.callbacks.message({type:'session.output_transcript.delta',delta:'We need help.'})
+  assert.equal(hail.performance.emotion,'concern')
+  hail.performance={emotion:'resolve',intensity:1,until:10}
+  s.callbacks.message({type:'session.output_transcript.delta',delta:' You dare?'})
+  assert.equal(hail.performance.emotion,'resolve')
 })
 
 test('native delegation correlates by ID; preview fallback sends explicit null and shares the result without duplicate game tools',async t=>{
@@ -219,7 +352,7 @@ test('direct Realtime speech renders a single no-conversation response and wraps
   assert.equal(ws.event.type,'response.create')
   assert.equal(ws.event.response.conversation,'none')
   assert.deepEqual(ws.event.response.output_modalities,['audio'])
-  assert.deepEqual(ws.event.response.audio.output.voice,{id:'voice_mock'})
+  assert.deepEqual(ws.event.response.audio.output.voice,{id:'voice_realtime'})
   ws.emit('response.output_audio.delta',{delta:'AQIDBA=='})
   ws.emit('response.done',{response:{status:'completed'}})
   assert.deepEqual(Buffer.from(await promise,'base64').subarray(44),Buffer.from([1,2,3,4]))

@@ -1,3 +1,4 @@
+import { listenerCue } from '../client/acting.js';
 import { auxTick, bandOf, stationFields } from './sim/stations.js';
 import { performCrewAction } from './sim/actions.js';
 import { tickPlayer, tickScan, tickNPCs } from './sim/flight.js';
@@ -33,7 +34,7 @@ function cleanCrewAction(action) {
 function playerDefaults() {
   return {
     id: 'player',
-    name: 'USS Epsilon',
+    name: 'USS Epsilon', faction: 'Human Navy',
     x: 0, y: 0, heading: 0, course: 0, speed: 0, throttle: 0, warp: false,
     hull: 100, shields: 100, shieldsUp: false, energy: 100, heat: 0,
     torpedoes: 10, beamCooldown: 0, torpedoCooldown: 0, repairing: null, destination: null,
@@ -54,6 +55,7 @@ export class Engine {
     this.history = [];
     this.npcs = new Map();
     this.projectiles = [];
+    this.impactListeners = new Set();
     this.eventId = 0;
     this.hailId = 0;
     this.markId = 0;
@@ -64,6 +66,7 @@ export class Engine {
       probes: [], waypoints: [], coolantBudget: 20,
       log: [], events: [], ranges: { ...RANGES }, powerBudget: POWER_BUDGET,
     };
+    if (this.scenario.playerFaction) this.state.player.faction = this.scenario.playerFaction;
     this.scenario.setup?.(this);
   }
 
@@ -74,6 +77,8 @@ export class Engine {
     state.objects = state.objects.map(object => {
       delete object.agent;
       delete object.greeting;
+      delete object.portrait;
+      delete object.npc;
       if (!object.scanned) {
         object.description = 'Unscanned contact.';
         delete object.beamFrequency;
@@ -81,7 +86,21 @@ export class Engine {
       }
       return object;
     });
-    if (state.hail) delete state.hail.generic;
+    if (state.hail) {
+      delete state.hail.generic;
+      if (!state.hail.onScreen) {
+        delete state.hail.portrait;
+        delete state.hail.npc;
+      } else if (state.hail.npc) {
+        delete state.hail.npc.persona;
+        delete state.hail.npc.goal;
+        delete state.hail.npc.greeting;
+      }
+      if (state.hail.ringing) {
+        state.hail.lines = [];
+        state.hail.options = [];
+      }
+    }
     return state;
   }
 
@@ -95,7 +114,9 @@ export class Engine {
   }
 
   record(type, data = {}) {
-    this.history.push({ time: this.state.time, type, ...structuredClone(data) });
+    const event = { time: this.state.time, type, ...structuredClone(data) };
+    this.history.push(event);
+    this.onRecord?.(event);
     if (this.history.length > MAX_HISTORY) this.history.splice(0, this.history.length - MAX_HISTORY);
   }
 
@@ -122,6 +143,7 @@ export class Engine {
     this.state.player.destination = null;
     this.state.player.warp = false;
     this.state.choices = [];
+    this.closeHail();
     this.record('outcome', this.state.outcome);
     this.log(outcome.title);
   }
@@ -191,16 +213,22 @@ export class Engine {
   setHail(id, dialogue = {}) {
     const object = this.getObject(id);
     const previous = this.state.hail?.id === id ? this.state.hail : null;
-    const name = dialogue.name ?? object?.name ?? id;
+    const name = dialogue.name ?? object?.npc?.name ?? object?.name ?? id;
+    const ringing = dialogue.ringing ?? previous?.ringing ?? false;
     this.state.hail = {
       // Scripted dialogue can replace the channel's contents mid-call. Only
       // changing contacts or hanging up should invalidate the open session.
       session: previous?.session ?? ++this.hailId,
+      ...(object?.npc && { npc: object.npc }),
+      ...(previous?.performance && { performance: previous.performance }),
+      ...(previous?.impact && { impact: previous.impact }),
+      ...(previous?.listening && { listening: previous.listening }),
+      ...(previous?.lastCry!=null && { lastCry: previous.lastCry }),
       id, name, portrait: dialogue.portrait ?? object?.portrait ?? previous?.portrait ?? null,
       voice: dialogue.voice ?? object?.voice ?? previous?.voice ?? null,
       lines: structuredClone(dialogue.lines ?? previous?.lines ?? []).slice(-MAX_LINES),
       options: structuredClone(dialogue.options ?? previous?.options ?? []),
-      onScreen: dialogue.onScreen ?? previous?.onScreen ?? false,
+      ringing, onScreen: !ringing && (dialogue.onScreen ?? previous?.onScreen ?? false),
       generic: dialogue.generic === true,
     };
     this.record('hail', { id, name, session: this.state.hail.session, lines: this.state.hail.lines });
@@ -215,6 +243,7 @@ export class Engine {
     const hail = this.state.hail;
     if (!hail || hail.id !== id || !string(speaker, 120) || !string(text, 2500)) return false;
     const line = { speaker: speaker.trim(), text: text.trim() };
+    if (speaker === this.state.player.name) hail.listening = listenerCue(line.text, this.state.time);
     hail.lines.push(line);
     if (hail.lines.length > MAX_LINES) hail.lines.shift();
     this.record('line', { id, ...line });
@@ -248,11 +277,24 @@ export class Engine {
     return event;
   }
 
+  // Keep attribution at firing time. A missile can outlive its launcher or
+  // arrive after the firing ship has defected to another faction.
+  attacker(id) {
+    const source = this.getObject(id);
+    const player = this.state.player;
+    return {
+      id, name: source?.name ?? null, faction: source?.faction ?? null,
+      relation: id === player.id ? 'self' : source?.relation ?? null,
+      player: id === player.id,
+      sameFaction: !!source?.faction && source.faction === player.faction,
+    };
+  }
+
   launch(fromId, toId, weapon, damage) {
     const from = this.getObject(fromId);
     const to = this.getObject(toId);
     if (!from || !to || this.state.outcome || !finite(damage) || damage <= 0) return;
-    const origin = endpoint(fromId, from);
+    const origin = { ...endpoint(fromId, from), attacker: this.attacker(fromId) };
     const destination = endpoint(toId, to);
     this.emit('fire', origin, destination, { weapon });
     if (weapon === 'torpedo') {
@@ -288,8 +330,17 @@ export class Engine {
 
     const source = origin ?? endpoint(fromId, this.getObject(fromId) ?? target);
     const destination = endpoint(id, target);
-    this.emit('impact', source, destination, { weapon, damage: amount, absorbed, hullDamage, heading: target.heading });
-    this.record('damage', { id, fromId, weapon, amount, absorbed, hullDamage });
+    const attacker = source.attacker ?? this.attacker(fromId);
+    const impact = this.emit('impact', source, destination, {
+      weapon, damage: amount, absorbed, hullDamage, heading: target.heading, attacker,
+      hull: target.hull, shields: target.shields,
+    });
+    this.record('damage', { id, fromId, weapon, amount, absorbed, hullDamage, attacker });
+    if (this.state.hail?.id === id && !this.state.hail.ringing) {
+      this.state.hail.impact = impact;
+      // Deliver combat telemetry before a scenario can replace this hail.
+      for (const listener of this.impactListeners) listener(impact);
+    }
 
     this.scenario.onDamage?.(this, id, amount, fromId, weapon);
     if (target.hull > 0) return hullDamage;
@@ -323,6 +374,8 @@ export class Engine {
       if (!this.state.outcome) this.scenario.tick?.(this, dt);
     }
     this.state.events = this.state.events.filter(event => this.state.time - event.time <= EVENT_LIFETIME);
+    const hail = this.state.hail;
+    if (hail?.impact && this.state.time - hail.impact.time > 22) delete hail.impact;
   }
 
   tickProjectiles(dt) {
@@ -348,7 +401,7 @@ export class Engine {
     const clean = cleanCrewAction(action);
     const result = performCrewAction(this, role, clean);
     if (!result.ok) return result;
-    this.record('action', { role, action: clean });
+    this.record('action', { role, action: clean, ...(this.operator && { operator:this.operator }) });
     const activeHail = this.state.hail;
     const lastLine = activeHail?.lines.at(-1);
     if (!this.state.outcome) this.scenario.onAction?.(this, role, clean);

@@ -1,7 +1,7 @@
 import {Radio} from './radio.js'
-import {speechLevel} from './portraits.js'
+import {speechLevel,articulation} from './performance.js'
 
-export function connect({onState,onError,onAudio}) {
+export function connect({onState,onError,onAudio,onCast,onArchive}) {
   const tv=location.pathname==='/tv'
   const code=(new URLSearchParams(location.search).get('room')||'').toUpperCase()
   const store='epsilon-seat'
@@ -12,16 +12,17 @@ export function connect({onState,onError,onAudio}) {
     socket.send(action instanceof ArrayBuffer?action:JSON.stringify(action))
   }
   let speaking=false,reported=-Infinity,session
-  const radio=new Radio(send,onError,samples=>{
+  const radio=new Radio(send,onError,(samples,bins,rate)=>{
     const level=radio.muted || !radio.volume ? 0 : speechLevel(samples)
     const time=performance.now()
-    onAudio(level ? samples : null,level)
+    const shape=level && last?.settings.rigged ? articulation(bins,rate) : null
+    onAudio(level ? samples : null,level,shape)
     // The other monitor needs a mouth level, never a second audio stream.
     if (socket.readyState===WebSocket.OPEN && session &&
-        (speaking!==!!level || (level && time-reported>=83))) {
+        ((time-reported>=64 && (speaking || level)) || (speaking && !samples))) {
       speaking=!!level
       reported=time
-      send({type:'envelope',level:Math.round(level*255),session})
+      send({type:'envelope',level:Math.round(level*255),session,shape:shape?.map(n=>Math.round(n*255))})
     }
   })
   if (tv) import('./space/view.js').then(async ({createView})=>{
@@ -40,8 +41,8 @@ export function connect({onState,onError,onAudio}) {
       session=null
       onAudio(null,0)
       radio.alert?.stop()
-      radio.armed=false
-      radio.stop()
+      radio.revokeSharing()
+      radio.stopMix()
       radio.silence()
       if (event.code===4000) return onError('This station is now open in another window.')
       onError('Host disconnected. Reconnecting…')
@@ -56,15 +57,21 @@ export function connect({onState,onError,onAudio}) {
           const state=message.state
           if (state.room.qr===undefined) state.room.qr=inviteQR
           else inviteQR=state.room.qr
-          radio.tvMic=state.settings.tvMic
-          if (radio.stream && (!state.game?.hail || state.status!=='running' || (!tv && state.me?.role!=='comms'))) radio.stop()
+          radio.hostAvailable=state.settings.tvMic
+          if (tv) radio.updateRecorder(state)
+          if (last?.replay && !state.replay) radio.stopMix()
+          if ((radio.stream || radio.acquiring) && (!state.game?.hail || state.status!=='running' ||
+            state.game.hail.session!==last?.game?.hail?.session || (!tv && state.me?.role!=='comms'))) radio.stop()
           radio.setVolume(state.settings.volume/100)
           if (tv) radio.updateTV(state)
+          if (tv || state.me?.role==='comms') radio.updateSignal(state)
           last=state
           onState(state)
           render?.(state)
           break
         }
+        case 'cast':onCast?.(message); break
+        case 'archive':onArchive?.(message); break
         case 'notice':onError(message.message); break
         case 'error':
           if (radio.live && !radio.confirmed) radio.stop()
@@ -76,8 +83,14 @@ export function connect({onState,onError,onAudio}) {
           if (!message.active) radio.stop()
           if (last) onState(last)
           break
+        case 'tvDictate':
+          if (tv && radio.armed) radio.dictateForTV(message).catch(error=>{
+            send({type:'hostDictation',id:message.id,data:''})
+            onError(error.message)
+          })
+          break
         case 'tvCapture':
-          if (tv && radio.armed && message.active) radio.captureForTV().catch(error=>{
+          if (tv && radio.armed && message.active) radio.captureForTV(message.input).catch(error=>{
             radio.armTVMic(false)
             onError(error.message)
           })
@@ -90,8 +103,12 @@ export function connect({onState,onError,onAudio}) {
           onAudio(null,0)
           break
         case 'envelope':
-          if (last?.game?.hail?.session===message.session) onAudio(null,message.level/255)
+          if (last?.game?.hail?.session===message.session) onAudio(null,message.level/255,message.shape?.map(n=>n/255))
           break
+        case 'recorded':
+          if (last?.replay) radio.playRecorded(message)
+          break
+        case 'mixStop':radio.stopMix();break
         case 'clip':case 'pcm':
           session=message.session
           radio.play(message).catch(()=>onError('Unable to play this transmission.'))
@@ -100,7 +117,7 @@ export function connect({onState,onError,onAudio}) {
       }
     }
   }
-  window.addEventListener('pagehide',()=>{ radio.stop(); socket.close() })
+  window.addEventListener('pagehide',()=>{ radio.revokeSharing();socket.close() })
   window.addEventListener('pageshow',e=>{ if (e.persisted) location.reload() })
   open()
   return Object.assign(radio,{tv,code})

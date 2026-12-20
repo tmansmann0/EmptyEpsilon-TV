@@ -13,7 +13,7 @@ const isError=(text)=>packet=>packet.type==='error' && packet.message.includes(t
 async function localHost(t) {
   const config=configuration({
     BIND:'127.0.0.1',LAN_IP:'127.0.0.1',JOIN_HOST:'127.0.0.1',
-    LAN_NAME:'epsilon-test',MDNS:'0',
+    LAN_NAME:'epsilon-test',MDNS:'0',SAVE_DIR:':memory:',
     // These test-only markers verify that configured credentials are not
     // serialized to clients. AI remains disabled; no provider is called.
     OPENROUTER_API_KEY:ROUTER_MARKER,OPENAI_API_KEY:DIRECT_MARKER

@@ -7,7 +7,11 @@ const button = (act, label, value = '', off = false, style = '') =>
   `<button class="btn ${style}" data-act="${act}" data-value="${esc(value)}"${disabled(off)}>${label}</button>`
 
 function choices(items, action) {
-  return items?.length ? `<div class="choices">${items.map((opt, i) => `<button data-act="${action}" data-value="${esc(opt.id)}"><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(opt.label)}${icon('right')}</span></button>`).join('')}</div>` : ''
+  if (!items?.length) return ''
+  const count = action === 'reply' && items.length > 3 ? `<small>/${String(items.length).padStart(2, '0')}</small>` : ''
+  return `<div class="choices">${items.map((opt, i) => `<button data-act="${action}" data-value="${esc(opt.id)}">
+    <b>${String(i + 1).padStart(2, '0')}${count}</b><span>${esc(opt.label)}${icon('right')}</span>
+  </button>`).join('')}</div>`
 }
 
 function toggle(action, label, enabled, symbol) {
@@ -195,26 +199,52 @@ function relay(g, ui) {
   </section>`
 }
 
+function radioContact({hail, objects, player}) {
+  const contact = objects.find(o => o.id === hail.id)
+  const speaker = contact && contact.name === hail.name ? contact.faction : hail.name
+  return `<div class="radio-contact">
+    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : 'Audio only'}</div>
+    <div class="caller">
+      <h2>${esc(contact?.name || hail.name)}</h2>
+      ${contact && speaker ? `<p>${esc(speaker)}</p>` : ''}
+    </div>
+    ${contact ? `<div class="radio-data" data-relation="${esc(contact.relation)}">
+      ${stat('Bearing', bearing(player, contact))}
+      ${stat('Range', km(distance(player, contact)))}
+      ${stat('Relation', esc(contact.relation))}
+    </div>` : ''}
+  </div>`
+}
+
 function comms(s, ui, api) {
   const g = s.game, hail = g.hail
-  if (!hail || ui.relay === hail.id) return relay(g, ui)
+  if (!hail) return relay(g, ui)
+  if (hail.ringing) return `<section class="comms incoming" data-key="incoming-${esc(hail.id)}">
+    ${radioContact(g)}
+    <div class="answers">
+      ${button('answer', icon('volume') + ' Answer audio', 'audio')}
+      ${button('answer', icon('tv') + ' On screen', 'screen')}
+      ${button('hangup', icon('close') + ' Decline')}
+    </div>
+  </section>`
+  if (ui.relay === hail.id) return relay(g, ui)
   const flags = s.scenarios.find(m => m.id === s.selected)?.ai
   const text = s.settings.ai && flags?.text && s.settings.hasKey
   const live = api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey)
   return `<section class="comms" data-key="hail-${esc(hail.id)}">
     <div class="monitor">
-      ${camera(hail)}
+      ${hail.onScreen ? camera(hail) : radioContact(g)}
       ${button('relay', 'Relay ' + icon('right'))}
       <canvas id="signal" width="860" height="76" aria-hidden="true"></canvas>
       <div class="transport">
         ${toggle('screen', 'Screen', hail.onScreen, 'tv')}
-        ${live ? toggle('live', ui.linking ? 'Link…' : s.settings.tvMic ? 'Live · TV mic' : 'Live', api.live, 'mic') : ''}
+        ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
         <button class="btn" data-act="hangup">End hail</button>
       </div>
     </div>
     <div class="dialogue">
       <div class="transcript" role="log">${hail.lines.map(line => `<p><b>${esc(line.speaker)}</b> ${esc(line.text)}</p>`).join('')}</div>
-      <div class="replies">${choices(hail.options, 'reply')}</div>
+      <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply')}</div>
       ${text ? `<form id="say">
         <input type="text" id="message" name="message" required placeholder="${hail.pending ? 'Awaiting reply…' : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">
         ${control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}

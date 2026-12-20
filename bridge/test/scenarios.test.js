@@ -149,7 +149,14 @@ test('deterministic tutorial teaches six stations and finishes without AI', () =
 test('Dawn can reach a negotiated shared-tide ending using real role actions', () => {
   const e = new Engine(dawn);
   assert.equal(e.state.hail.id, 'hearthline');
+  assert.equal(e.state.hail.onScreen, false);
+  assert.equal(e.state.hail.ringing, true);
+  assert.equal(e.snapshot().hail.portrait, undefined);
+  assert.deepEqual(e.snapshot().hail.options, []);
+  act(e, 'comms', { type: 'screen', enabled: true });
   assert.equal(e.state.hail.onScreen, true);
+  assert.equal(e.state.hail.ringing, false);
+  assert.match(e.snapshot().hail.portrait, /sela/);
   act(e, 'captain', { type: 'choose', id: 'protect' });
   hail(e, 'hearthline', 'casualties');
   navigate(e, 'veyra');

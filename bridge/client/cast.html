@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c14">
+  <title>Character studio · EmptyEpsilon TV</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/ui/cast.css">
+  <script type="importmap">{"imports":{"modern-gif":"/gif/index.mjs","modern-palette":"/palette/index.mjs","three":"/three/three.module.js"}}</script>
+  <script type="module" src="/ui/cast.js"></script>
+</head>
+<body>
+  <header>
+    <img src="/assets/title.svg" width="231" alt="EmptyEpsilon TV">
+    <span>Art department</span>
+    <a href="/">Crew lobby <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <div class="heading">
+      <h1>Character studio</h1>
+      <p id="world">The Borrowed Dawn</p>
+    </div>
+    <nav aria-label="Select character">
+      <button data-id="voss" aria-pressed="true"><canvas width="160" height="138"></canvas><span><small>Marshal</small>Ilyr Voss</span></button>
+      <button data-id="nera"><canvas width="160" height="138"></canvas><span><small>Navigator</small>Nera Tal</span></button>
+      <button data-id="sela"><canvas width="160" height="138"></canvas><span><small>Warden</small>Sela Orr</span></button>
+    </nav>
+    <div class="desk">
+      <section aria-label="Model preview">
+        <div id="stage" data-mode="model">
+          <canvas id="model" width="832" height="466" aria-label="Rigged character"></canvas>
+          <canvas id="reference" width="832" height="466" aria-label="Reference pose"></canvas>
+          <input type="range" min="0" max="100" value="50" aria-label="Split reference and rig" id="wipe">
+          <span id="divider"></span>
+          <span id="message" role="status">Loading character…</span>
+        </div>
+        <div class="tools" aria-label="Comparison view">
+          <button data-mode="model" aria-pressed="true">3D rig</button>
+          <button data-mode="split">Compare</button>
+          <button data-mode="reference">Reference</button>
+          <button data-mode="set">Empty set</button>
+        </div>
+        <div class="caption"><span id="count"></span><span>832 × 466 · Unfiltered</span></div>
+      </section>
+      <aside>
+        <div class="row"><h2>Performance</h2><button id="reset">Reset</button></div>
+        <label for="pose">Mouth shape</label>
+        <div id="pose" class="tools">
+          <button data-pose="0" aria-pressed="true">Rest</button>
+          <button data-pose="1">O</button>
+          <button data-pose="2">Ah</button>
+          <button data-pose="3">Ee</button>
+        </div>
+        <label for="emotion">Expression</label>
+        <select id="emotion"></select>
+        <label for="yaw">Head turn <output id="angle">0°</output></label>
+        <input type="range" id="yaw" min="-14" max="14" value="0">
+        <div id="audition">
+          <button id="play" disabled>Play voice</button>
+          <button id="impact" disabled>Impact</button>
+        </div>
+        <button id="listen" aria-pressed="false" disabled>Listening</button>
+        <small id="direction"></small>
+      </aside>
+    </div>
+    <section id="guide">
+      <h2>Art direction</h2>
+      <p id="brief"></p>
+      <div id="palette"></div>
+    </section>
+  </main>
+</body>
+</html>

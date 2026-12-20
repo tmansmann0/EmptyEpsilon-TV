@@ -48,6 +48,16 @@ The critical reveal develops through physical evidence. First Salt records the d
 - **Science** obtains independent regulator readings and identifies the altered atmospheric flow, then performs fresh maintenance scans, verifies the High Reed grounding beacon and resurveyed storm exit, and communicates the strength of the evidence to Captain and Comms.
 - **Communications** negotiates with three named NPCs on the shared viewscreen, requests maintenance authorization, takes responsibility for Tal's signed or anonymous key and maintains the witness relay, coordinates each ferry leg, and secures authorization for the final plan.
 
+### The blue tin
+
+An optional chain links three witnesses. Ask Orr about a nursery tin, hear Voss's account of civilian relief and check the old signal with Tal. The crew can spend a Science probe on a diversion or keep a scarce resource. The small connection between two families can change the escort. It never stands in for independent evidence. The offline and assisted routes use the same [authored choices](../scenarios/diplomacy.js).
+
+### Who controls the scene
+
+The episode reserves the three leads’ routes and standing orders. It also reserves the uncrewed patrols and regulator stations. The GM may add one hostile picket at a time during maintenance, escort or the finale. The host caps its aggression at 60 and sets its base weapon damage to 3. It has to start at least 32 km away, and withdraws after 65 seconds or when the action enters a protected scene. A command to turn a neutral newcomer hostile is subject to the same rules.
+
+Time-critical hails stay available. Each lead receives current scene direction and their own knowledge. Only the director has the full arc. During a live negotiation, scene changes and authored lines reach the voice model, with crew text exchanges marked as already delivered. A captain can perform a radio line or negotiate through a scripted offer. The simulation checks the response before changing a mission flag. A missed decision at the hearing is recorded as abstention. The director cannot sign for the crew or guarantee a win.
+
 ### Resolution conditions and pacing
 
 Public signed evidence requires at least two regulator records, Tal's trust, an authorized and completed final broadcast, at least one restored return circuit and at least two stopped siphons. A protected telemetry arrangement requires all three records, at least two restored circuits and completed verified relay. If Tal was exposed during Last Rain, the protected-telemetry ending explicitly acknowledges that loss and her subsequent sanctuary. Enforcement requires all siphons stopped and the Crown defeated or surrendered. The bargain offers limited emergency passage if its relay is sustained, and records the surrender of the refuge's claim. The evacuation outcome deliberately remains a costly failure of the civic rescue objective. Partial and failed missions have their own reports, reflecting actual restored/isolated collectors and passenger transfers.
@@ -66,5 +76,7 @@ This is a separate deterministic tutorial, using the same engine and controls bu
 6. Captain certifies the crew.
 
 ### Automated checks
+
+[Two end-to-end runs](../test/crew-play.test.js) use all six station handlers across 45 simulated minutes. A coordinated crew saves all 600 evacuees and restores all three return circuits. In the second run an active crew misses two siphons and only transfers 200. Both outcomes remain possible with the optional game master.
 
 `node --test bridge/test/scenarios.test.js` executes the deterministic tutorial through the same actions a phone sends, the 45-minute protected-evidence path, the signed-evidence path and its witness cost, the military shutdown path, the costly evacuation bargain, and a missed-objective failure path. The cooperative playthrough tests the second collector's grounding beacon, the third collector's anonymous key, all three ferry transfers and the final verified transmission. The simulation advances in test time; a physical six-player balance session is still recommended before treating the encounter pacing as finalized.

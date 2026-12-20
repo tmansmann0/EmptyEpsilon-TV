@@ -6,7 +6,7 @@ Host a starship bridge on your Linux TV box. Your crew scans a QR code, picks st
 
 ## Play
 
-Install Node.js 22.12 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
+Install Node.js 22.13 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
 
 ```sh
 ./bridge/linux/install.sh --autostart
@@ -24,7 +24,8 @@ Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsi
 
 - **Bridge Certification** takes about 8–12 minutes and teaches all six stations. You can switch stations and train solo.
 - **The Borrowed Dawn** is an original 45-minute episode. A city is losing its air, an alien marshal controls the skies and a ferry carrying 600 evacuees needs safe passage.
-- Both missions run offline after installation. Optional OpenAI and OpenRouter routes add spoken hails, dialogue, ship decisions and a game master. The admin can co-direct a mission privately. WLED lights can follow alerts, warp and damage.
+- Both missions run offline after installation. **The Borrowed Dawn** includes a recorded dialogue tree. Optional OpenAI and OpenRouter routes add live two-way hails, free-form messages, ship decisions and a game master. The admin can co-direct a mission privately. WLED lights can follow alerts, warp and damage.
+- **Sessions save automatically on the host.** Active microphone audio and both sides of a voice link are kept with the replay without automatic deletion. Recording the whole room requires a separate opt-in on the TV. See [microphones and recording](bridge/docs/host.md#microphones-and-recording).
 
 ![Marshal Voss on the bridge during red alert](bridge/docs/main-screen.webp)
 
@@ -41,11 +42,20 @@ Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsi
 
 ![Landscape Comms station](bridge/docs/comms.webp)
 
+## Meet the cast
+
+From Comms, answer a hail and put it on screen to see the caller. The three leads have 3D facial performances and a switchable GIF version. To see them without starting a mission, visit the [character studio](http://localhost:8080/cast.html) on the running host. Use **Impact**, then watch how the speaker recovers.
+
+![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
+
+Use **Admin → NPC editor** during a mission to design a supporting officer, audition a voice or bring back a captain from the archive. From the lobby, open **Saved sessions** to review the log, replay a call or continue from an earlier decision without changing the original.
+
 ## Guides and development
 
 - [Linux installation, updates, autostart and HTTPS](bridge/docs/linux.md)
 - [Host settings, AI, GM chat, microphones and WLED](bridge/docs/host.md)
 - [Scenario design and research](bridge/docs/design.md) contains story spoilers.
+- [Character style, rigging and performance guide](bridge/docs/style-guide.md)
 - [Original art and voice production](bridge/docs/art.md) and [red alert sound](bridge/docs/red-alert.mp3)
 - [FSR 2 WebGPU port and smoke tests](bridge/tools/fsr2/README.md)
 

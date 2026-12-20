@@ -1,3 +1,6 @@
+import { recordings } from './recordings.js';
+import { diplomacyLines, diplomacyOptions, diplomacyReply, passengerLine, witnessLine } from './diplomacy.js';
+
 const roleVoice = {
   crown: ['Marshal Ilyr Voss', 'voss'],
   lantern: ['Navigator Nera Tal', 'nera'],
@@ -35,8 +38,8 @@ function tell(engine, id, text, options = [], open = false) {
   const old = engine.state.hail?.id === id ? engine.state.hail.lines.filter(item => item.speaker !== engine.getObject(id).name) : [];
   engine.setHail(id, {
     name: speaker, portrait: `/assets/portraits/${voice}.gif`,
-    lines: [...old.slice(-7), line(speaker, text)], options,
-    ...(open ? { onScreen: true } : {}),
+    lines: [...old.slice(-7), { ...line(speaker, text), ...(open && { announcement: true }) }], options,
+    ...(open && engine.state.hail?.id !== id ? { ringing: true } : {}),
   });
 }
 
@@ -79,7 +82,7 @@ function markEvidence(e, id, finding) {
 function addPatrol(e, id, name, x, y, target = 'player') {
   if (e.getObject(id)) return;
   e.addObject({ id, name, kind: 'ship', model: 'patrol', faction: 'Osari blockade', relation: 'hostile', x, y,
-    heading: 180, hull: 48, shields: 20, speed: 1.25, fireRange: 22, damage: 3, aggression: 55,
+    uncrewed: true, heading: 180, hull: 56, shields: 28, speed: 1.45, fireRange: 24, damage: 3.5, aggression: 55,
     order: 'attack', description: 'Uncrewed Osari customs drone. Carries short-range arc emitters.' });
   e.setOrder(id, 'attack', target);
   e.story.activePatrol = id;
@@ -96,7 +99,7 @@ function removePatrol(e) {
 }
 
 function setup(e) {
-  e.story = { act: '', evidence: [], contacts: [], stance: 'investigate', mode: 'tune', tuned: [], isolated: [],
+  e.story = { act: '', evidence: [], contacts: [], diplomacy: {}, stance: 'investigate', mode: 'tune', tuned: [], isolated: [],
     destroyed: [], clampCut: [], permissions: [], collected: 0, leg: 0, escaped: [], publicProof: false,
     protectedProof: false, neraTrust: false, identityExposed: false, warned: false, crownLost: false, rescue: 0, finalChoice: null };
   e.addObject({ id: 'veyra', name: 'Veyra', kind: 'planet', model: 'veyra', faction: 'Cloud Haven Refuge', relation: 'ally', x: 0, y: 77,
@@ -104,15 +107,15 @@ function setup(e) {
   e.addObject({ id: 'hearthline', name: 'Hearthline', kind: 'ship', model: 'hearthline', faction: 'Cloud Haven Refuge', relation: 'ally', x: -21, y: 49,
     hull: 100, shields: 40, order: 'hold', portrait: '/assets/portraits/sela.gif', voice: 'sela',
     description: 'A planetary ferry with 600 civilian passengers. Under command of Warden Sela Orr.',
-    agent: { name: roleVoice.hearthline[0], goal: 'Keep passengers alive and keep the colony supplied with air.', persona: 'Human refuge warden, direct and compassionate under pressure. You have quietly sent ion-rich mist-net runoff to Osari nurseries for years. Answer questions honestly. Help the crew protect and escort civilians. Never invent casualties or maneuver away from the scripted corridor.' } });
+    agent: { name: roleVoice.hearthline[0], goal: 'Keep passengers alive and keep the colony supplied with air.', persona: 'Human refuge warden, direct and compassionate under pressure. You have quietly sent ion-rich mist-net runoff to Osari nurseries for years. A blue-painted return tin from a nursery child still rattles beside your radio. You do not know her name until told. Answer questions honestly. Help the crew protect and escort civilians. The crew may opt into a validated decoy transmitter using a Science probe through scripted dialogue only. Never invent casualties or maneuver away from the scripted corridor.' } });
   e.addObject({ id: 'crown', name: 'Crown of Cinders', kind: 'ship', model: 'crown', faction: 'Osari Tide Guard', relation: 'neutral', x: 23, y: 56,
     hull: 100, shields: 100, aggression: 0, order: 'hold', portrait: '/assets/portraits/voss.gif', voice: 'voss', damage: 5,
     description: 'Heavy Osari command ship. The Tide Guard claims stewardship of the upper atmosphere.',
-    agent: { name: roleVoice.crown[0], goal: 'Secure the Osari nursery fleet’s access to ion-rich water and retain command.', persona: 'Proud, deliberate Osari marshal. Speak in clipped maritime metaphors. Your migratory people depend on ion tides to hatch their young; years of famine have left you fearful. You believe the blockade is lawful leverage. Conceal your deliberate sealing of the return valves unless the crew presents independent evidence. You can accept independently verified shared flow, or surrender under pressure. Do not name future events.' } });
+    agent: { name: roleVoice.crown[0], goal: 'Secure the Osari nursery fleet’s access to ion-rich water and retain command.', persona: 'Proud, deliberate Osari marshal. Speak in clipped maritime metaphors. Your migratory people depend on ion tides to hatch their young; years of famine have left you fearful. You remember nursery children painting the empty Veyran relief tins blue and counting bubbles in their cradle tanks. You can release an old civilian relief squawk through scripted dialogue; Tal must verify it. You believe the blockade is lawful leverage. Conceal your deliberate sealing of the return valves unless the crew presents independent evidence. You can accept independently verified shared flow, or surrender under pressure. Do not name future events.' } });
   e.addObject({ id: 'lantern', name: 'Lantern of Silt', kind: 'ship', model: 'lantern', faction: 'Osari Tide Guard', relation: 'neutral', x: -47, y: 91,
     hull: 78, shields: 40, aggression: 0, order: 'hold', portrait: '/assets/portraits/nera.gif', voice: 'nera',
     description: 'Light Osari navigator’s cutter. Narrow-band transmitter flickers intermittently.',
-    agent: { name: roleVoice.lantern[0], goal: 'Save both peoples and make the shared circuit function again.', persona: 'Cautious, technical, courageous Osari dissident. You have the return-flow records and know the collectors can be reopened. Help the crew find independent scans rather than demanding belief. The marshal can exile you if your name becomes public. Your first priority is getting air and ion water to the two populations.' } });
+    agent: { name: roleVoice.lantern[0], goal: 'Save both peoples and make the shared circuit function again.', persona: 'Cautious, technical, courageous Osari dissident. You once flew relief loads from Veyra. Your niece Enri painted the empty tins blue as a child and now keeps a nursery watch. You have the return-flow records and know the collectors can be reopened. Help the crew find independent scans rather than demanding belief. The old civilian relief squawk can be verified from a scan of your ship via scripted dialogue; an expendable probe could help the civilian escort. The marshal can exile you if your name becomes public. Your first priority is getting air and ion water to the two populations.' } });
   for (const c of collectors) {
     e.addObject({ id: c.id, name: c.name, kind: 'station', model: 'collector', faction: 'Osari Tide Guard', relation: 'neutral',
       x: c.x, y: c.y, hull: 100, shields: 0, order: 'hold', aggression: 0,
@@ -131,6 +134,10 @@ function setup(e) {
 }
 
 function selaOptions(e) {
+  return diplomacyOptions(e, 'hearthline', selaPrimaryOptions(e));
+}
+
+function selaPrimaryOptions(e) {
   if (e.story.act === 'collector' && e.story.collected === 2 && e.story.anonymousRequested &&
       !e.story.permissions.includes('east') && !e.story.isolated.includes('east')) {
     return [option('blind-attest', 'Transmit an anonymous emergency manifest key'), option('manifest', 'Request passenger manifest')];
@@ -140,6 +147,10 @@ function selaOptions(e) {
 }
 
 function vossOptions(e) {
+  return diplomacyOptions(e, 'crown', vossPrimaryOptions(e));
+}
+
+function vossPrimaryOptions(e) {
   if (e.story.act === 'hearing' || e.story.act === 'finale') {
     return [option('show-records', 'Present the scanned return-flow records'), option('shared-water', 'Propose independently monitored flow'), option('withdraw-voss', 'Demand the marshal stand down'), option('offer-bargain', 'Ask the terms of safe passage')];
   }
@@ -156,22 +167,22 @@ function neraOptions(e) {
     }
   }
   if (e.story.act === 'finale' && !e.getObject('crown')) options.push(option('broadcast', 'Relay the evidence directly to the nursery fleet'));
-  return options;
+  return diplomacyOptions(e, 'lantern', options);
 }
 
 function onHail(e, id) {
   if (!(id in roleVoice)) return;
   const first = !contact(e, id);
   markContact(e, id);
-  if (id === 'hearthline') tell(e, id, first ? greetings[id] : 'Hearthline standing by. Tell me how I can help.', selaOptions(e));
-  if (id === 'crown') tell(e, id, first ? greetings[id] : 'You are on a Tide Guard channel. State your position.', vossOptions(e));
-  if (id === 'lantern') tell(e, id, first ? greetings[id] : 'I’m receiving you. We should keep this brief.', neraOptions(e));
+  if (id === 'hearthline') tell(e, id, first ? greetings[id] : recordings.sela.standing, selaOptions(e));
+  if (id === 'crown') tell(e, id, first ? greetings[id] : recordings.voss.channel, vossOptions(e));
+  if (id === 'lantern') tell(e, id, first ? greetings[id] : recordings.nera.standby, neraOptions(e));
 }
 
 function onScan(e, id) {
   if (id === 'veyra') markEvidence(e, id, 'Atmospheric oxygen is being lifted into three active orbital collectors; this is an engineered depletion event.');
   if (id === 'hearthline') markEvidence(e, id, 'Hearthline carries 600 civilians and its auxiliary air recycler is at maximum output.');
-  if (id === 'lantern') markEvidence(e, id, 'Archived maintenance pulses show an unbroken return-flow circuit until the new blockade order.');
+  if (id === 'lantern') markEvidence(e, id, 'Archived maintenance pulses show an unbroken return-flow circuit until the new blockade order. Its transponder waveform matches the old civilian rescue band.');
   const collector = collectors.find(c => c.id === id);
   if (collector) {
     markEvidence(e, id, collector.finding);
@@ -190,7 +201,7 @@ function arrival(e) {
   once(e, 65, () => incoming(e, 'crown', greetings.crown, vossOptions(e)));
   once(e, 145, () => {
     e.log('Civilian ground report · emergency reserves can hold for one orbital tide. All three collectors will reach maximum draw in forty minutes.');
-    incoming(e, 'hearthline', 'We can hold here one tide. The storm shutters are closing. Their collector blockade is the only thing keeping us from breathing.', selaOptions(e));
+    incoming(e, 'hearthline', recordings.sela.storm, selaOptions(e));
   });
   if (storyTime(e) >= e.story.duration) {
     setAct(e, 'investigation', 360, 'II · The missing return', 'Collect independent data before the first collector service window opens.', {
@@ -217,9 +228,9 @@ function arrival(e) {
 function investigation(e) {
   once(e, 120, () => {
     e.log('Science window · the collector return regulators are active now. Each has a distinct record; inspect First Salt, High Reed and Last Rain.');
-    incoming(e, 'lantern', 'Our children hatch in ion-rich water. Your settlers’ mist nets enrich the tide. I can prove the circuit worked before the locks were installed.', neraOptions(e));
+    incoming(e, 'lantern', recordings.nera.hatch, neraOptions(e));
   });
-  once(e, 245, () => incoming(e, 'crown', 'I served on the nursery ships during two lean migrations. I buried fifty children in dry cloth. I will secure our tide, even if your city must be emptied.', vossOptions(e)));
+  once(e, 245, () => incoming(e, 'crown', recordings.voss.dry, vossOptions(e)));
   if (storyTime(e) >= e.story.duration) startCollector(e, 0);
 }
 
@@ -317,11 +328,11 @@ function startCollector(e, index) {
   if (index === 1) {
     e.state.guidance.helm = 'Start within 18 km of High Reed. When its tide polarity inverts, navigate to Tal’s grounding beacon and hold there.';
     e.state.guidance.science = 'Scan High Reed to identify its clamp. At polarity inversion, scan the new grounding beacon before tuning can resume.';
-    incoming(e, 'lantern', 'High Reed is drawing nearly twice the original load. It cannot vent safely through the hull of your ship. I will release a grounding beacon when the polarity flips.', neraOptions(e));
+    incoming(e, 'lantern', recordings.nera.load, neraOptions(e));
   } else if (index === 2) {
     e.state.guidance.comms = 'Last Rain’s guard lock requires a signed key. Expose Tal with her key, or request an anonymous key and arrange Warden Orr’s attestation. The anonymous path needs fresh Last Rain data and a 30-second uninterrupted channel.';
-    incoming(e, 'lantern', 'The marshal has tightened Last Rain’s keys. Mine will work instantly, but it will tell his guard who helped you. Orr can attest an anonymous emergency key if your scans are complete and you can hold a channel.', neraOptions(e));
-  } else incoming(e, 'lantern', `The service window at ${c.name} is open. I can send a key; your beam must cut the clamp before the tuning signal goes through.`, neraOptions(e));
+    incoming(e, 'lantern', recordings.nera.exposure, neraOptions(e));
+  } else incoming(e, 'lantern', recordings.nera.window0, neraOptions(e));
 }
 
 function resultCollector(e, c, result) {
@@ -358,7 +369,7 @@ function collector(e, dt) {
       if (story.attestProgress >= 30) {
         story.permissions.push(c.id);
         story.attesting = false;
-        tell(e, 'hearthline', 'Emergency manifest attested. The guard lock accepted the anonymous key. The navigator’s identity stays sealed.', selaOptions(e));
+        tell(e, 'hearthline', recordings.sela.attested, selaOptions(e), true);
         e.log('Anonymous key verified by a civilian witness. Tal’s record is still protected.');
       }
     }
@@ -383,9 +394,9 @@ function collector(e, dt) {
         e.state.guidance.helm = 'Polarity inverted. Navigate to Tal’s grounding beacon. Hold within 12 km of the beacon to continue the return tuning.';
         e.state.guidance.science = 'Scan the new grounding beacon so the return current can be transferred outside the ship.';
         e.state.guidance.weapons = 'Defend the ship but preserve Tal’s grounding beacon. Your beam clamp operation is already complete.';
-        incoming(e, 'lantern', 'The return gate is open. The surplus is building faster than expected. Move to my grounding beacon and scan it to divert the discharge.', neraOptions(e));
+        incoming(e, 'lantern', recordings.nera.surplus, neraOptions(e));
       } else if (story.collected === 2) {
-        incoming(e, 'crown', story.identityExposed ? 'Navigator Tal’s key is on my records. Your witness has made herself an exile.' : 'Who is carrying the signed orders? Give me the witness and I may yet forgive this interference.', vossOptions(e));
+        incoming(e, 'crown', story.identityExposed ? recordings.voss.exile : recordings.voss.witness, vossOptions(e));
       }
     }
     if (story.calibration >= 100) resultCollector(e, c, 'tuned');
@@ -400,8 +411,8 @@ function collector(e, dt) {
     e.log(protectedShip ? 'Ion crest dispersed across the raised shield grid.' : 'Ion crest struck the ship. Raise shields and reinforce power.');
   });
   once(e, 190, () => {
-    if (story.tuned.includes(c.id)) incoming(e, 'lantern', 'I’m reading oxygen on the return circuit. You have done something the Tide Guard told us was impossible.', neraOptions(e));
-    else if (!story.isolated.includes(c.id) && !(story.collected === 2 && story.attesting)) incoming(e, 'lantern', 'We are losing the service window. Check the scan, maintenance key, clamp, proximity and both power settings. If you cannot reopen it, disable the extractor.', neraOptions(e));
+    if (story.tuned.includes(c.id)) incoming(e, 'lantern', recordings.nera.oxygen, neraOptions(e));
+    else if (!story.isolated.includes(c.id) && !(story.collected === 2 && story.attesting)) incoming(e, 'lantern', recordings.nera.closing, neraOptions(e));
   });
   // Give the crew the remainder of each tide window for repair, diplomacy and moving to the next orbit.
   if (storyTime(e) >= story.duration) {
@@ -439,21 +450,26 @@ function startEscort(e, index) {
     helm: 'Help Science survey the corridor beacon first, then navigate to Hearthline and follow her within 26 km. Reacquire navigation as she moves.',
     weapons: 'Keep shields raised. Intercept uncrewed blockade drones if they threaten the ferry.',
     engineering: `Raise ${route.requirement} to ${route.power}% for this corridor segment. Manage remaining power and repair damage.`,
-    science: 'Scan the corridor beacon before the ferry moves. Survey it directly within range or launch a probe from Science.',
-    comms: 'Hail Warden Orr and signal escort readiness for this segment.',
+    science: 'Scan the corridor beacon before the ferry moves. If it is out of range, ask Comms for a probe.',
+    comms: 'Hail Warden Orr and signal escort readiness. Use Relay to place a probe if Science requests one.',
   });
   if (!e.getObject('hearthline')) {
     lostFerryGuidance(e);
     return;
   }
+  if (story.diplomacy.decoyCalibrated && !story.diplomacy.decoyChoice && index < 2) {
+    e.state.guidance.comms += ' Orr can also authorize the optional rescue-signal decoy before the Ion shoal hunter launches.';
+  }
   if (index === 1) {
-    e.state.guidance.weapons = 'A hardliner drone will target the civilian ferry in the Ion shoal. Intercept the drone while maintaining raised shields.';
-    e.state.guidance.helm = 'Survey the corridor beacon first, then follow Hearthline within 26 km. Help Weapons intercept the drone targeting the ferry.';
-    incoming(e, 'hearthline', 'There is a hardliner picket in this shoal. They say returning their tide has made us traitors. Be ready to intercept if they come directly for us.', selaOptions(e));
+    const decoy = story.diplomacy.decoyChoice === 'deploy';
+    e.state.guidance.weapons = decoy ? 'The rescue-signal decoy will draw the hunter to Epsilon. Shield the ship and keep the drone away from the ferry.'
+      : 'A hardliner drone will target the civilian ferry in the Ion shoal. Intercept the drone while maintaining raised shields.';
+    e.state.guidance.helm = 'Survey the corridor beacon first, then follow Hearthline within 26 km. Help Weapons intercept the drone.';
+    incoming(e, 'hearthline', recordings.sela.picket, selaOptions(e));
   } else if (index === 2) {
     e.state.guidance.science = 'Scan the corridor beacon directly or with a probe, then scan it again after the storm changes the safe path.';
-    incoming(e, 'hearthline', 'The open-water corridor is moving with the storm. We need a fresh scan when the shear shifts. I will wait for your telemetry.', selaOptions(e));
-  } else incoming(e, 'hearthline', `We have a tide shadow through ${route.name}. I cannot risk the civilians on my own. Stay close and I will follow the beacon.`, selaOptions(e));
+    incoming(e, 'hearthline', recordings.sela.corridor, selaOptions(e));
+  } else incoming(e, 'hearthline', recordings.sela.shadow0, selaOptions(e));
 }
 
 function escort(e, dt) {
@@ -482,7 +498,14 @@ function escort(e, dt) {
   }
   once(e, 70, () => {
     if (!ferry) return;
-    if (story.leg === 1) addPatrol(e, `escort-${story.leg}`, 'Hardliner ferry hunter', ferry.x + 16, ferry.y + 12, 'hearthline');
+    if (story.leg === 1) {
+      const decoy = story.diplomacy.decoyChoice === 'deploy';
+      addPatrol(e, `escort-${story.leg}`, 'Hardliner ferry hunter', ferry.x + 16, ferry.y + 12, decoy ? 'player' : 'hearthline');
+      if (decoy) {
+        story.diplomacy.hunterDiverted = true;
+        e.log('The copied rescue signature draws the hardliner hunter toward Epsilon. Hearthline is no longer its target.');
+      }
+    }
     else if (story.tuned.length < 3) addPatrol(e, `escort-${story.leg}`, `Blockade picket · ${story.leg + 1}`, ferry.x + 22, ferry.y + 18);
     else e.log('The returning water circuit is disrupting the blockade drones. This corridor is clear.');
   });
@@ -492,7 +515,7 @@ function escort(e, dt) {
     beacon.scanned = false;
     beacon.description = 'Storm shear has shifted. A fresh scan is required to validate the open-water exit.';
     e.state.guidance.science = 'The storm front has shifted. Scan the corridor beacon again to reopen the route.';
-    incoming(e, 'hearthline', 'The front has moved! We are cutting thrust until Science confirms the new corridor reading.', selaOptions(e));
+    incoming(e, 'hearthline', recordings.sela.front, selaOptions(e));
   });
   once(e, 132, () => removePatrol(e));
   for (const second of [60, 125, 190]) once(e, second, () => {
@@ -521,19 +544,51 @@ function startHearing(e) {
     comms: 'Present the records to Voss, propose monitored flow, and ask Tal about the cost of testimony.',
   });
   e.state.choices = [option('public', 'Publish signed evidence to the entire Osari fleet'), option('protected', 'Offer verified telemetry and protected testimony'), option('force', 'Enforce the blockade shutdown'), option('bargain', 'Accept evacuation and cede the tide')];
-  incoming(e, 'crown', 'I knew the two currents could be joined. I also watched other captains bargain our children’s water away. If I had waited for all your signatures, I might have brought the fleet nothing.', vossOptions(e));
-  once(e, 0, () => e.log('The commander has confirmed he designed the return circuit. Independent scans can establish whether he ordered the closure.'));
+  incoming(e, 'crown', known(e, 'east') ? diplomacyLines.voss.hearing : recordings.voss.currents, vossOptions(e));
+  if (known(e, 'east')) e.log('Science confirms Voss designed the return circuit. His mark is on the Last Rain plate.');
+  else if (e.getObject('east')) e.log('The Last Rain regulator still holds an unread design record. A survey could establish who built the joint.');
+  hearingChoices(e);
+}
+
+function hearingChoices(e) {
+  const crown = e.getObject('crown'), cutter = e.getObject('lantern'), ferry = e.getObject('hearthline');
+  e.state.choices = e.state.choices.filter(({ id }) => {
+    if (id === 'bargain') return crown && ferry;
+    if (id === 'public') return (crown || cutter) && (cutter || e.story.neraTrust);
+    return id === 'force' || crown || cutter;
+  });
+  if (!e.state.choices.some(c => c.id === e.story.finalChoice)) e.story.finalChoice = null;
+  if (!crown || !cutter || !ferry) {
+    e.state.guidance.captain = 'Review the surviving witnesses. Only settlements the crew can still attempt are listed.';
+    e.state.guidance.helm = crown ? 'Maintain a defensive stand-off near Crown of Cinders.' :
+      cutter ? 'Return to Lantern of Silt to prepare a direct transmission.' : 'Locate any active extractors and prepare to disable them.';
+    e.state.guidance.comms = crown ? 'Present the available evidence to Voss.' :
+      cutter ? 'Only Tal can still relay evidence directly to the fleet.' : 'Both Osari transmitters are lost. No settlement can be relayed.';
+  }
 }
 
 function hearing(e) {
-  once(e, 70, () => incoming(e, 'lantern', 'My signature is on the copied orders. If you publish them, my clan will cast me out. I will testify if you ask. Protected telemetry might prove the same thing, if the circuits still work.', neraOptions(e)));
-  once(e, 135, () => incoming(e, 'hearthline', 'I want the city to live, but we can’t spend the next generation at the mercy of one commander. Whatever you do, make sure the arrangement survives him.', selaOptions(e)));
+  once(e, 70, () => incoming(e, 'lantern', witnessLine(e) ?? recordings.nera.signature, neraOptions(e)));
+  once(e, 135, () => incoming(e, 'hearthline', e.story.diplomacy.selaTin || e.story.diplomacy.hunterDiverted ? passengerLine(e) : recordings.sela.arrangement, selaOptions(e)));
   if (storyTime(e) >= e.story.duration) startFinale(e);
 }
 
 function startFinale(e) {
   const story = e.story;
-  story.finalChoice ??= 'protected';
+  if (!story.finalChoice) {
+    // Silence never authorizes a settlement or the use of force.
+    story.finalChoice = 'abstain';
+    setAct(e, 'finale', 300, 'VI · The borrowed dawn', 'The hearing closed without a mandate. Hold the line until the tide crests.', {
+      captain: 'No settlement was authorized. Protect surviving contacts and preserve what you restored.',
+      helm: 'Remain clear of active extractors. Stay within rescue range of surviving allies.',
+      weapons: 'Keep shields ready for the final tide. Protect the surviving ships.',
+      engineering: 'Maintain Shields at 105% or higher and repair damaged systems.',
+      science: 'Recover any remaining regulator records before the tide closes.',
+      comms: 'Check in with the survivors. The hearing is closed.',
+    });
+    e.log('The hearing closed without a captain’s decision. Existing repairs and rescues still count.');
+    return;
+  }
   story.finalHold = 0;
   story.authorized = false;
   const choice = story.finalChoice;
@@ -568,7 +623,26 @@ function startFinale(e) {
       if (obj) obj.relation = 'hostile';
     }
   }
-  incoming(e, 'crown', choice === 'force' ? 'Come then. My ship will hold the tide until I cannot.' : 'Make your case before the final crest. My nursery fleet has begun to listen.', vossOptions(e));
+  incoming(e, 'crown', choice === 'force' ? recordings.voss.force : recordings.voss.listen, vossOptions(e));
+  relayStatus(e);
+}
+
+function relayStatus(e) {
+  const s = e.story;
+  if (s.finalChoice === 'force' || s.finalChoice === 'abstain' || s.finalHold >= 100) return;
+  const crown = e.getObject('crown'), cutter = e.getObject('lantern');
+  const lost = s.finalChoice === 'bargain' ? (!e.getObject('hearthline') || (!crown && !s.authorized)) :
+    (!s.authorized && ((!crown && !cutter) || (s.finalChoice === 'public' && !cutter && !s.neraTrust)));
+  if (lost) {
+    s.relayLost = true;
+    s.objective = 'The chosen settlement can no longer be completed. Defend the surviving ships through the final crest.';
+    e.state.guidance.comms = 'The required witness or transmitter is lost. Account for the survivors.';
+    e.state.guidance.helm = 'Maintain a defensive position near surviving allies.';
+    e.log('Emergency channel unavailable. Existing repairs and transfers will determine the outcome.');
+  } else if (!cutter && s.finalChoice !== 'bargain') {
+    s.objective = 'Hold within 25 km of Veyra to relay the verified evidence. Lantern is lost.';
+    e.state.guidance.helm = 'Navigate to Veyra. Hold within 25 km and drop warp.';
+  } else if (!crown && !s.authorized) e.state.guidance.comms = 'Hail Lantern of Silt and ask Tal to relay the evidence to the fleet.';
 }
 
 function finale(e, dt) {
@@ -583,7 +657,7 @@ function finale(e, dt) {
       crown.relation = 'neutral';
       crown.aggression = 0;
       e.setOrder('crown', 'hold');
-      incoming(e, 'crown', 'My guard has cut my tubes. The collector orders are yours. May your promises outlive my command.', []);
+      incoming(e, 'crown', recordings.voss.surrender, []);
     }
     for (const c of collectors) {
       const obj = e.getObject(c.id);
@@ -595,7 +669,7 @@ function finale(e, dt) {
     story.finalHold = Math.min(100, story.finalHold + dt * 100 / 125);
   }
   once(e, 48, () => {
-    if (choice !== 'force' && choice !== 'bargain' && story.tuned.length < 3) {
+    if (['public', 'protected'].includes(choice) && story.tuned.length < 3) {
       const p = e.getObject(anchor);
       if (p) addPatrol(e, 'last-patrol', 'Hardliner relay drone', p.x + 18, p.y + 20);
     }
@@ -620,7 +694,7 @@ function conclude(e) {
   const escorted = s.escaped.length;
   const choice = s.finalChoice;
   const rescue = escorted * 200;
-  const report = ` ${repaired}/3 return circuits restored; ${stopped}/3 siphons stopped; ${rescue}/600 ferry passengers transferred in safety.`;
+  const report = ` ${repaired}/3 return circuits restored. ${stopped}/3 siphons stopped. ${rescue}/600 ferry passengers transferred in safety.${ferry ? '' : ' Hearthline was lost. The remaining emergency capsules are still calling for rescue.'}${s.diplomacy.hunterDiverted ? ' The crew spent a Science probe to draw the hunter away from the civilian ferry.' : ''}`;
   if (choice === 'public' && s.finalHold >= 100 && evidence >= 2 && s.publicProof && s.neraTrust && repaired >= 1 && stopped >= 2) {
     const command = s.crownLost ? 'The Osari fleet verifies the signed orders and repudiates Voss’s blockade after his command ship was lost.' : 'The Osari fleet verifies the signed orders and removes Voss from command.';
     const witness = e.getObject('lantern') ? 'Nera cannot return to her clan; she accepts a berth with the refuge.' : 'Tal’s testimony survives in the records, but her cutter was lost.';
@@ -659,11 +733,15 @@ function onDamage(e, id, damage, fromId, weapon) {
   }
   if (id === 'crown' && e.story.act !== 'finale' && !e.story.warned) {
     e.story.warned = true;
-    incoming(e, 'crown', 'Your weapons have cast your judgment before your testimony. I am recording this for every nursery captain.', vossOptions(e));
+    incoming(e, 'crown', recordings.voss.judgment, vossOptions(e));
   }
 }
 
 function onDestroy(e, id) {
+  if (Object.hasOwn(roleVoice, id)) {
+    if (e.story.act === 'hearing') hearingChoices(e);
+    if (e.story.act === 'finale' && !e.story.relayLost) relayStatus(e);
+  }
   if (collectors.some(c => c.id === id)) {
     if (!e.story.destroyed.includes(id)) e.story.destroyed.push(id);
     e.story.tuned = e.story.tuned.filter(key => key !== id);
@@ -715,84 +793,90 @@ function onAction(e, role, action) {
   const id = e.state.hail?.id;
   if (!(id in roleVoice)) {
     const object = e.getObject(id);
-    if (object) e.addLine(id, object.name, action.id === 'identity' ? object.description : `Hull integrity ${Math.round(object.hull)}%.`);
+    if (object) e.addLine(id, object.npc?.name ?? object.name, action.id === 'identity' ? object.description : `Hull integrity ${Math.round(object.hull)}%.`);
     return;
   }
   markContact(e, id);
+  const mainOptions = { hearthline: selaOptions, lantern: neraOptions, crown: vossOptions }[id];
+  const diplomatic = diplomacyReply(e, id, action.id, () => mainOptions(e));
+  if (diplomatic) {
+    tell(e, id, diplomatic.text, diplomatic.options);
+    return;
+  }
   if (id === 'hearthline') {
     let response;
-    if (action.id === 'casualties') response = 'Eighteen thousand in the city. Six hundred aboard this ferry. The shelters can hold one tide, perhaps less.';
+    if (action.id === 'casualties') response = recordings.sela.casualties;
     if (action.id === 'blind-attest' && story.act === 'collector' && story.collected === 2 && story.anonymousRequested) {
       if (collectors.every(c => known(e, c.id)) && e.getObject('east')?.scanned) {
         story.attesting = true;
         story.attestProgress = 0;
         story.attestSession = e.state.hail.session;
-        response = 'I’m attesting the emergency manifest as a civilian witness. Keep this channel open and Sensors at 105% or higher for thirty seconds. You can use other bridge stations during the transmission.';
-      } else response = 'We need the three independent regulator readings and a fresh scan of Last Rain before my manifest can authenticate a blind key.';
+        response = recordings.sela.attest;
+      } else response = recordings.sela.missing;
     }
-    if (action.id === 'manifest') response = 'Every family has been logged. I will keep the manifest open and tell you which corridor transfers succeeded.';
-    if (action.id === 'mistnets') response = 'Our mist nets enriched the upper atmosphere. We sent the runoff to Osari nurseries during their lean migrations. Their marshal knows that.';
-    if (action.id === 'escort-clear') { story.escortReady = true; response = 'Escort acknowledged. Scan the corridor beacon, keep your shields raised, and stay with us.'; }
+    if (action.id === 'manifest') response = recordings.sela.manifest;
+    if (action.id === 'mistnets') response = recordings.sela.mistnets;
+    if (action.id === 'escort-clear') { story.escortReady = true; response = recordings.sela.escort; }
     if (response) tell(e, id, response, selaOptions(e));
   }
   if (id === 'lantern') {
     let response;
-    if (action.id === 'nera-records') response = 'I copied three regulator logs. The western one records the lock; the northern one the surplus; the eastern one the designer. Verify those readings with your instruments.';
+    if (action.id === 'nera-records') response = recordings.nera.records;
     if (action.id === 'protect-nera') {
       story.neraTrust = true;
-      response = 'Then I will stand beside your findings. My signature authenticates the orders, but my people must see the independent readings too.';
+      response = recordings.nera.trust;
     }
     if (action.id === 'signed-key' && story.act === 'collector' && story.collected === 2) {
       if (!story.permissions.includes('east')) story.permissions.push('east');
       story.identityExposed = true;
       story.neraTrust = true;
       story.attesting = false;
-      response = 'My key is public. Whatever they call me after today, I will have done what I could to keep our children alive.';
+      response = recordings.nera.publicKey;
       e.log('Tal’s signed key has unsealed Last Rain and identified her to the Tide Guard. Her testimony can no longer be anonymous.');
     }
     if (action.id === 'anonymous-key' && story.act === 'collector' && story.collected === 2) {
       story.anonymousRequested = true;
-      response = 'Hail Warden Orr. Ask her to attest a blind manifest key after Science obtains all three regulator readings and the fresh Last Rain scan.';
+      response = recordings.nera.blind;
     }
     if (action.id === 'authorize' && story.act === 'collector') {
       const c = collectors[story.collected];
       if (!story.permissions.includes(c.id)) story.permissions.push(c.id);
-      response = `Maintenance key accepted for ${c.name}. Once the beam cuts the clamp, hold steady and route the sensor signal into the open gate.`;
+      response = recordings.nera[`maintenance${story.collected}`];
     }
     if (action.id === 'broadcast' && story.act === 'finale' && !e.getObject('crown')) {
       story.publicProof = collectors.filter(c => known(e, c.id)).length >= 2 && story.neraTrust;
       story.protectedProof = collectors.every(c => known(e, c.id)) && story.tuned.length >= 2;
       story.authorized = (story.finalChoice === 'public' && story.publicProof) || (story.finalChoice === 'protected' && story.protectedProof);
-      response = story.authorized ? 'I will relay the confirmed evidence directly to the nursery captains. Hold the signal through the crest.'
-        : story.finalChoice === 'public' ? 'We need at least two independently scanned regulators and my consent to signed testimony.'
-        : story.finalChoice === 'protected' ? 'The fleet needs all three readings and at least two working circuits before accepting protected telemetry.'
-        : 'The captain chose a different final plan. The evidence relay cannot authorize that operation.';
+      response = story.authorized ? recordings.nera.relay
+        : story.finalChoice === 'public' ? recordings.nera.scans
+        : story.finalChoice === 'protected' ? recordings.nera.incomplete
+        : recordings.nera.different;
     }
     if (response) tell(e, id, response, neraOptions(e));
   }
   if (id === 'crown') {
     let response;
-    if (action.id === 'osari-claim') response = 'Our young take their first breath in charged nursery water. The upper tide is a common inheritance, older than either your refuge or my rank.';
-    if (action.id === 'desist') response = 'I will lift the lock when I have a durable pledge that our nurseries will survive.';
+    if (action.id === 'osari-claim') response = recordings.voss.claim;
+    if (action.id === 'desist') response = recordings.voss.pledge;
     if (action.id === 'offer-bargain') {
-      response = 'Your ferry may leave under my seal. The city must evacuate and surrender the mist nets. This is the only bargain I can make without proof of another source.';
+      response = recordings.voss.bargain;
       if (story.act === 'finale' && story.finalChoice === 'bargain') story.authorized = true;
     }
     if (action.id === 'show-records') {
       const records = collectors.filter(c => known(e, c.id)).length;
       story.publicProof = records >= 2 && story.neraTrust;
-      response = story.publicProof ? 'Those regulator signatures are authentic. I cannot deny your measurements. Send your testimony on an open channel if you dare.'
-        : records < 2 ? 'A claim and a partial record are too easily forged. Bring at least two independent collector readings.'
-        : e.getObject('lantern') ? 'The signatures are authentic, but signed testimony requires the witness’s consent. Ask Tal to stand beside your findings.'
-        : 'The signatures are authentic, but the witness’s cutter was lost before her consent was secured.';
+      response = story.publicProof ? recordings.voss.authentic
+        : records < 2 ? recordings.voss.partial
+        : e.getObject('lantern') ? recordings.voss.consent
+        : recordings.voss.lost;
       if (story.act === 'finale' && story.finalChoice === 'public' && story.publicProof) story.authorized = true;
     }
     if (action.id === 'shared-water') {
       story.protectedProof = collectors.every(c => known(e, c.id)) && story.tuned.length >= 2;
-      response = story.protectedProof ? 'Your readings agree with the nursery tanks. Hold the return signal while my captains verify the flow. I will open the orders to joint stewardship.' : 'Show me a working return. Two tuned collectors and all three regulator readings can establish the case.';
+      response = story.protectedProof ? recordings.voss.stewardship : recordings.voss.proof;
       if (story.act === 'finale' && story.finalChoice === 'protected' && story.protectedProof) story.authorized = true;
     }
-    if (action.id === 'withdraw-voss') response = 'I stand for the fleet. You will require either proof or a ship that can take my guard away from me.';
+    if (action.id === 'withdraw-voss') response = recordings.voss.stand;
     if (response) tell(e, id, response, vossOptions(e));
   }
 }
@@ -818,7 +902,7 @@ function updateStatus(e) {
   if (s.act === 'hearing' || (s.act === 'finale' && ['public','protected'].includes(s.finalChoice))) {
     detail += ` · ${collectors.filter(c => known(e,c.id)).length}/3 regulator records · Tal’s consent ${s.neraTrust ? '✓' : '—'}`;
   }
-  if (s.act === 'finale' && s.finalChoice !== 'force') detail += ` · ${s.authorized ? 'Relay authorized' : 'Awaiting comms authorization'} · Relay ${Math.floor(s.finalHold)}%`;
+  if (s.act === 'finale' && !['force', 'abstain'].includes(s.finalChoice) && !s.relayLost) detail += ` · ${s.authorized ? 'Relay authorized' : 'Awaiting comms authorization'} · Relay ${Math.floor(s.finalHold)}%`;
   e.state.objective = `${s.objective} ${detail}.`;
 }
 
@@ -832,8 +916,27 @@ function tick(e, dt) {
 export default {
   id: 'dawn', title: 'The Borrowed Dawn', description: 'Veyra is running out of air. An alien commander demands its sacred tides, and an unlikely witness knows how both peoples might survive.', duration: '45–50 min',
   ai: {
-    text: true, gm: true, ships: true, voice: true, duplex: true, assist: false,
+    text: true, gm: true, ships: true, decisions: true, voice: true, duplex: true, assist: false,
     anchored: ['hearthline', 'lantern'],
+    scriptedOrders: ['hearthline', 'lantern', 'crown'],
+    reinforcements: { acts: ['collector', 'escort', 'finale'], count: 1, damage: 3, aggression: 60, seconds: 65 },
+    requiredHail(e, id) {
+      const { act } = e.story;
+      return (act === 'collector' && ['lantern', 'hearthline'].includes(id)) ||
+        (act === 'escort' && id === 'hearthline') ||
+        (['hearing', 'finale'].includes(act) && Object.hasOwn(roleVoice, id));
+    },
+    brief(e, id) {
+      const stage = {
+        arrival: 'The blockade is at a standstill. Make the immediate human or nursery cost concrete. No ultimatum has expired.',
+        investigation: 'Independent surveys are underway. Speak from your own duty and the records already raised in this conversation.',
+        collector: 'A maintenance window is open. Keep exchanges brief. Acknowledge only operations the ship has actually completed.',
+        escort: 'The ferry is crossing a dangerous corridor. Give clear reports and leave time for the crew to coordinate.',
+        hearing: 'The emergency hearing is in progress. Explain the cost to your own people, then listen. The captain decides.',
+        finale: 'The last tide has arrived. React to the crew’s chosen course. Do not announce a settlement before the fleet verifies it.',
+      }[e.story.act];
+      return stage + (Object.hasOwn(roleVoice, id) ? ' Your route and standing orders belong to this scene. Resolve offers through the current dialogue options.' : '');
+    },
     protected: ['hearthline', 'lantern', 'west', 'north', 'east', 'crown'],
     acts: {
       arrival: 'Open with an intimate emergency, then widen to a territorial dispute. Sela speaks for endangered people rather than statistics alone; Voss presents an apparently reasonable ultimatum. Let the crew choose how to enter. Probe or bargain without opening war automatically. An early hostile decision should have a plausible diplomatic cost.',
@@ -843,7 +946,7 @@ export default {
       hearing: 'Slow the pace for the moral climax. Voss admits the shared-circuit design while defending the lock as a means of survival. Tal offers her testimony and articulates the personal risk. Sela wants durable stewardship. Give each plan a coherent benefit and price. Do not preach the correct choice, steer the captain, manufacture evidence or erase earlier failures.',
       finale: 'Pay off the choice actually made: public signed evidence, protected telemetry, enforced shutdown, or the evacuation bargain. The tide crest is the clock; actors can respond to sustained verification, combat and escort. The final decision belongs to the players and can fail. Reflect real scans, return circuits, transfers and signatures. Do not guarantee success or override the scripted verdict. Allow a short, earned character reaction after resolution if the host permits it.',
     },
-    prompt: `You are the dramatic game master of The Borrowed Dawn, an original science-fiction episode. The scripted tide windows are authoritative. Play the people and atmosphere around the crew's decisions. The Osari are amphibious migratory people with faceted blue crests and colored cheek fins. Voss blockades Veyra to protect nursery ion-water reserves; Sela shelters 18,000 migrants; navigator Nera can substantiate a shared-flow solution. Do not disclose secret evidence before relevant scans or confessions. Track previously revealed facts from history. Keep character dialogue brief and playable; tension should arise from intelligible demands and competing loyalties. Each event should create one useful opportunity for a station, such as a scan, protective maneuver, beam interception, power tradeoff, or diplomacy. When players seek clarification, answer from established facts without supplying unearned solutions; reflect achievements and losses honestly. Do not force a preferred moral outcome. The crew may negotiate, expose the orders, forcibly disable the blockade, or accept the evacuation bargain. The scripted scenario handles time windows, milestones and outcomes. Never replace scripted NPCs, destroy civilians, change collector health or positions, or invent a victory or failure. If adapting threats, use uncrewed minor patrols with constrained damage and finite retreat times. Do not interfere with a current hail or contradict established ship goals. The player must retain control of every decision.`,
+    prompt: `You are the dramatic game master of The Borrowed Dawn, an original science-fiction episode. The scripted tide windows are authoritative. Play the people and atmosphere around the crew's decisions. The Osari are amphibious migratory people with faceted blue crests and colored cheek fins. Voss blockades Veyra to protect nursery ion-water reserves; Sela shelters 18,000 migrants; navigator Nera can substantiate a shared-flow solution. Do not disclose secret evidence before relevant scans or confessions. Track previously revealed facts from history. Keep character dialogue brief and playable; tension should arise from intelligible demands and competing loyalties. Each event should create one useful opportunity for a station, such as a scan, protective maneuver, beam interception, power tradeoff, or diplomacy. When players seek clarification, answer from established facts without supplying unearned solutions; reflect achievements and losses honestly. Do not force a preferred moral outcome. The crew may negotiate, expose the orders, forcibly disable the blockade, or accept the evacuation bargain. The scripted scenario handles time windows, milestones and outcomes. Never replace scripted NPCs, destroy civilians, change collector health or positions, or invent a victory or failure. Keep the arrival, investigation and hearing free of additional combat. During maintenance, escort or the finale you may introduce one lightly armed hostile picket at a time. It can be hailed and must break off after 65 seconds. The scripted patrol drones have no crew. Do not interfere with a current hail or contradict established ship goals. The player must retain control of every decision.`,
   },
   greetings, setup, tick, onAction, onHail, onScan, onDamage, onDestroy,
 };
