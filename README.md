@@ -6,7 +6,9 @@ Host a starship bridge on your Linux TV box. Your crew scans a QR code, picks st
 
 ## Play
 
-Install Node.js 22.13 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
+For a TV box with Chromium, the [offline install](bridge/docs/linux.md#install-from-the-offline-archive) bundles Node and the game dependencies for both x86-64 and ARM64 Linux. Build it on another computer with `./bridge/linux/build.sh --offline` and transfer the archive to your TV box.
+
+For a source install, use Node.js 22.13 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
 
 ```sh
 ./bridge/linux/install.sh --autostart

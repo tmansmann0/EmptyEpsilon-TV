@@ -14,19 +14,30 @@ esac
 [[ $# -le 1 ]] || fail 'Expected at most one option.'
 [[ "$(uname -s)" == Linux ]] || fail 'Run this installer on your Linux TV box.'
 case "$(uname -m)" in
-    x86_64|aarch64|arm64) ;;
+    x86_64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
     *) fail 'This bundle supports amd64 and arm64 Linux.' ;;
 esac
 [[ "$(id -u)" != 0 ]] || fail 'Run this installer as the desktop user.'
 
-for program in node npm flock; do
-    command -v "$program" >/dev/null || fail "Install $program and make it available on PATH."
-done
-node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 13) ? 0 : 1)' ||
-    fail 'Node.js 22.13 or newer is required.'
-node_bin="$(command -v node)"
-flock_bin="$(command -v flock)"
-npm_bin="$(command -v npm)"
+flock_bin="$(command -v flock)" || fail 'Install flock from util-linux.'
+offline=false
+if [[ -d "$here/runtime" ]]; then
+    offline=true
+    runtime="$here/runtime/$arch"
+    node_bin="$runtime/node"
+    [[ -x "$node_bin" && -f "$runtime/LICENSE" && -d "$here/app/node_modules" ]] ||
+        fail 'Incomplete offline bundle. Extract the whole archive on a Linux filesystem.'
+else
+    node_bin="$(command -v node)" || fail 'Install Node.js 22.13 or newer, or use the offline package.'
+    npm_bin="$(command -v npm)" || fail 'Install npm or use the offline package.'
+fi
+if ! "$node_bin" -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 13) ? 0 : 1)'; then
+    if [[ "$offline" == true ]]; then
+        fail 'Could not run bundled Node. Check libatomic1 and libstdc++6, and extract on a Linux filesystem that allows executables.'
+    fi
+    fail 'A working Node.js 22.13 or newer is required.'
+fi
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}/emptyepsilon-tv"
 config="${XDG_CONFIG_HOME:-$HOME/.config}/emptyepsilon-tv"
@@ -52,7 +63,7 @@ fi
 # If the user has already configured an alternate executable, check that too.
 browser_found=false
 if [[ -f "$config/.env" ]]; then
-    configured_browser="$(node --env-file="$config/.env" -p 'process.env.CHROMIUM_BIN || ""')"
+    configured_browser="$("$node_bin" --env-file="$config/.env" -p 'process.env.CHROMIUM_BIN || ""')"
 else
     configured_browser="${CHROMIUM_BIN:-}"
 fi
@@ -88,7 +99,19 @@ cp -R -- "$source_app/client" "$source_app/server" "$source_app/scenarios" "$sta
 cp -- "$source_app/package.json" "$source_app/package-lock.json" "$stage/app/"
 cp -- "$here/launch.mjs" "$here/uninstall.sh" "$icon" "$license" "$stage/app/"
 cd -- "$stage/app"
-"$npm_bin" ci --omit=dev --no-audit --no-fund
+if [[ "$offline" == true ]]; then
+    cp -R -- "$source_app/node_modules" ./
+    cp -R -- "$runtime" runtime
+    node_bin="$data/app/runtime/node"
+    verify_node="$stage/app/runtime/node"
+else
+    "$npm_bin" ci --omit=dev --ignore-scripts --no-audit --no-fund
+    verify_node="$node_bin"
+fi
+# Check the actual SQLite binding and application imports before replacing
+# an existing installation. Importing main.js does not start a server.
+"$verify_node" --input-type=module -e 'await import("./server/main.js")' ||
+    fail 'Game modules could not load. Check the runtime and extract the full archive.'
 cd -- "$data"
 
 # %q produces safe Bash literals for absolute paths (including spaces).

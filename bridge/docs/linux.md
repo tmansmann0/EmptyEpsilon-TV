@@ -5,20 +5,34 @@ The TV box runs the game server and a fullscreen Chromium display. Crew members 
 ## Requirements
 
 - An amd64 (x86-64) or arm64 (AArch64) TV box running a 64-bit Debian or Ubuntu desktop. Raspberry Pi OS 64-bit with a desktop also fits these requirements.
-- Node.js 22.13 or newer with npm. Check both with `node --version` and `npm --version`. If your distribution ships an older Node, install a current supported Node release for your CPU from [nodejs.org](https://nodejs.org/en/download).
 - Chromium or Google Chrome, with functioning graphics acceleration and the system audio output set to the TV or speakers.
-- Bash and `flock` from the `util-linux` package. An internet connection to install the dependencies.
+- Bash, tar, xz and the `flock` utility. Debian includes `flock` in `util-linux`.
+- The offline runtime uses the system C++ and atomic libraries (`libstdc++6` and `libatomic1` on Debian and Ubuntu).
+- The smaller archive and a source install additionally require internet access, Node.js 22.13 or newer and npm. Check both with `node --version` and `npm --version`. If your distribution ships an older Node, use the offline archive or install a supported release from [nodejs.org](https://nodejs.org/en/download).
 
 On Debian, these commands install Chromium and the supporting packages.
 
 ```sh
 sudo apt update
-sudo apt install chromium util-linux ca-certificates
+sudo apt install chromium util-linux xz-utils ca-certificates libstdc++6 libatomic1
 ```
 
-On Ubuntu, use its Chromium package (`sudo apt install chromium-browser util-linux ca-certificates`) or an existing Chrome installation. The game itself is installed as your regular desktop user, without sudo.
+On Ubuntu, use its Chromium package (`sudo apt install chromium-browser util-linux xz-utils ca-certificates libstdc++6 libatomic1`) or an existing Chrome installation. Install the game as your regular desktop user, without sudo.
 
-## Install once, then open from the application menu
+## Install from the offline archive
+
+Once the browser and system utilities are present, you can disconnect from the internet. Copy the `.tar.xz` archive and its `.sha256` file to a Linux directory on the TV box. In that directory, check the transfer, extract the game and install it.
+
+```sh
+sha256sum -c EmptyEpsilon-TV-0.1.0-linux-offline.tar.xz.sha256
+tar -xJf EmptyEpsilon-TV-0.1.0-linux-offline.tar.xz
+cd EmptyEpsilon-TV-0.1.0-linux-offline
+./install.sh --autostart
+```
+
+Open **EmptyEpsilon TV** in the desktop menu. The installer picks the runtime for your CPU, verifies the game modules and installs them in your account. System Node and npm settings stay unchanged. You can move the extracted folder off the box after installation. The launcher uses the private runtime under `~/.local/share/emptyepsilon-tv/app/runtime/`. Update this runtime with the game by installing a newer archive. If you prefer the system package manager to handle Node updates, use the smaller archive.
+
+## Install from source
 
 For a manual launch from the desktop menu, run the installer from the repository root.
 
@@ -50,7 +64,17 @@ You can build the archive from the repository root on any computer with Node and
 ./bridge/linux/build.sh
 ```
 
-The script creates `bridge/dist/EmptyEpsilon-TV-<version>-linux.tar.gz`. You can pass a different output directory as its only argument. The archive works on both supported CPU architectures because npm installs dependencies on the destination box. It contains no credentials or host configuration.
+The script creates `bridge/dist/EmptyEpsilon-TV-<version>-linux.tar.gz` and a companion checksum. The archive works on both supported CPU architectures because npm installs dependencies on the destination box. It contains no credentials or host configuration.
+
+To build the offline archive on a Mac or Linux machine, install npm, curl and xz on the build computer and run the offline build.
+
+```sh
+./bridge/linux/build.sh --offline
+```
+
+This build installs the locked JavaScript dependencies in a clean staging directory. It verifies both official [Node 26.15.1 LTS archives](https://nodejs.org/en/blog/release/v26.15.1) against pinned checksums and packages the runners and their licenses. Set `NODE_ARCHIVES` to a directory containing the two original Linux `.tar.xz` downloads to reuse them. Both builds accept an output directory as the final argument. Follow [the offline instructions](#install-from-the-offline-archive) for the larger package.
+
+### Install from the smaller archive
 
 Transfer the archive to the TV box. Run these commands from the download directory to extract and install it.
 
@@ -69,6 +93,7 @@ The default install paths are below. The installer also supports custom XDG data
 | Location | Purpose |
 | --- | --- |
 | `~/.local/share/emptyepsilon-tv/app/` | Game and installed dependencies |
+| `~/.local/share/emptyepsilon-tv/recordings/` | Campaign database, journal and audio |
 | `~/.config/emptyepsilon-tv/.env` | User configuration, retained when updating |
 | `~/.local/state/emptyepsilon-tv/launcher.log` | Launcher, game server, and Chromium logs |
 | `~/.local/bin/emptyepsilon-tv` | Terminal launcher |

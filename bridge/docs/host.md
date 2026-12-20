@@ -73,6 +73,13 @@ By default, Voss uses `vesper`, Nera uses `willow` and Sela uses `gleam`. With d
 npm run voices:design -- --create voss
 ```
 
+On a TV installed from the offline archive, you can preview the voice briefs using the included runtime. This command works without npm or an API key. For a paid voice creation request, append `--create voss` after the script name.
+
+```sh
+cd "${XDG_DATA_HOME:-$HOME/.local/share}/emptyepsilon-tv/app"
+./runtime/node --env-file="${XDG_CONFIG_HOME:-$HOME/.config}/emptyepsilon-tv/.env" server/voice-design.js
+```
+
 Choose `voss`, `nera` or `sela`. With no names, `--create` requests all three. Copy the printed `LIVE_*` lines to the host configuration file and restart. On an installed box the file is separate from the application directory. You can also run `node --env-file="$HOME/.config/emptyepsilon-tv/.env" server/voice-design.js --create nera` there. A configured project voice is skipped. Each project ID stays on its direct route. OpenRouter Live uses built-in alternatives.
 
 These are new interpretations of the same characters. The setup never sends an audition recording. OpenAI's [custom voices](https://developers.openai.com/api/docs/guides/custom-voices) created from a prompt are for Live. Creating a voice from an audio sample requires the corresponding consent recording and account access. For direct generated line readings, `SPEECH_VOSS`, `SPEECH_NERA` and `SPEECH_SELA` may reference authorized voice IDs compatible with Realtime speech. Recorded dialogue remains available regardless of these settings.
