@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { SoloSession } from './solo-session.js'
+import { ScriptedSession } from './scripted-session.js'
 
 function bridge(options = {}) {
   let state
@@ -18,7 +18,7 @@ function bridge(options = {}) {
       clips.push(packet)
     },
   }
-  let session = new SoloSession(config)
+  let session = new ScriptedSession(config)
   assert.ok(session.start().ok)
 
   function send(action) {
@@ -77,7 +77,7 @@ function bridge(options = {}) {
     const saved = JSON.parse(JSON.stringify(session.checkpoint()))
     const clipCount = clips.length
     session.dispose()
-    session = new SoloSession({ ...config, scenario: previous.selected })
+    session = new ScriptedSession({ ...config, scenario: previous.selected })
     assert.equal(session.restore(saved), true, `Checkpoint rejected during ${previous.game.phase} at ${previous.game.time}s`)
     assert.equal(state.status, 'paused')
     assert.deepEqual(state.game, previous.game)
@@ -92,10 +92,9 @@ function bridge(options = {}) {
   }
 }
 
-test('solo session certifies a player by exercising every station', () => {
+test('scripted session certifies a player by exercising every station', () => {
   const b = bridge()
   const { act, power, navigate, scan, until } = b
-  assert.equal(b.state.solo, true)
   assert.equal(b.state.me.admin, true)
   assert.equal(b.state.crew.length, 1)
   assert.equal(b.state.selected, 'tutorial')
@@ -145,7 +144,7 @@ test('solo session certifies a player by exercising every station', () => {
   assert.equal(b.session.checkpoint(), null)
 })
 
-test('solo mission lifecycle, role restrictions, visibility and local recorded audio', () => {
+test('scripted mission lifecycle, role restrictions, visibility and local recorded audio', () => {
   const b = bridge({ scenario: 'dawn', role: 'science', name: ' Ada ' })
   const { session, send, act, errors, clips, silences } = b
   assert.equal(b.state.me.role, 'science')
@@ -216,7 +215,7 @@ test('solo mission lifecycle, role restrictions, visibility and local recorded a
   assert.equal(session.snapshot().game, null)
 })
 
-test('solo reload preserves ringing and answered hails, rejects stale or malformed checkpoints', () => {
+test('scripted reload preserves ringing and answered hails, rejects stale or malformed checkpoints', () => {
   const b = bridge({ scenario: 'dawn', name: 'Pilot' })
   const { send, act, clips } = b
   const ringing = b.reload()
@@ -235,9 +234,9 @@ test('solo reload preserves ringing and answered hails, rejects stale or malform
   act('comms', { type: 'reply', id: 'manifest' })
   assert.equal(clips.at(-1).url, '/assets/voice/sela-manifest.mp3')
 
-  const wrongMission = new SoloSession({ scenario: 'tutorial' })
+  const wrongMission = new ScriptedSession({ scenario: 'tutorial' })
   assert.equal(wrongMission.restore(answered), false)
-  const fresh = new SoloSession({ scenario: 'dawn' })
+  const fresh = new ScriptedSession({ scenario: 'dawn' })
   assert.equal(fresh.restore({ ...answered, version: 0 }), false)
   for (const corrupt of [
     saved => { delete saved.frame.state.player.systems.sensors },
@@ -263,7 +262,7 @@ test('solo reload preserves ringing and answered hails, rejects stale or malform
   b.session.dispose()
 })
 
-test('the solo Dawn mission supports a negotiated ending through normal station commands', () => {
+test('the scripted Dawn mission supports a negotiated ending through normal station commands', () => {
   const b = bridge({ scenario: 'dawn' })
   const { act, power, navigate, scan, hail, nextWindow, until, contact, distance } = b
   act('captain', { type: 'choose', id: 'protect' })

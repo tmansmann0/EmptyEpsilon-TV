@@ -116,6 +116,18 @@ async function accepted(url,options={}) {
   })
 }
 
+test('desktop TV invitations prefer the LAN over virtual routes and preserve explicit overrides', async () => {
+  const entry = address => [{family:'IPv4',address,internal:false}]
+  const virtual = Object.fromEntries(['vEthernet (Default Switch)','VMware Network Adapter VMnet8',
+    'VirtualBox Host-Only Network','Npcap Loopback Adapter','WireGuard','utun2','docker0',
+    'Ethernet (OpenVPN)','Local Area Connection* 2 Wi-Fi Direct'].map((name,i)=>[name,entry('10.0.0.'+(i+1))]))
+  const all = {...virtual,unused:undefined,ethernet:entry('169.254.0.1'),'Wi-Fi':entry('192.168.8.2')}
+  assert.equal(configuration({},all).joinHost,'192.168.8.2')
+  assert.equal(configuration({LAN_IP:'10.0.0.2'},all).joinHost,'10.0.0.2')
+  assert.equal(configuration({},virtual).joinHost,'10.0.0.1')
+  assert.equal(configuration({},{}).ip,'127.0.0.1')
+})
+
 test('LAN configuration validates addresses, TLS pairs and ports; invitations omit standard ports',async()=>{
   assert.throws(()=>configuration({PORT:'0'}),/PORT/)
   assert.throws(()=>configuration({PORT:'70000'}),/PORT/)

@@ -18,7 +18,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     assert.doesNotMatch(path, /^(server|scenarios|site|client\/connection\.js)(\/|$)/)
   }
   for (const path of ['.nojekyll','LICENSE.txt','scripts/LICENSE.txt','client/assets/voice/sela.mp3',
-    'vendor/three/LICENSE.txt','play/solo.js','client/ui/bridge.js','client/ui/cast.js','projector/check.js']) {
+    'vendor/three/LICENSE.txt','vendor/qrcode/LICENSE.txt','tv/index.html','join/index.html','client/ui/bridge.js','client/ui/cast.js','projector/check.js']) {
     assert.ok(files.has(path), path)
   }
   // Verify the split modules, including lazy 3D entry points, stay within
@@ -26,13 +26,13 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   for (const path of files) {
     if (!path.endsWith('.js')) continue
     const code = await readFile(join(out,path),'utf8')
-    assert.doesNotMatch(code, /new WebSocket\(|\/connection\.js/)
+    assert.doesNotMatch(code, /\/connection\.js|OPENAI_API_KEY|OPENROUTER_API_KEY|\/api\/sessions|soloBridge/)
     for (const m of code.matchAll(/(?:from\s*|import\s*\(?\s*)["'](\.[^"'\n]+\.js)["']/g)) {
       const module = new URL(m[1], 'https://host.test/' + path).pathname.slice(1)
       assert.ok(files.has(module), path+' → '+module)
     }
   }
-  const pages = ['index.html','play/index.html','play/frame.html','cast/index.html','projector/index.html']
+  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','projector/index.html']
   for (const page of pages) {
     const html = await readFile(join(out,page),'utf8')
     const check = link => {
@@ -44,8 +44,22 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     }
     for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) check(m[1])
     assert.doesNotMatch(html, /type="importmap"|<!--IMPORTS-->/)
+    assert.doesNotMatch(html, /play solo|solo\.js|solo\.css|Play offline/i)
+    if (page === 'index.html') {
+      assert.ok(!html.includes('./play/'))
+      for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial']) assert.ok(html.includes('"'+path+'"'),path)
+      for (const target of ['macos-arm64.zip','macos-x64.zip','windows-x64.zip','windows-arm64.zip','linux-offline.tar.xz']) {
+        assert.ok(html.includes('/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-'+target),target)
+      }
+    }
+    if (/^(join|tv)\//.test(page)) {
+      assert.match(html, /Content-Security-Policy/)
+      assert.ok(html.includes(new URL(process.env.EPSILON_RELAY || 'wss://epsilon-tv-relay-production.up.railway.app/v1').origin))
+      assert.ok(html.includes('data-client="'+page.split('/')[0]+'"'))
+    }
     const recovery = html.indexOf('epsilon-tv:retry:')
     assert.ok(recovery >= 0 && recovery < html.indexOf('rel="stylesheet"'), 'missing recovery handler in '+page)
   }
+  assert.ok(!files.has('play/solo.js') && !files.has('play/frame.html'))
   assert.throws(run, /empty target directory/)
 })

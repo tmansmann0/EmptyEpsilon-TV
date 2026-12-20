@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {powerState} from '../practicals.js'
+import {afterglow} from './beacon-drive.js'
 
 // Sample the finished, masked glass in the current frame. A ship that
 // has cleared the opening must not leave its colour on the hardware.
@@ -51,10 +52,23 @@ export function sceneLights(scene,width){
   key.position.set(-3,6,4)
   fill.position.set(5,-2,3)
   scene.add(key,fill,sky,flash)
-  return (game,time,config,reduced,damage,cue)=>{
-    const {alert,alertSince=0}=game
+  let wasRed=false, cutoff=-Infinity, level=0, lastTime=-Infinity
+  return (game,time,config,reduced,damage,cue,clock)=>{
+    const {alert}=game
+    const beaconTime=clock?.time??time
+    const alertSince=clock?.alertSince??game.alertSince??0
     const state=powerState(game,time,reduced||!config.flicker)
-    const dim=(.52+.48*state.bus)*(1-state.alarm*.55)
+    // Keep cabin fill, work lights and the red tint in the pressure
+    // glass in step with the lamp as the filament cools.
+    const active=alert==='red'
+    if(active)level=state.alarm
+    else if(wasRed)cutoff=alertSince
+    if(reduced || beaconTime+.25<lastTime)cutoff=-Infinity
+    lastTime=beaconTime
+    wasRed=active
+    const red=active?1:afterglow(Math.max(0,beaconTime-cutoff))
+    const alarm=state.alarm+(level-state.alarm)*red
+    const dim=(.52+.48*state.bus)*(1-alarm*.55)
     key.intensity=1.25*dim
     fill.intensity=.55*dim
     sky.intensity=.75*dim
@@ -67,7 +81,7 @@ export function sceneLights(scene,width){
     if(cue)flash.color.copy(cue.tint)
     else flash.color.setHex(0xff9346)
     flash.intensity=impulse*(cue?36:76)+bounce*11
-    return {time,alert,alertSince,alarm:state.alarm,bus:state.bus,
+    return {time,beaconTime,alert,alertSince,red,alarm,bus:state.bus,
       flicker:state.flicker,reduced}
   }
 }

@@ -77,8 +77,18 @@ function release(root,texture) {
   for (const item of resources) item.dispose()
 }
 
-// One WebGL context, reused across contacts. The portrait canvas is also the
-// fallback GIF surface. Both paths feed the same CRT and room lighting pass.
+// The TV draws into the CRT renderer's own GPU texture. Comms and the cast
+// studio share a standalone context across contacts. Allocate it only if
+// that secondary path is used, especially on devices with few WebGL contexts.
+function portraitRenderer() {
+  if (!renderer || renderer.getContext().isContextLost()) {
+    renderer?.dispose()
+    renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})
+    renderer.setSize(832,466,false)
+  }
+  return renderer
+}
+
 export async function createPerformance(character,frames,appearance) {
   if (!Object.hasOwn(cast,character)) throw Error('Unknown actor')
   const [build,background]=await Promise.all([
@@ -86,12 +96,7 @@ export async function createPerformance(character,frames,appearance) {
     new T.TextureLoader().loadAsync('/assets/portraits/'+(appearance?.background||character)+'-set.webp')
   ])
   background.colorSpace=T.SRGBColorSpace
-  if (!renderer || renderer.getContext().isContextLost()) {
-    renderer?.dispose()
-    renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})
-    renderer.setSize(832,466,false)
-  }
-  let texture
+  let texture, target
   if (frames?.length) {
     const sheet=document.createElement('canvas')
     sheet.width=832
@@ -125,17 +130,32 @@ export async function createPerformance(character,frames,appearance) {
   body.attach(actor)
   const damage=createDamage(rig.root,appearance?.background)
   function renderPose(canvas,pose,empty=false,impact=null,time=-1) {
-    if (renderer.getContext().isContextLost()) throw Error('3D portrait context lost')
+    const gpu = canvas.tvRenderer || portraitRenderer()
+    if (gpu.getContext().isContextLost()) throw Error('3D portrait context lost')
     actor.visible=!empty
     rig.update(pose)
     finish?.(pose)
     shake(camera,body,impact,neutral,pose)
     damage.update(impact,time)
-    renderer.render(scene,camera)
-    canvas.getContext('2d').drawImage(renderer.domElement,0,0,canvas.width,canvas.height)
-    canvas.frameChanged=true
+    if (canvas.tvRenderer) {
+      // Retain soft multisampled edges. The small mip levels double as
+      // the light source for the frame around the main screen.
+      target ||= new T.WebGLRenderTarget(832,466,{
+        samples:Math.min(4,gpu.capabilities.maxSamples),
+        colorSpace:T.SRGBColorSpace,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
+      })
+      const previous=gpu.getRenderTarget()
+      gpu.setRenderTarget(target)
+      try { gpu.render(scene,camera) }
+      finally { gpu.setRenderTarget(previous) }
+      canvas.rigTexture=target.texture
+    } else {
+      gpu.render(scene,camera)
+      canvas.getContext('2d').drawImage(gpu.domElement,0,0,canvas.width,canvas.height)
+      canvas.frameChanged=true
+    }
     canvas.rigShown=true
-    const {calls,triangles}=renderer.info.render
+    const {calls,triangles}=gpu.info.render
     return {calls,triangles}
   }
   let last=-Infinity, resting=false, previousCue, gameTime, sampledAt, revision, frozen
@@ -151,7 +171,7 @@ export async function createPerformance(character,frames,appearance) {
       const paused=state.status!=='running' || !!state.replay?.hold
       const jumped=revision!==state.replay?.revision || game.time<gameTime || game.time-gameTime>.65
       if (!jumped && paused && frozen && canvas.rigShown && game.time===gameTime) return
-      if (!jumped && t-last<1000/hz-1) return
+      if (!jumped && t-last<1000/hz-2) return
       const directed=cue && cue.until>game.time ? cue : null
       if (jumped || game.time!==gameTime) {gameTime=game.time; sampledAt=t}
       const missionTime=gameTime+(paused?0:Math.min(.125,Math.max(0,(t-sampledAt)/1000)))
@@ -173,7 +193,8 @@ export async function createPerformance(character,frames,appearance) {
     dispose(){
       release(scene,[texture,background])
       scene.clear()
-      renderer.renderLists?.dispose()
+      target?.dispose()
+      renderer?.renderLists?.dispose()
     }
   }
 }

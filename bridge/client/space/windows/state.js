@@ -42,7 +42,7 @@ export function displayGame(state,age) {
   const alertAt=repair?.84:2.65
   const restoreAt=repair?3.84:14.7
   if(age<alertAt || age>=restoreAt)g.alert='green'
-  g.alertSince=20+alertAt
+  g.alertSince=20+(age<alertAt?0:age>=restoreAt?restoreAt:alertAt)
   const count=config.side==='aft'?2:3
   const order=count===2?[0,1,0,1]:[1,0,2,1]
   const single=config.slot && (config.side==='aft'||config.side==='port'?count-config.slot:config.slot-1)

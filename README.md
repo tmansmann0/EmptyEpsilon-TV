@@ -1,20 +1,26 @@
 # EmptyEpsilon TV
 
-**[Play in your browser](https://tmansmann0.github.io/EmptyEpsilon-TV/)** · [Download the Linux host](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.1.0) · [Try the projector](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) · [Visit the cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/)
+**[Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/)** · **[Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/)** · [Windows, macOS and Linux downloads](https://tmansmann0.github.io/EmptyEpsilon-TV/#host) · [Try the projector](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) · [Cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/)
 
-Host a starship bridge on your Linux TV box. Your crew scans a QR code, picks stations on phones or tablets and shares one forward viewscreen. The first player to join can control the TV from their device.
+Fly a starship together. One browser runs the mission and fills the TV with a view from the bridge. Everyone else takes a station on a phone or tablet.
 
-![Lobby with USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)
+## Play together in your browsers
 
-## Play solo in a browser
+1. Open [Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/) on the big screen and select **Enable sound**. Keep this tab open.
+2. Scan the TV’s QR code on each phone, or open [Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/) and enter the eight-character code. Choose a name and station. Turn the phone sideways.
+3. The first player has admin controls on their phone. Start [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=tutorial) to learn the six stations, or choose [The Borrowed Dawn](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=dawn) for a longer mission. Tap your station name to change roles.
 
-Start [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/play/) or [The Borrowed Dawn](https://tmansmann0.github.io/EmptyEpsilon-TV/play/?mission=dawn) directly on GitHub Pages. Both scripted missions run on one device without an account. Choose a station from its name in the top left, or use keys **1–6**. Choose **View** or press **V** for the viewscreen and tap it to return. The settings button opens mission controls. **P** pauses or resumes.
+Both scripted missions work without installing anything or signing in. Use an internet connection and a modern browser with WebGL 2 on the TV. The crew connects directly where possible, with an encrypted relay for networks that block direct connections. The TV can restore a paused checkpoint on a same-tab reload with session storage enabled. [Browser guide and relay setup](bridge/site/README.md).
 
-With browser storage enabled, reloading the same tab restores the mission paused. Leaving the mission clears its progress. For a shared bridge, saved replays, optional AI and real room devices, run the host below. [Build the browser version](bridge/site/README.md).
+## Install a local host
 
-## Host a crew
+[Download version 0.2.0 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.2.0) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
-For a TV box with Chromium, [download the offline archive and its checksum](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.1.0) and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). The archive bundles Node and the game dependencies for x86-64 and ARM64 Linux. To build it yourself, use `./bridge/linux/build.sh --offline`.
+- **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
+- **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
+- **Linux** · The offline archive includes Node and the game dependencies for x86-64 and ARM64. Install Chromium on the TV box and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). To build the archive yourself, use `./bridge/linux/build.sh --offline`.
+
+![Installed host showing the USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)
 
 For a source install, use Node.js 22.13 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
 
@@ -32,7 +38,7 @@ npm start
 
 Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsilon.local:8080/). Use the displayed IP address if local name resolution is unavailable. The QR code in this screenshot is an example. Use the one from your running host.
 
-- **Bridge Certification** takes about 8–12 minutes and teaches all six stations. You can switch stations and train solo.
+- **Bridge Certification** takes about 8–12 minutes and teaches all six stations. Players can switch stations during training.
 - **The Borrowed Dawn** is an original 45-minute episode. A city is losing its air, an alien marshal controls the skies and a ferry carrying 600 evacuees needs safe passage.
 - Both missions run offline after installation. **The Borrowed Dawn** includes a recorded dialogue tree. Optional OpenAI and OpenRouter routes add live two-way hails, free-form messages, ship decisions and a game master. The admin can co-direct a mission privately. WLED lights can follow alerts, warp and damage.
 - **Sessions save automatically on the host.** Active microphone audio and both sides of a voice link are kept with the replay without automatic deletion. Recording the whole room requires a separate opt-in on the TV. See [microphones and recording](bridge/docs/host.md#microphones-and-recording).
@@ -68,6 +74,7 @@ Use **Admin → NPC editor** during a mission to design a supporting officer, au
 
 ## Guides and development
 
+- [Windows and macOS installation, configuration and builds](bridge/docs/desktop.md)
 - [Linux installation, updates, autostart and HTTPS](bridge/docs/linux.md)
 - [Host settings, AI, GM chat, microphones and WLED](bridge/docs/host.md)
 - [Scenario design and research](bridge/docs/design.md) contains story spoilers.

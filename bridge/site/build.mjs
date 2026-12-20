@@ -1,4 +1,4 @@
-// Build the static edition without shipping a host, an environment file,
+// Build the static edition without shipping the LAN server, an environment file,
 // a save directory or server-side provider integrations to GitHub Pages.
 import {mkdir, readFile, readdir, writeFile, copyFile} from 'node:fs/promises'
 import {resolve, dirname, join, extname, relative} from 'node:path'
@@ -6,6 +6,12 @@ import {createHash} from 'node:crypto'
 import {build} from 'esbuild'
 
 const root = resolve(import.meta.dirname,'..')
+const relay = new URL(process.env.EPSILON_RELAY || 'wss://epsilon-tv-relay-production.up.railway.app/v1')
+if (relay.protocol !== 'wss:' && !(relay.protocol === 'ws:' && ['localhost','127.0.0.1'].includes(relay.hostname))) {
+  throw Error('EPSILON_RELAY must use WSS outside of local development.')
+}
+if (relay.pathname !== '/v1' || relay.username || relay.password || relay.search || relay.hash)
+  throw Error('Use the bare room service WebSocket URL ending in /v1.')
 const output = resolve(process.argv[2] || join(root,'dist/pages'))
 await mkdir(output,{recursive:true})
 if ((await readdir(output)).some(name=>name!=='.git')) {
@@ -35,14 +41,14 @@ async function files(folder,allowed,each) {
 // are exactly one level below the repository's Pages URL.
 const assets = text => text.replaceAll('/assets/', '../client/assets/')
 const bridge = join(root, 'client/ui/bridge.js')
-const solo = {
-  name:'solo',
+const crew = {
+  name:'browser-crew',
   setup(builder) {
-    // Run the same instruments in a local session. Keep the original panels
-    // importable by solo-ui for the ship log, orders and tactical controls.
-    builder.onResolve({filter:/^\/connection\.js$/}, () => ({path:join(root, 'site/frame.js')}))
-    builder.onResolve({filter:/^\.\/(phone|panels)\.js$/}, ({importer}) => {
-      if (importer === bridge) return {path:join(root, 'site/solo-ui.js')}
+    // The public edition uses the original consoles with a WebRTC connection
+    // and browser-specific invitations, menus and recovery controls.
+    builder.onResolve({filter:/^\/connection\.js$/}, () => ({path:join(root, 'site/crew/connection.js')}))
+    builder.onResolve({filter:/^\.\/(phone|panels|tv)\.js$/}, ({importer}) => {
+      if (importer === bridge) return {path:join(root, 'site/crew/ui.js')}
     })
     builder.onLoad({filter:/\.js$/}, async ({path}) => {
       const file=relative(root,path).replaceAll('\\','/')
@@ -66,12 +72,12 @@ const result = await build({
   platform:'browser', target:'es2022', minify:true, legalComments:'inline',
   chunkNames:'scripts/[name]-[hash]', entryNames:'[dir]/[name]', metafile:true,
   entryPoints:{
-    'play/solo':'site/play/solo.js', 'client/ui/bridge':'client/ui/bridge.js',
+    'client/ui/bridge':'client/ui/bridge.js',
     'client/ui/cast':'client/ui/cast.js', 'projector/check':'site/projector/check.js',
   },
-  plugins:[solo],
+  plugins:[crew], define:{__RELAY_URL__:JSON.stringify(relay.href)},
 })
-for (const expected of ['site/frame.js','site/solo-ui.js','server/engine.js','scenarios/dawn.js','scenarios/tutorial.js']) {
+for (const expected of ['site/crew/connection.js','site/crew/room.js','site/crew/ui.js','server/engine.js','scenarios/dawn.js','scenarios/tutorial.js']) {
   if (!Object.hasOwn(result.metafile.inputs,expected)) throw Error('Missing browser module: '+expected)
 }
 
@@ -83,6 +89,8 @@ await files('client/space/fsr2',['.wgsl','.txt'],path=>copy(path,'scripts/'+rela
 for (const name of ['three','modern-gif','modern-palette']) {
   await copy('node_modules/'+name+'/LICENSE','vendor/'+name+'/LICENSE.txt')
 }
+await copy('node_modules/qrcode/license','vendor/qrcode/LICENSE.txt')
+await copy('node_modules/dijkstrajs/LICENSE.md','vendor/dijkstrajs/LICENSE.txt')
 for(const family of ['barlow','barlow-condensed']){
   const dir='node_modules/@fontsource/'+family
   await copy(dir+'/LICENSE','fonts/'+family+'-LICENSE.txt')
@@ -108,10 +116,16 @@ async function consolePage(name, dest, extraCSS='') {
 
 const studio=await consolePage('client/cast.html','cast/cast')
 await put('cast/index.html',studio.replace('<a href="/">Crew lobby','<a href="../">Home'))
-const frame=await consolePage('client/index.html','play/frame',await read('site/play/frame.css'))
-await put('play/frame.html',frame.replace('Connecting to bridge…','Preparing station…'))
+const consoleHTML=await consolePage('client/index.html','tv/bridge',await read('site/crew/crew.css'))
+for (const [mode,title] of [['tv','Host on TV'],['join','Join crew']]) {
+  await put(mode+'/index.html',consoleHTML
+    .replace('<title>','<title>'+title+' · ')
+    .replace('<body>', '<body data-client="'+mode+'">')
+    .replace('href="./bridge.css"','href="../tv/bridge.css"')
+    .replace('Connecting to bridge…',mode==='tv'?'Opening your bridge…':'Preparing your station…'))
+}
 
-for(const file of ['play/index.html','play/solo.css','projector/index.html','projector/check.css','index.html','home.css','home.js']){
+for(const file of ['play/index.html','projector/index.html','projector/check.css','index.html','home.css','home.js']){
   await copy('site/'+file,file)
 }
 await files('site/media',['.webp','.png','.svg','.jpg','.mp4'],path=>copy(path,relative('site',path)))
@@ -121,12 +135,22 @@ for (const image of ['comms','main-screen','projector','performances','long-port
 // GitHub Pages caches by URL. Version entry scripts and styles as well as
 // the shared chunks so a fresh page won't pull stale imports after an update.
 const recovery=await read('site/recovery.js')
-for (const doc of ['index.html','cast/index.html','play/index.html','play/frame.html','projector/index.html']) {
+for (const doc of ['index.html','cast/index.html','play/index.html','tv/index.html','join/index.html','projector/index.html']) {
   let html=await readFile(join(output,doc),'utf8')
   for (const [,url] of html.matchAll(/(?:href|src)="(\.[^"]+\.(?:js|css))"/g)) {
     const bytes=await readFile(join(output,dirname(doc),url))
     const revision=createHash('sha256').update(bytes).digest('hex').slice(0,12)
     html=html.replace('"'+url+'"','"'+url+'?v='+revision+'"')
+  }
+  // The room code stays in the URL fragment. Controllers render live ship
+  // data, so allow executable code and media only from this Pages build.
+  if (doc==='tv/index.html' || doc==='join/index.html') {
+    const hash=createHash('sha256').update(recovery).digest('base64')
+    const policy=["default-src 'self'","script-src 'self' 'sha256-"+hash+"'",
+      "style-src 'self' 'unsafe-inline'","connect-src 'self' "+relay.origin,
+      "img-src 'self' data: blob:","media-src 'self' blob:","worker-src 'self' blob:",
+      "base-uri 'none'","frame-src 'none'","object-src 'none'","form-action 'none'"].join('; ')
+    html=html.replace('<head>','<head>\n  <meta name="referrer" content="no-referrer">\n  <meta http-equiv="Content-Security-Policy" content="'+policy+'">')
   }
   await put(doc,html.replace('</title>', '</title>\n  <script>'+recovery+'</script>'))
 }

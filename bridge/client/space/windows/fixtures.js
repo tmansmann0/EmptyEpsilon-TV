@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { buildRotor } from './rotor.js'
 import { buildWallRotor } from './wall-rotor.js'
-import { klaxonPeriod } from '../../signal.js'
+import { beaconDrive } from './beacon-drive.js'
 import { Batch, grain, steel, pose, sweep, circle, pad } from './cabin-model.js'
 
-const tau = 2*Math.PI
+const redLight = new T.Color(0xff321c)
 
 // Only the light scattered immediately around the lenses is additive.
 // It fades completely to zero outside each fitting, including on black.
@@ -108,12 +108,11 @@ function strip(group, hardware, { x, y, w, h }, index) {
   const glow = new T.Color()
   return {
     x, y, w: w*.99, h: h*1.54, glow, lamp,
-    update({ alert, alarm, bus, flicker, reduced }) {
-      const red = alert === 'red', yellow = alert === 'yellow'
+    update({ alert, red = alert === 'red' ? 1 : 0, alarm, bus, flicker, reduced }) {
       const drive = bus*(reduced ? 1 : flicker(index+2))
-      const output = drive*(red ? .27+.69*(reduced ? .68 : alarm) : 1)
-      lamp.color.setHex(red ? 0xff321c : yellow ? 0xffb24b : 0xffdfbd)
-      lamp.intensity = output*(red ? 2.7 : 2.5)*scale*scale
+      const output = drive*(1+red*(.69*(reduced ? .68 : alarm)-.73))
+      lamp.color.setHex(alert === 'yellow' ? 0xffb24b : 0xffdfbd).lerp(redLight,red)
+      lamp.intensity = output*(2.5+.2*red)*scale*scale
       glass.emissive.copy(lamp.color).multiplyScalar(output*2.13)
       glow.copy(lamp.color).multiplyScalar(output*.38)
     }
@@ -143,6 +142,7 @@ function beacon(group, spec, index, quality) {
   const {x, y, h, w, mount} = spec
   const wall = mount === 'wall'
   const rotor = (wall ? buildWallRotor : buildRotor)(spec, index, quality)
+  const motor = beaconDrive(index)
   // The ceiling rail sits inside the room. Unlike a wall fitting, the
   // entire motor and its glass project far enough forward to illuminate the
   // outer faces of the clamps. An orthographic camera preserves the fit.
@@ -168,12 +168,9 @@ function beacon(group, spec, index, quality) {
   return {
     x, y, w: .93*w, h: .72*h, glow, beam, axis, wall, drive:0,
     source:new T.Vector4(),cone:new T.Vector4(),
-    update({time, alert, alertSince, alarm, bus, reduced, flicker}) {
-      const active = alert === 'red'
-      const drive = this.drive = active ? (.75+.25*alarm)*(.28+.72*bus)*flicker(index) : 0
-      // Two revolutions per klaxon. No local wall clock, so a replay, a
-      // paused mission and receivers on different devices keep the same angle.
-      const phase = active && !reduced ? (time-alertSince-.58)*2*tau/klaxonPeriod+index*1.04 : -.66+index*1.32
+    update(power) {
+      const {phase,drive} = motor(power)
+      this.drive = drive
       const sin = Math.sin(phase), cos = Math.cos(phase)
       rotor.update(phase, drive)
       if (wall) {
@@ -194,11 +191,11 @@ function beacon(group, spec, index, quality) {
       }
       beam.target.position.copy(beam.position).add(axis)
       beam.intensity = drive*(wall?18:65)*scale*scale
-      if (beam.castShadow && active) beam.shadow.needsUpdate = true
+      if (beam.castShadow && drive > 0) beam.shadow.needsUpdate = true
       this.source.set(beam.position.x,beam.position.y,beam.position.z,beam.intensity)
       this.cone.set(axis.x,axis.y,axis.z,Math.cos(wall?.54:beam.angle))
       const front = Math.max(0,cos)
-      const glare = wall ? .46 : .023+.16*sin*sin+.16*front+.76*front**12
+      const glare = wall ? .46 : .13+.14*sin*sin+.12*front+.69*front**12
       glow.setRGB(1, .089, .022).multiplyScalar(drive*glare)
     }
   }

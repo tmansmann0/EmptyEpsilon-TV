@@ -8,6 +8,7 @@ import {shieldCue} from '../client/space/shield.js'
 import {displayGame,localDamage,panelDamage} from '../client/space/windows/state.js'
 import {bayMotion} from '../client/space/windows/failures.js'
 import {buildFixtures} from '../client/space/windows/fixtures.js'
+import {beaconDrive,calibrationClock} from '../client/space/windows/beacon-drive.js'
 import {buildCabin} from '../client/space/windows/cabin.js'
 import {buildMask,buildGlass} from '../client/space/windows/glass.js'
 import {shatter} from '../client/space/windows/fracture.js'
@@ -260,6 +261,93 @@ test('both reflectors and their spotlights complete a physical turn and hold sti
     tick(1,false,'green')
     assert.equal(beam.intensity,0)
   }
+})
+
+test('both mounts dim through the glass, slow down and stay at a different angle after each calibration',()=>{
+  for(const mount of ['wall','ceiling']){
+    const layout=screenLayout({mount})
+    const fixtures=buildFixtures({...layout,mode:'rim',quality:'auto'})
+    const lights=sceneLights(new T.Scene(),layout.width)
+    const [lamp]=fixtures.alerts
+    const mirror=fixtures.group.getObjectByName('Parabolic wall reflector')
+    const coil=fixtures.group.getObjectByName('Tungsten filament')
+    function frame(age){
+      const g=calibration('damage',age)
+      const power=lights(g,g.time,standard,false,at(g))
+      lamp.beam.shadow.needsUpdate=false
+      fixtures.update(power)
+      const phase=mirror?-mirror.rotation.z:coil.parent.rotation.y
+      close(lamp.source.w,lamp.beam.intensity)
+      close(lamp.cone.x,lamp.axis.x)
+      assert.equal(lamp.beam.shadow.needsUpdate,lamp.drive>0)
+      assert.equal(lamp.glow.r>0,lamp.drive>0)
+      return {phase,drive:lamp.drive,alarm:power.alarm}
+    }
+    const lit=frame(14.69)
+    const cut=frame(14.7)
+    close(cut.drive,lit.drive)
+    close(cut.phase-lit.phase,.01*4*Math.PI/klaxonPeriod)
+    let previous=cut,step=Infinity
+    for(const t of [15.2,15.7,16.2,16.7,17.2]){
+      const next=frame(t)
+      const angle=next.phase-previous.phase
+      assert.ok(angle>0 && angle<step)
+      assert.ok(next.drive<previous.drive && next.alarm<previous.alarm)
+      assert.deepEqual(frame(t),next) // paused
+      previous=next
+      step=angle
+    }
+    assert.equal(previous.drive,0)
+    const parked=frame(18.5)
+    assert.ok(parked.phase>previous.phase)
+    assert.deepEqual(frame(0),parked)
+    frame(13)
+    frame(14.7)
+    assert.ok(Math.abs(Math.sin(frame(19).phase)-Math.sin(parked.phase))>.1)
+  }
+})
+
+test('cutoff between frames and a mid-coast restart preserve position, momentum and filament heat',()=>{
+  function run(step){
+    const motor=beaconDrive(0)
+    const read=(time,alert,alertSince)=>({...motor({time,alert,alertSince,alarm:1,bus:1,flicker:()=>1})})
+    for(let t=4;t<6;t+=step)read(t,'red',4)
+    for(let t=6+step;t<7;t+=step)read(t,'yellow',6)
+    const before=read(6.999,'yellow',6)
+    const coast=read(7,'yellow',6)
+    const restart=read(7,'red',7)
+    assert.deepEqual(coast,restart)
+    const warm=read(7.001,'red',7)
+    assert.ok(warm.drive>coast.drive && warm.drive<1)
+    close(warm.phase-restart.phase,coast.phase-before.phase,.00001)
+    assert.equal(read(7.5,'red',7).drive,1)
+    return read(12,'green',8)
+  }
+  assert.deepEqual(run(1/24),run(1/60))
+})
+
+test('ending the Alert test lets the lamp coast in a paused lobby and restarting it catches the spinning motor',()=>{
+  const clock=calibrationClock(),motor=beaconDrive(0)
+  const lights=sceneLights(new T.Scene(),16)
+  function frame(test,age,dt){
+    const game=calibration(test,age)
+    const timer=clock(test==='alert',game,dt,false)
+    const power=lights(game,game.time,standard,false,at(game),null,timer)
+    if(test==='off')assert.equal(power.time,0)
+    return {...motor(power),coasting:!!timer?.coasting}
+  }
+  const lit=frame('alert',7,.04)
+  const dim=frame('off',0,.1)
+  assert.ok(dim.coasting && dim.phase>lit.phase && dim.drive>0 && dim.drive<lit.drive)
+  const warm=frame('alert',0,0)
+  close(warm.phase,dim.phase)
+  close(warm.drive,dim.drive)
+  frame('alert',1,.04)
+  for(let i=0;i<34;i++)frame('off',0,.1)
+  const parked=frame('off',0,.1)
+  assert.equal(parked.coasting,false)
+  assert.equal(parked.drive,0)
+  assert.deepEqual(frame('off',0,.1),parked)
 })
 
 test('switching off flicker leaves motion enabled and does not leak light past the projection mask',()=>{

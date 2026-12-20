@@ -111,7 +111,7 @@ const projectileShape = matches({
   origin: matches({ id, ...position, attacker: attribution }), emp: boolean, delay: number,
 })
 
-function stateShape(state, initial) {
+function stateShape(state, initial, allowEnded) {
   // Fields present in the engine's initial state stay required. Validate the
   // variable-length collections and nullable fields against their live types.
   const player = {
@@ -121,7 +121,8 @@ function stateShape(state, initial) {
     shieldStrainAt: optional(number), shieldChangedAt: optional(number),
   }
   if (!shape(state, {
-    ...initial, time: value => number(value) && value >= 0, player, outcome: null,
+    ...initial, time: value => number(value) && value >= 0, player,
+    outcome: allowEnded ? nullable(matches({ title: text, text, success: boolean })) : null,
     objects: list(objectShape), target: nullable(id),
     scan: nullable(matches({ id, progress: number, band: number })), hail: nullable(hailShape),
     choices: list(optionShape), probes: list(matches({ id, ...position, remaining: number })),
@@ -159,9 +160,9 @@ function storyShape(story, initial, mission) {
   return true
 }
 
-function frameShape(frame, engine) {
+function frameShape(frame, engine, allowEnded) {
   if (!shape(frame, {
-    state: state => stateShape(state, engine.state), story: story => storyShape(story, engine.story, engine.scenario.id),
+    state: state => stateShape(state, engine.state, allowEnded), story: story => storyShape(story, engine.story, engine.scenario.id),
     projectiles: list(projectileShape), eventId: integer, hailId: integer, markId: integer,
     lastPlayerHit: nullable(number), burst: nullable(matches({ vx: number, vy: number, left: number })),
     dockOffset: nullable(matches(position)), resupply: nullable(number),
@@ -176,7 +177,7 @@ function frameShape(frame, engine) {
 // A single local crew seat can operate any of the production stations.
 // The caller owns the clock, rendering and playback, so this session needs
 // neither a connection nor any background timers.
-export class SoloSession {
+export class ScriptedSession {
   constructor({ emit = () => {}, error = () => {}, clip = () => {}, silence = () => {},
     scenario = tutorial.id, role = 'captain', name = 'Player', settings } = {}) {
     this.emit = emit
@@ -185,7 +186,7 @@ export class SoloSession {
     this.silence = silence
     this.selected = missions.some(mission => mission.id === scenario) ? scenario : tutorial.id
     this.member = {
-      id: 'solo', name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 20) : 'Player',
+      id: 'local', name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 20) : 'Player',
       role: roles.includes(role) ? role : 'captain', admin: true,
     }
     this.status = 'lobby'
@@ -207,10 +208,10 @@ export class SoloSession {
     const game = this.engine?.snapshot() || null
     if (game?.hail) game.hail.pending = false
     return {
-      solo: true, tv: false,
+      tv: false,
       scenarios: structuredClone(catalogue), selected: this.selected, settings: { ...this.settings },
       status: this.status, notice: '', me: { ...this.member }, crew: [{ ...this.member }],
-      room: { code: 'SOLO', url: '', address: '', local: '', qr: '' },
+      room: { code: '', url: '', address: '', local: '', qr: '' },
       game, recording: false, roomMic: false, callMic: false,
     }
   }
@@ -248,8 +249,9 @@ export class SoloSession {
   // Mirrors the authoritative engine fields needed by the host's checkpoint
   // format, without its archive, history, or media. JSON stores the two
   // negative-infinity "never hit" timestamps as explicit null sentinels.
-  checkpoint() {
-    if (this.disposed || !['running', 'paused'].includes(this.status) || this.engine.state.outcome) return null
+  checkpoint({ allowEnded = false } = {}) {
+    const active = ['running', 'paused'].includes(this.status) && !this.engine.state.outcome
+    if (this.disposed || (!active && !(allowEnded && this.status === 'ended'))) return null
     const { state, story, projectiles, eventId, hailId, markId, lastPlayerHit,
       burst, dockOffset, resupply, npcs } = this.engine
     return structuredClone({
@@ -265,7 +267,7 @@ export class SoloSession {
     })
   }
 
-  restore(data) {
+  restore(data, { allowEnded = false } = {}) {
     if (this.disposed || this.started || this.status !== 'lobby') return false
     let engine, saved
     try {
@@ -275,7 +277,7 @@ export class SoloSession {
           volume: number, quality: oneOf(['high', 'low', 'auto', 'fsr2']) },
       }) || data.version !== checkpointVersion || data.scenario !== this.selected) return false
       engine = new Engine(missions.find(mission => mission.id === this.selected))
-      if (!frameShape(data.frame, engine)) return false
+      if (!frameShape(data.frame, engine, allowEnded)) return false
       saved = structuredClone(data)
       const { frame } = saved
       for (const key of ['state', 'story', 'projectiles', 'eventId', 'hailId', 'markId']) engine[key] = frame[key]
@@ -293,7 +295,7 @@ export class SoloSession {
     this.member.name = saved.member.name
     this.member.role = saved.member.role
     this.configure(saved.settings)
-    this.status = 'paused'
+    this.status = engine.state.outcome ? 'ended' : 'paused'
     this.started = true
     const hail = engine.state.hail
     this.lastStrike = hail?.impact?.id ?? null
@@ -333,7 +335,7 @@ export class SoloSession {
       case 'select':
         if (this.status !== 'lobby') return this.reject('Return to the lobby to choose a mission.')
         if (!missions.some(mission => mission.id === action.id)) return this.reject('Select a valid mission.')
-        if (action.mode !== undefined && action.mode !== 'scripted') return this.reject('Solo missions use scripted play.')
+        if (action.mode !== undefined && action.mode !== 'scripted') return this.reject('Browser missions use scripted play.')
         this.selected = action.id
         break
       case 'restart':
@@ -354,15 +356,19 @@ export class SoloSession {
     return { ok: true }
   }
 
-  command(action) {
+  command(action, member = this.member) {
     if (this.status !== 'running') return this.reject('Mission is not running.')
-    const role = this.member.role
+    const role = member.role
     if (role === 'comms' && this.engine.state.hail?.ringing && action.type === 'reply') {
       return this.reject('Answer the hail first.')
     }
-    this.engine.operator = this.member.name
-    const result = this.engine.act(role, action)
-    this.engine.operator = null
+    this.engine.operator = member.name
+    let result
+    try {
+      result = this.engine.act(role, action)
+    } finally {
+      this.engine.operator = null
+    }
     if (!result.ok) return this.reject(result.error)
     this.update()
     return result
@@ -415,7 +421,7 @@ export class SoloSession {
     const marks = this.engine.scenario.performances?.[url.split('/').at(-1).slice(0, -4)]
     if (marks) channel.delivery = { at: this.engine.state.time, marks }
     if (!this.settings.voice) return
-    this.playing = 'solo-' + ++this.playCount
+    this.playing = 'web-' + ++this.playCount
     return { type: 'clip', url, session: channel.session, playId: this.playing }
   }
 

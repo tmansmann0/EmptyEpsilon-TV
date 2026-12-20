@@ -38,6 +38,7 @@ The long porthole has one continuous curved pane. Hits near the bow, middle and 
 
 - **Frames on black** draws the hardware. **Recess on black** and **Deep cut on black** draw only the openings and inside faces. **Glass on black** removes the metal. A physical projector’s black level still depends on the room and projector.
 - **Overhead lights** can run alongside one or two rotating alert beacons. Choose **Ceiling** to hang the bracket from the top edge or **Wall** for a circular face. **Light height** adjusts their position. **Cast light on bare wall** adds spill from lights, impacts and burning equipment. With it off, the fixtures still light the 3D rims and catch the glass.
+- When red alert clears, the bulbs dim over about two seconds. The reflectors coast to a stop in about three seconds. Their final angles depend on when the power cuts out. Start **Alert** again during that time to see them accelerate from their current speed.
 - **Glass effect** adjusts the intact lens. **Crack visibility** sets edge contrast and width. Projection presets start at 115% for 1080p. Check from the seating area. **Shard refraction** controls how far the view shifts across a fracture. Set it to zero for cracks without displacement.
 - **Reduce motion and flicker** holds rotating hardware still and suppresses flashes and sparks. **Light flicker** alone controls flicker without freezing the motor. Try **Low** graphics quality on a slower receiver. **High** allows resolutions up to 3840 × 2160.
 

@@ -5,11 +5,15 @@ import { readFileSync } from 'node:fs'
 import mdns from 'multicast-dns'
 import QRCode from 'qrcode'
 
-export function configuration(env = process.env) {
-  const addresses = Object.entries(networkInterfaces()).flatMap(([iface, entries]) =>
-    entries.filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
+// A desktop often lists Hyper-V, containers or a VPN before its Wi-Fi
+// adapter. Prefer the physical LAN for the TV code, retaining LAN_IP and
+// the first virtual address as options for intentionally tunneled rooms.
+const virtualAdapter = /^(?:utun|tun|tap|docker|veth|br-|tailscale|wg|vmnet|vboxnet|vpn|zerotier|hamachi|awdl|llw)|virtualbox|vmware|wireguard|openvpn|loopback|host.only|wi-fi direct/i
+export function configuration(env = process.env, interfaces = networkInterfaces()) {
+  const addresses = Object.entries(interfaces).flatMap(([iface, entries]) =>
+    (entries || []).filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
       .map(({ address }) => ({ iface, address })))
-  const local = addresses.find(a => !/^(utun|tun|docker|veth|br-|tailscale|wg)/.test(a.iface))
+  const local = addresses.find(a => !virtualAdapter.test(a.iface))
   const ip = env.LAN_IP || local?.address || addresses[0]?.address || '127.0.0.1'
   const name = (env.LAN_NAME || 'epsilon').toLowerCase()
   if (!/^[a-z0-9-]{1,63}$/i.test(name)) throw new Error('Invalid LAN_NAME')

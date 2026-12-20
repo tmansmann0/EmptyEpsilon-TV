@@ -1,0 +1,217 @@
+import {roles} from '../../client/ui/shared.js'
+import {joinLink, supported} from './link.js'
+import {codeOf, expand, isCode, validNonce} from './protocol.js'
+import {incompatible, info, memory, withQR} from './room-info.js'
+
+const lost = 'Couldn’t reach the TV. Check the code and make sure both devices are online.'
+const expired = 'The TV closed this room. Enter a new room code to join another crew.'
+const key = code => 'epsilon-tv:web-seat:1:'+code
+
+// The phone never controls its own permissions. The TV acknowledges each
+// join privately before the first public state is delivered.
+export async function start(api) {
+  let speaking, lastMouth = -Infinity
+  let seat, token, link, current, timer, pending, connected = false, joining = false
+  let room = info(api.code), pairing = supported() ? 'idle' : 'unsupported'
+  let problem = supported() ? '' : incompatible, occupancy = [], tries = 0, epoch = 0
+  const shield = document.createElement('dialog')
+  shield.className = 'web-reconnect'
+  shield.setAttribute('aria-label','Lost connection to TV')
+  shield.innerHTML = '<h2>Reconnecting to TV</h2><p role="status"></p><button class="btn" data-crew="retry">Try now</button><button class="btn soft" data-crew="change">Change room</button>'
+  shield.addEventListener('cancel',e => e.preventDefault())
+  document.body.append(shield)
+  function show() {
+    const state = current?.state
+    const me = state?.crew.find(c => c.id === seat)
+    if (me && pairing !== 'open') {
+      shield.querySelector('p').textContent = problem || 'Keep the TV on this page. Your station is reserved for 30 seconds.'
+      if (!shield.open) shield.showModal()
+      return
+    }
+    if (shield.open) shield.close()
+    const base = me ? state : {status:'lobby',game:null,settings:{volume:75},crew:occupancy,scenarios:[]}
+    api.publish({...base,room,pairing,problem,me:me || null,browserCrew:true})
+  }
+  function disconnect() {
+    ++epoch
+    clearTimeout(timer)
+    link?.stop()
+    link = null
+    connected = joining = false
+    delete document.body.dataset.connection
+    speaking = null
+    api.silence()
+  }
+  function change(message = '') {
+    disconnect()
+    api.code = ''
+    room = info('')
+    seat = token = current = pending = null
+    occupancy = []
+    pairing = supported() ? 'idle' : 'unsupported'
+    problem = supported() ? message : incompatible
+    history.replaceState(null,'',location.pathname)
+    show()
+    document.querySelector('#sheet [data-act=close]')?.click()
+  }
+  function retry() {
+    if (!isCode(api.code) || !supported()) return
+    tries = 0
+    void connect()
+  }
+  function failed(reason) {
+    disconnect()
+    if (++tries <= (token ? 7 : 1) && reason !== 'protocol') {
+      pairing = 'retrying'
+      problem = token ? 'Looking for your bridge. Keep the TV tab open.' : 'Looking for the TV…'
+      timer = setTimeout(connect,Math.min(5000,700 * 2 ** (tries - 1)))
+    } else {
+      pending = null
+      pairing = 'failed'
+      problem = reason === 'protocol' ? 'The TV could not verify this invitation. Scan its QR code again.'
+        : reason === 'full' ? 'The bridge is full. Ask the admin to free a station.' : lost
+    }
+    show()
+  }
+  function transmit(action) {
+    if (connected && link?.send({kind:'command',action})) return true
+    failed('closed')
+    return false
+  }
+  function claim() {
+    if (joining || !connected || !link) return
+    const action = token ? {type:'restore',token} : pending
+    if (action) {
+      joining = true
+      transmit(action)
+    }
+  }
+  function receive(packet) {
+    if (packet.kind === 'welcome') {
+      if (packet.id !== null && (!validNonce(packet.id) || !validNonce(packet.token))) return failed('protocol')
+      pending = null
+      joining = false
+      current = null
+      seat = packet.id
+      token = seat && packet.token
+      memory.save(key(api.code),token)
+      if (!seat) {
+        api.silence()
+        pairing = 'open'
+        show()
+      }
+    } else if (packet.kind === 'available' && !seat && Array.isArray(packet.roles)) {
+      occupancy = packet.roles.slice(0,12).filter(r => roles.includes(r)).map(role => ({role}))
+      show()
+    } else if (packet.kind === 'error') {
+      joining = false
+      pending = null
+      const message = String(packet.message || 'Unable to perform this action.').slice(0,180)
+      if (current) api.error(message)
+      else { problem = message; pairing = 'open'; show() }
+    } else if (packet.kind === 'closed') {
+      memory.save(key(api.code),null)
+      change(expired)
+    } else if (seat && (packet.kind === 'frame' || packet.kind === 'delta')) {
+      const next = expand(current,packet)
+      if (!next) { link?.send({kind:'sync'}); return }
+      const state = next.state
+      if (!Array.isArray(state?.crew) || state.crew.length > 12 ||
+          !state.crew.every(c => roles.includes(c?.role) && validNonce(c?.id)) ||
+          !state.crew.some(c => c.id === seat) || !state.settings ||
+          !state.scenarios?.some(m => m.id === state.selected) ||
+          !['lobby','running','paused','ended'].includes(state.status)) return failed('protocol')
+      if (state.crew.find(c => c.id === seat)?.role !== 'comms' &&
+          current?.state.crew.find(c => c.id === seat)?.role === 'comms') api.silence()
+      current = next
+      pairing = 'open'
+      problem = ''
+      tries = 0
+      show()
+    } else if (packet.kind === 'silence') { speaking = null; api.silence() }
+    else if (current?.state.crew.some(c => c.id === seat && c.role === 'comms')) {
+      const hail = current.state.game?.hail
+      if (packet.kind === 'clip' && hail && packet.packet?.session === hail.session) {
+        speaking = hail.session
+        api.playback(packet.packet)
+      }
+      if (packet.kind === 'mouth' && hail?.onScreen && Number.isFinite(packet.level)) {
+        const shape = packet.shape
+        api.audio(null,Math.min(1,Math.max(0,packet.level)),Array.isArray(shape) && shape.length === 4 && shape.every(Number.isFinite) ? shape : null)
+      }
+    }
+  }
+  async function connect() {
+    disconnect()
+    const attempt = epoch
+    pairing = token || tries ? 'retrying' : 'opening'
+    problem = token ? 'Reclaiming your bridge station…' : ''
+    show()
+    try {
+      const next = await joinLink(api.code,{
+        connected(path) {
+          if (attempt !== epoch) return
+          connected = true
+          document.body.dataset.connection = path
+          if (!token) {
+            pairing = 'open'
+            problem = ''
+            show()
+          }
+          claim()
+        },
+        message(packet) { if (attempt === epoch) receive(packet) },
+        failed(reason) { if (attempt === epoch) failed(reason) },
+      })
+      if (attempt !== epoch) return next.stop()
+      link = next
+      claim()
+    } catch { if (attempt === epoch) failed('unavailable') }
+  }
+  function pair(code) {
+    api.code = code
+    room = info(code)
+    history.replaceState(null,'',location.pathname+'#'+code)
+    token = memory.load(key(code))
+    if (!validNonce(token)) token = null
+    withQR(room).then(invite => {
+      if (api.code !== code) return
+      room = invite
+      show()
+    }).catch(() => {})
+    retry()
+  }
+  function send(action) {
+    if (action.type === 'join') {
+      const code = codeOf(action.code)
+      if (!isCode(code)) return api.error('Enter the eight characters on the TV. O, I, 0 and 1 are never used.')
+      if (!action.name) return api.error('Enter your call sign.')
+      if (joining) return
+      pending = {...action,code}
+      problem = ''
+      if (code !== api.code || !connected) return pair(code)
+      return claim()
+    }
+    if (!connected || !seat || pairing !== 'open') return api.error('Wait for your TV to reconnect.')
+    transmit(action)
+  }
+  addEventListener('pagehide',disconnect,{once:true})
+  addEventListener('hashchange',() => {
+    const code = codeOf(location.hash.slice(1))
+    if (code === api.code) return
+    change()
+    if (isCode(code)) pair(code)
+  })
+  addEventListener('online',() => { if (!connected) retry() })
+  if (api.code && supported()) pair(api.code)
+  else show()
+  function envelope(level,shape) {
+    const hail = current?.state.game?.hail
+    if (!connected || !hail?.onScreen || speaking !== hail.session) return
+    const now = performance.now()
+    if (now-lastMouth < 75) return
+    lastMouth = now
+    link?.send({kind:'mouth',session:speaking,level,shape})
+  }
+  return {send,retry,change:() => change(),sound:show,envelope}
+}

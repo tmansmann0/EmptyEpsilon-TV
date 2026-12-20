@@ -42,6 +42,7 @@ export function releasePortrait(canvas) {
   canvas.rigToken = null
   canvas.rig?.dispose()
   canvas.rig = null
+  canvas.rigTexture = null
   if (canvas.rigShown) {
     canvas.drawn = undefined
     canvas.rigShown = false

@@ -5,6 +5,7 @@ import {createShield,shieldCue} from '../shield.js'
 import {buildCabin} from './cabin.js'
 import {wallSpill} from './light-spill.js'
 import {buildFixtures} from './fixtures.js'
+import {calibrationClock} from './beacon-drive.js'
 import {buildMask,buildGlass} from './glass.js'
 import {windowLight,sceneLights} from './lighting.js'
 import {sceneTest,displayGame,localDamage} from './state.js'
@@ -64,9 +65,9 @@ function bulkhead(layout,config,quality,light,previous) {
   // wall's base paint, room fill and key light on the physical wall.
   const projectLights=config.wallLight && mode!=='wall' && mode!=='view'
   const spill=projectLights?wallSpill(scene,layout,fixtures):null
-  function draw(renderer,game,time,c,reduced,cue) {
+  function draw(renderer,game,time,c,reduced,cue,clock) {
     const local=localDamage(c,game,time)
-    const power=illuminate(game,time,c,reduced,local,cue)
+    const power=illuminate(game,time,c,reduced,local,cue,clock)
     fixtures.update(power)
     glass.update(renderer,c,local,power)
     damage.update(c,local,power)
@@ -109,6 +110,7 @@ export function createWindowRenderer(canvas) {
   const field=new T.Scene()
   field.add(shield.mesh)
   const light=windowLight()
+  const testClock=calibrationClock()
   let stage,retired,signature,view,lastScene,lastObjects,lastTime=-Infinity
   function configure(state,w,h) {
     const c=state.screen.config
@@ -141,6 +143,7 @@ export function createWindowRenderer(canvas) {
     const sceneKey=[state.selected,!!state.game,state.replay?.revision,testing?screen.test:''].join('/')
     const game=displayGame(state,age)
     const time=game.time+(testing?0:extra)
+    const clock=testClock(testing,game,dt,reduced)
     const change=sceneKey!==lastScene || time+.25<lastTime
     if(change)sector.reset()
     // The host sends a new objects array per packet, also on paused edits.
@@ -162,11 +165,12 @@ export function createWindowRenderer(canvas) {
       renderer.clearDepth()
       renderer.render(field,camera)
     }
-    stage.draw(renderer,game,time,c,reduced,cue)
+    stage.draw(renderer,game,time,c,reduced,cue,clock)
     if(retired){
       retired.dispose()
       retired=null
     }
+    return clock?.coasting
   }
   return {configure,draw}
 }
@@ -202,8 +206,9 @@ export function createReceiver(canvas,overlay,onError) {
       // Receiver time never advances gameplay. Paused missions and replay
       // holds stay still, but the alignment tests run on their own clock.
       if(since>=1000/(low?24:30)-1) {
-        output.draw(state,Math.min(.1,since*.001),Math.max(0,screen.testAge+elapsed),
+        const coasting=output.draw(state,Math.min(.1,since*.001),Math.max(0,screen.testAge+elapsed),
           advance?Math.min(.125,Math.max(0,elapsed)):0,reduced)
+        if(coasting)settleUntil=ms+100
         lastMs=ms
       }
     } catch(error) {

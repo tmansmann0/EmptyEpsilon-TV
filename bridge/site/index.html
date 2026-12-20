@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#050914">
   <title>EmptyEpsilon TV — A co-op starship game for your TV and phones</title>
   <meta property="og:title" content="EmptyEpsilon TV">
-  <meta property="og:description" content="Fly solo in your browser or host a six-station starship bridge on your Linux TV box.">
+  <meta property="og:description" content="Open the bridge on your TV and scan the QR code with your phones. Fly the USS Epsilon together in your browsers. No install needed.">
   <meta property="og:image" content="https://tmansmann0.github.io/EmptyEpsilon-TV/docs/main-screen.webp">
   <meta property="og:type" content="website">
-  <meta name="description" content="Command the USS Epsilon. Play both missions solo in your browser, or host a crew on your Linux TV box and use phones as bridge stations.">
+  <meta name="description" content="Play a co-op starship game on your TV and phones. Host a crew in your browser with no install or download the offline host for macOS, Windows or Linux.">
   <link rel="icon" href="./client/assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./client/assets/icon-180.png">
   <link rel="preload" href="./fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./media/epsilon.webp" as="image" fetchpriority="high">
   <link rel="stylesheet" href="./home.css">
   <script defer src="./home.js"></script>
 </head>
@@ -20,6 +21,7 @@
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="symbols">
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3l14 9-14 9z"/></symbol>
     <symbol id="screen" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="5.5" y="2" width="13" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></symbol>
@@ -28,15 +30,15 @@
     <div class="lobby">
       <header class="wrap mast">
         <img src="./client/assets/title.svg" width="1826" height="278" alt="EmptyEpsilon TV">
-        <button hidden class="menu" aria-controls="navigation" aria-expanded="false">Menu
+        <button hidden class="menu" aria-controls="navigation" aria-label="Menu" aria-expanded="false">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
         </button>
         <nav aria-label="Main" id="navigation">
           <a href="#missions">Missions</a>
           <a href="./projector/">Projector test</a>
           <a href="./cast/">Cast studio</a>
-          <a href="https://github.com/tmansmann0/EmptyEpsilon-TV">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
         </nav>
+        <a class="downloads" href="#host"><svg aria-hidden="true"><use href="#download"/></svg>Downloads</a>
       </header>
 
       <section class="wrap intro" aria-labelledby="tagline">
@@ -47,10 +49,10 @@
         <div class="lead">
           <p class="kicker">Co-op starship game</p>
           <h1 id="tagline">Your TV is<br><em>the bridge</em></h1>
-          <p>Fly the USS Epsilon solo in your browser. With friends, each phone becomes a station.</p>
+          <p>Play in your browser. No install needed. Scan the TV’s QR code to join from your phone.</p>
           <div class="actions">
-            <a class="button launch" href="./play/"><svg aria-hidden="true"><use href="#play"/></svg>Play solo</a>
-            <a class="button host" href="#host"><svg aria-hidden="true"><use href="#screen"/></svg>Host a crew</a>
+            <a class="button launch" href="./tv/"><svg aria-hidden="true"><use href="#screen"/></svg>Host on TV</a>
+            <a class="button join" href="./join/"><svg aria-hidden="true"><use href="#phone"/></svg>Join crew</a>
           </div>
         </div>
       </section>
@@ -91,10 +93,18 @@
     </div>
 
     <section class="wrap section" id="missions" aria-labelledby="mission-title">
-      <h2 id="mission-title">Choose a mission</h2>
-      <p>Switch between all six stations in your browser. Solo play needs no account or API key.</p>
+      <div class="briefing">
+        <div>
+          <h2 id="mission-title">Choose a mission</h2>
+          <p>Pick a mission to open a room on your TV. The first phone to join gets admin controls.</p>
+        </div>
+        <div>
+          <h3>Keep the TV tab open</h3>
+          <p>Your TV runs the mission. Keep the tab open and connect everyone to the same Wi-Fi when possible.</p>
+        </div>
+      </div>
       <div class="programmes">
-        <a href="./play/?mission=tutorial">
+        <a href="./tv/?mission=tutorial">
           <div class="still">
             <img src="./media/captain.webp" alt="" width="1266" height="585" loading="lazy">
           </div>
@@ -102,7 +112,7 @@
           <h3><svg aria-hidden="true"><use href="#play"/></svg>Bridge Certification</h3>
           <p>Hail the academy, fly to a beacon and shoot down practice drones as you learn the stations.</p>
         </a>
-        <a href="./play/?mission=dawn">
+        <a href="./tv/?mission=dawn">
           <div class="still">
             <img src="./docs/main-screen.webp" alt="" width="1440" height="810" loading="lazy">
           </div>
@@ -125,17 +135,49 @@
 
     <section class="wrap section setup" id="host" aria-labelledby="host-title">
       <div>
-        <p class="kicker">Local multiplayer</p>
-        <h2 id="host-title">Host a crew</h2>
-        <p>Install the game on a 64-bit Linux TV box with Chromium. Open EmptyEpsilon TV and have friends scan the TV’s QR code on the same Wi-Fi.</p>
-        <p>The host saves sessions and active microphone audio. You can also pair projectors and enable optional AI.</p>
-        <div class="actions">
-          <a class="button launch" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.1.0/EmptyEpsilon-TV-0.1.0-linux-offline.tar.xz">
-            <svg aria-hidden="true"><use href="#download"/></svg>Download for Linux
-          </a>
-          <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/linux.md">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+        <p class="kicker">Local multiplayer · v0.2.0</p>
+        <h2 id="host-title">Desktop downloads</h2>
+        <p>Host offline on your local network, pair projectors or add optional online AI. The host saves sessions and audio from active microphones for replay.</p>
+        <div class="platforms">
+          <div class="platform" id="macos">
+            <div>
+              <h3>macOS</h3>
+              <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/desktop.md#macos" aria-label="Install guide for macOS">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+            </div>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-macos-arm64.zip" aria-label="Download for macOS, Apple silicon, ZIP">
+              <svg aria-hidden="true"><use href="#download"/></svg>Apple silicon <span>ZIP</span>
+            </a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-macos-arm64.zip.sha256" aria-label="SHA-256 for macOS, Apple silicon">SHA-256</a>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-macos-x64.zip" aria-label="Download for macOS, Intel, ZIP">
+              <svg aria-hidden="true"><use href="#download"/></svg>Intel <span>ZIP</span>
+            </a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-macos-x64.zip.sha256" aria-label="SHA-256 for macOS, Intel">SHA-256</a>
+          </div>
+          <div class="platform" id="windows">
+            <div>
+              <h3>Windows</h3>
+              <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/desktop.md#windows" aria-label="Install guide for Windows">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+            </div>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-windows-x64.zip" aria-label="Download for Windows, x64, ZIP">
+              <svg aria-hidden="true"><use href="#download"/></svg>x64 <span>ZIP</span>
+            </a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-windows-x64.zip.sha256" aria-label="SHA-256 for Windows, x64">SHA-256</a>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-windows-arm64.zip" aria-label="Download for Windows, ARM64, ZIP">
+              <svg aria-hidden="true"><use href="#download"/></svg>ARM64 <span>ZIP</span>
+            </a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-windows-arm64.zip.sha256" aria-label="SHA-256 for Windows, ARM64">SHA-256</a>
+          </div>
+          <div class="platform" id="linux">
+            <div>
+              <h3>Linux</h3>
+              <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/linux.md" aria-label="Install guide for Linux">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+            </div>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-linux-offline.tar.xz" aria-label="Download for Linux, x86-64 and ARM64, tar.xz">
+              <svg aria-hidden="true"><use href="#download"/></svg>x86-64 &amp; ARM64 <span>TAR.XZ</span>
+            </a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-linux-offline.tar.xz.sha256" aria-label="SHA-256 for Linux, x86-64 and ARM64">SHA-256</a>
+          </div>
         </div>
-        <p class="platforms">Offline installer · v0.1.0 · x86-64 &amp; ARM64 · <a href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.1.0/EmptyEpsilon-TV-0.1.0-linux-offline.tar.xz.sha256">SHA-256</a></p>
       </div>
       <div class="theatre">
         <img src="./docs/long-port.webp" width="1480" height="833" loading="lazy" alt="Side window projected on a wall during red alert">
@@ -146,6 +188,8 @@
 
   <footer class="wrap">
     <img src="./client/assets/title.svg" alt="EmptyEpsilon TV" width="1826" height="278">
+    <a href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/site/README.md">Browser guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+    <a href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/host.md">Host guide <svg aria-hidden="true"><use href="#external"/></svg></a>
     <a href="https://github.com/tmansmann0/EmptyEpsilon-TV">Source on GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
     <a href="#top">Back to top <svg aria-hidden="true" class="up"><use href="#right"/></svg></a>
   </footer>

@@ -190,7 +190,8 @@ export function buildWallRotor({x,y,w,h}, index = 0, quality) {
     float hot = exp(-radius*radius*920.);
     float hoop = 1.-smoothstep(.001,.008,abs(radius-.058));
     outgoingLight = filtered*vec3(.75,.21,.13) + vec3(.1,.034,.017)*hoop;
-    outgoingLight += beam.z*(vec3(1.36,.069,.025) + hot*vec3(19.,11.,6.) + hoop*vec3(1.,.3,.09));
+    float heat = min(1.,beam.z*3.);
+    outgoingLight += beam.z*(vec3(1.36,.069,.025) + hot*vec3(19.,11.*heat,6.*heat*heat) + hoop*vec3(1.,.3,.09));
   `)
   bulb.addTo(group)
   dome(group, frame, edge, beam)

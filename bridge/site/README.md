@@ -1,32 +1,59 @@
 # EmptyEpsilon TV on GitHub Pages
 
-The [public site](https://tmansmann0.github.io/EmptyEpsilon-TV/) runs the two scripted missions, the 3D projector test and the cast studio. It loads assets from the same site. No account or API key is needed.
+## Host a game on your TV
 
-The [installed host](../docs/linux.md) handles LAN crew sessions, QR invitations, persistent archives, microphone capture, optional AI, WLED and paired displays. The public site does not connect to that host or record players. To join a local crew, use the QR code on the TV.
+1. Open [Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/) in a current browser with WebGL 2. Select **Enable sound** on the TV if you want to hear the ship and on-screen calls. Keep the tab open and visible.
+2. Each player scans the TV’s QR code, or opens [Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/) and enters the eight-character code. Choose a name and station. Phones work best in landscape. Tap your station name to change roles.
+3. The first phone gets **Admin**. Choose **Bridge Certification** for training or **The Borrowed Dawn** for the full episode. Start the mission from the admin phone or the TV. Use **Admin → Invite crew** to bring someone in later.
 
-## Play solo
+Both missions include their scripted events and dialogue. The TV runs the simulation for up to 12 players across six stations. Several people can share one station. Use the same Wi-Fi when possible. Everyone needs internet access to load the game and join the room.
 
-- Open [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/play/) to learn all six roles. [The Borrowed Dawn](https://tmansmann0.github.io/EmptyEpsilon-TV/play/?mission=dawn) starts at Comms with an incoming hail.
-- On a phone, tap the station name to change roles. Tap **View** to see the shared screen. Tap the screen to return. Turn your phone sideways for a larger view.
-- On a wide display, the viewscreen and station appear side by side. Use **1–6** to switch stations, **V** to expand the viewscreen, **Esc** to return and **P** to pause or resume. The settings button opens sound, display and mission controls.
-- Switching tabs pauses the simulation. Reloading the same tab restores a paused checkpoint when browser session storage is available. Ending or leaving a mission clears the checkpoint. This is temporary progress, separate from the host’s replay archive.
+If a phone loses its connection, return to the same tab within 30 seconds to reclaim the seat. If the admin leaves, control passes to the next connected player after the reservation expires. An explicit departure releases the seat immediately. If the last phone disconnects or the TV tab is hidden, the mission pauses. Reconnect, then resume the game.
+
+With session storage enabled, reloading the same TV tab restores the room paused. This checkpoint is temporary. For campaign saves, recorded sessions, microphones, AI hails and GM tools, WLED, paired displays or offline LAN games, install the [Windows or Mac host](../docs/desktop.md) or [Linux host](../docs/linux.md). Use the installed host’s own QR code for those sessions. The public site also includes a [projector test](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) and a [cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/).
+
+## How connections work
+
+GitHub Pages serves the game files. The TV generates the QR code locally. Its invitation code is in the URL fragment. Anyone with the link or code can join while the room is available, so share it only with the crew.
+
+The TV and phones use a [small room service](relay/server.ts) on Railway to find one another. They verify the invitation and encrypt communications between browsers. WebRTC attempts a direct data channel using STUN for address discovery. When a direct route is unavailable, encrypted packets travel over the WebSocket relay. Game content and voice assets load from the site. Browser play does not capture microphones or send commands to an AI provider.
+
+The room service keeps routing information in memory. It has no game database or replay archive. Network providers can see connection metadata such as IP addresses. Running the relay incurs hosting and bandwidth usage, especially with relayed players. An existing direct connection can keep playing through a directory interruption. New players need the directory to be reachable.
 
 ## Build and check
 
-Run these commands from the repository root with Node.js 22.13 or newer. Choose an empty output directory for each build.
+Use Node.js 22.13 or newer, npm, Bun for the room service, and Python 3 for the development web server. From the repository root, install dependencies and run the tests.
 
 ```sh
 npm ci --prefix bridge
 npm ci --prefix bridge/site --ignore-scripts
-node --test bridge/site/*.test.js
+npm test --prefix bridge/site
+node --test bridge/site/relay/server.test.mjs
+```
+
+Run a local copy of the room service in one terminal.
+
+```sh
+EPSILON_BIND=127.0.0.1 EPSILON_ORIGIN=http://127.0.0.1:4173 PORT=39087 bun bridge/site/relay/server.ts
+```
+
+In another terminal, build into an empty directory and serve the project path.
+
+```sh
 preview=$(mktemp -d)
-node bridge/site/build.mjs "$preview/EmptyEpsilon-TV"
+EPSILON_RELAY=ws://127.0.0.1:39087/v1 node bridge/site/build.mjs "$preview/EmptyEpsilon-TV"
 python3 -m http.server 4173 --bind 127.0.0.1 --directory "$preview"
 ```
 
-Open [the local preview](http://127.0.0.1:4173/EmptyEpsilon-TV/). Serving under a project path checks that links, audio, scripts, shaders and fonts resolve on GitHub Pages. A browser with WebGL 2 is needed for the 3D effects.
+Open the [local preview](http://127.0.0.1:4173/EmptyEpsilon-TV/) and join from another browser profile on the same computer. For testing on real phones, use HTTPS and a matching secure WebSocket endpoint. The development loopback address only works on the computer running the servers.
 
-The build copies selected browser modules and game resources, the simulation engine, scripted scenarios and licensed vendor files. The station and the viewscreen share one in-tab simulation and audio graph. The website uses esbuild to combine scripts and substitute the local connection and solo menus for the LAN connection. The renderer and character models load on demand. The Linux distribution stays independent of the static build.
+The static build contains selected game modules and resources. It omits local recordings, credentials and the installed host’s server code. Only the TV downloads the simulation and the main viewscreen renderer.
+
+## Run your own relay
+
+Deploy [server.ts](relay/server.ts) as a single Bun process with WebSocket support. It listens on `PORT`, exposes `GET /health` and accepts upgrades at `/v1`. Set `EPSILON_ORIGIN` to the exact origin of the site, without a path or trailing slash. Use one replica because room registrations are in memory. The default origin is `https://tmansmann0.github.io`. A fork needs its own service and origin.
+
+Before building a fork, export `EPSILON_RELAY=wss://your-service.example/v1`. This sets the WebSocket endpoint and the content security policy. The default build uses the project’s production Railway service. Deploy relay source changes separately from the static site and check that the health endpoint and phone joins work. Room, connection and traffic limits in the service bound load. Monitor usage and billing with your hosting provider.
 
 ## Publish an update
 

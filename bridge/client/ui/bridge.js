@@ -113,7 +113,9 @@ function reconcile(root, next) {
     } else if (old !== activeSlider) {
       if (old.tagName === 'LABEL' && activeSlider && old.contains(activeSlider)) continue
       for (const attr of Array.from(old.attributes)) {
-        if (old.classList.contains('actor') && ['width','height'].includes(attr.name)) continue
+        // The portrait and radar renderers own their backing-store dimensions.
+        // Removing these attributes reallocates and clears a 1080p canvas.
+        if (old.tagName === 'CANVAS' && ['width','height'].includes(attr.name)) continue
         if (!child.hasAttribute(attr.name) && attr.name !== 'open') old.removeAttribute(attr.name)
       }
       for (const attr of child.attributes) {
@@ -140,14 +142,22 @@ function showLatest(log, last) {
   log.scrollTop += item.getBoundingClientRect().top - log.getBoundingClientRect().top
 }
 
+let lastDisplayHTML
 function render() {
   if (!state) return
   const mode = state.tv ? 'tv' : 'phone'
-  document.body.dataset.mode = mode
-  document.body.dataset.scene = state.game?.hail?.onScreen ? 'hail' : state.game?.view === 'tactical' ? 'tactical' : 'space'
+  const scene = state.game?.hail?.onScreen ? 'hail' : state.game?.view === 'tactical' ? 'tactical' : 'space'
+  if (document.body.dataset.mode !== mode) document.body.dataset.mode = mode
+  if (document.body.dataset.scene !== scene) document.body.dataset.scene = scene
   const lastLine = display.querySelector('.transcript')?.lastElementChild?.textContent || ''
   if (ui.stack.at(-1) === 'gmChat') ui.unread = false
-  update(display, state.tv ? tv(state, ui) : phone(state, ui, api))
+  const html = state.tv ? tv(state, ui) : phone(state, ui, api)
+  // The 3D world and radio run on their own clocks. Identical bridge markup
+  // needs no template parsing, DOM traversal or style work on a new tick.
+  if (html !== lastDisplayHTML) {
+    update(display, html)
+    lastDisplayHTML = html
+  }
   const transcript = display.querySelector('.transcript')
   if (transcript) showLatest(transcript, lastLine)
   if (state.tv) {
@@ -205,12 +215,36 @@ function renderPanel() {
   }
 }
 
+let lastWave = -Infinity
 function waveform(t) {
-  if (!signal) { animating = false; return }
+  if (!signal) { animating = false; lastWave = -Infinity; return }
+  // The CRT and character never present faster than 30 Hz. Leave room
+  // for small WebKit timestamp rounding errors at display refresh boundaries.
+  if (t-lastWave < 1000/30-2) { requestAnimationFrame(waveform); return }
+  lastWave = t
   const speaking = state?.status === 'running' && t - lastAudio < 180 && !api.muted
   const recorded=state?.replay?.vocalPose
   animatePortrait(actor, t, recorded ? recorded.level/255 : speaking ? amplitude : 0, state,
     recorded ? recorded.shape?.map(n=>n/255) : vocalShape)
+  // The TV's CRT rasterizes the beam on the GPU from a 1D signal. Phones
+  // and the unaccelerated TV fallback still draw a conventional canvas.
+  const width = signal.width
+  const voltage = x => !speaking ? 0 : samples ? samples[Math.floor(x * samples.length / width)] :
+    amplitude * .14 * (Math.sin(x * .082 + t * .03) + Math.sin(x * .26 - t * .02))
+  if (signal.voltages && t < signal.gpuUntil) {
+    // The carrier is synthesized in the CRT. Upload an idle buffer once.
+    if (speaking || !signal.silent) {
+      const data = signal.voltages
+      for (let i = 0; i < data.length; i++) {
+        const v = voltage(i * width / data.length)
+        data[i] = Math.round(128 + 127 * Math.tanh(v * 4.8))
+      }
+      signal.silent = !speaking
+      signal.frameChanged = true
+    }
+    requestAnimationFrame(waveform)
+    return
+  }
   const context = signal.getContext('2d')
   const w = signal.width, h = signal.height
   context.clearRect(0, 0, w, h)
@@ -222,12 +256,11 @@ function waveform(t) {
   // Draw the current radio buffer. Soft limiting keeps syllables readable
   // at very different levels and leaves a thin carrier when the line is idle.
   for (let x = 0; x < w; x++) {
-    const voltage = !speaking ? 0 : samples ? samples[Math.floor(x * samples.length / w)] :
-      amplitude * .14 * (Math.sin(x * .082 + t * .03) + Math.sin(x * .26 - t * .02))
     const carrier = .008 * Math.sin(x * .11 + t * .012)
-    context.lineTo(x, h * (.5 + carrier - .43 * Math.tanh(voltage * 4.8)))
+    context.lineTo(x, h * (.5 + carrier - .43 * Math.tanh(voltage(x) * 4.8)))
   }
   context.stroke()
+  signal.frameChanged = true
   requestAnimationFrame(waveform)
 }
 

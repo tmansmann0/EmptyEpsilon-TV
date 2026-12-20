@@ -16,9 +16,17 @@ function spill() {
   const ctx=image.getContext('2d',{alpha:false})
   const texture=new T.CanvasTexture(image)
   texture.colorSpace=T.SRGBColorSpace
-  const picture={value:texture}, brightness={value:1}
+  const picture={value:texture}, brightness={value:1}, mipOffset={value:0}
   let last, sampled=-Infinity
   function sample(source,game,ms,low) {
+    if (source?.isTexture) {
+      picture.value=source
+      mipOffset.value=3.7 // log2(832 / 64), matching the low-pass canvas feed
+      last=source
+      return
+    }
+    picture.value=texture
+    mipOffset.value=0
     if (source===last && ms-sampled<(low?300:110)) return
     if (source?.tagName==='IMG' && !source.naturalWidth) return
     ctx.globalAlpha=source===last ? .46 : 1
@@ -35,15 +43,16 @@ function spill() {
     material.onBeforeCompile=shader=>{
       shader.uniforms.uFeed=picture
       shader.uniforms.uBrightness=brightness
+      shader.uniforms.uMipOffset=mipOffset
       // Broad diffuse bounce. Faces inside the reveal see much more of
       // the luminous picture than the surfaces facing out into the room.
-      shader.fragmentShader='uniform sampler2D uFeed; uniform float uBrightness;\n'+shader.fragmentShader.replace(
+      shader.fragmentShader='uniform sampler2D uFeed; uniform float uBrightness, uMipOffset;\n'+shader.fragmentShader.replace(
         '#include <aomap_fragment>',`
           #include <aomap_fragment>
           vec2 st = vec2(.5,.46) - vViewPosition.xy / vec2(16.,9.);
           vec2 nearPixel = mix(st, vec2(.5), .175);
-          vec3 edge = textureLod(uFeed, nearPixel, 2.4).rgb;
-          vec3 room = textureLod(uFeed, mix(st,vec2(.5),.44), 4.).rgb;
+          vec3 edge = textureLod(uFeed, nearPixel, 2.4+uMipOffset).rgb;
+          vec3 room = textureLod(uFeed, mix(st,vec2(.5),.44), 4.+uMipOffset).rgb;
           float incidence = max(dot(normal.xy, normalize(vec2(.5) - st)),0.);
           #ifdef USE_BUMPMAP
             // Stipple in the paint, with a much broader, fainter variation.
@@ -86,14 +95,14 @@ function createStage() {
   const feed=spill()
   scene.traverse(obj=>{ if (obj.isMesh) feed.illuminate(obj.material) })
   const lights=practicals(scene,desk)
-  const tube=createTube()
+  const tube=createTube(renderer)
   const shield=createShield()
   scene.add(tube.mesh,shield.mesh)
   let prev=-Infinity,previousView
   function draw(canvas,game,ms,time,settings,reduced,cue) {
     const {quality,frame}=settings
     const view=game.hail?.onScreen?'hail':game.view
-    if (!node.hidden && view===previousView && ms-prev<1000/30-1) return
+    if (!node.hidden && view===previousView && ms-prev<1000/30-2) return
     previousView=view
     node.hidden=false
     prev=ms

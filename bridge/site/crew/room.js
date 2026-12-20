@@ -1,0 +1,288 @@
+import { ScriptedSession } from '../scripted-session.js'
+import { roles } from '../../client/ui/shared.js'
+
+const maxCrew = 12
+const reconnectGrace = 30000
+const checkpointVersion = 1
+const adminActions = new Set(['select', 'start', 'pause', 'resume', 'lobby', 'settings', 'removeCrew'])
+const record = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(value)
+const validName = value => typeof value === 'string' && !!value.trim() && !/[\u0000-\u001f\u007f]/.test(value.trim())
+
+const isBoolean = value => typeof value === 'boolean'
+const settingValidators = {
+  voice: isBoolean, frame: isBoolean, reduced: isBoolean, rigged: isBoolean, klaxon: isBoolean,
+  quality: value => ['auto', 'high', 'low', 'fsr2'].includes(value),
+  volume: value => Number.isFinite(value) && value >= 0 && value <= 100,
+}
+
+function validSettings(patch) {
+  return record(patch) && Object.keys(patch).every(key =>
+    Object.hasOwn(settingValidators, key) && settingValidators[key](patch[key]))
+}
+
+function savedSettings(settings) {
+  return Object.fromEntries(Object.keys(settingValidators).map(key => [key, settings[key]]))
+}
+
+function boundedPrimitive(value) {
+  return value === null || isBoolean(value) || Number.isFinite(value) ||
+    typeof value === 'string' && value.length <= 128
+}
+
+// All phone commands are small JSON records. The engine validates the fields
+// and privileges for each station action before applying it to the ship.
+function validAction(action) {
+  if (!record(action) || !Object.hasOwn(action, 'type') || typeof action.type !== 'string' ||
+      action.type.length > 32 || Object.keys(action).length > 12) return false
+  return Object.entries(action).every(([key, value]) => {
+    if (key === 'patch' && action.type === 'settings') return validSettings(value)
+    if (key === 'shape' && action.type === 'envelope') {
+      return Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)
+    }
+    return key.length <= 32 && !['__proto__', 'constructor', 'prototype'].includes(key) && boundedPrimitive(value)
+  })
+}
+
+// One authoritative room runs entirely on the TV. The transport assigns
+// opaque peer identifiers. Only the local adapter uses the reserved 'tv' ID.
+export class BrowserRoom {
+  constructor({ room = {}, emit = () => {}, error = () => {}, welcome = () => {},
+    clip = () => {}, silence = () => {}, now = () => Date.now(),
+    token = () => globalThis.crypto.randomUUID(), reconnectGraceMs = reconnectGrace,
+    scenario, settings } = {}) {
+    this.emit = emit
+    this.error = error
+    this.welcome = welcome
+    this.clip = clip
+    this.silence = silence
+    this.now = now
+    this.token = token
+    this.reconnectGraceMs = reconnectGraceMs
+    this.room = { code: 'CREWROOM', url: '', address: '', local: '', qr: '' }
+    for (const key of Object.keys(this.room)) {
+      if (typeof room[key] === 'string') this.room[key] = room[key]
+    }
+    this.seats = new Map()
+    this.peers = new Map()
+    this.attach(new ScriptedSession({ scenario, settings }))
+  }
+
+  attach(session) {
+    this.session = session
+    session.emit = snapshot => this.publish(snapshot)
+    session.clip = this.clip
+    session.silence = this.silence
+  }
+
+  admin() {
+    return this.seats.values().next().value
+  }
+
+  snapshot(state = this.session.snapshot()) {
+    const crew = [...this.seats.values()].map(({ id, name, role, peer }, index) => ({
+      id, name, role, admin: index === 0, connected: peer !== null,
+    }))
+    return { ...state, browserCrew: true, me: null, tv: false, crew, room: { ...this.room } }
+  }
+
+  publish(state) {
+    this.emit(this.snapshot(state))
+  }
+
+  reject(peer, message) {
+    this.error(peer, message)
+    return { ok: false, error: message }
+  }
+
+  // Reserve a disconnected station for a short interval, so a page reload or
+  // network handoff can reclaim its role and admin status.
+  expire() {
+    let changed = false
+    const previousAdmin = this.admin()
+    const now = this.now()
+    for (const [token, seat] of this.seats) {
+      if (seat.peer === null && now >= seat.expiresAt) {
+        this.seats.delete(token)
+        changed = true
+      }
+    }
+    if (changed) {
+      if (!this.seats.has(previousAdmin?.token)) this.transferAdmin()
+      this.publish()
+    }
+  }
+
+  transferAdmin() {
+    const next = [...this.seats.values()].find(seat => seat.peer !== null)
+    if (!next || next === this.admin()) return
+    const others = [...this.seats].filter(([token]) => token !== next.token)
+    this.seats = new Map([[next.token, next], ...others])
+  }
+
+  uniqueIdentifier() {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const id = this.token()
+      if (identifier(id) && ![...this.seats.values()].some(seat => seat.id === id || seat.token === id)) return id
+    }
+    return null
+  }
+
+  join(peer, action) {
+    if (this.peers.has(peer)) return this.reject(peer, 'You already have a bridge station.')
+    if (action.code !== this.room.code) return this.reject(peer, 'Check the room code on the TV.')
+    if (!validName(action.name) || !roles.includes(action.role)) return this.reject(peer, 'Choose a name and station.')
+    if (this.seats.size >= maxCrew) return this.reject(peer, 'Bridge full.')
+    const id = this.uniqueIdentifier(), token = this.uniqueIdentifier()
+    if (!id || !token || id === token) return this.reject(peer, 'Unable to reserve a station. Try again.')
+    const seat = { id, token, name: action.name.trim().slice(0, 20), role: action.role, peer, expiresAt: null }
+    this.seats.set(token, seat)
+    this.peers.set(peer, seat)
+    this.welcome(peer, { id, token })
+    this.publish()
+    return { ok: true }
+  }
+
+  rejoin(peer, action) {
+    const seat = this.seats.get(action.token)
+    const current = this.peers.get(peer)
+    if (current && current !== seat) return this.reject(peer, 'You already have a bridge station.')
+    if (!seat) {
+      this.welcome(peer, { id: null, token: '' })
+      return this.reject(peer, 'Your station reservation expired. Join the crew again.')
+    }
+    // The current token holder owns this seat. A stale socket from a previous
+    // connection must lose access before its replacement can act.
+    if (seat.peer !== null && seat.peer !== peer) {
+      this.peers.delete(seat.peer)
+      this.welcome(seat.peer, { id: null, token: '' })
+    }
+    seat.peer = peer
+    seat.expiresAt = null
+    this.peers.set(peer, seat)
+    this.welcome(peer, { id: seat.id, token: seat.token })
+    this.publish()
+    return { ok: true }
+  }
+
+  disconnect(peer) {
+    const seat = this.peers.get(peer)
+    if (!seat) return
+    this.peers.delete(peer)
+    seat.peer = null
+    seat.expiresAt = this.now() + this.reconnectGraceMs
+    this.afterDeparture()
+  }
+
+  afterDeparture() {
+    // A whole crew can drop at once during a Wi-Fi handoff. Keep their
+    // mission intact and require a deliberate resume once someone is back.
+    if (!this.peers.size && this.session.status === 'running') {
+      this.session.dispatch({ type: 'pause' })
+    } else this.publish()
+  }
+
+  remove(seat, notice) {
+    const wasAdmin = seat === this.admin()
+    this.seats.delete(seat.token)
+    if (wasAdmin) this.transferAdmin()
+    if (seat.peer !== null) {
+      this.peers.delete(seat.peer)
+      this.welcome(seat.peer, { id: null, token: '' })
+      if (notice) this.error(seat.peer, notice)
+    }
+    this.afterDeparture()
+    return { ok: true }
+  }
+
+  manage(peer, action) {
+    if (peer !== 'tv' && !this.peers.has(peer)) return this.reject(peer, 'Join the bridge first.')
+    if (peer !== 'tv' && this.peers.get(peer) !== this.admin()) return this.reject(peer, 'Admin access required.')
+    if (!this.peers.size && (action.type === 'start' || action.type === 'resume')) {
+      return this.reject(peer, 'Have someone join the crew first.')
+    }
+    if (action.type === 'removeCrew') {
+      const seat = [...this.seats.values()].find(member => member.id === action.id)
+      if (!seat) return this.reject(peer, 'That station is no longer on the bridge.')
+      return this.remove(seat, 'The bridge admin removed your station.')
+    }
+    if (action.type === 'settings' && !validSettings(action.patch)) return this.reject(peer, 'Invalid browser settings.')
+    if (action.type === 'pause' && this.session.status !== 'running') return this.reject(peer, 'Mission is not running.')
+    if (action.type === 'resume' && this.session.status !== 'paused') return this.reject(peer, 'Mission is not paused.')
+    return this.report(peer, this.session.dispatch(action))
+  }
+
+  report(peer, result) {
+    if (!result.ok) this.error(peer, result.error || 'Unable to perform that action.')
+    return result
+  }
+
+  receive(peer, action) {
+    if (typeof peer !== 'string' || !peer || peer.length > 128) return { ok: false, error: 'Invalid connection.' }
+    this.expire()
+    if (!validAction(action)) return this.reject(peer, 'Invalid browser action or settings.')
+    if (adminActions.has(action.type)) return this.manage(peer, action)
+    if (peer === 'tv') {
+      if (['clipEnd', 'envelope'].includes(action.type)) return this.session.dispatch(action)
+      return this.reject(peer, 'This action must be sent from a crew station.')
+    }
+    if (action.type === 'join') return this.join(peer, action)
+    if (action.type === 'restore') return this.rejoin(peer, action)
+    const seat = this.peers.get(peer)
+    if (!seat) return this.reject(peer, 'Join the bridge first.')
+    if (action.type === 'leave') return this.remove(seat)
+    if (action.type === 'role') {
+      if (!roles.includes(action.role)) return this.reject(peer, 'Select a valid crew role.')
+      seat.role = action.role
+      this.publish()
+      return { ok: true }
+    }
+    // Use the sender's assigned station. The single-seat dispatch method is
+    // reserved for room-level controls and cannot change this member's role.
+    return this.report(peer, this.session.command(action, seat))
+  }
+
+  step(dtSeconds) {
+    this.expire()
+    this.session.step(dtSeconds)
+  }
+
+  checkpoint() {
+    return {
+      version: checkpointVersion, code: this.room.code, selected: this.session.selected,
+      settings: savedSettings(this.session.settings),
+      seats: [...this.seats.values()].map(({ id, token, name, role, expiresAt }) => ({ id, token, name, role, expiresAt })),
+      mission: this.session.checkpoint({ allowEnded: true }),
+    }
+  }
+
+  restore(data) {
+    if (this.session.started || this.seats.size || !record(data) || data.version !== checkpointVersion ||
+        data.code !== this.room.code || !validSettings(data.settings) ||
+        Object.keys(data.settings).length !== Object.keys(settingValidators).length ||
+        !Array.isArray(data.seats) || data.seats.length > maxCrew) return false
+    // Check mission and roster before committing either. Restored peers will
+    // authenticate on new connections, never inherit a prior transport ID.
+    const session = new ScriptedSession({ scenario: data.selected, settings: data.settings })
+    if (session.selected !== data.selected) return false
+    if (data.mission !== null && !session.restore(data.mission, { allowEnded: true })) return false
+    if (Object.entries(data.settings).some(([key, value]) => session.settings[key] !== value)) return false
+    const seats = new Map(), identifiers = new Set()
+    const now = this.now()
+    for (const saved of data.seats) {
+      if (!record(saved) || !identifier(saved.id) || !identifier(saved.token) || saved.id === saved.token ||
+          identifiers.has(saved.id) || identifiers.has(saved.token) || !validName(saved.name) || saved.name.length > 20 ||
+          !roles.includes(saved.role) || !(saved.expiresAt === null || Number.isFinite(saved.expiresAt))) return false
+      identifiers.add(saved.id)
+      identifiers.add(saved.token)
+      if (saved.expiresAt !== null && saved.expiresAt <= now) continue
+      const { id, token, name, role } = saved
+      const expiresAt = Math.min(saved.expiresAt ?? Infinity, now + this.reconnectGraceMs)
+      seats.set(token, { id, token, name, role, peer: null, expiresAt })
+    }
+    this.seats = seats
+    this.attach(session)
+    this.publish()
+    return true
+  }
+}

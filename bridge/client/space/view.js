@@ -94,9 +94,10 @@ export async function createView(canvas) {
     if (backendMode!==settings.quality) { void prepare(settings.quality); return }
     if (!driver) return
     const obscured=game && (game.hail?.onScreen || game.view==='tactical')
-    canvas.style.visibility=obscured?'hidden':'visible'
+    const visible=obscured?'hidden':'visible'
+    if (canvas.style.visibility!==visible) canvas.style.visibility=visible
     const cap=settings.quality==='low'||!game||obscured?30:60
-    if (ms-prev<1000/cap-1) return
+    if (ms-prev<1000/cap-2) return
     const deltaMs=ms-prev
     const dt=Math.min(.1,deltaMs/1000)
     prev=ms

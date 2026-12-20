@@ -1,0 +1,301 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { roster } from '../../client/ui/shared.js'
+import { BrowserRoom } from './room.js'
+
+const code = 'AB12CD34'
+const roles = ['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']
+
+function bridge(options = {}) {
+  let state, now = 1000000
+  const identities = new Map(), errors = [], clips = [], silences = []
+  const room = new BrowserRoom({
+    room: { code, url: 'https://example.com/join?room=' + code },
+    emit: snapshot => { state = snapshot },
+    welcome: (peer, identity) => identities.set(peer, identity),
+    error: (peer, message) => errors.push({ peer, message }),
+    clip: packet => {
+      assert.equal(packet.session, state.game.hail.session)
+      clips.push(packet)
+    },
+    silence: packet => silences.push(packet),
+    now: () => now,
+    ...options,
+  })
+  room.publish()
+  function send(peer, action) {
+    const result = room.receive(peer, action)
+    assert.ok(result.ok, `${peer}: ${JSON.stringify(action)}: ${result.error}`)
+  }
+  function reject(peer, action, reason) {
+    const count = errors.length
+    assert.equal(room.receive(peer, action).ok, false)
+    assert.equal(errors.length, count + 1)
+    assert.equal(errors.at(-1).peer, peer)
+    assert.match(errors.at(-1).message, reason)
+  }
+  function join(peer, role, name = peer) {
+    send(peer, { type: 'join', code, role, name })
+    return identities.get(peer)
+  }
+  function member(peer) {
+    return state.crew.find(seat => seat.id === identities.get(peer)?.id)
+  }
+  function until(predicate, limit = 180) {
+    for (let elapsed = 0; elapsed < limit && !predicate() && !state.game.outcome; elapsed += .5) room.step(.5)
+    assert.ok(predicate(), `${state.game.phase} (${state.game.time}s): ${state.game.objective}`)
+  }
+  function navigate(id) {
+    send('helm', { type: 'navigate', id })
+    until(() => !state.game.player.destination)
+  }
+  function scan(id) {
+    const contact = () => state.game.objects.find(object => object.id === id)
+    if (!contact().scanned) {
+      send('science', { type: 'scan', id })
+      until(() => contact().scanned, 25)
+    }
+  }
+  return { room, send, reject, join, member, until, navigate, scan, identities, errors, clips, silences,
+    advance(ms) { now += ms; room.step(0) }, get state() { return state } }
+}
+
+test('the last departure pauses a mission and the next crew resumes deliberately', () => {
+  const b = bridge()
+  const { room, join, send, reject } = b
+  reject('tv', { type: 'start' }, /join/i)
+  const captain = join('one', 'captain')
+  join('two', 'helm')
+  send('tv', { type: 'start' })
+  room.disconnect('two')
+  assert.equal(b.state.status, 'running')
+  room.step(1)
+  room.disconnect('one')
+  assert.equal(b.state.status, 'paused')
+  const stopped = b.state.game.time
+  reject('tv', { type: 'resume' }, /join/i)
+  room.step(10)
+  send('three', { type: 'restore', token: captain.token })
+  assert.equal(b.state.status, 'paused')
+  assert.equal(b.state.game.time, stopped)
+  send('three', { type: 'resume' })
+  room.step(.5)
+  assert.ok(b.state.game.time > stopped)
+  send('three', { type: 'leave' })
+  assert.equal(b.state.status, 'paused')
+  b.advance(31000)
+  assert.equal(b.state.crew.length, 0)
+  join('four', 'science')
+  assert.ok(b.member('four').admin)
+  send('four', { type: 'resume' })
+  send('tv', { type: 'removeCrew', id: b.member('four').id })
+  assert.equal(b.state.status, 'paused')
+})
+
+test('six separate phones complete certification using only their assigned stations', () => {
+  const b = bridge()
+  const { join, send, reject, room, member, until, navigate, scan } = b
+  for (const role of roles.slice(0, -1)) join(role, role)
+  assert.equal(member('captain').admin, true)
+  reject('helm', { type: 'start' }, /Admin/)
+  reject('helm', { type: 'course', heading: 45 }, /Mission is not running/)
+  send('captain', { type: 'select', id: 'tutorial', mode: 'scripted' })
+  send('captain', { type: 'start' })
+  const late = join('comms', 'comms', 'Relay')
+  assert.equal(b.state.status, 'running')
+  assert.equal(b.state.crew.length, 6)
+  assert.equal(member('comms').id, late.id)
+  assert.equal(b.state.me, null)
+  assert.equal(b.state.tv, false)
+  assert.equal(b.state.browserCrew, true)
+  assert.equal(b.state.room.code, code)
+
+  reject('helm', { type: 'alert', level: 'red', role: 'captain' }, /station/)
+  reject('science', { type: 'choose', id: 'certify', role: 'captain' }, /station/)
+  reject('science', { type: 'constructor' }, /Invalid action|station/)
+  assert.equal(b.state.game.outcome, null)
+  send('captain', { type: 'alert', level: 'yellow' })
+  send('captain', { type: 'view', view: 'tactical' })
+  send('comms', { type: 'hail', id: 'academy' })
+  send('comms', { type: 'screen', enabled: true })
+  send('comms', { type: 'reply', id: 'ack' })
+  room.step(.5)
+  assert.match(b.state.game.phase, /Plot a course/)
+  send('helm', { type: 'course', heading: 45 })
+  send('helm', { type: 'throttle', value: 25 })
+  send('helm', { type: 'warp', enabled: true })
+  navigate('survey')
+  assert.match(b.state.game.phase, /Survey and repair/)
+  send('engineering', { type: 'power', system: 'weapons', value: 70 })
+  send('engineering', { type: 'power', system: 'sensors', value: 130 })
+  send('engineering', { type: 'repair', system: 'sensors' })
+  scan('survey')
+  until(() => b.state.game.phase.includes('Defensive systems'), 15)
+
+  send('captain', { type: 'alert', level: 'red' })
+  send('weapons', { type: 'shields', enabled: true })
+  send('weapons', { type: 'target', id: 'drone' })
+  send('weapons', { type: 'fire', weapon: 'beam' })
+  send('weapons', { type: 'target', id: 'target' })
+  send('weapons', { type: 'fire', weapon: 'torpedo' })
+  send('captain', { type: 'pause' })
+  const paused = b.state.game
+  room.step(1.5)
+  assert.deepEqual(b.state.game, paused)
+  reject('helm', { type: 'throttle', value: 10 }, /Mission is not running/)
+  send('captain', { type: 'resume' })
+  room.step(1.5)
+  assert.match(b.state.game.phase, /All stations together/)
+  send('engineering', { type: 'power', system: 'sensors', value: 100 })
+  send('engineering', { type: 'power', system: 'weapons', value: 100 })
+  navigate('survey')
+  scan('survey')
+  send('comms', { type: 'hail', id: 'academy' })
+  send('comms', { type: 'reply', id: 'ack' })
+  room.step(.5)
+  reject('comms', { type: 'choose', id: 'certify' }, /station/)
+  send('captain', { type: 'choose', id: 'certify' })
+  assert.equal(b.state.status, 'ended')
+  assert.equal(b.state.game.outcome.title, 'Bridge crew certified')
+  assert.equal(b.state.game.outcome.success, true)
+
+  const restored = bridge()
+  assert.equal(restored.room.restore(JSON.parse(JSON.stringify(room.checkpoint()))), true)
+  assert.equal(restored.state.status, 'ended')
+  assert.deepEqual(restored.state.game, b.state.game)
+  assert.ok(restored.state.crew.every(seat => !seat.connected))
+  restored.send('tv', { type: 'lobby' })
+  assert.equal(restored.state.game, null)
+})
+
+test('admission, reconnect grace, admin transfer, and removing seats are authoritative', () => {
+  const b = bridge()
+  const { join, send, reject, room, member, identities, advance, errors } = b
+  reject('stranger', { type: 'join', name: 'Rogue', role: 'helm', code: 'WRONG' }, /room code/)
+  reject('stranger', { type: 'join', name: 'Rogue', role: 'gm', code }, /name and station/)
+  reject('stranger', { type: 'join', name: 'Bad\u0000Name', role: 'helm', code }, /name and station/)
+  const admin = join('first', 'captain', '  Captain <img>  ')
+  const pilot = join('second', 'helm')
+  join('third', 'science')
+  assert.equal(member('first').name, 'Captain <img>')
+  assert.ok(roster(b.state).includes('Captain &lt;img&gt;'))
+  assert.ok(!roster(b.state).includes('Captain <img>'))
+  assert.ok(!JSON.stringify(b.state).includes(admin.token))
+  assert.ok(!JSON.stringify(b.state).includes(pilot.token))
+  reject('stranger', { type: 'start' }, /Join/)
+  reject('second', { type: 'role', role: 'admin' }, /valid crew role/)
+  reject('second', { type: 'settings', patch: { volume: 5 } }, /Admin/)
+  reject('first', { type: 'settings', patch: { voice: false, ai: true } }, /settings/)
+  assert.equal(b.state.settings.voice, true)
+  reject('first', { type: 'settings', patch: { volume: 101 } }, /settings/)
+  send('first', { type: 'settings', patch: { volume: 40, reduced: true } })
+  assert.equal(b.state.settings.volume, 40)
+  send('second', { type: 'role', role: 'engineering' })
+  assert.equal(member('second').role, 'engineering')
+  assert.equal(member('second').id, pilot.id)
+
+  room.disconnect('first')
+  assert.equal(member('first').connected, false)
+  assert.equal(member('first').admin, true)
+  advance(15000)
+  send('replacement', { type: 'restore', token: admin.token })
+  assert.deepEqual(identities.get('replacement'), admin)
+  assert.equal(member('replacement').admin, true)
+  assert.equal(member('replacement').connected, true)
+  reject('first', { type: 'start' }, /Join/)
+  send('latest', { type: 'restore', token: admin.token })
+  assert.deepEqual(identities.get('replacement'), { id: null, token: '' })
+  assert.deepEqual(identities.get('latest'), admin)
+  room.disconnect('replacement')
+  assert.equal(member('latest').connected, true)
+
+  room.disconnect('latest')
+  advance(25000)
+  room.disconnect('second')
+  advance(5000)
+  assert.equal(member('third').admin, true)
+  assert.equal(member('second').connected, false)
+  assert.equal(b.state.crew.length, 2)
+  reject('latest', { type: 'restore', token: admin.token }, /reservation expired/)
+  assert.deepEqual(identities.get('latest'), { id: null, token: '' })
+  send('second-reload', { type: 'restore', token: pilot.token })
+  assert.deepEqual(identities.get('second-reload'), pilot)
+  assert.equal(member('second-reload').role, 'engineering')
+  assert.equal(member('third').admin, true)
+  reject('second-reload', { type: 'removeCrew', id: member('third').id }, /Admin/)
+  send('third', { type: 'removeCrew', id: pilot.id })
+  assert.deepEqual(identities.get('second-reload'), { id: null, token: '' })
+  assert.deepEqual(errors.at(-1), { peer: 'second-reload', message: 'The bridge admin removed your station.' })
+  reject('second-reload', { type: 'restore', token: pilot.token }, /reservation expired/)
+  send('tv', { type: 'removeCrew', id: member('third').id })
+  assert.equal(b.state.crew.length, 0)
+  join('new', 'helm')
+  assert.equal(member('new').admin, true)
+  for (let i = 0; i < 11; i++) join('extra' + i, 'comms')
+  assert.equal(b.state.crew.length, 12)
+  room.disconnect('extra0')
+  reject('overflow', { type: 'join', name: 'Extra', role: 'science', code }, /Bridge full/)
+  advance(30000)
+  join('overflow', 'science')
+  send('new', { type: 'leave' })
+  assert.equal(member('extra1').admin, true)
+})
+
+test('TV reload restores progress and private reservations; recorded dialogue follows the host', () => {
+  const b = bridge()
+  const { join, send, reject, room, clips, silences } = b
+  const admin = join('captain', 'captain')
+  const comms = join('comms', 'comms')
+  join('helm', 'helm')
+  send('captain', { type: 'select', id: 'dawn', mode: 'scripted' })
+  send('captain', { type: 'start' })
+  assert.equal(b.state.game.hail.ringing, true)
+  assert.deepEqual(b.state.game.hail.lines, [])
+  reject('helm', { type: 'reply', id: 'casualties' }, /station/)
+  reject('comms', { type: 'reply', id: 'casualties' }, /Answer the hail/)
+  send('comms', { type: 'screen', enabled: true })
+  assert.equal(clips.at(-1).url, '/assets/voice/sela.mp3')
+  send('comms', { type: 'reply', id: 'casualties' })
+  assert.equal(clips.at(-1).url, '/assets/voice/sela-casualties.mp3')
+  assert.equal(silences.at(-1).type, 'silence')
+  send('tv', { type: 'clipEnd', playId: clips.at(-1).playId })
+  room.step(.5)
+  assert.equal(clips.length, 2)
+  send('helm', { type: 'navigate', id: 'veyra' })
+  room.step(2)
+  send('tv', { type: 'settings', patch: { volume: 35, quality: 'low' } })
+  const checkpoint = JSON.parse(JSON.stringify(room.checkpoint()))
+  const before = b.state.game
+
+  const restored = bridge()
+  assert.equal(restored.room.restore({ ...checkpoint, code: 'OTHER' }), false)
+  const duplicate = structuredClone(checkpoint)
+  duplicate.seats[1].token = duplicate.seats[0].id
+  assert.equal(restored.room.restore(duplicate), false)
+  const invalidMission = structuredClone(checkpoint)
+  delete invalidMission.mission.frame.state.player.systems.weapons
+  assert.equal(restored.room.restore(invalidMission), false)
+  assert.equal(restored.state.status, 'lobby')
+  assert.deepEqual(restored.state.crew, [])
+  assert.equal(restored.room.restore(checkpoint), true)
+  assert.equal(restored.state.status, 'paused')
+  assert.deepEqual(restored.state.game, before)
+  assert.equal(restored.state.settings.volume, 35)
+  assert.equal(restored.state.settings.quality, 'low')
+  assert.ok(restored.state.crew.every(seat => !seat.connected))
+  assert.ok(restored.state.crew.find(seat => seat.id === admin.id).admin)
+  restored.reject('captain', { type: 'resume' }, /Join/)
+  restored.send('comms-reload', { type: 'restore', token: comms.token })
+  restored.send('captain-reload', { type: 'restore', token: admin.token })
+  assert.equal(restored.member('captain-reload').admin, true)
+  restored.send('captain-reload', { type: 'resume' })
+  restored.room.step(.5)
+  assert.equal(restored.clips.length, 0)
+  restored.send('comms-reload', { type: 'reply', id: 'manifest' })
+  assert.equal(restored.clips.at(-1).url, '/assets/voice/sela-manifest.mp3')
+  assert.ok(restored.state.game.time > before.time)
+  restored.send('captain-reload', { type: 'lobby' })
+  assert.equal(restored.state.game, null)
+  assert.equal(restored.state.crew.length, 3)
+  assert.equal(restored.room.checkpoint().mission, null)
+})

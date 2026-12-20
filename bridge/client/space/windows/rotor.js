@@ -73,8 +73,10 @@ function cover(group, round, aim) {
       diffuseColor.a = min(.96, .089 + .68*edge + .14*bands + .43*sheen + power*.115*pool);
       outgoingLight += vec3(.63,.76,1.) * sheen * (.48 + reflectedLight.indirectDiffuse.r*9.);
       outgoingLight -= emissive;
+      // Internal scatter keeps the ruby glass faintly lit even when
+      // the mirror faces away and the filament is hidden behind it.
       outgoingLight += vec3(.047,.001,.001) * (edge + bands)
-        + power * vec3(1.,.014,.002) * spot * (.045 + .84*pool*(.48+1.1*flutes));
+        + power * vec3(1.,.014,.002) * (.16 + spot * (.045 + .84*pool*(.48+1.1*flutes)));
       #include <opaque_fragment>
     `)
   }
@@ -205,8 +207,9 @@ export function buildRotor({x,y,w,h}, index, quality) {
   const { coil, quartz } = bulb(motor, low)
   function update(phase, drive) {
     motor.rotation.y = phase
-    coil.emissive.setRGB(15, 10, 5).multiplyScalar(drive)
-    quartz.emissive.setRGB(3.1, 1.1, .31).multiplyScalar(drive)
+    const heat = Math.min(1,drive*3)
+    coil.emissive.setRGB(15, 10*heat, 5*heat*heat).multiplyScalar(drive)
+    quartz.emissive.setRGB(3.1, 1.1*heat, .31*heat*heat).multiplyScalar(drive)
     aim.set(Math.sin(phase), Math.cos(phase))
     glass.emissive.setRGB(drive, 0, 0)
     dish.emissive.setRGB(drive, 0, 0)

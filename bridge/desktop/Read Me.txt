@@ -1,0 +1,22 @@
+EmptyEpsilon TV
+
+macOS
+Extract the ZIP, move EmptyEpsilon TV.app into Applications and open it.
+The launcher starts a local bridge and opens the TV in your browser.
+
+Windows
+Extract the entire ZIP to a folder you can keep, then open EmptyEpsilon TV.exe.
+Keep the app and runtime folders beside the executable. You can create a
+shortcut to the executable on the desktop or Start menu.
+
+Connect the phones and TV to the same local network. Scan the QR code shown
+on the TV to join. Local play uses the bundled runtime and game assets.
+Allow local network access if the operating system requests it.
+
+Select Stop Host in the launcher when finished. The host saves your session
+in your user data folder. Open Data Folder in the launcher reveals the local
+configuration, logs and recordings.
+
+See docs/desktop.md for requirements, setup, configuration and troubleshooting.
+See docs/host.md for optional services and saved sessions. See docs/screens.md
+for additional screens and projectors.
