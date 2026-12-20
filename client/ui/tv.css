@@ -1,0 +1,162 @@
+/* TV lobby. Keep the middle third unobstructed for the live ship. */
+.tv-lobby {
+  --edge: 5.5vw;
+  --sun: #ffbc71;
+  --menu-width: min(26vw, 47vh);
+  position: relative; height: 100dvh; min-height: 360px; overflow: hidden;
+  background:
+    linear-gradient(90deg, #020611db, #0509138c 23%, transparent 43%, transparent 68%, #0408175c),
+    linear-gradient(0deg, #020510fa, #040814c4 14%, transparent 33%, transparent 70%, #0409184a);
+}
+.tv-lobby .brand {
+  position: absolute; top: 8.6%; left: var(--edge); width: min(52vw, 100vh);
+  filter: drop-shadow(0 4px 24px #09091466);
+}
+.tv-lobby .wordmark { display: block; width: 100%; height: auto }
+.tv-controls { display: flex; flex: none; gap: 8px }
+.tv-controls .round { color: var(--paper); background: #0b101fcc; border: 1px solid #fff5e44f; font-size: max(18px, 1.3vw); width: max(44px, 2.6em); height: max(44px, 2.6em) }
+.tv-lobby .tv-controls { position: absolute; top: 6.5%; right: var(--edge); gap: .56vw }
+.tv-lobby .round { border: 0; background: #111828ba; font-size: max(18px, 1.48vw) }
+
+.launch {
+  position: absolute; left: var(--edge); top: 53%; transform: translateY(-50%);
+  width: var(--menu-width); display: grid;
+  font-size: calc(var(--menu-width) * .079);
+}
+.launch button {
+  display: flex; align-items: center; justify-content: flex-start; gap: .72em;
+  color: var(--paper); background: transparent; border-radius: .36em;
+  font: 600 1em/1.14 var(--display); text-transform: uppercase; text-align: left;
+  min-height: max(45px, 3em); padding: .53em .76em;
+}
+.launch button:first-child {
+  position: relative; overflow: hidden; padding-inline: .67em;
+  background: var(--sun); color: #110f19; font-size: 1.17em; font-weight: 700;
+  min-height: max(54px, 2.54em); gap: .53em; letter-spacing: .018em;
+  border-radius: .4em 1.4em 1.4em .4em; margin-bottom: .44em;
+  box-shadow: 0 .4em 1.4em #03061258;
+}
+.launch button:first-child::after {
+  content: ''; position: absolute; right: -.6em; top: 0; width: 2.57em; height: 100%;
+  transform: skewX(-22deg); background: linear-gradient(90deg, #ff9454 0 24%, #f77549 24% 48%, #d55343 48%);
+}
+.launch button:nth-child(2) { border-bottom: 1px solid #d6d8de44; border-radius: 0; padding-bottom: .72em }
+.launch button span { flex: 1 }
+.launch button small {
+  display: block; font: 600 .51em/1 Barlow, sans-serif; text-transform: uppercase;
+  letter-spacing: .15em; color: var(--sun); margin-bottom: .24em;
+}
+.launch button .icon:first-child { width: 1.03em; height: 1.03em }
+.launch button:not(:first-child) .icon:first-child { color: var(--sun) }
+.launch button span + .icon { width: .74em; stroke-width: 2.4 }
+@media (hover:hover) {
+  .launch button:first-child:hover { box-shadow: 0 .35em 1.3em #ffb3692e }
+  .launch button:not(:first-child):hover { background: #fff1d918; box-shadow: none }
+}
+
+.join-card {
+  --width: min(274px, 73vw);
+  width: var(--width); font-size: calc(var(--width) * .067);
+  display: grid; text-align: center; padding: 1em .95em 1.05em;
+  border-radius: 1.25em; color: var(--ink); background: var(--paper);
+  box-shadow: 0 20px 42px #0004;
+}
+.join-card h2 { display: flex; align-items: center; justify-content: center; gap: .26em; font-size: 1.58em; font-weight: 700 }
+.join-card h2 .icon { width: .94em; height: .94em }
+.join-card img { display: block; margin: .5em auto; width: 100%; aspect-ratio: 1; mix-blend-mode: multiply }
+.join-card p, .invite .join-card p { color: #413b34; font-size: .88em; margin: 0 }
+.join-card strong { font-size: 1.17em; line-height: 1.2; letter-spacing: -.015em }
+.room-code {
+  margin: .86em 0 0; display: flex; align-items: center; justify-content: center; gap: .74em;
+  background: var(--ink); color: var(--paper); border-radius: .56em; padding: .5em;
+}
+.room-code span { color: var(--gold); font: 600 .9em/1 var(--display); text-transform: uppercase; text-align: left; letter-spacing: .04em }
+.room-code b { font: 700 2em/1 var(--display); letter-spacing: .11em }
+.tv-lobby .join-card {
+  --width: min(18.7vw, 33.6vh);
+  position: absolute; top: 48.8%; right: var(--edge); transform: translateY(-50%);
+  border-radius: 1em; padding: 1.08em .84em 0; overflow: hidden;
+  box-shadow: 0 1.5em 3.6em #02071266;
+}
+.tv-lobby .join-card h2 { letter-spacing: .015em }
+.tv-lobby .join-card img { margin-block: .25em }
+.tv-lobby .join-card p { font-size: .91em }
+.tv-lobby .join-card strong { font-size: 1.23em; letter-spacing: -.025em; overflow-wrap: anywhere }
+.tv-lobby .room-code {
+  background: #171b28; border-radius: 0; margin: 1.1em -.84em 0;
+  padding: .7em .2em .76em; gap: .95em;
+}
+.tv-lobby .room-code b { font-size: 2.14em }
+.tv-lobby .room-code span { font-size: .99em; letter-spacing: .09em }
+
+.crew-strip {
+  position: absolute; bottom: 6.1%; left: var(--edge); right: var(--edge);
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 2.6vh;
+  font: 600 min(1.73vw, 3.02vh)/1.08 var(--display);
+}
+.crew-strip h2 {
+  grid-column: 1/-1; display: flex; align-items: center; gap: .52em;
+  color: var(--sun); font-size: max(13px, .78em); letter-spacing: .1em;
+}
+.crew-strip h2::after { content: ''; flex: 1; margin-left: .4em; height: 1px; background: #dadae859 }
+.slot {
+  display: flex; align-items: center; justify-content: center; min-width: 0;
+  gap: .58em; padding-inline: .64em;
+}
+.slot:nth-child(2) { justify-content: flex-start; padding-left: 0 }
+.slot + .slot { border-left: 1px solid #cdd0e451 }
+.slot b { text-transform: uppercase; color: var(--paper); letter-spacing: .014em }
+.slot .icon { color: var(--tint); width: 1.61em; height: 1.61em; stroke-width: 1.65 }
+.slot div { min-width: 0 }
+.slot span {
+  display: block; font: 500 max(13px, .78em)/1.18 Barlow, sans-serif; color: #b8c0d0;
+  margin-top: .13em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.occupied span { color: var(--tint) }
+
+@media (min-aspect-ratio: 2/1) {
+  .tv-lobby { --edge: 8.5vw }
+}
+@media (max-aspect-ratio: 3/2) {
+  .tv-lobby { --edge: 4.5vw; --menu-width: 30vw }
+  .tv-lobby .brand { width: 56vw; top: 10% }
+  .tv-lobby .join-card { --width: 21vw }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .tv-lobby { --edge: 4vw; --menu-width: min(29vw, 53vh) }
+  .tv-lobby .brand { top: 6%; width: min(51vw, 88vh) }
+  .tv-lobby .tv-controls { top: 4% }
+  .tv-lobby .join-card { top: 49%; --width: min(22vw, 34vh) }
+  .crew-strip { bottom: 4%; row-gap: 1.5vh }
+  .slot { font-size: 1.8vw }
+  .launch button:first-child { min-height: 45px }
+  .launch button { padding-block: .36em; min-height: 38px }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 620px) {
+  .tv-lobby {
+    --edge: 5vw; --menu-width: min(75vw, 330px);
+    height: auto; min-height: 100dvh; display: flex; flex-direction: column;
+    padding: 78px var(--edge) 32px; align-items: center;
+  }
+  .tv-lobby .brand { position: static; width: 100% }
+  .tv-lobby .tv-controls { top: 16px }
+  .tv-lobby .join-card, .launch, .crew-strip { position: static; transform: none }
+  .tv-lobby .join-card { --width: min(54vw, 260px) }
+  .launch { margin: 22vh 0 26px }
+  .crew-strip { width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; margin-top: 30px }
+  .slot, .slot:nth-child(2) { font-size: min(4.5vw, 19px); display: grid; text-align: center; justify-items: center; grid-template-columns: 1fr; padding: 0 }
+  .slot div { max-width: 28vw }
+  .slot:nth-child(5) { border: none }
+}
+
+/* Only the selected feed is visible during a mission. */
+.tv-game { height: 100dvh; position: relative; overflow: hidden }
+.channel { position: absolute; inset: 0; background: #000 }
+.channel .camera { width: 100%; height: 100% }
+.channel .camera :is(img,.actor) { object-fit: cover }
+.channel #signal { width: 100%; height: 6.5%; position: absolute; bottom: 4.5%; left: 0; background: #000d }
+.interrupt { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: #010512ae; backdrop-filter: blur(12px); padding: 24px; overflow: auto }
+.interrupt .tv-controls { position: absolute; top: 3%; right: 3% }
+.interrupt .outcome { margin-top: 0; text-align: center; font-size: max(18px, 1.6vw); max-width: 38em }
+.interrupt .outcome .overline { font-size: .92em }
+.interrupt .btn { margin: 12px auto; max-width: 15em; font-size: 1.2em }

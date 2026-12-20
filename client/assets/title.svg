@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1826 278" role="img" aria-label="EmptyEpsilon TV">
+  <title>EmptyEpsilon TV</title>
+  <g transform="translate(0 14)"><g id="orbit">
+    <path fill="#ffad50" d="M68 151C20 174 -4 206 12 224L41 220C19 214 42 180 68 166ZM290 85C353 84 365 113 315 143L361 117C389 75 349 65 301 68Z"/>
+    <path fill="#f27a56" d="M82 190A83 81 0 0 1 161 73Z"/>
+    <path fill="#fff2da" d="M147 109H284L252 156H115ZM104 172H244L212 219H72Z"/>
+    <path fill="#ffad50" d="M300 68C375 66 398 102 326 152C248 206 88 248 29 235C4 230 -5 212 22 188C3 216 39 222 102 211C194 195 336 139 342 104C345 90 329 84 289 85Z"/>
+    <path fill="#fff2da" d="M190 46H327L295 93H158ZM362 2C366 26 367 28 391 32C367 36 366 38 362 62C358 38 356 36 333 32C356 28 358 26 362 2Z"/>
+  </g></g>
+  <g fill="#fff2da" fill-rule="evenodd" transform="translate(433 83) skewX(-19) scale(1 1.15)">
+    <path transform="translate(0 0)" d="M0 0H80V25H29V41H73V63H29V79H80V104H0Z"/>
+    <path transform="translate(88 0)" d="M0 104V0H32L59 43L86 0H118V104H89V46L65 82H53L29 46V104Z"/>
+    <path transform="translate(214 0)" d="M0 104V0H56Q91 0 91 36Q91 72 56 72H30V104ZM30 24V49H50Q62 49 62 36.5Q62 24 50 24Z"/>
+    <path transform="translate(314 0)" d="M0 0H90V26H60V104H30V26H0Z"/>
+    <path transform="translate(412 0)" d="M0 0H33L51 35L69 0H102L66 61V104H36V61Z"/>
+    <path transform="translate(531 0)" d="M0 0H80V25H29V41H73V63H29V79H80V104H0Z"/>
+    <path transform="translate(619 0)" d="M0 104V0H56Q91 0 91 36Q91 72 56 72H30V104ZM30 24V49H50Q62 49 62 36.5Q62 24 50 24Z"/>
+    <path transform="translate(719 0)" d="M80 0V25H38Q31 25 31 30Q31 33 36 36L65 49Q82 57 82 75Q82 104 50 104H0V79H43Q51 79 51 74Q51 70 45 67L18 55Q1 47 1 29Q1 0 32 0Z"/>
+    <path transform="translate(809 0)" d="M0 0H30V104H0Z"/>
+    <path transform="translate(847 0)" d="M0 0H30V78H76V104H0Z"/>
+    <path transform="translate(931 0)" d="M43 -1H59Q101 -1 101 40V64Q101 105 59 105H43Q1 105 1 64V40Q1 -1 43 -1ZM46 25Q31 25 31 42V62Q31 79 46 79H56Q71 79 71 62V42Q71 25 56 25Z"/>
+    <path transform="translate(1041 0)" d="M0 104V0H30L69 54V0H98V104H69L29 50V104Z"/>
+    <path fill="#ffad50" transform="translate(1172 0)" d="M0 0H90V26H60V104H30V26H0Z"/>
+    <path fill="#ffad50" transform="translate(1268 0)" d="M0 0H32L51 68L70 0H101L67 104H34Z"/>
+  </g>
+</svg>

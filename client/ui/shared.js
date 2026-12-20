@@ -1,0 +1,98 @@
+import {icon} from './icons.js'
+
+export const stations = {
+  captain: ['Captain', 'Command the bridge'],
+  helm: ['Helm', 'Pilot the ship'],
+  weapons: ['Weapons', 'Defend the crew'],
+  engineering: ['Engineering', 'Manage power'],
+  science: ['Science', 'Scan contacts'],
+  comms: ['Comms', 'Talk to ships'],
+}
+
+export const roles = Object.keys(stations)
+export const esc = str => String(str ?? '').replace(/[&<>"']/g, s => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[s])
+
+export const cap = str => esc(str[0].toUpperCase() + str.slice(1))
+export const pct = num => Math.round(num) + '%'
+export const clock = time => [Math.floor(time / 60), Math.floor(time % 60)].map(n => String(n).padStart(2, '0')).join(':')
+export const degrees = n => String(Math.round(n + 360) % 360).padStart(3, '0') + '°'
+export const disabled = value => value ? ' disabled' : ''
+
+export function control(action, symbol, label, value = '', cls = '') {
+  return `<button class="round ${cls}" data-act="${action}" data-value="${esc(value)}" aria-label="${esc(label)}" title="${esc(label)}">${icon(symbol)}</button>`
+}
+
+export function meter(label, num, color) {
+  return `<div class="meter"><div class="between"><span>${label}</span><b>${pct(num)}</b></div>
+    <div class="track"><i style="width:${num}%;background:var(--${color})"></i></div></div>`
+}
+
+export function joinCard(room) {
+  return `<section class="join-card">
+    <h2>${icon('phone')} Scan to join</h2>
+    <img src="${esc(room.qr)}" alt="Join this bridge using your phone camera">
+    <p>On the same Wi-Fi, open</p>
+    <strong>${esc(room.local || room.address)}</strong>
+    <div class="room-code"><span>Room<br>code</span><b>${esc(room.code)}</b></div>
+  </section>`
+}
+
+export function stationPicker(s, selected) {
+  return `<div class="station-grid">${roles.map(role => {
+    const [title, detail] = stations[role]
+    const count = s.crew.filter(c => c.role === role).length
+    return `<button type="button" class="tile" data-act="station" data-value="${role}" data-role="${role}" aria-pressed="${role === selected}">
+      <div>${icon(role)} <b>${title}</b></div>
+      <small>${count ? count + ' on duty' : detail}</small>${role === selected ? icon('check') : ''}
+    </button>`
+  }).join('')}</div>`
+}
+
+export function roster(s) {
+  return `<div class="roster">${s.crew.map(c => `<div data-role="${c.role}">${icon(c.role)}<span>${esc(c.name)}${c.admin ? ' <small>Admin</small>' : ''}</span><b>${stations[c.role][0]}</b></div>`).join('') || '<p>Waiting for crew</p>'}</div>`
+}
+
+export function mission(s) {
+  return s.scenarios.find(m => m.id === s.selected)
+}
+
+export function launchMenu(s) {
+  return `<div class="launch-menu">
+    <button class="btn" data-act="open" data-value="scenario">${icon('mission')}
+      <span><small>${mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}</button>
+    <button class="btn" data-act="start">${icon('play')} Start mission</button>
+  </div>`
+}
+
+export function logEntries(game, count = 8) {
+  return `<ol class="log">${game.log.slice(-count).reverse().map(event => `<li><time>${clock(event.time)}</time>${esc(event.text)}</li>`).join('')}</ol>`
+}
+
+export function camera(hail, label = true) {
+  const portrait = hail.npc || /\.gif($|[?#])/i.test(hail.portrait)
+    ? `<canvas class="actor" data-key="${hail.npc ? 'npc-'+hail.session : esc(hail.portrait)}" role="img" aria-label="${esc(hail.name)}"></canvas>`
+    : hail.portrait ? `<img src="${esc(hail.portrait)}" alt="${esc(hail.name)}">` : ''
+  return `<div class="camera">
+    ${icon('comms')}
+    ${portrait}
+    ${label ? `<div class="screen-label">${icon('comms')} ${esc(hail.name)}</div>` : ''}
+  </div>`
+}
+
+export function outcome(s) {
+  const result = s.game?.outcome
+  const ended = s.status === 'ended'
+  const admin = s.tv || s.me?.admin
+  if (s.replay) return `<section class="outcome">
+    <small class="overline">Replay · ${clock(s.replay.at/1000)}</small>
+    <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>
+    ${admin ? '<button class="btn" data-act="open" data-value="admin">Replay controls</button>' : '<p>Waiting for the bridge admin</p>'}
+  </section>`
+  return `<section class="outcome">
+    <small class="overline">${ended ? (result?.success ? 'Mission complete' : 'Mission ended') : 'Simulation paused'}</small>
+    <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>
+    ${admin ? `<button class="btn" data-act="${ended ? 'lobby' : 'resume'}">${icon(ended ? 'leave' : 'play')} ${ended ? 'Return to lobby' : 'Resume mission'}</button>` : '<p>Waiting for the bridge admin</p>'}
+  </section>`
+}

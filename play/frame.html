@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b13">
+  <title>EmptyEpsilon TV</title>
+  <link rel="icon" type="image/svg+xml" href="../client/assets/logo.svg">
+  <link rel="apple-touch-icon" href="../client/assets/icon-180.png">
+  <link rel="preload" as="font" type="font/woff2" href="../fonts/barlow-condensed-latin-600-normal.woff2" crossorigin>
+  <link rel="stylesheet" href="../client/ui/bridge.css">
+  <link rel="stylesheet" href="../client/ui/tv.css">
+  <link rel="stylesheet" href="../client/ui/stations.css">
+  <link rel="stylesheet" href="../client/ui/space.css">
+  <link rel="stylesheet" href="../client/ui/npc-editor.css">
+  <link rel="stylesheet" href="../client/ui/archive.css">
+  <link rel="stylesheet" href="../client/ui/screens-ui.css">
+  <script type="importmap">{"imports":{"modern-gif":"../vendor/modern-gif/index.js","modern-palette":"../vendor/modern-palette/index.js","three":"../vendor/three/three.module.js","three/webgpu":"../vendor/three/three.webgpu.js","three/tsl":"../vendor/three/three.tsl.js"},"scopes":{"../client/ui/bridge.js":{"/connection.js":"../site/frame.js","../client/ui/phone.js":"../site/solo-ui.js","../client/ui/panels.js":"../site/solo-ui.js"}}}</script>
+  <script type="module" src="../client/ui/bridge.js"></script>
+  <link rel="stylesheet" href="./frame.css">
+</head>
+<body>
+  <canvas id="space" aria-hidden="true"></canvas>
+  <main id="display"><p class="loading">Preparing station…</p></main>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
