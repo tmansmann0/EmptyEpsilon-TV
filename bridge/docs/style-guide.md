@@ -47,6 +47,8 @@ Listen to the finished take, then key the changes of thought in [delivery.js](..
 
 For example, Sela looks at the storm instruments before asking for help. Voss breaks eye contact when a negotiation becomes personal. Watch through the silence after the last word, then scrub a replay into the middle of that line. Both should show the same change of intent. A new hit interrupts the delivery. A Live actor can give explicit direction through `showEmotion`.
 
+Let the impact play out for at least 20 seconds. Look for a startled inhale, a glance toward the damage, a return to the caller and a quieter check for a report. Nera checks her flank, Sela looks down at the evacuation readout and Voss makes the caller wait. The source of the hit matters. A shot from Epsilon holds their attention longer. A glancing hit should barely disturb the conversation.
+
 These are close-up rigs for a front-facing hail. The working ranges are about ±18° yaw, ±14° pitch and ±9° roll. They have no back-of-head or walk-cycle requirement. Reference costs in the studio are 4,510 triangles and 23 draws for Voss, 5,319 and 19 for Nera, 8,274 and 14 for Sela. These figures exclude impact effects and the surrounding TV. Reuse the stage renderer and dispose of outgoing geometry and textures. Check measurements again after changing a rig.
 
 ![Eight example performances in a neutral pose, looking aside, speaking and blinking](performances.webp)

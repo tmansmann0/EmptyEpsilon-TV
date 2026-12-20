@@ -79,6 +79,24 @@ test('an officer holds a more confrontational gaze when the shot came from Epsil
   assert.equal(self.jaw,0)
 })
 
+test('holding eye contact after a hit still shows a breath, a change of weight and a return to duty',()=>{
+  const hail=contact({impact:{...strike,attacker:{player:true}}})
+  const read=(character,time,channel=hail)=>new Performance(character).step(0,0,null,channel,time,false,null,true)
+  const held=read('voss',9.61),released=read('voss',10.94)
+  assert.ok(held.breath-released.breath>1.3 && released.pitch-held.pitch>.09)
+  assert.ok(Math.abs(held.gazeX)<.1 && Math.abs(released.gazeX)<.1)
+  assert.ok(Math.abs(released.shift-held.shift)>.5)
+  assert.ok(read('voss',12.28).blink>.9)
+  const report=read('voss',13.36)
+  assert.ok(report.gazeY<-.5 && report.pitch>.1 && report.jaw===0)
+  assert.ok(read('sela',14.1).gazeY<-.5)
+  assert.ok(read('nera',11.12).gazeX<-.6)
+  const graze=contact({impact:{...hail.impact,weapon:'beam',damage:1,hullDamage:0,absorbed:1}})
+  const unhurt=read('voss',9.61,contact())
+  assert.ok(Math.abs(read('voss',9.61,graze).breath-unhurt.breath)<.08)
+  assert.ok(Math.abs(read('voss',10,graze).squint-unhurt.squint)<.1)
+})
+
 test('offer, challenge, authored emotion and spoken syllables give different facial cues',()=>{
   const reaction=text=>{
     const hail=contact({listening:listenerCue(text,0)})

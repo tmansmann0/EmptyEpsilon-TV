@@ -94,6 +94,14 @@ export function markings(a) {
     for (const side of sides) {
       c.save()
       c.scale(side,1)
+      if (full) {
+        // A diffuse root shadow below the cheekbone. Paint the pale
+        // strands over it individually so the ends dissolve into skin.
+        wash(80,205,16,39,shadow,.26)
+        wash(69,224,24,21,shadow,.32)
+        wash(52,237,21,20,shadow,.33)
+        wash(18,257,32,12,shadow,.28)
+      }
       c.beginPath()
       c.moveTo(0,215)
       c.lineTo(10,210)
@@ -127,14 +135,25 @@ export function markings(a) {
       c.lineTo(0,224)
       c.closePath()
       c.clip()
-      c.fillStyle = color
-      c.globalAlpha = stubble ? .18 : .39
-      c.fillRect(-1,150,114,162)
+      if (full) {
+        wash(17,222,31,10,color,.2)
+        wash(80,219,14,46,color,.27)
+        wash(59,240,29,26,color,.38)
+        wash(20,277,47,31,color,.38)
+      } else {
+        c.fillStyle = color
+        c.globalAlpha = stubble ? .18 : .39
+        c.fillRect(-1,150,114,162)
+      }
       for(let i=0;i<1800;i++) {
         const x=random()*89,y=random()*117+190
-        const dx=(y<228 && x<38 ? 1 : -1)*random()*2.4
-        stroke([[x,y],[x+dx,y+(stubble?1:6)*random()+.5]],i%4 ? shadow : color,
-          random()*.43,.6+random()*.7)
+        const cheek = full && x>38
+        const dx=(y<228 && x<38 ? 1 : -1)*random()*(cheek ? 4 : 2.4)
+        const dy=(stubble ? 1 : cheek ? 10 : 6)*random()+.5
+        const fade = cheek ? clamp((y-248+.72*x)/18) : 1
+        const dark = cheek ? i%3===0 : i%4!==0
+        stroke([[x,y],[x+dx,y+dy]],dark ? shadow : color,
+          random()*(cheek ? .58*fade : .43),.6+random()*.7)
       }
       c.restore()
     }

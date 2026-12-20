@@ -80,8 +80,9 @@ export function act(pose,time,hail,style,character,speaking,quiet,delivery) {
   const t=time+noise(id)*17
   const recent=hail?.impact
   const age=recent?time-recent.time:Infinity
-  const shock=age>=0 && age<22 ?
-    (recent.weapon==='torpedo'?1:clamp(recent.damage/23))*(recent.hullDamage?.98:.76)*Math.exp(-Math.max(0,age-4)/6.4):0
+  const severity=age>=0 && age<22 ?
+    (recent.weapon==='torpedo'?1:clamp(recent.damage/23))*(recent.hullDamage?.98:.76):0
+  const shock=severity*Math.exp(-Math.max(0,age-4)/6.4)
   const active=speaking?.45:1
   const rest=ease((quiet-.21)/.64)
   const recovery=shock>0 && age>2.6
@@ -149,7 +150,7 @@ export function act(pose,time,hail,style,character,speaking,quiet,delivery) {
     // back to the damaged side. Never infer intent from the sensor data.
     const source=recent.attacker
     const blame=source?.player ? 1 : source?.sameFaction ? .65 : 0
-    const confront=glance(beat,8.74,3.47)*blame
+    const confront=glance(beat,8.74,3.47)*blame*severity
     pose.gazeX*=1-.94*confront
     pose.gazeY*=1-.83*confront
     pose.yaw*=1-.74*confront
@@ -158,6 +159,36 @@ export function act(pose,time,hail,style,character,speaking,quiet,delivery) {
     pose.browBias=limit(pose.browBias+.23*side*confront)
     pose.frown=clamp(pose.frown+.31*confront)
     pose.pitch+=.053*confront
+
+    // A held look still has a physical cost. Catch a breath, set the
+    // shoulders and only then break eye contact to take in the report.
+    // The navigator checks the flank, the warden leans over the readout
+    // and the marshal keeps the caller in sight until the last moment.
+    const pilot=character==='nera' || (!people[character] && noise(seed+31)>.54)
+    const marshal=character==='voss'
+    const catchBreath=severity*bell(beat,9.61,.59)
+    const exhale=severity*bell(beat,10.94,.85)
+    pose.breath+=.93*catchBreath-.68*exhale
+    pose.flare=clamp(pose.flare+.51*catchBreath)
+    pose.pitch+=.068*exhale-.078*catchBreath
+    pose.shift+=side*(.31*catchBreath-.54*exhale)
+    pose.roll+=side*(.038*catchBreath-.043*exhale)
+    pose.browRaise=clamp(pose.browRaise+.42*catchBreath)
+    const report=beat-(marshal?12.19:pilot?11.53:11.96)
+    const attention=severity*rest
+    const eyesDown=glance(report,.06,pilot?1.03:1.56)*attention
+    const lean=bell(report,pilot?.84:1.18,pilot?.58:.78)*attention
+    const focus=pilot ? direction : -direction
+    pose.blink=Math.max(pose.blink,blink(report*.76)*attention,blink(report-(pilot?1.23:1.83))*attention)
+    pose.gazeX+=focus*(pilot?.92:.59)*eyesDown
+    pose.gazeY-=eyesDown*(pilot?.21:.81)
+    pose.yaw+=focus*(pilot?.192:.11)*lean
+    pose.pitch+=lean*(pilot?.037:marshal?.113:.161)
+    pose.shift+=focus*lean*(marshal?.93:1.17)
+    pose.roll-=focus*.053*lean
+    pose.squint=clamp(pose.squint+.32*lean)
+    pose.browBias=limit(pose.browBias+focus*.42*lean)
+    pose.frown=clamp(pose.frown+.36*lean)
   }
 
   // React to the actual crew line, including a Live transcript in progress.

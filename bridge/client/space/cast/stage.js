@@ -56,7 +56,9 @@ function shake(camera,body,impact,neutral,pose) {
   body.position.y+=3.1*inhale
   body.position.x+=lean*4.8
   body.rotation.x+=.017*inhale
-  body.rotation.z+=lean*.012
+  // The pivot is below the sternum. A weight transfer to screen right
+  // rotates the spine clockwise, carrying the head beyond the hips.
+  body.rotation.z-=lean*.014
   body.rotation.y+=lean*.018
   body.scale.set(1+.0065*inhale,1+.006*inhale,1+.018*inhale)
   camera.updateProjectionMatrix()

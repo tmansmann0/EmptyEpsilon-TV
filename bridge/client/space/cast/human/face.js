@@ -155,5 +155,8 @@ export function sculpt(rig) {
   }
   mount(face,rig,'Face, nasal cartilage, orbits and jaw')
   mount(detail,rig,'Ears, skull, lids, brows and lips')
-  if (beard.points.length) animate.push(beard.mount(head,cloth,'Facial hair'))
+  if (beard.points.length) {
+    if (rig.source) mount(beard,rig,'Facial hair')
+    else animate.push(beard.mount(head,cloth,'Facial hair'))
+  }
 }
