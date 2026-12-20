@@ -15,13 +15,23 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   const files = new Set(await readdir(out, {recursive:true}))
   for (const path of files) {
     assert.doesNotMatch(path, /(^|\/)(\.env|node_modules|saves|sessions|\.git|dist)(\/|$)/)
-    if (path.startsWith('server/')) assert.match(path, /^server\/(engine\.js|sim(?:\/[^/]+\.js)?)$/)
+    assert.doesNotMatch(path, /^(server|scenarios|site|client\/connection\.js)(\/|$)/)
   }
-  for (const path of ['.nojekyll','LICENSE.txt','client/space/fsr2/LICENSE.txt','client/assets/voice/sela.mp3',
-    'vendor/three/LICENSE.txt','site/solo-session.js','server/engine.js','scenarios/tutorial.js','scenarios/dawn.js']) {
+  for (const path of ['.nojekyll','LICENSE.txt','scripts/LICENSE.txt','client/assets/voice/sela.mp3',
+    'vendor/three/LICENSE.txt','play/solo.js','client/ui/bridge.js','client/ui/cast.js','projector/check.js']) {
     assert.ok(files.has(path), path)
   }
-  assert.ok(!files.has('client/connection.js'))
+  // Verify the split modules, including lazy 3D entry points, stay within
+  // the project. The browser must never need a host's socket client.
+  for (const path of files) {
+    if (!path.endsWith('.js')) continue
+    const code = await readFile(join(out,path),'utf8')
+    assert.doesNotMatch(code, /new WebSocket\(|\/connection\.js/)
+    for (const m of code.matchAll(/(?:from\s*|import\s*\(?\s*)["'](\.[^"'\n]+\.js)["']/g)) {
+      const module = new URL(m[1], 'https://host.test/' + path).pathname.slice(1)
+      assert.ok(files.has(module), path+' → '+module)
+    }
+  }
   const pages = ['index.html','play/index.html','play/frame.html','cast/index.html','projector/index.html']
   for (const page of pages) {
     const html = await readFile(join(out,page),'utf8')
@@ -33,13 +43,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(files.has(path.endsWith('/') || !path ? path+'index.html' : path), page+' → '+link)
     }
     for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) check(m[1])
-    for (const m of html.matchAll(/<script type="importmap">(.*?)<\/script>/g)) {
-      const {imports,scopes} = JSON.parse(m[1])
-      Object.values(imports).forEach(check)
-      for (const overrides of Object.values(scopes)) Object.values(overrides).forEach(check)
-      if (page === 'play/frame.html') assert.equal(scopes['../client/ui/bridge.js']['/connection.js'], '../site/frame.js')
-    }
-    assert.ok(!html.includes('<!--IMPORTS-->'))
+    assert.doesNotMatch(html, /type="importmap"|<!--IMPORTS-->/)
   }
   assert.throws(run, /empty target directory/)
 })

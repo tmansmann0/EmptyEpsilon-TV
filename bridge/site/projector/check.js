@@ -1,5 +1,5 @@
-import {createWindowRenderer} from '../client/space/windows/display.js'
-import {screenConfig} from '../client/screens.js'
+import {createWindowRenderer} from '../../client/space/windows/display.js'
+import {screenConfig} from '../../client/screens.js'
 const el=id=>document.getElementById(id)
 const stage=el('stage'),canvas=el('sky'),clock=el('clock'),ticker=el('ticks'),panel=el('panel')
 const motion=matchMedia('(prefers-reduced-motion:reduce)')

@@ -17,6 +17,7 @@ Run these commands from the repository root with Node.js 22.13 or newer. Choose 
 
 ```sh
 npm ci --prefix bridge
+npm ci --prefix bridge/site --ignore-scripts
 node --test bridge/site/*.test.js
 preview=$(mktemp -d)
 node bridge/site/build.mjs "$preview/EmptyEpsilon-TV"
@@ -25,7 +26,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory "$preview"
 
 Open [the local preview](http://127.0.0.1:4173/EmptyEpsilon-TV/). Serving under a project path checks that links, audio, scripts, shaders and fonts resolve on GitHub Pages. A browser with WebGL 2 is needed for the 3D effects.
 
-The build copies selected browser modules and game resources, the simulation engine, scripted scenarios and licensed vendor files. The station and the viewscreen share one in-tab simulation and audio graph. A frame-specific import map substitutes the local connection and solo menus for the LAN connection. The Linux distribution stays independent of the static build.
+The build copies selected browser modules and game resources, the simulation engine, scripted scenarios and licensed vendor files. The station and the viewscreen share one in-tab simulation and audio graph. The website uses esbuild to combine scripts and substitute the local connection and solo menus for the LAN connection. The renderer and character models load on demand. The Linux distribution stays independent of the static build.
 
 ## Publish an update
 

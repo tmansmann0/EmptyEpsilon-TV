@@ -78,4 +78,5 @@ h2 span{order:2}
 @keyframes fade{0%,75%{opacity:1}100%{opacity:0}}
 #loading{position:fixed;inset:0;display:grid;justify-items:center;align-content:center;gap:12px;font:600 23px BarlowC,sans-serif;text-transform:uppercase;background:var(--ink);color:var(--paper)}
 #problem,noscript{position:fixed;bottom:20px;left:10%;right:10%;padding:20px;background:#1b253b;border:1px solid var(--soft);text-align:center}
+#retry{display:inline-flex;font:inherit;text-transform:none;color:var(--tint);text-decoration:underline}
 #problem a,noscript a{color:var(--tint);text-decoration:underline}

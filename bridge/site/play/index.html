@@ -6,8 +6,7 @@
   <title>Solo bridge · EmptyEpsilon TV</title>
   <link rel="icon" href="../client/assets/logo.svg">
   <link rel="stylesheet" href="./solo.css">
-  <!--IMPORTS-->
-  <script type="module" src="./solo.js"></script>
+  <script type="module" src="./solo.js" id="solo-script"></script>
 </head>
 <body>
   <main>
@@ -34,6 +33,18 @@
     <iframe id="station" title="Crew station" allow="autoplay"></iframe>
   </main>
   <div id="loading" role="status"><img alt="" src="../client/assets/logo.svg" width="72" height="72">Preparing your station…</div>
-  <p id="problem" role="status" hidden>Unable to load the bridge. Try reloading in a recent browser with JavaScript enabled. <a href="../">Return home</a></p>
+  <p id="problem" role="alert" hidden>The bridge couldn’t load. <button id="retry">Reload</button> or <a href="../">return home</a>.</p>
+  <script>
+    // This recovery path must also run when a module fails to download.
+    const loading = document.getElementById('loading')
+    function showRetry() {
+      if (loading.hidden) return
+      loading.hidden = true
+      document.getElementById('problem').hidden = false
+    }
+    document.getElementById('retry').onclick = () => location.reload()
+    document.getElementById('solo-script').onerror = showRetry
+    setTimeout(showRetry, 20000)
+  </script>
   <noscript>Enable JavaScript to play, or <a href="../">return home</a>.</noscript>
 </body></html>

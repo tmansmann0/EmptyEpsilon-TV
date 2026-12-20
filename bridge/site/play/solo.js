@@ -1,8 +1,8 @@
-import {SoloSession} from '../site/solo-session.js'
-import {Radio} from '../client/radio.js'
-import {speechLevel, articulation} from '../client/performance.js'
-import {clock, mission, roles, stations} from '../client/ui/shared.js'
-import {icon} from '../client/ui/icons.js'
+import {SoloSession} from '../solo-session.js'
+import {Radio} from '../../client/radio.js'
+import {speechLevel, articulation} from '../../client/performance.js'
+import {clock, mission, roles, stations} from '../../client/ui/shared.js'
+import {icon} from '../../client/ui/icons.js'
 
 const byId = id => document.getElementById(id)
 const station = byId('station'), monitor = byId('monitor'), expand = byId('expand')
@@ -208,9 +208,3 @@ window.addEventListener('pageshow',event => {
 split.addEventListener('change',layout)
 station.src = './frame.html'
 layout()
-setTimeout(() => {
-  if (!crew) {
-    byId('loading').hidden = true
-    byId('problem').hidden = false
-  }
-}, 20000)
