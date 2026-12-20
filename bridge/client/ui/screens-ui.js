@@ -8,7 +8,7 @@ const modes = {rim: 'Frames on black', recess: 'Recess on black', deep: 'Deep cu
 const contents = {junction: 'Sparking wires', pipes: 'Coolant pipes', breaker: 'Power &amp; fire'}
 const shapes = {round: 'Round', long: 'Long porthole', cabin: 'Cabin', wide: 'Wide', square: 'Square'}
 const tests = {identify: 'Identify', grid: 'Grid', alert: 'Alert', damage: 'Damage'}
-const testNames = {...tests, repair: 'Glass repair', panels: 'Open panels'}
+const testNames = {...tests, repair: 'Glass repair', panels: 'Open panels', repaired: 'Repaired panels'}
 const allowed = s => (s.tv || s.me?.admin) && s.screens
 const dimensions = d => d.width && d.height ? `${d.width} × ${d.height}` : ''
 const aspect = d => d.width && d.height ? d.width / d.height : 16 / 9
@@ -201,8 +201,12 @@ function controls(c, tab, index, d, bayIndex) {
           <button data-sc="reset" data-value="bay">Reset panel ${bayIndex+1}</button>
           <h3>All panels</h3>
           ${range('panelY','Height of all panels')}
-          ${c.mode === 'wall' ? '' : range('seam','Repaired seams',0,180) +
-            '<small>Set to 0% to return repaired covers to black.</small>'}` : ''}
+          ${c.mode === 'wall' ? '' : select('panelRepair','After repairs',{open:'Leave exposed',refit:'Refit covers'}) +
+            (c.panelRepair === 'open' ? range('repairedBrightness','Repaired brightness',20,100,'%',1) +
+              '<small>Equipment stays visible until the mission ends. A second hit can damage it again.</small>' :
+              range('seam','Repaired seams',0,180) +
+              '<small>Set to 0% to return repaired covers to black.</small>')}` : ''}
+        ${(bay && c.mode !== 'wall') || d.test === 'repaired' ? `<button data-sc="test" data-value="repaired" aria-pressed="${d.test === 'repaired'}"${disabled(!d.online && d.test !== 'repaired')}>${d.test === 'repaired' ? 'End repair preview' : 'Show repaired panels'}</button>` : ''}
         ${toggle('sparks','Sparks')}${toggle('steam','Steam')}${toggle('fire','Fire')}`
     }
     case 'device':

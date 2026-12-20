@@ -221,7 +221,7 @@ test('saved screen names, calibration and revoked credentials survive a fresh ro
 
   await room.receive(tv,{type:'screenUpdate',id,config:{preset:'aft-pair'}})
   assert.deepEqual(screen.visual.screen.config,screenConfig({preset:'aft-pair'}))
-  await room.receive(tv,{type:'screenUpdate',id,name:'Aft',config:{scale:160}})
+  await room.receive(tv,{type:'screenUpdate',id,name:'Aft',config:{scale:160,panelRepair:'refit',repairedBrightness:63}})
   assert.equal(screen.visual.screen.config.scale,160)
   assert.equal(screen.visual.screen.config.preset,'aft-pair')
   await room.receive(tv,{type:'screenTest',id,test:'damage'})
@@ -237,11 +237,13 @@ test('saved screen names, calibration and revoked credentials survive a fresh ro
   assert.equal(tv.state.screens.devices[0].config.scale,160)
   screen=connect(room,credential,1024,768)
   assert.equal(screen.visual.screen.id,id)
+  assert.equal(screen.visual.screen.config.panelRepair,'refit')
+  assert.equal(screen.visual.screen.config.repairedBrightness,63)
   assert.equal(tv.state.screens.devices[0].online,true)
   assert.equal(tv.state.screens.devices[0].width,1024)
 
   t.mock.timers.enable({apis:['setTimeout']})
-  for (const [mode,duration] of [['identify',8000],['alert',12000],['damage',21000],['repair',10000],['panels',300000],['grid',300000]]) {
+  for (const [mode,duration] of [['identify',8000],['alert',12000],['damage',21000],['repair',10000],['panels',300000],['repaired',300000],['grid',300000]]) {
     await room.receive(tv,{type:'screenTest',id,test:mode})
     assert.equal(screen.visual.screen.test,mode)
     t.mock.timers.tick(duration-1)
@@ -454,6 +456,7 @@ test('a recording keeps the original break pattern, repair time and remaining gl
   const bankBefore=right.visual.game.panelBanks.starboard
   assert.equal(bankBefore.damage,18)
   assert.equal(bankBefore.trips.length,1)
+  assert.equal(bankBefore.trips[0].openedAt,bankBefore.trips[0].at)
   assert.deepEqual(bankBefore,middle.visual.game.panelBanks.starboard2)
   assert.equal(before.damage,18)
   assert.deepEqual(before,middle.visual.game.damageZones.starboard2)
@@ -475,10 +478,23 @@ test('a recording keeps the original break pattern, repair time and remaining gl
   assert.equal(bankAfter.trips[0].notes,undefined)
   assert.equal(right.visual.game.panelBanks.private,undefined)
   assert.deepEqual(after,middle.visual.game.damageZones.starboard2)
-  time=375
+  // Wait until the repair has settled, damage the same equipment and
+  // replay across both faults. The second shot has no new cover to eject.
+  for(let i=0;i<32;i++)room.tick(.125,time+=125)
+  engine.damage('player',18,'test','torpedo',{id:'test',x:18,y:0})
+  time+=125
   room.tick(.125,time)
+  const again=right.visual.game.panelBanks.starboard
+  assert.equal(again.trips[0].openedAt,bankBefore.trips[0].at)
+  assert.ok(again.trips[0].at>bankAfter.trips[0].closedAt+3)
+  assert.equal(again.trips[0].closedAt,undefined)
+  assert.deepEqual(again,middle.visual.game.panelBanks.starboard2)
+  const retripAt=time
+  room.tick(.125,time+=125)
   await room.receive(tv,{type:'lobby'})
-  await room.receive(tv,{type:'replay',id:recording,at:250})
+  await room.receive(tv,{type:'replay',id:recording,at:retripAt})
+  assert.deepEqual(again,middle.visual.game.panelBanks.starboard)
+  await room.receive(tv,{type:'seek',at:250})
   assert.deepEqual(bankAfter,middle.visual.game.panelBanks.starboard)
   assert.deepEqual(after,middle.visual.game.damageZones.starboard2)
   await room.receive(tv,{type:'seek',at:125})

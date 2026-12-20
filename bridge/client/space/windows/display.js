@@ -7,7 +7,7 @@ import {wallSpill} from './light-spill.js'
 import {buildFixtures} from './fixtures.js'
 import {buildMask,buildGlass} from './glass.js'
 import {windowLight,sceneLights} from './lighting.js'
-import {animatedTest,displayGame,localDamage} from './state.js'
+import {sceneTest,displayGame,localDamage} from './state.js'
 import {buildFailures} from './failures.js'
 import {alignmentCard} from './alignment.js'
 
@@ -137,7 +137,7 @@ export function createWindowRenderer(canvas) {
   function draw(state,dt,age,extra,reduced) {
     const {screen}=state
     const c=screen.config
-    const testing=animatedTest(screen.test)
+    const testing=sceneTest(screen.test)
     const sceneKey=[state.selected,!!state.game,state.replay?.revision,testing?screen.test:''].join('/')
     const game=displayGame(state,age)
     const time=game.time+(testing?0:extra)
@@ -191,7 +191,7 @@ export function createReceiver(canvas,overlay,onError) {
     const since=Math.max(0,ms-lastMs)
     const reduced=settings.reduced || config.reduced || motion.matches
     const advance=status==='running' && !replay?.hold && state.game
-    if(changed || advance || animatedTest(test))settleUntil=ms+700
+    if(changed || advance || (sceneTest(test) && test!=='repaired'))settleUntil=ms+700
     try {
       if(changed) {
         const view=output.configure(state,Math.max(1,innerWidth),Math.max(1,innerHeight))

@@ -9,7 +9,7 @@ const MAX_SCREENS=16
 const letters='ABCDEFGHJKLMNPQRSTUVWXYZ'
 const codePattern=/^[ABCDEFGHJKLMNPQRSTUVWXYZ]{4}$/
 const tokenPattern=/^[0-9a-f]{64}$/
-const testDuration={grid:300000,panels:300000,alert:12000,damage:21000,repair:10000,identify:8000}
+const testDuration={grid:300000,panels:300000,repaired:300000,alert:12000,damage:21000,repair:10000,identify:8000}
 const zoneNames=['port1','port2','port3','starboard1','starboard2','starboard3','aft1','aft2','forward1','forward2','forward3']
 const hash=token=>createHash('sha256').update(token).digest('hex')
 const size=value=>Number.isFinite(value)?Math.round(Math.max(0,Math.min(16384,value))):0
@@ -44,7 +44,7 @@ function visualGame(game) {
   for(const key of ['port','starboard','aft','forward',...zoneNames]){
     const bank=game.panelBanks?.[key]
     if(!Array.isArray(bank?.trips) || !bank.trips.length)continue
-    panelBanks[key]={...numbers(bank,['damage']),trips:bank.trips.slice(0,3).map(t=>numbers(t,['at','id','closedAt','heat']))}
+    panelBanks[key]={...numbers(bank,['damage']),trips:bank.trips.slice(0,3).map(t=>numbers(t,['at','id','openedAt','closedAt','heat']))}
   }
   return {...numbers(game,['time','alertSince']),alert:game.alert,player:{
     ...endpoint(p),...numbers(p,['heading','speed','throttle','impulse','hull','shields','energy','shieldChangedAt','shieldStrainAt','glassRepair']),

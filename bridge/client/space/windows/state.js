@@ -19,17 +19,17 @@ const berth={
   ]
 }
 
-export function animatedTest(test) {
-  return test==='damage' || test==='alert' || test==='repair' || test==='panels'
+export function sceneTest(test) {
+  return test==='damage' || test==='alert' || test==='repair' || test==='panels' || test==='repaired'
 }
 
 export function displayGame(state,age) {
   const {test,config}=state.screen
   const source=state.game||berth
-  if(!animatedTest(test))return source
+  if(!sceneTest(test))return source
   // Preview events belong to this output only. Supply a separate clock even
   // in a paused mission and discard everything when the operator ends the test.
-  const time=age+20
+  const time=test==='repaired'?20:age+20
   const nominal={power:100,health:100}
   const p={...source.player,hull:100,energy:100,shields:100,shieldsUp:true,
     systems:{...source.player.systems,sensors:nominal,shields:nominal}}
@@ -37,7 +37,7 @@ export function displayGame(state,age) {
   delete p.shieldStrainAt
   const g={...source,time,alert:'red',alertSince:20,player:p,events:[],damageZones:{},panelBanks:{}}
   if(test==='alert')return g
-  if(test==='panels')return {...g,alert:'green',inspectPanels:true}
+  if(test==='panels' || test==='repaired')return {...g,alert:'green',inspectPanels:test}
   const repair=test==='repair'
   const alertAt=repair?.84:2.65
   const restoreAt=repair?3.84:14.7
@@ -101,26 +101,36 @@ export function localDamage(config,game,time) {
     if(x!=null)impacts.push({event,x,age:time-event.time})
   }
   const bank=game.panelBanks?.[config.side+(config.slot||'')]
-  return {zones,impacts,bank,scars,inspectPanels:game.inspectPanels===true}
+  return {zones,impacts,bank,scars,inspectPanels:game.inspectPanels}
 }
 
-export function panelState({zones,bank,scars,inspectPanels},index,count,stage,time) {
-  if(inspectPanels)return {age:time,sinceHit:time,id:index+101,damage:16}
+export function panelState({zones,bank,scars=[],inspectPanels},index,count,stage,time) {
+  if(inspectPanels==='repaired')return {repaired:true}
+  if(inspectPanels==='panels')return {age:time,sinceHit:time,id:index+101,damage:16}
   if(stage==null) {
-    const active=panelDamage(zones,index,count)
-    if(active)return active
-    const marked=scars?.some(({x,trips})=>{
+    // A row panel may be hit from more than one compartment. Its cover
+    // belongs to whichever one opened it first, even after glass repair.
+    let first=Infinity
+    for(const {x,trips} of scars){
       const d=Math.abs(index-Math.min(count-1,Math.floor(x*count)))
-      return trips[d] && trips[d].at<=time
-    })
-    return marked?{seam:true}:null
+      const trip=trips[d]
+      if(trip)first=Math.min(first,trip.openedAt??trip.at)
+    }
+    const active=panelDamage(zones,index,count)
+    if(active)return {...active,openAge:Math.max(active.age,time-first)}
+    return first<=time?{repaired:true}:null
   }
   const trip=bank?.trips[stage]
-  if(!trip || time<trip.at)return null
+  if(!trip)return null
+  const openAge=time-(trip.openedAt??trip.at)
+  if(openAge<0)return null
+  // A heavy hit can trigger several faults at staggered times. Keep the
+  // previous repaired appearance until this particular fault begins.
+  if(time<trip.at)return {repaired:true}
   const age=time-trip.at
   const elapsed=trip.closedAt!=null && time>=trip.closedAt?time-trip.closedAt:null
-  if(elapsed!=null && elapsed>=panelRepairTime)return {seam:true}
-  return {age,sinceHit:age,id:trip.id,elapsed,damage:trip.heat??bank.damage-panelLevels[stage]}
+  if(elapsed!=null && elapsed>=panelRepairTime)return {repaired:true}
+  return {age,openAge,sinceHit:age,id:trip.id,elapsed,damage:trip.heat??bank.damage-panelLevels[stage]}
 }
 
 export function panelDamage(zones,index,count) {

@@ -123,7 +123,7 @@ test('scattered covers follow physical area, mirrored layouts and individual edi
   assert.ok(row.every(p=>p.stage==null && p.kind==='breaker' && p.y===row[0].y))
 })
 
-test('one heavy strike trips the three stages in sequence and repaired seams survive cleared glass',()=>{
+test('one heavy strike trips the three stages in sequence and the openings survive cleared glass',()=>{
   const g=ship()
   strike(g,90,51,1,2)
   assert.ok(stageAt(g,0,2.1))
@@ -138,10 +138,11 @@ test('one heavy strike trips the three stages in sequence and repaired seams sur
   assert.equal(stageAt(g,0,4.5).elapsed,.5)
   assert.equal(localDamage(config,g,90).zones.length,0)
   const copy=JSON.parse(JSON.stringify(g))
-  for(const i of [0,1,2])assert.deepEqual(stageAt(copy,i,90),{seam:true})
+  for(const i of [0,1,2])assert.deepEqual(stageAt(copy,i,90),{repaired:true})
   strike(copy,90,10,2,95)
   assert.equal(stageAt(copy,0,95).id,2)
-  assert.deepEqual(stageAt(copy,1,96),{seam:true})
+  assert.equal(stageAt(copy,0,95).openAge,93)
+  assert.deepEqual(stageAt(copy,1,96),{repaired:true})
   assert.equal(stageAt(ship(),0,200),null)
 })
 
@@ -165,7 +166,7 @@ test('damage adds up along one side but separate TV slots only show their own br
   assert.equal(stageAt(g,0,10).id,1)
 })
 
-test('three distinct 3D mechanisms, their effects and their seams obey bench, repair and motion controls',()=>{
+test('projected equipment stays exposed and quiet after repair, with optional cover replacement',()=>{
   const layout=screenLayout(config)
   const deck=buildFailures({...layout,mode:config.mode,quality:'low'})
   const find=name=>deck.group.getObjectByName(name)
@@ -195,19 +196,87 @@ test('three distinct 3D mechanisms, their effects and their seams obey bench, re
   assert.ok(door.position.equals(first))
   draw(9.65,{reduced:true})
   assert.equal(door.visible,false)
-  draw(17)
+  const pipe=find('Sealed manifold cover'),relay=find('Captive disconnect cover')
+  const sparks=deck.group.children.find(n=>n.material?.blending===T.AdditiveBlending)
+  for(const t of [15.81,16.25,17,18,19]){
+    draw(t)
+    assert.ok(!door.visible && pipe.rotation.x>1.5 && Math.abs(relay.rotation.y)>1.5)
+    assert.ok(!seams.some(g=>g.visible))
+  }
+  for(const reduced of [true,false]){
+    draw(20,{reduced})
+    for(const name of ['Relay junction','Coolant manifold','Breaker bay'])assert.ok(find(name).visible)
+    assert.ok(!find('Coolant discharge').visible && !door.visible && !sparks.visible)
+    assert.ok(deck.group.children.filter(n=>n.isPointLight).every(n=>n.intensity===0))
+    assert.equal(find('Severed power feed').morphTargetInfluences[0],1)
+    assert.ok(find('Contact indicators').material.color.g>.7)
+    assert.ok(Math.abs(find('Pressure needle').rotation.z-1.47)<.001)
+  }
+  draw(17,{panelRepair:'refit'})
   assert.equal(door.visible,true)
   assert.ok(door.position.equals(hinge))
-  draw(19)
+  draw(19,{panelRepair:'refit'})
   assert.equal(seams.filter(g=>g.visible).length,3)
   assert.equal(find('Breaker bay').visible,false)
-  draw(19,{seam:0})
+  draw(19,{panelRepair:'refit',seam:0})
   assert.ok(!seams.some(g=>g.visible))
   draw(19,{},'panels')
   assert.ok(['Relay junction','Coolant manifold','Breaker bay'].every(n=>find(n).visible))
+  draw(0,{},'repaired')
+  assert.ok(['Relay junction','Coolant manifold','Breaker bay'].every(n=>find(n).visible))
+  assert.ok(!door.visible && pipe.rotation.x>1.5 && Math.abs(relay.rotation.y)>1.5)
+  assert.ok(!find('Coolant discharge').visible && !sparks.visible)
+  assert.equal(find('Severed power feed').morphTargetInfluences[0],1)
+  draw(293,{panelRepair:'refit'},'repaired')
+  assert.equal(seams.filter(g=>g.visible).length,3)
   draw(0,{},'off')
   assert.ok(!seams.some(g=>g.visible))
   assert.equal(find('Relay junction').visible,false)
+})
+
+test('the second fault restarts the effects without re-throwing a cover, even on a new receiver',()=>{
+  for(const panelLayout of ['scatter','row']){
+    const c=screenConfig({...config,panelLayout,panels:1,bays:[{kind:'pipes',lid:'eject'}]})
+    const g=ship()
+    strike(g,90,19,1,0)
+    g.player.hull=100
+    mendHull(g,2)
+    strike(g,90,19,2,12)
+    const saved=JSON.parse(JSON.stringify(g))
+    const deck=buildFailures({...screenLayout(c),mode:c.mode,quality:'low'})
+    const door=deck.group.getObjectByName('Sealed manifold cover')
+    const draw=(game,time,settings=c)=>deck.update(settings,localDamage(settings,game,time),
+      {time,bus:1,alarm:0,reduced:false})
+    draw(saved,12.26)
+    assert.equal(door.visible,false)
+    assert.equal(deck.group.getObjectByName('Coolant discharge').visible,true)
+    draw(saved,12.26,{...c,panelRepair:'refit'})
+    assert.equal(door.visible,true)
+    draw(saved,12.26)
+    assert.equal(door.visible,false)
+    draw(ship(),0)
+    assert.equal(deck.group.getObjectByName('Coolant manifold').visible,false)
+  }
+})
+
+test('previously exposed equipment stays visible between staggered faults, wall covers still close',()=>{
+  const g=ship()
+  strike(g,90,60,1,1)
+  g.player.hull=100
+  mendHull(g,3)
+  strike(g,90,60,2,10)
+  assert.deepEqual(stageAt(g,2,10.16),{repaired:true})
+  assert.equal(bayMotion(stageAt(g,2,10.80),false,true).open,1)
+  const wall=screenConfig({preset:'observation',panels:1,bays:[{lid:'eject'}]})
+  const deck=buildFailures({...screenLayout(wall),mode:wall.mode,quality:'low'})
+  const cover=deck.group.getObjectByName('Vented breaker cover')
+  for(const age of [12,20]){
+    const testGame=demo(age,wall)
+    deck.update(wall,localDamage(wall,testGame,testGame.time),{time:testGame.time,bus:1,alarm:0,reduced:false})
+    assert.equal(cover.visible,age===20)
+  }
+  assert.equal(cover.rotation.x,0)
+  assert.equal(deck.group.getObjectByName('Breaker bay').visible,true)
 })
 
 test('projected hatches clear the glass and hardware throughout the opening stroke at 1080p',()=>{

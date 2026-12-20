@@ -338,7 +338,7 @@ export function wiring(parts, group, index) {
     left.material.color.setScalar(light)
     right.material.color.setScalar(light)
     loom.color.setScalar(light)
-    const pulse = reduced ? 1.5 : 1.5+.6*Math.sin(4*time+index)
+    const pulse = reduced ? 1.5 : 1.5+.6*(1-contact)*Math.sin(4*time+index)
     lenses.material.emissiveIntensity = light*bus*(pulse*(1-contact*.82)+powered.value*.8)
   }
 }

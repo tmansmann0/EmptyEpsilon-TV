@@ -47,12 +47,15 @@ The long porthole has one continuous curved pane. Hits near the bow, middle and 
 2. Choose up to three panels. **Scattered** and **Mirrored scatter** open them in order of physical size, smallest first. Resizing can change that order. **Row · nearest hit** opens the closest panel first.
 3. Drag each numbered panel in the preview, or use the position and size sliders. Leave room for the hinged covers to swing and for steam to rise. **Reset panel** restores the selected panel’s defaults.
 4. Set **Contents** and **Cover** separately. Try a relay with **Sparking wires** and **Swing open**, a leaking **Coolant pipes** bay, and a **Power & fire** bay with **Blow off**. **Auto** uses the defaults for that placement. Sparks, steam and fire can each be disabled.
+5. On a projector, select **Show repaired panels** to adjust their brightness from your seat. This shows every panel after repairs for up to five minutes, even in the lobby. **End repair preview** returns to the actual damage on that side of the ship.
 
 ## Damage and repairs
 
-**Damage** runs for 21 seconds on the selected output. At 1.15 seconds the shields catch a shot. On the three-port and long projection presets, the hits at 3, 6.1 and 9.3 seconds break the glass and open successively larger panels. A fourth hit extends an existing break. At 14.7 seconds repairs begin. The wiring reconnects, the valve closes and a sleeve seals the pipe. A replacement cover slides into the torn hinge before it shuts.
+**Damage** runs for 21 seconds on the selected output. At 1.15 seconds the shields catch a shot. On the three-port and long projection presets, the hits at 3, 6.1 and 9.3 seconds break the glass and open successively larger panels. A fourth hit extends an existing break. At 14.7 seconds repairs begin. The wiring reconnects, the fire dies down and a sleeve seals the pipe. The pressure needle returns to normal and the indicators turn green.
 
-The projector leaves a faint seam around each repaired opening for the rest of the mission, including after a reconnect or in replay. Adjust **Panels → Repaired seams** for the room. Set it to 0% to restore solid black. A modeled wall keeps the closed covers visible.
+Projectors default to **Panels → After repairs → Leave exposed**. Broken covers stay off and hinged covers hang open. The repaired equipment dims to **78%** and remains visible for the rest of the mission, including after a reconnect or in replay. Adjust **Repaired brightness** for the room. A later hit can damage the same equipment again. The preview resets when it ends.
+
+Choose **Refit covers** to have the lids close and fade to a faint seam after repairs. Set **Repaired seams** to 0% for solid black. A modeled wall always closes the covers and keeps them visible.
 
 In a mission, hull repairs from docking or a GM restore the bays as structural damage falls. Repairing an unrelated subsystem leaves them alone. A new break gets a random pattern, shared by receivers and saved for replays. Further hits extend it. Epsilon draws in about 10% of the outer cracks on full hull repair. Repeated repairs at full health leave the remaining break intact.
 

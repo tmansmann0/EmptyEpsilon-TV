@@ -77,6 +77,8 @@ export function screenConfig(input={}) {
     mount:choice(c.mount,['ceiling','wall'],p.mount||'ceiling'),
     lampY:number(c.lampY,-100,100),panelY:number(c.panelY,-100,100),panels:integer(c.panels,0,3,p.panels),
     panelLayout:choice(c.panelLayout,['scatter','mirror','row'],p.mode==='wall'?'row':'scatter'),
+    panelRepair:choice(c.panelRepair,['open','refit'],'open'),
+    repairedBrightness:number(c.repairedBrightness,20,100,78),
     seam:number(c.seam,0,180,100),bays,
     sparks:flag(c.sparks,p.sparks),steam:flag(c.steam,p.steam),fire:flag(c.fire,p.fire),
     glass:number(c.glass,0,150,100),cracks:flag(c.cracks,p.cracks),

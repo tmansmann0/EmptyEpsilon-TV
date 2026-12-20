@@ -44,9 +44,9 @@ export function remainingGlass(zone,time) {
   return fractureExtent(zone)*(1-(zone.healAmount||0)*repairProgress(zone,time))
 }
 
-// Keep at most three events per side and per individual screen slot.
-// All receivers derive the same opening sequence, including when a single
-// missile trips several covers or a display joins after the repair.
+// Store the first opening separately from the latest fault. A new hit can
+// rupture a repaired pipe without bringing the cover back to blow it off
+// again. The two clocks also let a receiver join halfway through a replay.
 function tripPanels(state,key,damage,event) {
   const banks=state.panelBanks??={}
   const bank=banks[key]??={damage:0,trips:[]}
@@ -54,7 +54,8 @@ function tripPanels(state,key,damage,event) {
   for(const [i,level] of panelLevels.entries()) {
     if(damage<level)break
     if(bank.damage<level) {
-      bank.trips[i]={at:start,id:event.id}
+      const prior=bank.trips[i]
+      bank.trips[i]={at:start,id:event.id,openedAt:prior?.openedAt??prior?.at??start}
       start+=.38
     } else start=Math.max(start,bank.trips[i].at+.38)
   }
