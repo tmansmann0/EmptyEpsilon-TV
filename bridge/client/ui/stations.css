@@ -79,7 +79,7 @@
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr);
   gap: clamp(14px, 2.4vw, 34px);
 }
-.monitor, .dialogue { display: flex; flex-direction: column; min-height: 0; gap: calc(var(--gap) * 1.6) }
+.monitor, .dialogue, .exchange { display: flex; flex-direction: column; min-height: 0; gap: calc(var(--gap) * 1.6) }
 .monitor { gap: 0 }
 .monitor .camera { flex: 1; min-height: 70px; border-radius: calc(var(--side) * 1.2) 0 0 0 }
 .monitor .camera :is(img,.actor) { object-fit: cover }
@@ -134,15 +134,28 @@
 .console .toggle:not([data-act=live]) b { padding-left: .27em; border-left: 1px solid currentColor }
 .console [data-act=live] b { display: none }
 .console [data-act=live][aria-pressed=true] { background: var(--green) }
+/* Measure the room left for dialogue after the optional transmit bar. */
+.exchange { flex: 1; container-type: size; gap: inherit }
+/* The local covers reveal a violet edge only where more content can scroll in. */
+.transcript, .replies {
+  overflow-y: auto; padding-right: 5px;
+  background:
+    linear-gradient(#030407 0 0) right top / 5px 28px no-repeat local,
+    linear-gradient(#030407 0 0) right bottom / 5px 28px no-repeat local,
+    linear-gradient(var(--tint), transparent) right 1px top 1px / 3px 26px no-repeat,
+    linear-gradient(transparent, var(--tint)) right 1px bottom 1px / 3px 26px no-repeat;
+}
 .transcript {
-  overflow-y: auto; flex: 1; min-height: 52px; padding-right: 4px;
+  flex: 1; min-height: min(4lh + 1px, 50%);
   font: 500 clamp(16px, 4.05vmin, 28px)/1.28 Barlow, sans-serif;
 }
-.transcript b { color: var(--tint); font: 600 1.07em var(--display); letter-spacing: .025em; text-transform: uppercase; margin-right: .3em }
+@container (width > 26em) {
+  .transcript { min-height: min(3lh + 1px, 50%) }
+}
+.exchange:has(button:nth-child(5)) .transcript { min-height: min(5lh + 1px, 50%) }
+.transcript b { color: var(--tint); font: 600 1.07em/1 var(--display); letter-spacing: .025em; text-transform: uppercase; margin-right: .3em }
 .transcript p + p { margin-top: .6em }
-.replies { max-height: 67%; overflow-y: auto }
 .replies small { color: #393447; font-size: .76em; margin-left: .08em }
-.dialogue:has(#say) .replies { max-height: 54% }
 .choices { display: grid; gap: var(--gap) }
 .choices button {
   --key-color: var(--gold);
@@ -157,8 +170,23 @@
 }
 .choices b { width: calc(var(--key) * 1.12); justify-content: center; font-size: 1.13em; font-weight: 700 }
 .choices span { flex: 1; justify-content: space-between; gap: .3em; padding: .36em .8em; border-radius: 0 var(--round) var(--round) 0 }
-.replies .choices span { padding-block: .2em }
+.replies .choices span { padding: .12em .6em }
 .choices .icon { width: .86em; stroke-width: 2.5 }
+/* Short calls still fit four touch targets. Keep longer menus in one list. */
+@container (height < 15.4em) {
+  .replies .choices:has(button:nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    & button { min-height: clamp(40px, 24cqh, 70px); font: 600 var(--reading)/1.05 var(--display); text-transform: none }
+    & b { width: 1.55em; flex-direction: column; line-height: 1 }
+    & span { padding: 4px 8px 4px 4px }
+    & .icon { display: none }
+    @container (height < 202px) and (width < 315px) {
+      & button { font-size: 15px; letter-spacing: -.015em; gap: 2px }
+      & b { width: 21px; font-size: 15px }
+      & span { padding: 3px 6px 3px 4px }
+    }
+  }
+}
 #say { display: flex; gap: var(--gap); min-height: var(--key) }
 #say input { min-height: var(--key); font-size: var(--reading); color: var(--paper); flex: 1; background: #191725; border: 0; border-radius: 0; border-bottom: 3px solid var(--tint) }
 #say .round { width: var(--key); height: var(--key); flex: none }
@@ -183,31 +211,49 @@
 }
 @media (max-aspect-ratio: 1/1), (max-width: 549px) {
   .comms { grid-template-columns: 100%; grid-template-rows: minmax(0, .96fr) minmax(0, 1.12fr); gap: 12px }
-  .comms:not(:has(form)) { grid-template-rows: 1fr 1fr }
-  .comms:has(.monitor .radio-contact) { grid-template-rows: minmax(max-content, .84fr) minmax(0, 1.16fr) }
-  .monitor .radio-contact { flex: auto }
-  .transcript { padding: 0; font-size: clamp(16px, 4.3vmin, 24px) }
-  .dialogue:has(#say) .replies { max-height: 56% }
+  .comms:not(.incoming) { grid-template-rows: minmax(0, 1fr) minmax(min(57%, 18em), 1fr) }
+  .comms:has(#say) { grid-template-rows: minmax(0, 1fr) minmax(min(55%, 21em), 1fr) }
+  .monitor .radio-contact { --word: clamp(17px, 3.2vmin, 24px); flex: auto; min-height: 0; overflow-y: auto; padding-block: 4px }
+  .replies button { min-height: min(var(--key), 55px) }
+  .exchange, .transcript { font-size: clamp(16px, 4.3vmin, 24px) }
 }
 /* On compact landscape phones keep the answer keys beside the caller. */
 @media (orientation: landscape) and (min-width: 550px) and (max-width: 619px) {
+  .console:has(.dialogue) > header { display: flex }
+  .console:has(.dialogue) > header .role-select { font-size: 20px }
+  .console:has(.dialogue) > header .admin-btn .icon { display: none }
+  .console:has(.dialogue) .vitals { border: 0; padding: 0; margin-inline: 4px; gap: 6px }
+  .console:has(.dialogue) .meter { font-size: 14px }
   .comms { grid-template-rows: minmax(0, 1fr); gap: 10px }
+  .comms:not(.incoming) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) }
   .comms .radio-contact { min-height: 0; overflow-y: auto }
   .incoming .caller h2 { font-size: 30px }
   .incoming .caller p { font-size: 18px }
   .answers .btn { font-size: 21px; gap: .6em; padding-inline: .75em }
+  .transport:has([data-act=live]) .btn { font-size: 15px; padding-inline: .25em }
+  .transport:has([data-act=live]) .icon { display: none }
+}
+@media (orientation: landscape) and (min-width: 550px) and (max-width: 619px),
+       (orientation: portrait) and (max-height: 719px) {
   .monitor .radio-contact { padding: 4px 8px }
   .monitor .caller { padding-block: 2px }
   .monitor .caller h2 { font-size: 22px }
   .monitor .caller p { font-size: 15px; line-height: 1.1 }
   .monitor .radio-data { padding-top: 2px }
   .monitor .radio-data .stat { font-size: 14px }
-  .dialogue:not(:has(#say)) .replies { max-height: 60% }
-  .transport:has([data-act=live]) .btn { font-size: 15px; padding-inline: .25em }
-  .transport:has([data-act=live]) .icon { display: none }
 }
-@media (max-height: 719px) and (max-aspect-ratio: 1/1) {
-  .comms:has(form) { grid-template-rows: minmax(0, .79fr) minmax(0, 1.21fr) }
+@media (orientation: landscape) and (max-height: 389px) {
+  .comms .dialogue { gap: 4px }
+  .replies .choices { gap: 3px }
+  .replies .choices button { font-size: 16px }
+  .transcript { line-height: 1.14 }
+}
+/* On nearly square tablets the header and live keys share less horizontal room. */
+@media (orientation: landscape) and (min-width: 620px) and (max-aspect-ratio: 8/5) {
+  .console > header, .comms { --word: clamp(17px, 2.35vw, 30px) }
+  .vitals { gap: 1.5vw; margin-inline: 1vw }
+  .transport:has([data-act=live]) .icon { display: none }
+  .transcript { font-size: clamp(16px, 2.4vw, 28px) }
 }
 @media (max-width: 374px), (max-height: 369px) {
   .console { --pad: 7px; --space: 8px; --side: 12px; --key: 41px; --word: 17px }
@@ -220,7 +266,7 @@
 @media (min-width: 620px) and (max-width: 729px) and (orientation: landscape) {
   .phone > header .admin-btn .icon, .transport:has([data-act=live]) [data-act=screen] .icon { display: none }
   .transport [data-act=live] .icon { display: none }
-  .replies { max-height: 64% }
+  .replies .choices button { font-size: 16px }
   .vitals { margin-inline: 4px; gap: 6px }
   .vitals .meter { font-size: 14px }
 }

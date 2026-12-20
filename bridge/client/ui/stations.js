@@ -243,8 +243,10 @@ function comms(s, ui, api) {
       </div>
     </div>
     <div class="dialogue">
-      <div class="transcript" role="log">${hail.lines.map(line => `<p><b>${esc(line.speaker)}</b> ${esc(line.text)}</p>`).join('')}</div>
-      <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply')}</div>
+      <div class="exchange">
+        <div class="transcript" role="log" tabindex="0" aria-label="Hail transcript">${hail.lines.map(line => `<p><b>${esc(line.speaker)}</b> ${esc(line.text)}</p>`).join('')}</div>
+        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply')}</div>
+      </div>
       ${text ? `<form id="say">
         <input type="text" id="message" name="message" required placeholder="${hail.pending ? 'Awaiting reply…' : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">
         ${control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
