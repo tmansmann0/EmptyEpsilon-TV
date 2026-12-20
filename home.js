@@ -20,6 +20,14 @@ document.addEventListener('focusin', event => {
   if (!mast.contains(event.target)) expand(false)
 })
 
+// Highlight a desktop OS only. Browsers often report the same CPU on both Mac architectures.
+const platform = navigator.userAgentData?.platform || navigator.platform
+if (!/Android|CrOS|Mobile|iPad/.test(navigator.userAgent)) {
+  if (/^Mac/i.test(platform) && navigator.maxTouchPoints < 2) document.querySelector('#macos').classList.add('current')
+  if (/^Win/.test(platform)) document.querySelector('#windows').classList.add('current')
+  if (/^Linux/.test(platform)) document.querySelector('#linux').classList.add('current')
+}
+
 // A station link still opens the original screen without dialog support.
 const stations = [...document.querySelectorAll('.crew a')]
 const viewer = document.querySelector('#station')

@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EBDg2ul5kSXA6/NVHQseI/DcHhiew3xdCpzQn4nFBT4='; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://epsilon-tv-relay-production.up.railway.app; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; frame-src 'none'; object-src 'none'; form-action 'none'">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#080b13">
-  <title>EmptyEpsilon TV</title>
+  <title>Host on TV · EmptyEpsilon TV</title>
   <script>// Inlined before any critical downloads. A failed dependency also triggers
 // an error on its importing module. A reload gives the whole graph a fresh
 // module map, including imports the browser has remembered as failures.
@@ -45,12 +47,12 @@
   <link rel="icon" type="image/svg+xml" href="../client/assets/logo.svg">
   <link rel="apple-touch-icon" href="../client/assets/icon-180.png">
   <link rel="preload" as="font" type="font/woff2" href="../fonts/barlow-condensed-latin-600-normal.woff2" crossorigin>
-  <link rel="stylesheet" href="./frame.css?v=3bccbacc3720">
-  <script type="module" src="../client/ui/bridge.js?v=6d6c736652fd"></script>
+  <link rel="stylesheet" href="../tv/bridge.css?v=e5ec77f7cfe2">
+  <script type="module" src="../client/ui/bridge.js?v=3c8a5d3a19c7"></script>
 </head>
-<body>
+<body data-client="tv">
   <canvas id="space" aria-hidden="true"></canvas>
-  <main id="display"><p class="loading">Preparing station…</p></main>
+  <main id="display"><p class="loading">Opening your bridge…</p></main>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
