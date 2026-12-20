@@ -48,6 +48,7 @@ export class Room {
     }
     this.gmChat=new GMChat()
     this.tvInputs=[]
+    this.speechQueue=[]
     this.selected=tutorial.id
     this.status='lobby'
     this.wled=new Wled(config.wled,text=>this.notify(text))
@@ -229,7 +230,7 @@ export class Room {
   admin(client,action) {
     if (!client.tv && (!client.member || client.member!==this.sessions.values().next().value)) return client.error('Admin access required.')
     if (this.replay) {
-      if (action.type==='pause') {this.status='paused';this.stopAudio()}
+      if (action.type==='pause' && this.status==='running') return this.replay.pause()
       if (action.type==='resume') {
         if (this.status==='paused') {
           this.status='running'
@@ -457,13 +458,14 @@ export class Room {
     const result=engine.act(role,a)
     engine.operator=null
     if (!result.ok) return client.error(result.error)
-    if (role==='comms' && a.type==='screen') this.moveClip()
+    if (role==='comms' && a.type==='screen') this.movePlayback()
     if (role==='comms' && a.type==='reply') this.live?.scripted(engine.state.hail?.lines.at(-1))
     this.checkAudio()
     this.sync()
   }
   stopAudio() {
     this.cancelDictation()
+    this.replay?.cancelSound()
     if (this.replay) for (const client of this.clients) if (client.tv || client.member) client.send({type:'mixStop'})
     this.live?.close()
     this.stopPlayback()
@@ -471,6 +473,7 @@ export class Room {
   stopPlayback() {
     if (this.playback) this.archive.packet({type:'silence'})
     this.clip=null
+    this.speechQueue.length=0
     this.vocalPose=null
     this.playback=null
     for (const c of this.clients) if (c.member || c.tv) c.send({type:'silence'})
@@ -480,26 +483,53 @@ export class Room {
     const tv=[...this.clients].find(c=>c.tv)
     return screen && tv || this.microphone || [...this.clients].find(c=>c.member?.role==='comms') || tv
   }
-  // A scripted or generated line may still be playing when Comms switches
-  // to the TV. Transfer it at the current position. The archive already has
-  // the complete line and must not get a false interruption or a second take.
-  moveClip() {
-    if (!this.clip || this.clip.session!==this.engine.state.hail?.session) return
+  expireSpeech(now) {
+    while (this.speechQueue.length && this.speechQueue[0].end<=now) this.speechQueue.shift()
+  }
+  // Move the unplayed part to the new speaker without manufacturing a
+  // second take or a false interruption in the recording.
+  movePlayback() {
+    const now=this.archive.clock()
+    this.expireSpeech(now)
+    const session=this.engine.state.hail?.session
+    if (!session || session!==(this.clip || this.speechQueue[0])?.session) return
     const next=this.speakerDevice()
     if (!next || next===this.playback) return
     this.playback?.send({type:'silence'})
     this.playback=next
     this.vocalPose=null
-    const {packet,session,playId,at}=this.clip
-    next.send({...packet,session,playId,offset:Math.max(0,this.engine.state.time-at)})
+    if (this.clip) {
+      const {packet,playId,at}=this.clip
+      next.send({...packet,session,playId,offset:Math.max(0,(now-at)/1000)})
+    }
+    for (const {data,at} of this.speechQueue) {
+      const offset=Math.max(0,Math.floor((now-at)*24))*2
+      const tail=offset ? Buffer.from(data,'base64').subarray(offset).toString('base64') : data
+      if (tail) next.send({type:'pcm',session,data:tail})
+    }
   }
   play(packet) {
     const primary=this.speakerDevice()
-    if (this.playback && this.playback!==primary) this.stopPlayback()
+    if (this.playback && this.playback!==primary) this.movePlayback()
     this.playback=primary
-    this.archive.packet(packet)
     const session=this.engine?.state.hail?.session
-    this.clip=packet.type==='clip' && session ? {session,packet,at:this.engine.state.time,playId:randomUUID()}:null
+    const now=this.archive.clock()
+    let at=now
+    if (packet.type==='pcm') {
+      this.expireSpeech(now)
+      // Match the browser's continuous Web Audio queue at 24 kHz mono
+      // s16. Several provider messages can arrive in one network read.
+      at=Math.max(now,this.speechQueue.at(-1)?.end??now)
+      const end=at+Buffer.byteLength(packet.data,'base64')/48
+      if (end-now>12000 || this.speechQueue.length>=1024) {
+        this.stopPlayback()
+        this.live?.close('Voice provider sent too much buffered audio. Reconnect to continue.')
+        return
+      }
+      this.speechQueue.push({session,at,end,data:packet.data})
+    } else this.speechQueue.length=0
+    this.archive.packet(packet,at)
+    this.clip=packet.type==='clip' && session ? {session,packet,at,playId:randomUUID()}:null
     primary?.send({...packet,session,...(this.clip && {playId:this.clip.playId})})
   }
   checkAudio() {
@@ -546,8 +576,9 @@ export class Room {
       }).catch(()=>{ if (this.speechCount===1) this.notify('Voice generation unavailable. Captions remain on.') })
     }
   }
-  tick(dt) {
-    if (this.replay) return this.replay.tick(dt)
+  tick(dt,now) {
+    if (this.replay) return this.replay.tick(dt,now)
+    if (this.speechQueue.length) this.expireSpeech(this.archive.clock())
     if (this.status==='running') {
       this.engine.tick(dt)
       this.director.update()

@@ -9,7 +9,7 @@ The TV box runs the game server and a fullscreen Chromium display. Crew members 
 - Chromium or Google Chrome, with functioning graphics acceleration and the system audio output set to the TV or speakers.
 - Bash and `flock` from the `util-linux` package. An internet connection to install the dependencies.
 
-On Debian, install Chromium and the supporting packages with:
+On Debian, these commands install Chromium and the supporting packages.
 
 ```sh
 sudo apt update
@@ -20,19 +20,19 @@ On Ubuntu, use its Chromium package (`sudo apt install chromium-browser util-lin
 
 ## Install once, then open from the application menu
 
-From this repository, run:
+For a manual launch from the desktop menu, run the installer from the repository root.
 
 ```sh
 ./bridge/linux/install.sh
 ```
 
-To automatically open the game when this user signs in to the graphical desktop, install with:
+Use the autostart option to launch the game when this user signs in to the graphical desktop.
 
 ```sh
 ./bridge/linux/install.sh --autostart
 ```
 
-The installer checks the dependencies, copies the game to the user's application data directory, runs `npm ci` from the locked dependency list, and adds an EmptyEpsilon TV application entry and icon. Open **EmptyEpsilon TV** in the desktop application menu, or launch it from a terminal:
+The installer checks the dependencies, copies the game to the user's application data directory, runs `npm ci` from the locked dependency list, and adds an EmptyEpsilon TV application entry and icon. Open **EmptyEpsilon TV** from the desktop application menu. You can also use the launcher in a terminal.
 
 ```sh
 ~/.local/bin/emptyepsilon-tv
@@ -44,7 +44,7 @@ To end the session, close the kiosk window with Alt+F4 or press Ctrl+C if you st
 
 ## Build a portable installation archive
 
-On a computer with Node and Bash, run:
+You can build the archive from the repository root on any computer with Node and Bash.
 
 ```sh
 ./bridge/linux/build.sh
@@ -52,7 +52,7 @@ On a computer with Node and Bash, run:
 
 The script creates `bridge/dist/EmptyEpsilon-TV-<version>-linux.tar.gz`. You can pass a different output directory as its only argument. The archive works on both supported CPU architectures because npm installs dependencies on the destination box. It contains no credentials or host configuration.
 
-Transfer the archive to the TV box. Extract it, open the extracted directory, and install:
+Transfer the archive to the TV box. Run these commands from the download directory to extract and install it.
 
 ```sh
 tar -xzf EmptyEpsilon-TV-0.1.0-linux.tar.gz
@@ -107,7 +107,7 @@ The host can handle both dictation and Live hails on an ordinary HTTP LAN. On th
 2. Re-extract the new archive or update the repository.
 3. Run the new `install.sh` as the same desktop user. It installs the new version and preserves the existing `.env`. The autostart setting is also preserved. To explicitly disable autostart, pass `--no-autostart`.
 
-To remove the game, desktop entry, and autostart entry while retaining configuration and logs:
+The uninstaller removes the game, desktop entry and autostart entry. It keeps your configuration, saved sessions and logs.
 
 ```sh
 ~/.local/share/emptyepsilon-tv/app/uninstall.sh

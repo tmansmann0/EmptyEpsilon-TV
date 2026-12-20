@@ -376,12 +376,17 @@ export class Archive {
         this.audio('crew','pcm',pcm.subarray(i,i+2400),speaker,undefined,start+i/48)
     })
   }
-  packet(packet) {
+  packet(packet,at=this.clock()) {
     if (!this.active) return
-    if (!this.writing) return this.write(()=>this.packet(packet))
+    if (!this.writing) return this.write(()=>this.packet(packet,at))
+    // Provider bursts arrive ahead of the speaker. Keep the original
+    // bytes, but never restart an unheard tail after a cut or a new clip.
+    if (packet.type==='silence' || packet.type==='clip')
+      this.query("UPDATE media SET kind='interrupted' WHERE session=? AND track='character' AND kind='pcm' AND at>?")
+        .run(this.active,at)
     if (packet.type==='silence') return this.audio('character','silence',null)
     const speaker=this.engine.state.hail?.name || ''
-    if (packet.type==='pcm') return this.audio('character','pcm',Buffer.from(packet.data,'base64'),speaker)
+    if (packet.type==='pcm') return this.audio('character','pcm',Buffer.from(packet.data,'base64'),speaker,undefined,at)
     if (packet.type!=='clip') return
     const key=packet.url
     if (key.startsWith('data:')) {
@@ -399,12 +404,12 @@ export class Archive {
     this.audio('character','clip',this.savedAssets.get(key),speaker)
   }
   media(id,after,through) {
-    return this.query("SELECT * FROM media WHERE session=? AND kind<>'mirror' AND at>? AND at<=? ORDER BY at,seq").all(id,after,through)
+    return this.query("SELECT * FROM media WHERE session=? AND kind NOT IN ('mirror','interrupted') AND at>? AND at<=? ORDER BY at,seq").all(id,after,through)
   }
   activeMedia(id,at) {
     // PCM is 24 kHz mono s16. Intersect each stream with the seek point,
     // respecting an interruption on the character channel only.
-    const last=this.query("SELECT * FROM media WHERE session=? AND track='character' AND kind<>'pcm' AND at<=? ORDER BY at DESC,seq DESC LIMIT 1").get(id,at)
+    const last=this.query("SELECT * FROM media WHERE session=? AND track='character' AND kind NOT IN ('pcm','interrupted') AND at<=? ORDER BY at DESC,seq DESC LIMIT 1").get(id,at)
     const rows=this.query(`SELECT * FROM media WHERE session=? AND at<=? AND kind='pcm'
       AND at+length(data)/48.0>? AND (track<>'character' OR seq>?) ORDER BY at,seq`)
       .all(id,at,at,last?.seq??0)

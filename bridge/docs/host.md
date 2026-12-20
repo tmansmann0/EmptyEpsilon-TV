@@ -22,7 +22,7 @@ The window, graphics quality, volume, alarm, reduced motion, optional providers 
 
 Comms can answer with just audio or put a call on the main screen. Only an active on-screen call displays a character on either device. Switch the screen off to keep talking privately at Comms. End the call to stop audio and remove the image. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
 
-You can switch screens while a recorded line is playing. The receiving device picks up at the current position. Moving the speaker between Comms and the TV keeps a single copy of the line in the replay.
+You can switch screens during a recorded line or a Live response. The receiving device picks up at the current position, including speech that was still waiting to play. Moving the speaker between Comms and the TV keeps a single copy of the line in the replay. The microphone stays on the input chosen by Comms.
 
 **Scripted · Offline** uses the recorded branching conversations. **AI-assisted** adds free-form messages. Comms can type during a Live call. A typed exchange is passed to the speaking captain as context. Scripted choices continue to trigger the authored mission actions. Select **Live** for two-way speech or use dictation to send one spoken line. If a ship declines an optional hail, try again. Time-critical witness calls skip the decision step.
 
@@ -42,7 +42,7 @@ The TV host saves each mission as it runs, including offline missions. There is 
 3. During a mission open **Admin → NPC editor**. Customize an officer, audition the voice and assign them to a new ship or an available posting. Named leads, uncrewed objects and active calls are reserved. Export JSON to share a design. **Roster** searches all saved officers by name, species or voice. An operator can deliberately reuse a character from another branch.
 4. An AI game master can search by name or key with `findCaptain` and appoint a returning captain with `cast`. The automated history follows the selected branch. It includes earlier encounters, surviving ships, attacks, negotiations and mission outcomes. Current scenario rules still determine what can happen.
 
-This is a simulation replay with recorded audio. Rendering, frame cadence and speaker latency can vary by device. A host interruption leaves the last committed checkpoint available. If storage fails, a warning appears and the game can continue without recording further changes.
+This is a simulation replay with recorded audio. It tracks the playback order of streamed speech, so a seek can resume partway through a word. If a speaker was cut off, the replay respects the interruption. Rendering, frame cadence and speaker latency can vary by device. A host interruption leaves the last committed checkpoint available. If storage fails, a warning appears and the game can continue without recording further changes.
 
 ## Provider routes
 

@@ -111,7 +111,7 @@ export async function host(config=configuration()) {
   let last=performance.now()
   const clock=setInterval(()=>{
     const now=performance.now()
-    room.tick(Math.min((now-last)/1000,0.5))
+    room.tick(Math.min((now-last)/1000,0.5),now)
     last=now
   },125)
   const close=async()=>{

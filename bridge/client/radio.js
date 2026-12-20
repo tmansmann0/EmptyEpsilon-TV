@@ -136,7 +136,8 @@ export class Radio {
     const src=ctx.createBufferSource()
     src.buffer=buffer
     src.connect(this.master)
-    const start=Math.max(this.mixTimes.get(packet.track)||0,ctx.currentTime+.02)
+    const previous=this.mixTimes.get(packet.track)||0
+    const start=previous>ctx.currentTime ? previous : ctx.currentTime+.045
     src.start(start)
     this.mixTimes.set(packet.track,start+buffer.duration)
     this.roomPlaying.add(src)
@@ -166,8 +167,10 @@ export class Radio {
     const src=ctx.createBufferSource()
     src.buffer=buffer
     src.connect(this.gain)
-    const start=Math.max(this.next,ctx.currentTime+(/-(player|fleet|other)\.mp3$/.test(packet.url)?.19:.015))
-    if (packet.type==='pcm' && start-ctx.currentTime>2) return
+    const lead=packet.recorded ? .045 : /-(player|fleet|other)\.mp3$/.test(packet.url) ? .19 : .015
+    const start=this.next>ctx.currentTime ? this.next : ctx.currentTime+lead
+    // Bound a suspended browser as well as the server's live queue.
+    if (packet.type==='pcm' && start-ctx.currentTime>12) return
     const offset=packet.offset||0
     if (offset>=buffer.duration) {
       if (packet.playId) this.send({type:'clipEnd',playId:packet.playId})

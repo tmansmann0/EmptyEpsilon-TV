@@ -81,35 +81,78 @@ export class Replay {
   }
   resumeSound() {
     const {archive}=this.room
+    this.startedAt=archive.now()
     for (const row of archive.activeMedia(this.record.id,this.cursor.at))
       this.emit(row,(this.cursor.at-row.at)/1000)
+    this.soundAt=this.cursor.at
+    this.scheduleSound()
+  }
+  pause() {
+    // The operator can pause between state frames, after audio has played.
+    // Keep the subframe position so resume starts on the next sample.
+    const elapsed=Math.max(0,Math.min(125,this.room.archive.now()-this.startedAt))
+    this.room.status='paused'
+    this.seek(this.cursor.at+elapsed)
+  }
+  cancelSound() {
+    clearTimeout(this.alarm)
+    this.alarm=null
+  }
+  // A simulation frame is 125 ms, longer than a mic packet. Keep one
+  // frame of audio on deck and wake only when something is due. The next
+  // simulation tick catches up a late timer, without repeating a sample.
+  scheduleSound() {
+    const origin=this.cursor.at
+    const started=performance.now()
+    const rows=this.room.archive.media(this.record.id,this.soundAt,Math.min(origin+125,this.record.duration))
+    let index=0
+    const schedule=()=>{
+      if (index>=rows.length) return
+      const at=rows[index].at
+      this.alarm=setTimeout(()=>{
+        do this.emit(rows[index++])
+        while (index<rows.length && rows[index].at===at)
+        this.soundAt=at
+        schedule()
+      },Math.ceil(at-origin-(performance.now()-started))).unref()
+    }
+    schedule()
   }
   emit(row,offset=0) {
     const {room}=this
     const packet=room.archive.playback(row,offset)
     if (packet.type==='silence') return room.stopPlayback()
+    if (packet.type==='pcm') packet.recorded=true
     // Play the mixed recording once on the TV. If the display is absent the
     // admin can still review a recording on the controller.
     const primary=[...room.clients].find(c=>c.tv) || room.adminSession()?.client
     room.playback=primary
     primary?.send(packet)
   }
-  tick(dt) {
+  tick(dt,now) {
     const {room,record}=this
     if (room.status!=='running') return
+    this.cancelSound()
     const prior=this.cursor.at
-    const at=Math.min(record.duration,prior+dt*1000)
+    // A seek or resume can happen midway through the host's frame.
+    const elapsed=now===undefined ? dt*1000 : Math.min(dt*1000,Math.max(0,now-this.startedAt))
+    this.startedAt=now??room.archive.now()
+    const at=Math.min(record.duration,prior+elapsed)
     this.cursor=room.archive.read(record.id,at,this.cursor)
     this.update()
-    for (const row of room.archive.media(record.id,prior,at)) this.emit(row)
+    if (at>this.soundAt) {
+      for (const row of room.archive.media(record.id,this.soundAt,at)) this.emit(row)
+      this.soundAt=at
+    }
     if (at>=record.duration) {
       // Let the last buffers drain. A seek, stop or manual pause still
       // cancels immediately, without truncating the tail at natural EOF.
       room.status='paused'
       room.sync()
-    }
+    } else this.scheduleSound()
   }
   leave() {
+    this.cancelSound()
     const {room}=this
     Object.assign(room.settings,this.before)
     room.replay=null
