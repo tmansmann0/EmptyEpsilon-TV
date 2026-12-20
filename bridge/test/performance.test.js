@@ -8,6 +8,7 @@ import { generateNPC, normalizeNPC, voiceOptions } from '../client/npc.js'
 import { Room } from '../server/room.js'
 import { recordings } from '../scenarios/recordings.js'
 import { distress } from '../scenarios/impact.js'
+import { performances } from '../scenarios/delivery.js'
 
 function contact(overrides={}) {
   return {session:2,id:'alpha',onScreen:true,lines:[],...overrides}
@@ -46,6 +47,36 @@ test('a hit closes the eyes, produces a visible search, and gives way to normal 
     const pose=step(reduced,hail,i/30,0,true)
     assert.equal(pose.blink+pose.breath+pose.shift+Math.abs(pose.yaw),0)
   }
+})
+
+test('scripted direction has valid clips and gives each spoken beat a distinct silent expression on seek',()=>{
+  for(const [file,marks] of Object.entries(performances)){
+    assert.ok(readFileSync(new URL('../client/assets/voice/'+file+'.mp3',import.meta.url)).length>5000)
+    assert.equal(marks[0][0],0)
+    assert.ok(marks.every(([at,,intensity],i)=>intensity>=0 && intensity<=1 && (!i || at>marks[i-1][0])))
+    const current=contact({delivery:{at:20,marks}})
+    for (const [at] of marks) {
+      const pose=step(new Performance(file.split('-')[0]),current,20+at+.38)
+      assert.ok(Object.values(pose).every(Number.isFinite),file)
+    }
+  }
+  const story=contact({delivery:{at:17,marks:performances['voss-dry']}})
+  const seek=at=>new Performance('voss').step(0,0,null,story,17+at,false,null,true)
+  const memory=seek(3.6), threat=seek(7)
+  assert.ok(memory.gazeY<-.5 && memory.frown>.6)
+  assert.ok(threat.flare>.7 && threat.browFurrow>memory.browFurrow)
+  assert.equal(memory.jaw+threat.jaw,0)
+  story.performance={emotion:'relief',until:30,intensity:1}
+  assert.ok(seek(7).smile>.6)
+})
+
+test('an officer holds a more confrontational gaze when the shot came from Epsilon',()=>{
+  const sample=attacker=>step(new Performance('voss'),contact({impact:{...strike,attacker}}),10.26)
+  const self=sample({player:true}),fleet=sample({sameFaction:true}),other=sample({})
+  assert.ok(self.squint>fleet.squint && fleet.squint>other.squint)
+  assert.ok(self.browFurrow>other.browFurrow)
+  assert.ok(Math.abs(self.gazeX)<Math.abs(other.gazeX))
+  assert.equal(self.jaw,0)
 })
 
 test('offer, challenge, authored emotion and spoken syllables give different facial cues',()=>{
@@ -123,8 +154,10 @@ test('scripted Dawn stays offline with keys present and hides the actor until ex
   await send({type:'screen',enabled:false})
   assert.equal(packets.find(p=>p.type==='clip').url,'/assets/voice/sela.mp3')
   assert.equal(engine.snapshot().hail.portrait,undefined)
+  assert.equal(engine.snapshot().hail.delivery,undefined)
   await send({type:'screen',enabled:true})
   assert.equal(engine.snapshot().hail.portrait,'/assets/portraits/sela.gif')
+  assert.deepEqual(engine.snapshot().hail.delivery.marks,performances.sela)
   await send({type:'screen',enabled:false})
   assert.equal(engine.snapshot().hail.portrait,undefined)
   await send({type:'hangup'})

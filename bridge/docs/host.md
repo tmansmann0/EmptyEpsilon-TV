@@ -22,6 +22,8 @@ The window, graphics quality, volume, alarm, reduced motion, optional providers 
 
 Comms can answer with just audio or put a call on the main screen. Only an active on-screen call displays a character on either device. Switch the screen off to keep talking privately at Comms. End the call to stop audio and remove the image. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
 
+You can switch screens while a recorded line is playing. The receiving device picks up at the current position. Moving the speaker between Comms and the TV keeps a single copy of the line in the replay.
+
 **Scripted · Offline** uses the recorded branching conversations. **AI-assisted** adds free-form messages. Comms can type during a Live call. A typed exchange is passed to the speaking captain as context. Scripted choices continue to trigger the authored mission actions. Select **Live** for two-way speech or use dictation to send one spoken line. If a ship declines an optional hail, try again. Time-critical witness calls skip the decision step.
 
 ### Microphones and recording

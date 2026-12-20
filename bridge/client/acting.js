@@ -30,7 +30,49 @@ export function mannerisms(seed) {
   }
 }
 
-export function act(pose,time,hail,style,character,speaking,quiet) {
+// The line starts when the call is answered. Playback and scrubbing
+// resolve its current acting beat from the mission clock.
+export function deliveryAt(delivery,time) {
+  if (!delivery || !Number.isFinite(time) || time<delivery.at) return
+  const since=time-delivery.at
+  const mark=delivery.marks.findLast(m=>m[0]<=since)
+  if (!mark) return
+  const release=since-delivery.marks.at(-1)[0]-3.7
+  if (release>=3) return
+  return {emotion:mark[1],intensity:mark[2],gesture:mark[3],age:since-mark[0],mix:1-ease(release/3)}
+}
+
+function gesture(pose,{gesture,age},side) {
+  const turn=glance(age,.15,1.1)
+  const follow=bell(age,.83,.53)
+  const lead=glance(age,.012,.98)
+  if (gesture==='console' || gesture==='check') {
+    const down=gesture==='console'
+    pose.gazeX=pose.gazeX*(1-lead)+side*lead*(down?-.48:.86)
+    pose.gazeY=pose.gazeY*(1-lead)+(down?-.76:.1)*lead
+    pose.yaw+=side*(down?-.093:.15)*follow
+    pose.pitch+=(down?.115:-.024)*follow
+    pose.roll+=side*.033*follow
+    pose.blink=Math.max(pose.blink,blink(age-1.09))
+    pose.shift+=side*(down?-.43:.55)*follow
+  } else if (gesture==='appeal' || gesture==='nod' || gesture==='no') {
+    pose.gazeX*=1-.9*turn
+    pose.gazeY*=1-.8*turn
+    if (gesture==='nod') {
+      pose.pitch+=.108*bell(age,.31,.16)-.038*bell(age,.62,.19)
+      pose.blink=Math.max(pose.blink,.75*blink(age-.18))
+    } else if (gesture==='no') {
+      pose.yaw+=side*.12*(bell(age,.2,.16)-bell(age,.56,.175)+.41*bell(age,.86,.15))
+      pose.squint=clamp(pose.squint+.2*follow)
+    } else {
+      pose.pitch-=.066*follow
+      pose.browBias=limit(pose.browBias+side*.4*follow)
+      pose.flare=clamp(pose.flare+.32*follow)
+    }
+  }
+}
+
+export function act(pose,time,hail,style,character,speaking,quiet,delivery) {
   const seed=hail?.npc?.seed ?? 1
   const [period,move,side,salt,tempo]=people[character] ||
     [3.4+noise(seed)*1.3,.74+.34*noise(seed+5),style.side,seed,.92+.21*noise(seed+43)]
@@ -79,6 +121,7 @@ export function act(pose,time,hail,style,character,speaking,quiet) {
   pose.squint=clamp(pose.squint+.16*look+.05*rest*(1+Math.sin(t*1.62)))
   pose.browFurrow=clamp(pose.browFurrow+rest*move*(.1+.08*Math.sin(t*1.08)))
   pose.browBias=limit(pose.browBias+where*.25*lead+side*.085*Math.sin(t*.83))
+  if (delivery?.gesture) gesture(pose,delivery,side)
 
   if (recovery) {
     const left=recent.from.x-recent.to.x, up=recent.from.y-recent.to.y
@@ -101,6 +144,20 @@ export function act(pose,time,hail,style,character,speaking,quiet) {
     pose.flare=clamp(pose.flare+shock*.4)
     pose.frown=clamp(pose.frown+.66*shock)
     pose.squint=clamp(pose.squint+.17*shock)
+    // Find the caller again. An officer fired upon by Epsilon holds
+    // their gaze there, while a third-party hit keeps drawing attention
+    // back to the damaged side. Never infer intent from the sensor data.
+    const source=recent.attacker
+    const blame=source?.player ? 1 : source?.sameFaction ? .65 : 0
+    const confront=glance(beat,8.74,3.47)*blame
+    pose.gazeX*=1-.94*confront
+    pose.gazeY*=1-.83*confront
+    pose.yaw*=1-.74*confront
+    pose.squint=clamp(pose.squint+.38*confront)
+    pose.browFurrow=clamp(pose.browFurrow+.41*confront)
+    pose.browBias=limit(pose.browBias+.23*side*confront)
+    pose.frown=clamp(pose.frown+.31*confront)
+    pose.pitch+=.053*confront
   }
 
   // React to the actual crew line, including a Live transcript in progress.

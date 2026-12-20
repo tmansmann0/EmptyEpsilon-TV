@@ -1,4 +1,5 @@
 import { recordings } from './recordings.js';
+import { performances } from './delivery.js';
 import { diplomacyLines, diplomacyOptions, diplomacyReply, passengerLine, witnessLine } from './diplomacy.js';
 
 const roleVoice = {
@@ -948,5 +949,5 @@ export default {
     },
     prompt: `You are the dramatic game master of The Borrowed Dawn, an original science-fiction episode. The scripted tide windows are authoritative. Play the people and atmosphere around the crew's decisions. The Osari are amphibious migratory people with faceted blue crests and colored cheek fins. Voss blockades Veyra to protect nursery ion-water reserves; Sela shelters 18,000 migrants; navigator Nera can substantiate a shared-flow solution. Do not disclose secret evidence before relevant scans or confessions. Track previously revealed facts from history. Keep character dialogue brief and playable; tension should arise from intelligible demands and competing loyalties. Each event should create one useful opportunity for a station, such as a scan, protective maneuver, beam interception, power tradeoff, or diplomacy. When players seek clarification, answer from established facts without supplying unearned solutions; reflect achievements and losses honestly. Do not force a preferred moral outcome. The crew may negotiate, expose the orders, forcibly disable the blockade, or accept the evacuation bargain. The scripted scenario handles time windows, milestones and outcomes. Never replace scripted NPCs, destroy civilians, change collector health or positions, or invent a victory or failure. Keep the arrival, investigation and hearing free of additional combat. During maintenance, escort or the finale you may introduce one lightly armed hostile picket at a time. It can be hailed and must break off after 65 seconds. The scripted patrol drones have no crew. Do not interfere with a current hail or contradict established ship goals. The player must retain control of every decision.`,
   },
-  greetings, setup, tick, onAction, onHail, onScan, onDamage, onDestroy,
+  greetings, performances, setup, tick, onAction, onHail, onScan, onDamage, onDestroy,
 };

@@ -288,6 +288,10 @@ export class Room {
   }
   async receive(client,a) {
     if (!a || typeof a.type!=='string') return
+    if (a.type==='clipEnd') {
+      if (client===this.playback && this.clip && a.playId===this.clip.playId) this.clip=null
+      return
+    }
     if (['archive','journal','replay','seek','continue'].includes(a.type)) {
       if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
       if (a.type==='archive') return client.send({type:'archive',...this.archive.list(a.offset)})
@@ -405,6 +409,7 @@ export class Room {
         if (this.pendingDictation || (a.tvMic && !this.tvMic)) return client.error('Microphone unavailable. Start the link again.')
         this.microphone=client
         this.audioSource=a.tvMic ? this.tvMic : client
+        delete channel.delivery
         this.stopPlayback()
         this.live=new LiveHail(director,{
           ready:()=>{
@@ -452,6 +457,7 @@ export class Room {
     const result=engine.act(role,a)
     engine.operator=null
     if (!result.ok) return client.error(result.error)
+    if (role==='comms' && a.type==='screen') this.moveClip()
     if (role==='comms' && a.type==='reply') this.live?.scripted(engine.state.hail?.lines.at(-1))
     this.checkAudio()
     this.sync()
@@ -464,18 +470,37 @@ export class Room {
   }
   stopPlayback() {
     if (this.playback) this.archive.packet({type:'silence'})
+    this.clip=null
     this.vocalPose=null
     this.playback=null
     for (const c of this.clients) if (c.member || c.tv) c.send({type:'silence'})
   }
-  play(packet) {
+  speakerDevice() {
     const screen=this.engine?.state.hail?.onScreen
     const tv=[...this.clients].find(c=>c.tv)
-    const primary=screen && tv || this.microphone || [...this.clients].find(c=>c.member?.role==='comms') || tv
+    return screen && tv || this.microphone || [...this.clients].find(c=>c.member?.role==='comms') || tv
+  }
+  // A scripted or generated line may still be playing when Comms switches
+  // to the TV. Transfer it at the current position. The archive already has
+  // the complete line and must not get a false interruption or a second take.
+  moveClip() {
+    if (!this.clip || this.clip.session!==this.engine.state.hail?.session) return
+    const next=this.speakerDevice()
+    if (!next || next===this.playback) return
+    this.playback?.send({type:'silence'})
+    this.playback=next
+    this.vocalPose=null
+    const {packet,session,playId,at}=this.clip
+    next.send({...packet,session,playId,offset:Math.max(0,this.engine.state.time-at)})
+  }
+  play(packet) {
+    const primary=this.speakerDevice()
     if (this.playback && this.playback!==primary) this.stopPlayback()
     this.playback=primary
     this.archive.packet(packet)
-    primary?.send({...packet,session:this.engine?.state.hail?.session})
+    const session=this.engine?.state.hail?.session
+    this.clip=packet.type==='clip' && session ? {session,packet,at:this.engine.state.time,playId:randomUUID()}:null
+    primary?.send({...packet,session,...(this.clip && {playId:this.clip.playId})})
   }
   checkAudio() {
     const channel=this.engine.state.hail
@@ -502,10 +527,14 @@ export class Room {
     if (!line || line===this.voiceLine) return
     if (!this.live && this.voiceLine) this.stopPlayback()
     this.voiceLine=line
+    delete channel.delivery
     if (this.live && line.announcement) this.live.scripted(line)
-    if (this.live || !this.settings.voice || !this.engine.scenario.ai.voice || line.speaker==='USS Epsilon') return
+    if (this.live || !this.engine.scenario.ai.voice || line.speaker==='USS Epsilon') return
     const greeting=channel.voice && voiceNames.includes(channel.voice) && this.engine.scenario.greetings?.[channel.id]
     const clip=greeting && line.text===greeting ? '/assets/voice/'+channel.voice+'.mp3' : bank.get(channel.voice+'|'+line.text)
+    const marks=clip && this.engine.scenario.performances?.[clip.split('/').at(-1).slice(0,-4)]
+    if (marks) channel.delivery={at:this.engine.state.time,marks}
+    if (!this.settings.voice) return
     if (clip) {
       this.play({type:'clip',url:clip})
     } else if (this.settings.ai && this.settings.hasKey && this.speechCount++ < this.config.cap) {

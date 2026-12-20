@@ -66,8 +66,8 @@ To reproduce the takes on a Mac with Apple silicon, install MLX Audio, NumPy, So
 
 ```sh
 python3 tools/audition.py /tmp/epsilon-auditions
-python3 tools/render_dialogue.py /tmp/epsilon-auditions --output /tmp/epsilon-mix
 python3 tools/impact_voices.py /tmp/epsilon-auditions
+python3 tools/render_dialogue.py /tmp/epsilon-auditions --directed --output /tmp/epsilon-mix
 python3 tools/impact_voices.py /tmp/epsilon-auditions --performed --seed 800 --only voss-player voss-other nera-player nera-other
 python3 tools/impact_voices.py /tmp/epsilon-auditions --mix /tmp/epsilon-mix
 python3 tools/voices.py /tmp/epsilon-auditions

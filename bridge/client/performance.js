@@ -1,4 +1,4 @@
-import { act, mannerisms } from './acting.js'
+import { act, deliveryAt, mannerisms } from './acting.js'
 
 // The Live protocol supplies sound and transcript fragments, not a facial
 // skeleton. Analyse the radio's output path alone, after Web Audio has
@@ -102,6 +102,7 @@ export class Performance {
     const [round=0,wide=0,teeth=0,brightness=.4]=shape || []
     const cue=hail?.performance
     const directed=cue && cue.until>missionTime && emotions.includes(cue.emotion)
+    const delivery=!directed && deliveryAt(hail?.delivery,missionTime)
     const words=hail?.lines?.findLast(l=>l.speaker!=='USS Epsilon')?.text
     const mood=directed ? cue.emotion : dialogueEmotion(words) || style.pose
     const strength=directed ? cue.intensity : .65
@@ -122,6 +123,12 @@ export class Performance {
     const amount=strength*(reduced?.5:1)*(directed?1:residual+(1-residual)*Math.exp(-1.7*this.pause))
     const target=neutralPose()
     for (const key in e) target[key]=e[key]*amount
+    if (delivery && emotions.includes(delivery.emotion)) {
+      const mark=expressions[delivery.emotion]
+      for (const key in e) target[key]*=1-delivery.mix
+      for (const key in mark)
+        target[key]+=mark[key]*delivery.intensity*delivery.mix*(reduced?.5:1)
+    }
     target.energy=energy
     target.jaw=active ? clamp(.06+.82*energy*(1-.72*teeth)*(1-.28*wide)+.12*beat) : 0
     target.round=active ? clamp((round+.12)*(.55+.53*energy)) : 0
@@ -167,7 +174,7 @@ export class Performance {
         }
       }
     }
-    if (!reduced && hail && Number.isFinite(missionTime)) act(target,missionTime,hail,style,this.character,active,this.pause)
+    if (!reduced && hail && Number.isFinite(missionTime)) act(target,missionTime,hail,style,this.character,active,this.pause,delivery)
     for (const key in pose) {
       if (key==='time') continue
       const mouth=key==='jaw' || key==='round' || key==='wide' || key==='teeth'

@@ -169,10 +169,15 @@ export class Radio {
     const start=Math.max(this.next,ctx.currentTime+(/-(player|fleet|other)\.mp3$/.test(packet.url)?.19:.015))
     if (packet.type==='pcm' && start-ctx.currentTime>2) return
     const offset=packet.offset||0
-    if (offset>=buffer.duration) return
+    if (offset>=buffer.duration) {
+      if (packet.playId) this.send({type:'clipEnd',playId:packet.playId})
+      return
+    }
     src.start(start,offset)
     this.next=start+buffer.duration-offset
-    src.onended=()=>this.playing.delete(src)
+    src.onended=()=>{
+      if (this.playing.delete(src) && packet.playId) this.send({type:'clipEnd',playId:packet.playId})
+    }
     this.playing.add(src)
     if (!this.frame) this.measure()
   }

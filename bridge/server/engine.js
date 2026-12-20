@@ -91,6 +91,7 @@ export class Engine {
       if (!state.hail.onScreen) {
         delete state.hail.portrait;
         delete state.hail.npc;
+        delete state.hail.delivery;
       } else if (state.hail.npc) {
         delete state.hail.npc.persona;
         delete state.hail.npc.goal;
@@ -337,6 +338,7 @@ export class Engine {
     });
     this.record('damage', { id, fromId, weapon, amount, absorbed, hullDamage, attacker });
     if (this.state.hail?.id === id && !this.state.hail.ringing) {
+      delete this.state.hail.delivery;
       this.state.hail.impact = impact;
       // Deliver combat telemetry before a scenario can replace this hail.
       for (const listener of this.impactListeners) listener(impact);
@@ -376,6 +378,8 @@ export class Engine {
     this.state.events = this.state.events.filter(event => this.state.time - event.time <= EVENT_LIFETIME);
     const hail = this.state.hail;
     if (hail?.impact && this.state.time - hail.impact.time > 22) delete hail.impact;
+    if (hail?.delivery && this.state.time-hail.delivery.at>hail.delivery.marks.at(-1)[0]+7)
+      delete hail.delivery;
   }
 
   tickProjectiles(dt) {

@@ -125,6 +125,38 @@ test('the journal marks seat changes, disconnects, reconnects and pauses without
   assert.deepEqual(events.filter(e=>e.type==='control').map(e=>e.status),['paused','running'])
 })
 
+test('a line can move to the screen and back without restarting it or duplicating the archived sound',async t=>{
+  const f=await fixture(t)
+  const {room,admin,comms,tv}=await f.open()
+  const id=await start(room,admin,'dawn')
+  await room.receive(admin,{type:'settings',patch:{voice:true}})
+  const screen=enabled=>room.receive(comms,{type:'screen',enabled})
+  const clips=c=>c.packets.filter(p=>p.type==='clip')
+  await screen(false)
+  const first=clips(comms)[0]
+  assert.equal(first.url,'/assets/voice/sela.mp3')
+  assert.ok(first.playId)
+  f.advance(1300)
+  room.tick(1.3)
+  await screen(true)
+  assert.ok(comms.packets.some(p=>p.type==='silence'))
+  assert.ok(Math.abs(clips(tv)[0].offset-1.3)<1e-6)
+  assert.equal(clips(tv)[0].url,first.url)
+  await room.receive(comms,{type:'clipEnd',playId:first.playId})
+  await room.receive(tv,{type:'clipEnd',playId:'stale'})
+  f.advance(2200)
+  room.tick(2.2)
+  await screen(false)
+  assert.ok(Math.abs(clips(comms)[1].offset-3.5)<1e-6)
+  assert.equal(clips(comms)[1].playId,first.playId)
+  f.advance(8500)
+  room.tick(8.5)
+  await room.receive(comms,{type:'clipEnd',playId:first.playId})
+  await screen(true)
+  assert.equal(clips(tv).length,1)
+  assert.deepEqual(room.archive.media(id,-1,12000).map(r=>r.kind),['clip'])
+})
+
 test('frame edits faithfully retain non-JSON values, growing arrays and deleted keys',()=>{
   const before={a:[{time:0,value:1},{time:1,value:2}],nested:{departed:true,still:null},npcs:[['id',{lastHit:-Infinity}]]}
   const after={a:[{time:1,value:2},{time:2,value:3},{time:3,value:4}],nested:{still:undefined,newValue:Infinity},npcs:[]}

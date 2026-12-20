@@ -41,6 +41,12 @@ Also commission an **empty background** from the approved rest pose. Preserve th
 5. [Silent acting](../client/acting.js) uses simulation time, session and character seed. Keep each character's timing recognizable. After a hit, interrupt the breath, duck, orient to the impact, check instruments and return to the crew over several seconds. After speech, close the jaw, preserve some feeling in the eyes, then continue breathing. Pause and seek must hold a consistent pose. Respect reduced motion.
 6. Attach [damage emitters](../client/space/cast/damage.js) to solid deck geometry on both sides. Lights, smoke, sparks and a circuit fault share this point. Put ambient light changes in [the set shader](../client/space/cast/practicals.js) so damage can knock them out. Give a new set its own attachment coordinates and a quiet listening state.
 
+### Direct a recorded line
+
+Listen to the finished take, then key the changes of thought in [delivery.js](../scenarios/delivery.js) under the audio filename without its extension. Each mark has the form `[seconds, emotion, intensity, gesture]`. Use seconds from the start of the recording and an intensity between 0 and 1. Omit the gesture for a change in expression alone. `console` looks down, `check` turns to the side, `appeal` leans in, `nod` dips the chin and `no` shakes the head. Leave room for the actor to listen.
+
+For example, Sela looks at the storm instruments before asking for help. Voss breaks eye contact when a negotiation becomes personal. Watch through the silence after the last word, then scrub a replay into the middle of that line. Both should show the same change of intent. A new hit interrupts the delivery. A Live actor can give explicit direction through `showEmotion`.
+
 These are close-up rigs for a front-facing hail. The working ranges are about ±18° yaw, ±14° pitch and ±9° roll. They have no back-of-head or walk-cycle requirement. Reference costs in the studio are 4,510 triangles and 23 draws for Voss, 5,319 and 19 for Nera, 8,274 and 14 for Sela. These figures exclude impact effects and the surrounding TV. Reuse the stage renderer and dispose of outgoing geometry and textures. Check measurements again after changing a rig.
 
 ![Eight example performances in a neutral pose, looking aside, speaking and blinking](performances.webp)
