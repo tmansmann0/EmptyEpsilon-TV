@@ -1,0 +1,161 @@
+import {icon} from './icons.js'
+import {selection} from './scope.js'
+import {clock, control, disabled, esc, joinCard, launchMenu, logEntries, mission, roster, stationPicker} from './shared.js'
+
+const hints = {
+  captain: 'View controls change the TV feed. During a transmission, ask Comms to switch Screen off first.',
+  helm: 'Tap open radar space to set a course. Tap a contact or pick its name, then select Navigate. Dock within 10 km of a friendly ship or non-hostile station.',
+  weapons: 'Tap a radar contact to lock it. Match your beam to its shield frequency and your shields to its beam frequency. Tap a cluster again to cycle targets.',
+  engineering: 'Lower one setting before raising another. Sensors power scans and the main screen. Move coolant to hot systems. Only one system can undergo repairs at a time.',
+  science: 'Select a contact and scan within 35 km of your ship or a probe. Match the sensor band to speed up scanning. Open Database for the results.',
+  comms: 'Select a contact and tap Hail. Screen shares the call with the TV. To mark a route or send a probe, select the tool in Relay and tap the radar.',
+}
+
+function admin(s, ui) {
+  const playing = s.status === 'running'
+  const active = playing || s.status === 'paused'
+  return `<div class="menu">
+    ${s.status === 'lobby' ? launchMenu(s) : `
+      <h3>${esc(mission(s).title)}</h3>
+      ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}">
+        ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
+      <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
+    ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
+    <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
+    <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
+  </div><h3>Bridge stations</h3>${roster(s)}`
+}
+
+function gmChat(s) {
+  if (!s.me?.admin || s.tv) return ''
+  const {provider, ai, gm, gmChat, hasKey} = s.settings
+  const name = provider === 'openrouter' ? 'OpenRouter' : 'OpenAI'
+  const why = !mission(s).ai.gm ? 'This scenario does not use an AI game master.' :
+    !hasKey ? 'Configure an AI provider on the host to use GM chat.' :
+    s.status === 'paused' ? 'Resume the mission to send a message.' :
+    s.status !== 'running' ? 'Start a mission to chat with the game master.' : ''
+  const messages = s.gmChat?.messages || []
+  if (why && !messages.length) return `<p>${why}</p>`
+  const note = `<p class="gm-note">Only the bridge admin sees this chat. Messages go to ${name}. The GM can act on your requests and change the mission for everyone.</p>`
+  const enable = `<button class="btn" data-act="enableGM">${icon('chat')} ${ai && gm ? 'Enable GM chat' : 'Enable AI game master & chat'}</button>`
+  const enabled = ai && gm && gmChat
+  if (!enabled && !messages.length) return note + enable
+  const pending = s.gmChat?.pending
+  return `<div class="gm-channel">
+    ${note}
+    <div class="gm-log" role="log" aria-label="GM messages">
+      ${messages.map(m => `<article class="${m.sender === 'gm' ? 'gm' : 'admin'}"><small>${m.sender === 'gm' ? 'Game master' : 'Admin'} · ${clock(m.time)}</small><div>${esc(m.text)}</div></article>`).join('')}
+      ${!messages.length ? '<p>Ask for advice, request a course change for an NPC, or suggest a new encounter.</p>' : ''}
+      ${pending ? '<small>Waiting for the game master…</small>' : ''}
+    </div>
+    ${why ? `<p>${why}</p>` : !enabled ? enable : `<form id="gm-form">
+      <textarea id="gm-message" name="message" maxlength="600" placeholder="Message the game master" aria-label="Message the game master" rows="3" required></textarea>
+      <button type="submit" class="btn"${disabled(pending)}>${icon('send')} Send to GM</button>
+    </form>`}
+  </div>`
+}
+
+function invite(s) {
+  return `<div class="invite">${joinCard(s.room)}<p>Local address<br><b>${esc(s.room.address)}</b></p></div>`
+}
+
+function scenario(s) {
+  return s.scenarios.map(m => `<button class="scenario" data-act="select" data-value="${esc(m.id)}" aria-pressed="${s.selected === m.id}">
+    <span>${esc(m.duration)}</span>
+    <h3>${esc(m.title)} ${s.selected === m.id ? icon('check') : ''}</h3>
+    <p>${esc(m.description)}</p>
+  </button>`).join('')
+}
+
+function settings(s, ui, api) {
+  const st = s.settings
+  const flags = mission(s).ai
+  const options = [
+    ['ai', 'Enable AI', st.hasKey || st.hasLiveKey, 'No AI key configured'],
+    ['gm', 'AI game master', st.hasKey && flags.gm],
+    ['gmChat', 'Admin GM chat', st.hasKey && flags.gm],
+    ['ships', 'AI ship decisions', st.hasKey && flags.ships],
+    ['voice', 'Voice playback', flags.voice, 'Unavailable for this scenario'],
+    ['duplex', 'Live two-way voice', flags.duplex && st.hasLiveKey, !st.hasLiveKey && 'No live key configured'],
+    ['wled', 'WLED bridge lights', st.hasWled, 'No lights configured'],
+  ]
+  const providers = [
+    ['provider', 'Decisions & dialogue'],
+    ['audioProvider', 'Speech & transcription'],
+    ['liveProvider', 'Live hails'],
+  ]
+  const bridge = `<h3>Main screen</h3>
+    <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
+    <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
+    <label class="select-label">Graphics quality
+      <select data-setting="quality">${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${q === st.quality ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}</select>
+    </label>
+    <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
+    <label class="slider"><span class="between">Master volume<output>${st.volume}%</output></span>
+      <input type="range" min="0" max="100" value="${st.volume}" data-slider="volume" data-unit="%"></label>
+    <h3>Scenario features</h3>
+    ${options.map(([key, title, available, reason]) => {
+      const off = !['ai', 'voice', 'wled'].includes(key) && !st.ai || key === 'gmChat' && !st.gm
+      const why = !available ? reason || (!st.hasKey ? 'No AI key configured' : 'Unavailable for this scenario') : ''
+      return `<button class="switch" role="switch" aria-checked="${!!(st[key] && available && !off)}" data-act="setting" data-value="${key}"${disabled(!available || off)}>
+        <span>${title}${why ? `<small>${why}</small>` : ''}</span><i></i>
+      </button>`
+    }).join('')}
+    ${st.hasOpenAI || st.hasOpenRouter ? `<h3>AI providers</h3>
+      ${providers.map(([key, label]) => `<label class="select-label">${label}
+        <select data-setting="${key}">
+          ${st.hasOpenAI ? `<option value="openai" ${st[key] === 'openai' ? 'selected' : ''}>OpenAI</option>` : ''}
+          ${st.hasOpenRouter ? `<option value="openrouter" ${st[key] === 'openrouter' ? 'selected' : ''}>OpenRouter</option>` : ''}
+        </select>
+      </label>`).join('')}
+      <p class="models">${[st.model, st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}`
+  return `<section class="settings">
+    ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
+    <h3>This device</h3>
+    <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
+    <label class="select-label">Microphone
+      <select id="mic">
+        <option value="">System default</option>
+        ${api.micId && !ui.mics.length ? `<option value="${esc(api.micId)}" selected>Saved microphone</option>` : ''}
+        ${ui.mics.map((mic, i) => `<option value="${esc(mic.deviceId)}" ${mic.deviceId === api.micId ? 'selected' : ''}>${esc(mic.label || 'Microphone ' + (i + 1))}</option>`).join('')}
+      </select>
+    </label>
+    <button class="btn soft" data-act="mics"${disabled(ui.loadingMics)}>${icon('mic')} ${ui.loadingMics ? 'Checking inputs…' : 'Find microphones'}</button>
+    ${ui.micMessage ? `<p>${esc(ui.micMessage)}</p>` : ''}
+    ${s.tv ? `<button class="switch" role="switch" aria-checked="${!!st.tvMic}" data-act="tvMic"${disabled(ui.arming)}>
+      <span>Allow TV mic for live hails<small>Comms can open the selected TV mic during live calls. Turns off on reload.</small></span><i></i>
+    </button>` : ''}
+    ${s.tv || s.me?.admin ? bridge : ''}
+    ${s.me ? '<button class="btn soft leave" data-act="leave">Leave crew</button>' : ''}
+  </section>`
+}
+
+export function panel(s, ui, api) {
+  const id = ui.stack.at(-1)
+  const panels = {
+    admin: ['Admin menu', admin],
+    database: ['Science database', () => {
+      const o = selection(s.game, 'science', ui)
+      return !o?.scanned ? '<p>Signal lost</p>' : `<h3>${esc(o.name)}</h3><p>${esc(o.description)}</p>
+        <p>Hull ${Math.round(o.hull)}% · Shields ${Math.round(o.shields)}%</p>
+        ${o.beamFrequency ? `<p>Beam frequency ${o.beamFrequency} · Shield frequency ${o.shieldFrequency}</p>` : ''}`
+    }],
+    orders: ['Mission orders', () => `<h3>${esc(s.game.phase)}</h3>
+      <p>${esc(s.game.objective)}</p><h3>Your station</h3>
+      <p>${esc(s.game.guidance?.[s.me.role])}</p>
+      <details><summary>Station controls ${icon('down')}</summary><p>${hints[s.me.role]}</p></details>`],
+    log: ['Ship’s log', () => logEntries(s.game, 30)],
+    gmChat: ['GM chat', gmChat],
+    settings: ['Settings', settings],
+    invite: ['Invite crew', invite],
+    scenario: ['Choose a scenario', scenario],
+    station: ['Change station', () => stationPicker(s, s.me.role) + '<h3>Crew</h3>' + roster(s)],
+    end: ['End mission?', () => `<p>Returning to the lobby ends this mission for everyone.</p>
+      <div class="menu"><button class="btn" data-act="back">Keep playing</button><button class="btn soft" data-act="lobby">End mission</button></div>`],
+  }
+  const [title, contents] = panels[id]
+  return `<div class="sheet-body" data-key="${id}"><header>
+    ${ui.stack.length > 1 ? control('back', 'right', 'Back') : ''}
+    <h2 id="sheet-title" tabindex="-1">${title}</h2>${control('close', 'close', 'Close menu')}
+  </header>${contents(s, ui, api)}</div>`
+}

@@ -1,3 +1,63 @@
+# EmptyEpsilon TV
+
+Host a starship bridge on your Linux TV box. Your crew scans a QR code, picks stations on phones or tablets and shares one forward viewscreen. The first player to join can control the TV from their device.
+
+![Lobby with USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)
+
+## Play
+
+Install Node.js 22.12 or newer, npm and Chromium. From a checkout on the TV box, run the installer as your regular desktop user.
+
+```sh
+./bridge/linux/install.sh --autostart
+```
+
+Open **EmptyEpsilon TV** from the desktop menu. To try it directly from source on a computer, run the following commands and open [the TV display](http://localhost:8080/tv).
+
+```sh
+cd bridge
+npm ci
+npm start
+```
+
+Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsilon.local:8080/). Use the displayed IP address if local name resolution is unavailable. The QR code in this screenshot is an example. Use the one from your running host.
+
+- **Bridge Certification** takes about 8–12 minutes and teaches all six stations. You can switch stations and train solo.
+- **The Borrowed Dawn** is an original 45-minute episode. A city is losing its air, an alien marshal controls the skies and a ferry carrying 600 evacuees needs safe passage.
+- Both missions run offline after installation. Optional OpenAI and OpenRouter routes add spoken hails, dialogue, ship decisions and a game master. The admin can co-direct a mission privately. WLED lights can follow alerts, warp and damage.
+
+![Marshal Voss on the bridge during red alert](bridge/docs/main-screen.webp)
+
+## Take a station
+
+| Station | Your job |
+| --- | --- |
+| Captain | Choose the mission response, direct the crew, set alerts and select the main view. |
+| Helm | Plot courses, match speed, use warp and keep the ship in position. |
+| Weapons | Manage shields, beams, targeting and torpedoes. |
+| Engineering | Balance power and cooling, repair damaged systems and keep the ship running. |
+| Science | Identify contacts, deploy probes and investigate the evidence. |
+| Comms | Hail ships, bring speakers on screen and negotiate with the people behind the blockade. |
+
+![Landscape Comms station](bridge/docs/comms.webp)
+
+## Guides and development
+
+- [Linux installation, updates, autostart and HTTPS](bridge/docs/linux.md)
+- [Host settings, AI, GM chat, microphones and WLED](bridge/docs/host.md)
+- [Scenario design and research](bridge/docs/design.md) contains story spoilers.
+- [Original art and voice production](bridge/docs/art.md) and [red alert sound](bridge/docs/red-alert.mp3)
+- [FSR 2 WebGPU port and smoke tests](bridge/tools/fsr2/README.md)
+
+Run `npm test` in `bridge` for the simulation, server, LAN, provider adapters and mission checks. Run `./bridge/linux/build.sh` at the repository root to build a Linux installation archive.
+
+This fork retains [daid/EmptyEpsilon](https://github.com/daid/EmptyEpsilon) and its native C++ program. The TV edition uses a separate JavaScript simulation and web clients under [bridge](bridge/). The two editions use independent protocols and scenarios. Original C++ clients and Lua missions remain available with the native game.
+
+---
+
+<details>
+<summary>Original EmptyEpsilon README and native build instructions</summary>
+
 ![EmptyEpsilon logo](https://raw.githubusercontent.com/daid/EmptyEpsilon/master/resources/logo_full.png)
 
 Started as a cross-platform, open-source "clone" of [Artemis Spaceship Bridge Simulator](https://www.artemisspaceshipbridge.com/), **EmptyEpsilon** has already deviated from Artemis with new features and gameplay, including a Game Master mode and multiple AI factions. We strive to get EmptyEpsilon working on several platforms, and Windows, Linux, and Android are fully supported.
@@ -73,3 +133,5 @@ To learn EmptyEpsilon gameplay fundamentals, read the [website's stations profil
 For guidance in scripting scenarios, see the [website's mission scripting guide](https://daid.github.io/EmptyEpsilon/#tabs=4). For a scripting API reference, open the `script_reference.html` file included in your version's downloaded archive, which is specific to that version of EmptyEpsilon.
 
 For documentation on the game's preferences file and command-line options, hardware and DMX support, more complex internet play configurations like headless and proxy servers, enabling and using EmptyEpsilon's HTTP API server, or adding ship templates and models, see [this repository's wiki](https://github.com/daid/EmptyEpsilon/wiki).
+
+</details>

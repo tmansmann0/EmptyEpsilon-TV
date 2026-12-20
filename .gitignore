@@ -49,3 +49,10 @@ _build*/
 cmake/_win32/
 cmake/android/
 script_docs/__pycache__/
+
+# EmptyEpsilon TV
+bridge/node_modules/
+bridge/.env*
+!bridge/.env.example
+bridge/.cache/
+bridge/dist/

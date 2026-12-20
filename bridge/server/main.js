@@ -1,0 +1,137 @@
+import http from 'node:http'
+import https from 'node:https'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { resolve, extname } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { WebSocketServer, WebSocket } from 'ws'
+import { Room } from './room.js'
+import { configuration, invitation, announce } from './lan.js'
+
+const root=resolve(import.meta.dirname,'..')
+const maps={
+  gif:'node_modules/modern-gif/dist',
+  palette:'node_modules/modern-palette/dist',
+  three:'node_modules/three/build'
+}
+const content={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.svg':'image/svg+xml',
+  '.webmanifest':'application/manifest+json','.wgsl':'text/plain; charset=utf-8','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.gif':'image/gif','.mp3':'audio/mpeg','.glb':'model/gltf-binary','.woff2':'font/woff2'}
+const loopback=ip=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip)
+async function serve(req,res) {
+  const path=new URL(req.url,'http://localhost').pathname
+  if (path==='/health') return res.writeHead(200,{'Content-Type':'text/plain'}).end('Ready')
+  if (path==='/tv' && !loopback(req.socket.remoteAddress)) return res.writeHead(302,{Location:'/'}).end()
+  if (path==='/favicon.ico') return res.writeHead(204).end()
+  const parts=path.replace(/^\/(tv)?$/,'/index.html').split('/').slice(1)
+  if (parts.some(p=>!p || p.startsWith('.') || /[^A-Za-z0-9_.-]/.test(p))) throw Error('Invalid path')
+  let base='client'
+  if (Object.hasOwn(maps,parts[0])) base=maps[parts.shift()]
+  else if (parts[0]==='fonts') {
+    parts.shift()
+    base='node_modules/@fontsource/'+(parts[0]?.startsWith('barlow-condensed')?'barlow-condensed':'barlow')+'/files'
+  }
+  const file=resolve(root,base,...parts)
+  const mime=content[extname(file)]
+  if (!mime || !(await stat(file)).isFile()) throw Error('Missing resource')
+  res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+    'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' data: ws: wss:",
+    'Cache-Control':path.startsWith('/assets/') || path.startsWith('/fonts/')?'public, max-age=3600':'no-cache'})
+  if (req.method==='HEAD') return res.end()
+  createReadStream(file).on('error',()=>res.destroy()).pipe(res)
+}
+
+export async function host(config=configuration()) {
+  const listener=(req,res)=>void serve(req,res).catch(()=>res.writeHead(404).end())
+  const server=config.tls?https.createServer(config.tls,listener):http.createServer(listener)
+  const sockets=new WebSocketServer({noServer:true,maxPayload:840000})
+  await new Promise((ok,no)=>server.once('error',no).listen(config.port,config.bind,ok))
+  config.port=server.address().port
+  const room=new Room(config,await invitation(config))
+  const withdraw=config.mdns?announce(config):null
+  const allowed=new Set(['127.0.0.1','localhost','[::1]',config.ip,config.hostname,config.joinHost])
+  const failures=new Map()
+  server.on('upgrade',(req,socket,head)=>{
+    const addr=req.socket.remoteAddress
+    const host=req.headers.host?.toLowerCase()
+    // The HTTP Origin omits standard ports, including for websocket upgrades.
+    const originHost=host?.replace(config.tls?/:443$/:/:80$/,'')
+    if (!['/crew','/display'].includes(req.url) || !allowed.has(host?.replace(/:\d+$/,'')) ||
+        req.headers.origin!==(config.tls?'https://':'http://')+originHost ||
+        (req.url==='/display' && !loopback(addr)) || sockets.clients.size>=64) return socket.destroy()
+    sockets.handleUpgrade(req,socket,head,ws=>{
+      let last=Date.now(),budget=60,qrSent=false
+      const client={
+        tv:req.url==='/display', close:()=>ws.close(4000,'Session moved'),
+        send:packet=>{
+          if (ws.readyState!==WebSocket.OPEN || ws.bufferedAmount>=512000) return
+          // A QR image never changes during the lifetime of this connection.
+          // Exclude it from 8 Hz snapshots after its initial delivery.
+          const room=packet.state?.room
+          if (room?.qr && qrSent) {
+            packet={...packet,state:{...packet.state,room:{...room,qr:undefined}}}
+          } else if (room) qrSent=!!room.qr
+          ws.send(JSON.stringify(packet))
+        },
+        error:message=>client.send({type:'error',message})
+      }
+      ws.alive=true
+      ws.on('pong',()=>{ws.alive=true})
+      ws.on('close',()=>room.detach(client))
+      ws.on('error',()=>ws.terminate())
+      ws.on('message',(data,binary)=>{
+        if (binary) {
+          if (room.audioSource===client && data.length<=12000) room.live?.input(data)
+          return
+        }
+        const now=Date.now()
+        budget=Math.min(60,budget+(now-last)*0.025)-1
+        last=now
+        if (budget<0) return
+        let a
+        try { a=JSON.parse(data.toString()) } catch { return }
+        if (data.length>3000 && a?.type!=='dictate') return
+        if (a?.type==='join') {
+          const attempts=failures.get(addr) || []
+          const recent=attempts.filter(t=>now-t<30000)
+          if (recent.length>=10) return client.error('Please wait 30 seconds before joining again.')
+          if (a.code!==room.invite.code) failures.set(addr,[...recent,now])
+        }
+        room.receive(client,a).catch(()=>client.error('Unable to process that command.'))
+      })
+      room.attach(client)
+    })
+  })
+  const heartbeat=setInterval(()=>{
+    for (const ws of sockets.clients) {
+      if (!ws.alive) ws.terminate()
+      else { ws.alive=false; ws.ping() }
+    }
+  },10000)
+  let last=performance.now()
+  const clock=setInterval(()=>{
+    const now=performance.now()
+    room.tick(Math.min((now-last)/1000,0.5))
+    last=now
+  },125)
+  const close=async()=>{
+    clearInterval(heartbeat)
+    clearInterval(clock)
+    withdraw?.()
+    await room.close()
+    for (const ws of sockets.clients) ws.terminate()
+    sockets.close()
+    server.closeAllConnections()
+    await new Promise(done=>server.close(done))
+  }
+  return {room,server,close}
+}
+
+if (import.meta.url===pathToFileURL(process.argv[1]||'').href) {
+  const {room,close}=await host()
+  const {tls,port}=room.config
+  console.log('TV      '+(tls?'https':'http')+'://localhost:'+port+'/tv')
+  console.log('Crew    '+room.invite.url)
+  const shutdown=()=>void close().then(()=>process.exit(0))
+  process.once('SIGTERM',shutdown)
+  process.once('SIGINT',shutdown)
+}

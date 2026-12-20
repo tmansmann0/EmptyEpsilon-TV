@@ -1,0 +1,124 @@
+# Installing EmptyEpsilon TV on a Linux TV box
+
+The TV box runs the game server and a fullscreen Chromium display. Crew members join from their phones over the same local network using the QR code on the TV. A basic game works without an AI account, internet connection during play, or a game server on any other device.
+
+## Requirements
+
+- An amd64 (x86-64) or arm64 (AArch64) TV box running a 64-bit Debian or Ubuntu desktop. Raspberry Pi OS 64-bit with a desktop also fits these requirements.
+- Node.js 22.12 or newer with npm. Check both with `node --version` and `npm --version`. If your distribution ships an older Node, install a current supported Node release for your CPU from [nodejs.org](https://nodejs.org/en/download).
+- Chromium or Google Chrome, with functioning graphics acceleration and the system audio output set to the TV or speakers.
+- Bash and `flock` from the `util-linux` package. An internet connection to install the dependencies.
+
+On Debian, install Chromium and the supporting packages with:
+
+```sh
+sudo apt update
+sudo apt install chromium util-linux ca-certificates
+```
+
+On Ubuntu, use its Chromium package (`sudo apt install chromium-browser util-linux ca-certificates`) or an existing Chrome installation. The game itself is installed as your regular desktop user, without sudo.
+
+## Install once, then open from the application menu
+
+From this repository, run:
+
+```sh
+./bridge/linux/install.sh
+```
+
+To automatically open the game when this user signs in to the graphical desktop, install with:
+
+```sh
+./bridge/linux/install.sh --autostart
+```
+
+The installer checks the dependencies, copies the game to the user's application data directory, runs `npm ci` from the locked dependency list, and adds an EmptyEpsilon TV application entry and icon. Open **EmptyEpsilon TV** in the desktop application menu, or launch it from a terminal:
+
+```sh
+~/.local/bin/emptyepsilon-tv
+```
+
+The launcher starts the local server, checks its readiness, and opens Chromium in a fullscreen kiosk with audio autoplay enabled. It uses a dedicated temporary Chromium profile for each session. You can start the game with no keyboard after enabling desktop autostart. A keyboard remains useful for troubleshooting or leaving kiosk mode.
+
+To end the session, close the kiosk window with Alt+F4 or press Ctrl+C if you started the game in a terminal. The launcher closes both the server and display and allows the server to restore the original WLED lighting configuration, if WLED is enabled. Wait for shutdown before switching off the box. The session lock prevents two game instances or an installer from competing for the same resources.
+
+## Build a portable installation archive
+
+On a computer with Node and Bash, run:
+
+```sh
+./bridge/linux/build.sh
+```
+
+The script creates `bridge/dist/EmptyEpsilon-TV-<version>-linux.tar.gz`. You can pass a different output directory as its only argument. The archive works on both supported CPU architectures because npm installs dependencies on the destination box. It contains no credentials or host configuration.
+
+Transfer the archive to the TV box. Extract it, open the extracted directory, and install:
+
+```sh
+tar -xzf EmptyEpsilon-TV-0.1.0-linux.tar.gz
+cd EmptyEpsilon-TV-0.1.0-linux
+./install.sh --autostart
+```
+
+Use the actual version in your archive's filename. You can keep the archive for reinstalling or sending to another TV box.
+
+## Configure the game
+
+The default install paths are below. The installer also supports custom XDG data, config, and state directories.
+
+| Location | Purpose |
+| --- | --- |
+| `~/.local/share/emptyepsilon-tv/app/` | Game and installed dependencies |
+| `~/.config/emptyepsilon-tv/.env` | User configuration, retained when updating |
+| `~/.local/state/emptyepsilon-tv/launcher.log` | Launcher, game server, and Chromium logs |
+| `~/.local/bin/emptyepsilon-tv` | Terminal launcher |
+| `~/.config/autostart/io.github.tmansmann0.EmptyEpsilonTV.desktop` | Optional graphical desktop autostart |
+
+Edit the configuration in an ordinary text editor while the game is stopped. Use `KEY=value` lines.
+
+| Variable | Effect |
+| --- | --- |
+| `PORT` | Defaults to `8080`. Change this if another service uses the port. |
+| `BIND` | Defaults to `0.0.0.0` so the TV and devices on the LAN can reach the game. |
+| `LAN_NAME` | Defaults to `epsilon`, advertising `epsilon.local` via mDNS. |
+| `LAN_IP` | Override the detected LAN IPv4 address, for example on a box with Ethernet and Wi-Fi. |
+| `JOIN_HOST` | Override the name or IP in the crew's QR code and joining URL. Defaults to the LAN IP. |
+| `MDNS=0` | Turn off mDNS advertising when local DNS or the IP address is enough. |
+| `CHROMIUM_BIN` | Override the detected browser executable with an absolute path. |
+| `TLS_CERT`, `TLS_KEY` | PEM certificate (including chain) and private key for HTTPS. Relative paths resolve beside the configuration file. |
+| `WLED_URL` | Optional WLED controller base URL, such as `http://192.168.1.50`. |
+| `OPENROUTER_API_KEY`, `OPENAI_API_KEY` | Optional keys for AI game master and voice services. Keep these on the host. |
+
+Phones join using the QR code or the manual address shown on the TV. If the firewall on the box blocks incoming connections, allow TCP port 8080 (or your configured port) from your local network. Use a private network with the TV box and all the phones on the same LAN. Guest Wi-Fi may isolate clients. Do not forward this port through your router.
+
+### Enable phone microphones with HTTPS
+
+Browsers require a secure context for access to the microphone on a phone. Over ordinary LAN HTTP, you can use a microphone on the TV box for live hails. On the TV, go to **Settings → This device**, select the microphone and allow the TV microphone. Capture begins when Comms opens a live link and a provider connects. The TV forgets this permission setting on disconnect. Phone dictation and capture from the phone itself need trusted HTTPS.
+
+1. Select the hostname or LAN IP that the phones will use, and set `JOIN_HOST` to it. For a custom DNS name, ensure it resolves to the TV box on the LAN.
+2. Obtain a certificate and private key from a CA trusted by the TV box and all crew devices. The certificate must cover both the name or IP in `JOIN_HOST` and `localhost`, because the kiosk uses `https://localhost:<port>/tv`. For a private CA, configure trust on the host's Chromium and the crew's devices before play.
+3. Place the PEM files in the configuration directory, and set `TLS_CERT` and `TLS_KEY` in `.env`.
+4. Restart the game. Confirm the QR code opens an HTTPS session without certificate errors, then grant microphone permission on each phone when prompted.
+
+## Update or remove the installation
+
+1. Exit the TV session and let it shut down.
+2. Re-extract the new archive or update the repository.
+3. Run the new `install.sh` as the same desktop user. It installs the new version and preserves the existing `.env`. The autostart setting is also preserved. To explicitly disable autostart, pass `--no-autostart`.
+
+To remove the game, desktop entry, and autostart entry while retaining configuration and logs:
+
+```sh
+~/.local/share/emptyepsilon-tv/app/uninstall.sh
+```
+
+To also remove the game's configuration, logs, and temporary browser data, append `--purge` to the uninstall command. You can also run `./uninstall.sh` from the extracted archive. Node and the browser remain available for other applications.
+
+## Troubleshooting
+
+- If the app does not open, start `~/.local/bin/emptyepsilon-tv` from a terminal and check `~/.local/state/emptyepsilon-tv/launcher.log`. The launcher records startup errors and server and Chromium output. If Chromium is installed in a custom location, set `CHROMIUM_BIN`.
+- If the TV shows a loading or blank screen, check that the box supports graphics acceleration, and that Chromium works when opened normally on that desktop. The launcher leaves normal graphics acceleration enabled.
+- If the TV is running but phones cannot join, check their Wi-Fi network and try the LAN IP shown on the TV. Correct `LAN_IP` if the box has multiple network adapters. If mDNS is unavailable, the LAN IP still works.
+- If you cannot hear the game, check that the desktop audio output is the TV's HDMI audio device or speakers. Test Chromium's audio on that desktop.
+- See [Hosting and optional services](host.md) for routing, model names, audio, the lighting controller and scenario configuration.
+- If WLED does not respond or restore after shutdown, verify that `WLED_URL` reaches the controller and inspect the log. Keep the TV box and controller powered and connected to the LAN until the session closes.

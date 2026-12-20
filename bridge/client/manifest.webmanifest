@@ -1,0 +1,13 @@
+{
+  "name": "EmptyEpsilon TV",
+  "short_name": "Epsilon TV",
+  "description": "Join your starship crew on the local network.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#080b13",
+  "background_color": "#080b13",
+  "icons": [
+    {"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

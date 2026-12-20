@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="EmptyEpsilon TV">
+  <rect x="4" y="4" width="392" height="392" rx="97" fill="#080e1e"/>
+  <g transform="translate(27 84) scale(.883)">
+    <g id="orbit">
+    <path fill="#ffad50" d="M68 151C20 174 -4 206 12 224L41 220C19 214 42 180 68 166ZM290 85C353 84 365 113 315 143L361 117C389 75 349 65 301 68Z"/>
+    <path fill="#f27a56" d="M82 190A83 81 0 0 1 161 73Z"/>
+    <path fill="#fff2da" d="M147 109H284L252 156H115ZM104 172H244L212 219H72Z"/>
+    <path fill="#ffad50" d="M300 68C375 66 398 102 326 152C248 206 88 248 29 235C4 230 -5 212 22 188C3 216 39 222 102 211C194 195 336 139 342 104C345 90 329 84 289 85Z"/>
+    <path fill="#fff2da" d="M190 46H327L295 93H158ZM362 2C366 26 367 28 391 32C367 36 366 38 362 62C358 38 356 36 333 32C356 28 358 26 362 2Z"/>
+  </g>
+  </g>
+</svg>

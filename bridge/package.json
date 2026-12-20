@@ -1,0 +1,29 @@
+{
+  "name": "emptyepsilon-tv",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-2.0-or-later",
+  "description": "A LAN starship bridge for the TV and every phone on the crew",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/main.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.141",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.15",
+    "modern-gif": "^2.1.0",
+    "multicast-dns": "^7.2.5",
+    "openai": "^7.80.0",
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  }
+}
