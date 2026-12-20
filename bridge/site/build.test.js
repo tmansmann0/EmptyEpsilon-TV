@@ -44,6 +44,8 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     }
     for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) check(m[1])
     assert.doesNotMatch(html, /type="importmap"|<!--IMPORTS-->/)
+    const recovery = html.indexOf('epsilon-tv:retry:')
+    assert.ok(recovery >= 0 && recovery < html.indexOf('rel="stylesheet"'), 'missing recovery handler in '+page)
   }
   assert.throws(run, /empty target directory/)
 })

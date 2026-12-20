@@ -120,6 +120,7 @@ for (const image of ['comms','main-screen','projector','performances','long-port
 }
 // GitHub Pages caches by URL. Version entry scripts and styles as well as
 // the shared chunks so a fresh page won't pull stale imports after an update.
+const recovery=await read('site/recovery.js')
 for (const doc of ['index.html','cast/index.html','play/index.html','play/frame.html','projector/index.html']) {
   let html=await readFile(join(output,doc),'utf8')
   for (const [,url] of html.matchAll(/(?:href|src)="(\.[^"]+\.(?:js|css))"/g)) {
@@ -127,6 +128,6 @@ for (const doc of ['index.html','cast/index.html','play/index.html','play/frame.
     const revision=createHash('sha256').update(bytes).digest('hex').slice(0,12)
     html=html.replace('"'+url+'"','"'+url+'?v='+revision+'"')
   }
-  await put(doc,html)
+  await put(doc,html.replace('</title>', '</title>\n  <script>'+recovery+'</script>'))
 }
 console.log('Built EmptyEpsilon TV in '+output)
