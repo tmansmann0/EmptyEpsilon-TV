@@ -52,9 +52,9 @@ The installer checks the dependencies, copies the game to the user's application
 ~/.local/bin/emptyepsilon-tv
 ```
 
-The launcher starts the local server, checks its readiness, and opens Chromium in a fullscreen kiosk with audio autoplay enabled. It uses a dedicated temporary Chromium profile for each session. You can start the game with no keyboard after enabling desktop autostart. A keyboard remains useful for troubleshooting or leaving kiosk mode.
+The launcher starts the local server, checks its readiness, and opens Chromium in a fullscreen kiosk with audio autoplay enabled. The main TV uses a dedicated temporary Chromium profile for each session. You can start the game with no keyboard after enabling desktop autostart. A keyboard remains useful for troubleshooting or leaving kiosk mode.
 
-To end the session, close the kiosk window with Alt+F4 or press Ctrl+C if you started the game in a terminal. The launcher closes both the server and display and allows the server to restore the original WLED lighting configuration, if WLED is enabled. Wait for shutdown before switching off the box. The session lock prevents two game instances or an installer from competing for the same resources.
+To end the session, close the main TV kiosk window with Alt+F4 or press Ctrl+C if you started the game in a terminal. The launcher closes the server and all kiosk displays and allows the server to restore the original WLED lighting configuration, if WLED is enabled. Wait for shutdown before switching off the box. The session lock prevents two game instances or an installer from competing for the same resources.
 
 ## Build a portable installation archive
 
@@ -93,9 +93,10 @@ The default install paths are below. The installer also supports custom XDG data
 | Location | Purpose |
 | --- | --- |
 | `~/.local/share/emptyepsilon-tv/app/` | Game and installed dependencies |
-| `~/.local/share/emptyepsilon-tv/recordings/` | Campaign database, journal and audio |
+| `~/.local/share/emptyepsilon-tv/recordings/` | Campaign database, journal, audio and saved screen configurations |
 | `~/.config/emptyepsilon-tv/.env` | User configuration, retained when updating |
 | `~/.local/state/emptyepsilon-tv/launcher.log` | Launcher, game server, and Chromium logs |
+| `~/.local/state/emptyepsilon-tv/screen-<name>/` | Persistent auxiliary Chromium profile (Snap Chromium uses `~/snap/chromium/common/emptyepsilon-tv/`) |
 | `~/.local/bin/emptyepsilon-tv` | Terminal launcher |
 | `~/.config/autostart/io.github.tmansmann0.EmptyEpsilonTV.desktop` | Optional graphical desktop autostart |
 
@@ -110,12 +111,35 @@ Edit the configuration in an ordinary text editor while the game is stopped. Use
 | `JOIN_HOST` | Override the name or IP in the crew's QR code and joining URL. Defaults to the LAN IP. |
 | `MDNS=0` | Turn off mDNS advertising when local DNS or the IP address is enough. |
 | `CHROMIUM_BIN` | Override the detected browser executable with an absolute path. |
+| `AUX_SCREENS` | Optional named auxiliary kiosk windows on the TV box. See [multiple local displays](#multiple-local-displays). |
 | `TLS_CERT`, `TLS_KEY` | PEM certificate (including chain) and private key for HTTPS. Relative paths resolve beside the configuration file. |
-| `SAVE_DIR` | Absolute path for persistent recordings. The default is `$XDG_DATA_HOME/emptyepsilon-tv/recordings`, normally `~/.local/share/emptyepsilon-tv/recordings`. |
+| `SAVE_DIR` | Absolute path for persistent recordings and screen configurations. The default is `$XDG_DATA_HOME/emptyepsilon-tv/recordings`, normally `~/.local/share/emptyepsilon-tv/recordings`. |
 | `WLED_URL` | Optional WLED controller base URL, such as `http://192.168.1.50`. |
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY` | Optional keys for AI game master and voice services. Keep these on the host. |
 
 Phones join using the QR code or the manual address shown on the TV. If the firewall on the box blocks incoming connections, allow TCP port 8080 (or your configured port) from your local network. Use a private network with the TV box and all the phones on the same LAN. Guest Wi-Fi may isolate clients. Do not forward this port through your router.
+
+### Multiple local displays
+
+Connect the extra TVs or projectors to the Linux desktop and set each output to **Extend** in the desktop's display settings. Leave the main TV assigned as the primary display. Then edit `.env` to launch a separate kiosk for each additional output. For example, if your projectors sit to the right and left of the main TV, use their respective desktop coordinates.
+
+```dotenv
+AUX_SCREENS="right:1920,0;rear:-1920,0"
+```
+
+Use the display settings or, on X11, `xrandr --listmonitors` to find the actual coordinates. Separate names with semicolons. Each name can use up to 32 letters, numbers, hyphens or underscores and must be unique regardless of capitalization. Up to 16 auxiliary screens can be configured.
+
+Coordinates are initial window placement hints. Fullscreen placement depends on the window manager, especially on Wayland. You can omit positions and use your desktop compositor's display assignment or move the windows manually.
+
+```dotenv
+AUX_SCREENS="right;rear"
+```
+
+On X11, the auxiliary windows use class names such as `emptyepsilon-tv-screen-right` for window manager rules. On Wayland, set the equivalent output assignments in your compositor if automatic placement is unavailable.
+
+Restart the game. Each new projector shows a pairing code. Open **Settings → Screens & projectors** on the main TV or admin device, select the matching code and choose a name and starting layout. The game stores the layout and the corresponding browser keeps its pairing credential in a private, persistent profile. Keep the same slot names, host port and HTTP/HTTPS scheme when restarting. Closing one auxiliary window leaves the bridge and the other screens running. To launch it again along with the other kiosks, restart the main game.
+
+Displays driven by other computers can open the `/screen` address shown under **Screens & projectors** and pair in the same way. The launcher manages only the kiosks on this Linux computer. See the [projection guide](screens.md) for alignment, lamp mounts and damage tests.
 
 ### Enable phone microphones with HTTPS
 
@@ -140,7 +164,7 @@ The uninstaller removes the game, desktop entry and autostart entry. It keeps yo
 
 Sessions and recordings are retained even with `--purge`. Stop the host and back up the whole recordings directory before changing storage devices. [Saved sessions and returning characters](host.md#saved-sessions-and-returning-characters) explains playback, continuation and audio retention.
 
-To also remove the game's configuration, logs, and temporary browser data, append `--purge` to the uninstall command. You can also run `./uninstall.sh` from the extracted archive. Node and the browser remain available for other applications.
+To also remove the game's configuration, logs, and browser profiles, append `--purge` to the uninstall command. After removing the profiles, the auxiliary kiosks will need to pair again if you reinstall the game. You can also run `./uninstall.sh` from the extracted archive. Node and the browser remain available for other applications.
 
 ## Troubleshooting
 

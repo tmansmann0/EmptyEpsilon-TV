@@ -44,6 +44,22 @@ function browserPath() {
   throw new Error('Chromium executable unavailable. Install Chromium or set CHROMIUM_BIN in .env.')
 }
 
+function auxiliaryScreens(value = '') {
+  if (!value.trim()) return []
+  const screens = value.split(';').map(entry => {
+    const match = /^([a-zA-Z0-9_-]{1,32})(?::\s*([+-]?\d+)\s*,\s*([+-]?\d+))?$/.exec(entry.trim())
+    if (!match) throw Error('AUX_SCREENS requires names with optional x,y positions, separated by semicolons.')
+    const [, slot, x, y] = match
+    const position = x === undefined ? null : [Number(x), Number(y)]
+    if (position?.some(n => !Number.isInteger(n) || n < -2147483648 || n > 2147483647))
+      throw Error('AUX_SCREENS positions must be signed integer coordinates.')
+    return { slot, position }
+  })
+  if (screens.length > 16) throw Error('AUX_SCREENS supports up to 16 displays.')
+  if (new Set(screens.map(({slot}) => slot.toLowerCase())).size !== screens.length) throw Error('AUX_SCREENS names must be unique.')
+  return screens
+}
+
 function start(component, command, args) {
   const child = spawn(command, args, { cwd: root, detached: true, stdio: ['ignore', logFile, logFile] })
   let error
@@ -113,11 +129,13 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => requestStop({ component: 'stop' }))
 }
 
-let server, browser, profile
+let server, browser, profile, shuttingDown = false
+const auxiliary = new Set()
 try {
   const envPath = join(configDir, '.env')
   if (existsSync(envPath)) process.loadEnvFile(envPath)
   if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) throw new Error('Start the game from a graphical Linux desktop session.')
+  const screens = auxiliaryScreens(process.env.AUX_SCREENS)
 
   const port = Number(process.env.PORT || 8080)
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('PORT must be between 1 and 65535.')
@@ -155,13 +173,41 @@ try {
     mkdirSync(profilesDir, { recursive: true, mode: 0o700 })
     profile = mkdtempSync(join(profilesDir, 'browser-'))
     const flags = [
-      '--kiosk', '--autoplay-policy=no-user-gesture-required',
       '--no-first-run', '--no-default-browser-check', '--disable-session-crashed-bubble',
-      '--password-store=basic', '--log-level=2',
+      '--password-store=basic', '--log-level=2'
+    ]
+    browser = start('browser', binary, [
+      '--kiosk', '--autoplay-policy=no-user-gesture-required', ...flags,
       `--user-data-dir=${profile}`,
       tvUrl
-    ]
-    browser = start('browser', binary, flags)
+    ])
+    for (const {slot, position} of screens) {
+      try {
+        // Each receiver keeps a separate browser profile and therefore
+        // retains its paired screen token through kiosk shutdowns.
+        const directory = join(profilesDir, 'screen-' + slot)
+        mkdirSync(directory, { recursive: true, mode: 0o700 })
+        const url = `${scheme}://localhost:${port}/screen?slot=${slot}`
+        const args = [
+          '--kiosk', ...flags, `--user-data-dir=${directory}`,
+          `--class=emptyepsilon-tv-screen-${slot}`,
+          ...(position ? [`--window-position=${position.join(',')}`] : []),
+          url
+        ]
+        log(`Starting auxiliary screen ${slot} at ${url}`)
+        const run = start('screen ' + slot, binary, args)
+        auxiliary.add(run)
+        void run.done.then(result => {
+          auxiliary.delete(run)
+          if (!shuttingDown) {
+            log(`Auxiliary screen ${slot} exited (${result.error?.message || result.signal || result.code}). The bridge is still running.`)
+            signalGroup(run.child, 'SIGTERM')
+          }
+        })
+      } catch (error) {
+        log(`Unable to start auxiliary screen ${slot}: ${error.message}`)
+      }
+    }
     const result = await Promise.race([browser.done, server.done, stopping])
     if (result.component === 'server') throw new Error(`Bridge server exited while running (${result.error?.message || result.signal || result.code}).`)
     if (result.component === 'browser' && (result.error || result.code !== 0) && !result.signal) {
@@ -174,8 +220,10 @@ try {
 } finally {
   // Send SIGTERM to the Node host itself. Its shutdown handler restores WLED
   // and closes sockets before the next game or update can acquire the lock.
+  shuttingDown = true
   log('Stopping the bridge and restoring session lighting.')
-  await Promise.all([stopChild(browser, 4_000), stopChild(server, 12_000)])
+  await Promise.all([stopChild(browser, 4_000), stopChild(server, 12_000),
+    ...[...auxiliary].map(run => stopChild(run, 4_000))])
   if (profile) rmSync(profile, { recursive: true, force: true })
   closeSync(logFile)
 }

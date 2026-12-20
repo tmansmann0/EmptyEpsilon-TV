@@ -1,10 +1,11 @@
+import { markHull, mendHull, standardGlassRepair } from '../client/damage-zones.js';
 import { listenerCue } from '../client/acting.js';
 import { auxTick, bandOf, stationFields } from './sim/stations.js';
 import { performCrewAction } from './sim/actions.js';
 import { tickPlayer, tickScan, tickNPCs } from './sim/flight.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, RELATIONS, ORDERS, KINDS, MODELS, clamp,
-  distance, finite, inRange, plain, string, objectId, success, failure, normalizeHeading,
+  distance, finite, inRange, plain, string, objectId, success, failure, normalizeHeading, updateShieldStrain,
 } from './sim/rules.js';
 
 const MAX_OBJECTS = 128;
@@ -64,8 +65,9 @@ export class Engine {
       time: 0, phase: 'Departure', objective: '', guidance: {}, outcome: null, alert: 'green', view: 'front',
       player: playerDefaults(), objects: [], target: null, scan: null, hail: null, choices: [],
       probes: [], waypoints: [], coolantBudget: 20,
-      log: [], events: [], ranges: { ...RANGES }, powerBudget: POWER_BUDGET,
+      log: [], events: [], damageZones: {}, ranges: { ...RANGES }, powerBudget: POWER_BUDGET,
     };
+    this.state.player.glassRepair = finite(this.scenario.glassRepair) ? clamp(this.scenario.glassRepair, 0, 1) : standardGlassRepair;
     if (this.scenario.playerFaction) this.state.player.faction = this.scenario.playerFaction;
     this.scenario.setup?.(this);
   }
@@ -336,6 +338,10 @@ export class Engine {
       weapon, damage: amount, absorbed, hullDamage, heading: target.heading, attacker,
       hull: target.hull, shields: target.shields,
     });
+    if (playerHit) {
+      markHull(this.state, impact);
+      updateShieldStrain(this);
+    }
     this.record('damage', { id, fromId, weapon, amount, absorbed, hullDamage, attacker });
     if (this.state.hail?.id === id && !this.state.hail.ringing) {
       delete this.state.hail.delivery;
@@ -370,6 +376,7 @@ export class Engine {
       this.state.time += dt;
       tickPlayer(this, dt);
       auxTick(this, dt);
+      if (this.state.player.docked) mendHull(this.state);
       tickScan(this, dt);
       this.tickProjectiles(dt);
       if (!this.state.outcome) tickNPCs(this, dt);
@@ -500,7 +507,8 @@ export class Engine {
     if (fields.includes('aggression')) object.aggression = action.aggression;
     if (fields.includes('shields')) {
       object.shields = action.shields;
-      if (action.id !== 'player') {
+      if (action.id === 'player') updateShieldStrain(this);
+      else {
         const runtime = this.npcs.get(action.id);
         runtime.maxShields = Math.max(runtime.maxShields, object.shields);
         runtime.lastHit = this.state.time;
@@ -511,6 +519,7 @@ export class Engine {
         this.damage(action.id, object.hull + object.shields, 'environment', 'hazard');
       } else {
         object.hull = action.hull;
+        if (action.id === 'player') mendHull(this.state);
       }
     }
     return success();

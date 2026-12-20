@@ -1,7 +1,7 @@
 import { bandOf, inSensorRange, stations } from './stations.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, finite, inRange, distance, normalizeHeading,
-  success, failure, efficiency, plain, string,
+  success, failure, efficiency, plain, string, updateShieldStrain,
 } from './rules.js';
 
 function selectObject(engine, id) {
@@ -98,7 +98,9 @@ function shields(engine, action) {
   if (action.enabled && (efficiency(player.systems.shields) < 0.1 || player.energy < 2)) {
     return failure('Shields are offline. Check engineering.');
   }
+  if (player.shieldsUp !== action.enabled) player.shieldChangedAt = engine.state.time;
   player.shieldsUp = action.enabled;
+  updateShieldStrain(engine);
   return success();
 }
 
@@ -112,6 +114,7 @@ function changePower(engine, action) {
     return failure('Insufficient available power. Reduce power to another system.');
   }
   systems[action.system].power = action.value;
+  if (action.system === 'shields') updateShieldStrain(engine);
   return success();
 }
 

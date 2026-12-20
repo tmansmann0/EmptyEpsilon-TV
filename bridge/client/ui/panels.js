@@ -1,6 +1,7 @@
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
+import {screenEntry, screenPanel} from './screens-ui.js'
 import {clock, control, disabled, esc, joinCard, launchMenu, logEntries, mission, roster, stationPicker} from './shared.js'
 
 const hints = {
@@ -13,7 +14,7 @@ const hints = {
 }
 
 function admin(s, ui) {
-  if (s.replay) return playback(s)
+  if (s.replay) return playback(s, screenEntry(s))
   const playing = s.status === 'running'
   const active = playing || s.status === 'paused'
   return `<div class="menu">
@@ -24,6 +25,7 @@ function admin(s, ui) {
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
     ${s.status==='lobby'?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
+    ${screenEntry(s)}
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
@@ -131,6 +133,7 @@ function settings(s, ui, api) {
     ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
     ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
+    ${screenEntry(s)}
     <h3>This device</h3>
     <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
     ${s.me?.role==='comms' ? `<label class="select-label">Comms microphone
@@ -163,6 +166,7 @@ function settings(s, ui, api) {
 
 export function panel(s, ui, api) {
   const id = ui.stack.at(-1)
+  if (ui.stack.includes('screens')) return screenPanel(s, ui)
   const panels = {
     admin: [s.replay?'Replay controls':'Admin menu', admin],
     archive:['Saved sessions',archive],

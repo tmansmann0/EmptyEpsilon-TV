@@ -31,6 +31,12 @@ Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsi
 
 ![Marshal Voss on the bridge during red alert](bridge/docs/main-screen.webp)
 
+## Add windows to the room
+
+Open **Settings → Screens & projectors** on the TV or **Admin → Screens & projectors** on the first crew device. Pair a second browser at [epsilon.local:8080/screen](http://epsilon.local:8080/screen). Project three portholes or one long window on a side wall, mount two aft TVs or give each porthole its own screen. [Set up the room and test the lights, glass and repairs](bridge/docs/screens.md).
+
+![Three right-side portholes and an alarm projected on black](bridge/docs/projector.webp)
+
 ## Take a station
 
 | Station | Your job |

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { remoteImpact, reception } from '../signal.js'
 import { createTube } from './crt.js'
+import { createShield, shieldCue } from './shield.js'
 import { buildBulkhead } from './bulkhead.js'
 import { buildConsole } from './console.js'
 import { powerState, practicals } from './practicals.js'
@@ -86,11 +87,14 @@ function createStage() {
   scene.traverse(obj=>{ if (obj.isMesh) feed.illuminate(obj.material) })
   const lights=practicals(scene,desk)
   const tube=createTube()
-  scene.add(tube.mesh)
-  let prev=-Infinity
-  function draw(canvas,game,ms,time,settings,reduced) {
+  const shield=createShield()
+  scene.add(tube.mesh,shield.mesh)
+  let prev=-Infinity,previousView
+  function draw(canvas,game,ms,time,settings,reduced,cue) {
     const {quality,frame}=settings
-    if (!node.hidden && ms-prev<1000/30-1) return
+    const view=game.hail?.onScreen?'hail':game.view
+    if (!node.hidden && view===previousView && ms-prev<1000/30-1) return
+    previousView=view
     node.hidden=false
     prev=ms
     const low=quality==='low'
@@ -101,10 +105,12 @@ function createStage() {
     const state=powerState(game,time,reduced)
     const signal=reception(state,remoteImpact(game,time,reduced))
     const source=tube.update(game,signal,time,reduced,frame,w,h)
+    shield.update(renderer,cue,time,frame)
+    if (!frame && cue) tube.mesh.visible=false
     wall.visible=desk.visible=frame
     if (frame) feed.sample(source || (game.hail?.onScreen ? null : canvas),game,ms,low)
     feed.brightness.value=signal.brightness**1.8
-    lights(state,frame)
+    lights(state,frame,cue)
     camera.position.x=state.kick*state.side*.05
     camera.position.y=state.kick*.028
     camera.rotation.z=state.kick*state.side*.0036
@@ -117,14 +123,15 @@ export function viewscreen() {
   let stage,failed=false
   return (canvas,game,settings,ms,time,reduced)=>{
     const feed=game?.hail?.onScreen || game?.view==='tactical'
-    if (!game || (!settings.frame && !feed)) {
+    const cue=shieldCue(game,time,reduced)
+    if (!game || (!settings.frame && !feed && !cue)) {
       if (stage) stage.node.hidden=true
       return
     }
     if (failed) return
     try {
       stage ||= createStage()
-      stage.draw(canvas,game,ms,time,settings,reduced)
+      stage.draw(canvas,game,ms,time,settings,reduced,cue)
     } catch (error) {
       failed=true
       document.querySelector('#viewscreen')?.remove()

@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
 import { Room } from './room.js'
 import { configuration, invitation, announce } from './lan.js'
+import { MAX_SCREEN_CONNECTIONS } from './screen-host.js'
 
 const root=resolve(import.meta.dirname,'..')
 const maps={
@@ -22,7 +23,7 @@ async function serve(req,res) {
   if (path==='/health') return res.writeHead(200,{'Content-Type':'text/plain'}).end('Ready')
   if (path==='/tv' && !loopback(req.socket.remoteAddress)) return res.writeHead(302,{Location:'/'}).end()
   if (path==='/favicon.ico') return res.writeHead(204).end()
-  const parts=path.replace(/^\/(tv)?$/,'/index.html').split('/').slice(1)
+  const parts=(path==='/screen'?'/screen.html':path.replace(/^\/(tv)?$/,'/index.html')).split('/').slice(1)
   if (parts.some(p=>!p || p.startsWith('.') || /[^A-Za-z0-9_.-]/.test(p))) throw Error('Invalid path')
   let base='client'
   if (Object.hasOwn(maps,parts[0])) base=maps[parts.shift()]
@@ -44,6 +45,7 @@ export async function host(config=configuration()) {
   const listener=(req,res)=>void serve(req,res).catch(()=>res.writeHead(404).end())
   const server=config.tls?https.createServer(config.tls,listener):http.createServer(listener)
   const sockets=new WebSocketServer({noServer:true,maxPayload:840000})
+  const screens=new WebSocketServer({noServer:true,maxPayload:3000})
   await new Promise((ok,no)=>server.once('error',no).listen(config.port,config.bind,ok))
   config.port=server.address().port
   const room=new Room(config,await invitation(config))
@@ -55,10 +57,12 @@ export async function host(config=configuration()) {
     const host=req.headers.host?.toLowerCase()
     // The HTTP Origin omits standard ports, including for websocket upgrades.
     const originHost=host?.replace(config.tls?/:443$/:/:80$/,'')
-    if (!['/crew','/display'].includes(req.url) || !allowed.has(host?.replace(/:\d+$/,'')) ||
+    const displayOnly=req.url==='/screens'
+    const channel=displayOnly?screens:sockets
+    if (!['/crew','/display','/screens'].includes(req.url) || !allowed.has(host?.replace(/:\d+$/,'')) ||
         req.headers.origin!==(config.tls?'https://':'http://')+originHost ||
-        (req.url==='/display' && !loopback(addr)) || sockets.clients.size>=64) return socket.destroy()
-    sockets.handleUpgrade(req,socket,head,ws=>{
+        (req.url==='/display' && !loopback(addr)) || channel.clients.size>=(displayOnly?MAX_SCREEN_CONNECTIONS:64)) return socket.destroy()
+    channel.handleUpgrade(req,socket,head,ws=>{
       let last=Date.now(),budget=60,qrSent=false
       const client={
         tv:req.url==='/display', close:()=>ws.close(4000,'Session moved'),
@@ -76,11 +80,11 @@ export async function host(config=configuration()) {
       }
       ws.alive=true
       ws.on('pong',()=>{ws.alive=true})
-      ws.on('close',()=>room.detach(client))
+      ws.on('close',()=>displayOnly?room.screens.detach(client):room.detach(client))
       ws.on('error',()=>ws.terminate())
       ws.on('message',(data,binary)=>{
         if (binary) {
-          room.inputAudio(client,data)
+          if (!displayOnly) room.inputAudio(client,data)
           return
         }
         const now=Date.now()
@@ -89,6 +93,10 @@ export async function host(config=configuration()) {
         if (budget<0) return
         let a
         try { a=JSON.parse(data.toString()) } catch { return }
+        if (displayOnly) {
+          try {room.screens.receive(client,a)} catch {client.error('Unable to process that screen command.')}
+          return
+        }
         if (data.length>3000 && a?.type!=='dictate' && !(client.tv && a?.type==='hostDictation') &&
             !(a?.type==='posting' && data.length<=10000)) return
         if (a?.type==='join') {
@@ -99,11 +107,12 @@ export async function host(config=configuration()) {
         }
         room.receive(client,a).catch(()=>client.error('Unable to process that command.'))
       })
-      room.attach(client)
+      if (displayOnly) room.screens.attach(client)
+      else room.attach(client)
     })
   })
   const heartbeat=setInterval(()=>{
-    for (const ws of sockets.clients) {
+    for (const ws of [...sockets.clients,...screens.clients]) {
       if (!ws.alive) ws.terminate()
       else { ws.alive=false; ws.ping() }
     }
@@ -119,8 +128,9 @@ export async function host(config=configuration()) {
     clearInterval(clock)
     withdraw?.()
     await room.close()
-    for (const ws of sockets.clients) ws.terminate()
+    for (const ws of [...sockets.clients,...screens.clients]) ws.terminate()
     sockets.close()
+    screens.close()
     server.closeAllConnections()
     await new Promise(done=>server.close(done))
   }

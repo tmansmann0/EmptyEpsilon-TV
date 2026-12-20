@@ -3,6 +3,7 @@ import {previewTime} from './archive.js'
 import {tv} from './tv.js'
 import {phone} from './phone.js'
 import {panel} from './panels.js'
+import {screenControls} from './screens-ui.js'
 import {paintTactical} from './tactical.js'
 import {signalState,remoteImpact,reception} from '../signal.js'
 import {animatePortrait, releasePortrait} from '../portraits.js'
@@ -72,13 +73,14 @@ const api = connect({
     if (!state.tv && !state.me?.admin) ui.library=ui.journal=null
     if (view !== currentView) {
       currentView = view
-      ui.stack = []
+      if (!ui.stack.includes('screens') || !(state.tv || state.me?.admin)) ui.stack = []
       ui.place = ''
       ui.relay = ''
       ui.zoom = 1
       if (!state.game) ui.focus = {}
       window.scrollTo(0, 0)
     }
+    screens.sync(state)
     if (previous?.game?.hail?.id !== state.game?.hail?.id) {
       ui.relay = ''
       ui.place = ''
@@ -95,6 +97,8 @@ const api = connect({
     lastAudio = performance.now()
   },
 })
+
+const screens = screenControls({sheet, ui, send: action => api.send(action), notify, refresh: renderPanel})
 
 // Apply only changed attributes and text on simulation ticks. Retain keyboard
 // focus, field values, in-progress gestures, disclosure state and animated GIFs.
@@ -173,6 +177,10 @@ function render() {
     animating = true
     requestAnimationFrame(waveform)
   }
+  renderPanel()
+}
+
+function renderPanel() {
   if (ui.stack.length) {
     const changed = sheet.firstElementChild?.dataset.key !== ui.stack.at(-1)
     const lastGM = sheet.querySelector('.gm-log')?.lastElementChild?.textContent || ''

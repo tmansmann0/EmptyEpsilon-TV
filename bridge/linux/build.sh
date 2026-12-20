@@ -25,7 +25,8 @@ mkdir "$staging/$name" "$staging/$name/app"
 cp -R -- "$bridge/client" "$bridge/server" "$bridge/scenarios" "$staging/$name/app/"
 cp -- "$bridge/package.json" "$bridge/package-lock.json" "$staging/$name/app/"
 cp -- "$here/install.sh" "$here/uninstall.sh" "$here/launch.mjs" "$here/config.env" "$staging/$name/"
-cp -- "$bridge/docs/linux.md" "$bridge/docs/host.md" "$bridge/client/assets/logo.svg" "$bridge/../LICENSE" "$staging/$name/"
+cp -- "$bridge/docs/linux.md" "$bridge/docs/host.md" "$bridge/docs/screens.md" "$bridge/docs/projector.webp" \
+    "$bridge/docs/long-port.webp" "$bridge/client/assets/logo.svg" "$bridge/../LICENSE" "$staging/$name/"
 # Keep the guide, its examples and authored asset sources beside the
 # installer. Only runtime modules and assets are copied to the TV box.
 mkdir "$staging/$name/app/tools"

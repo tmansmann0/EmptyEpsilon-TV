@@ -9,6 +9,10 @@
 
 For Linux installation, startup, network changes, HTTPS and troubleshooting see [the TV box guide](linux.md). The room code is for local play. Do not expose the server to the internet. Anyone with the code on this network can join. Start a fresh host session for a new code.
 
+## Screens and projectors
+
+Open **Settings → Screens & projectors** on the TV or **Admin → Screens & projectors** on the first crew device. The new display shows a pairing code when it opens the listed `/screen` address. Follow the [projection and alignment guide](screens.md) to choose a wall, set up a 1080p projector or try the isolated damage and repair tests.
+
 ## Settings and sound
 
 The window, graphics quality, volume, alarm, reduced motion, optional providers and lighting controller are in Settings. The initial view looks forward from the ship. Use the Captain's screen controls or have Comms put a hail on screen. The TV stays clear of crew controls while flying. The window surround is optional.

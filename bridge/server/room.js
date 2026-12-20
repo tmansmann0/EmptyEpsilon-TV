@@ -5,6 +5,7 @@ import { Replay, continueFrom } from './replay.js'
 import { Director } from './agents.js'
 import { GMChat } from './gm-chat.js'
 import { Wled } from './wled.js'
+import { ScreenHost } from './screen-host.js'
 import { LiveHail, speak, transcribe } from './voice.js'
 import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
@@ -58,6 +59,7 @@ export class Room {
       quality:'auto',volume:75,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
+    this.screens=new ScreenHost(config.saveDir,invite,config.tls,()=>this.sync(null,true))
   }
   routes() {
     const {provider,liveProvider,audioProvider}=this.settings
@@ -204,14 +206,17 @@ export class Room {
       client.send({type:'token',token:''})
     }
   }
-  sync(only) {
-    if (this.archive.active && !only) this.archive.capture(this)
+  sync(only,screenChange=false) {
+    if (this.archive.active && !only && !screenChange) this.archive.capture(this)
     if (this.gmChat.setOwner(this.adminSession()?.id || null)) this.director?.cancelPrivateGM()
     const crew=[...this.sessions.values()].map(({id,name,role},i)=>({id,name,role,admin:i===0}))
     const game=this.engine?.snapshot() || null
     if (game?.hail) game.hail.pending=!!this.director?.pending
     const common={scenarios:catalogue,selected:this.selected,settings:this.settings,status:this.status,notice:''}
+    const screens=this.screens.snapshot()
     for (const client of only?[only]:this.clients) {
+      const managesScreens=client.tv || this.joinedAdmin(client)
+      if (screenChange && !managesScreens) continue
       const me=crew.find(c=>c.id===client.member?.id) || null
       const admitted=!!me || client.tv
       const room=admitted ? this.invite : {code:'',url:'',address:'',local:'',qr:''}
@@ -221,8 +226,10 @@ export class Room {
         storageWarning:this.storageWarning,
         roomMic:!!this.roomSource, callMic:!!this.pendingDictation || !!this.live?.ready,
         hostInputs:me?.role==='comms'?this.tvInputs:undefined,
+        ...(managesScreens ? {screens} : {}),
         ...(this.joinedAdmin(client) ? {gmChat:this.gmChat.snapshot()} : {})}})
     }
+    if (!only) this.screens.sync(this)
   }
   notify(message) {
     for (const c of this.clients) if (c.tv || c.member) c.error(message)
@@ -289,6 +296,10 @@ export class Room {
   }
   async receive(client,a) {
     if (!a || typeof a.type!=='string') return
+    if (['screenPair','screenUpdate','screenTest','screenRemove'].includes(a.type)) {
+      if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
+      return this.screens.manage(client,a)
+    }
     if (a.type==='clipEnd') {
       if (client===this.playback && this.clip && a.playId===this.clip.playId) this.clip=null
       return
@@ -577,6 +588,14 @@ export class Room {
     }
   }
   tick(dt,now) {
+    // Static outputs get an occasional refresh for backpressure recovery.
+    // Edits and tests still sync immediately via the screen host.
+    const clock=now??performance.now()
+    if (this.status==='running') this.nextScreenRefresh=0
+    else if (clock>=(this.nextScreenRefresh??0)) {
+      this.nextScreenRefresh=clock+1000
+      this.screens.sync(this)
+    }
     if (this.replay) return this.replay.tick(dt,now)
     if (this.speechQueue.length) this.expireSpeech(this.archive.clock())
     if (this.status==='running') {
@@ -595,6 +614,7 @@ export class Room {
     this.wled.update(this.engine?.state,this.status==='running' && this.settings.wled,Date.now(),this.settings.reduced)
   }
   async close() {
+    this.screens.close()
     this.gmChat.clear()
     this.director?.cancel()
     this.stopAudio()

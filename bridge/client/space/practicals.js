@@ -89,7 +89,7 @@ export function practicals(scene,desk) {
   const alarm=[fixture(-6,-3.35,1.91,9),fixture(6,-3.35,1.91,9),fixture(0,4.62,1.61,10)]
   const strike=fixture(0,0,2.6,12)
   const deskLight=fixture(0,-3.51,1.14,3.4)
-  return (state,visible)=>{
+  return (state,visible,deflection)=>{
     halo.mesh.visible=visible
     if (!visible) return
     const {hit,side,shield,bus,alarm:level,alertColor,lamps,warp}=state
@@ -102,12 +102,22 @@ export function practicals(scene,desk) {
       light.color.setHex(alertColor)
       light.intensity=level*12.5
     }
-    strike.color.setHex(shield?0x71c6ff:0xffab60)
-    strike.position.x=side*7
-    strike.position.y=3.26*(1-Math.abs(side))
-    strike.intensity=hit*92
+    const kick=deflection?.bounce || 0
+    if (deflection) strike.color.copy(deflection.tint)
+    else strike.color.setHex(shield?0x71c6ff:0xffab60)
+    const position=deflection?.x??side
+    strike.position.x=position*7
+    strike.position.y=(deflection?.y??1)*3.26*(1-Math.abs(position))
+    strike.intensity=hit*(deflection?48:92)+kick*14
     deskLight.color.setHex(level?alertColor:warp?0x61baff:0xffb97f)
-    deskLight.intensity=level*.76+(warp ? .28 : .04)*bus
+    if(deflection) deskLight.color.lerp(deflection.tint,.86)
+    deskLight.intensity=level*.76+(warp ? .28 : .04)*bus+kick*.36
+    for(const lamp of relief) {
+      lamp.color.setHex(0xffdfbb)
+      if(deflection) lamp.color.lerp(deflection.tint,kick*.42)
+      lamp.intensity+=kick*1.6
+    }
+    if(deflection?.kind>=3) lamps.power*=1.-kick*.65
     for (const material of lenses) {
       const name=material.userData.lamp
       if (name==='alert') material.emissive.setHex(alertColor)

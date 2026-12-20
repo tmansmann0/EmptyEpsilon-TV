@@ -1,0 +1,59 @@
+# Windows, TVs and projectors
+
+Use one TV for the forward viewscreen and a second output for a wall of windows. Each additional browser renders a view of the same sector, even during a hail, a tactical view or a recording. It has no crew station, microphone, dialogue, game controls or sound.
+
+![A starboard wall with three projected windows, a rotating alarm and a damaged breaker bay](projector.webp)
+
+## First setup
+
+1. Extend the Linux desktop to the projector. For an automatic fullscreen window, set up [multiple local displays](linux.md#multiple-local-displays). A separate computer on the bridge LAN can also drive a projector.
+2. On the main TV open **Settings → Screens & projectors**. On the first crew member’s device use **Admin → Screens & projectors**. Open the address shown there on the projector computer, usually [epsilon.local:8080/screen](http://epsilon.local:8080/screen). For a projector connected directly to the TV box, you can use **Open in a new tab here** on the host and move the new window to the projector.
+3. Select the four letters shown by the projector, name the output, choose a starting layout and select **Pair screen**. Use **F** or click the projected scene for fullscreen.
+4. Select **Grid**. Align the projector physically, then use **Device** to fine-tune rotation and keystone. Switch the grid off. Drag a port or the whole arrangement in the preview. **Undo** reverses the last edit.
+5. Try **Alert** and **Damage**. These tests affect only the selected receiver and run even when the mission is paused. Selecting a running test again stops it. **Blackout** blanks normal playback while leaving alignment tests available.
+
+Up to 16 registered outputs can be saved. The host keeps names and settings in `screens.json` beside the recordings. The browser keeps the pairing credential. Bookmark the full URL, including `?slot=...` if present, and use the same profile, hostname and port next time. For two windows in one browser profile give each a unique slot, such as `/screen?slot=right` and `/screen?slot=rear`. **Remove screen** forgets the pairing. A dropped connection blanks a paired display until it reconnects.
+
+## Pick a layout
+
+| Room setup | Starting layout |
+| --- | --- |
+| One 1080p projector on the right or left wall | **Starboard · three ports** or **Port · three ports** |
+| A single window spanning the same wall | **Starboard · long porthole** or **Port · long porthole** |
+| One projector behind the crew | **Aft · two ports** |
+| Separate TVs | **Starboard** or **Port** 1–3, or **Aft** 1–2 |
+| Windows cut into a real wall | **Recessed projection**, **Deep round cut** or **Deep gallery** |
+| TV that should show a complete interior | **Observation deck**, **Panoramic window**, **Aft gallery** or **Cabin window** |
+| Physical frames or an unobstructed exterior | **Glass only** or **Open viewport** |
+
+Side windows are numbered from bow to stern. Aft 1 is on the ship’s port side. Facing the back of the ship puts that window on your right. Individual displays crop a shared perspective view, so matching screens and fields of view show continuous scenery. **View** controls facing, left/right angle, pitch and horizontal field of view.
+
+The [orthographic camera](https://threejs.org/docs/pages/OrthographicCamera.html) keeps the 3D hardware aligned with the wall. The [perspective camera](https://threejs.org/docs/pages/PerspectiveCamera.html) renders the world outside. For the horizontal field of view, start with `2 × atan(image width / (2 × viewing distance))` measured from the center seat. For example, a 3 m image at 2 m gives about 74°. Measure the full image, including the black gaps. This approximation favors the center seat and does not track individual heads.
+
+![A single starboard window with three impact sites, a damaged relay, a leaking pipe and an electrical fire](long-port.webp)
+
+The long porthole has one continuous curved pane. Hits near the bow, middle and stern can each start a fracture. Heavy damage sends a split from a new impact to a neighboring break. Moving ships bend at the edges of the lens and shift across broken shards. Light from the view catches the inner lip of the frame. The alarm and cabin lights also illuminate the outer metal.
+
+## Light and glass
+
+- **Frames on black** draws the hardware. **Recess on black** and **Deep cut on black** draw only the openings and inside faces. **Glass on black** removes the metal. A physical projector’s black level still depends on the room and projector.
+- **Overhead lights** can run alongside one or two rotating alert beacons. Choose **Ceiling** to hang the bracket from the top edge or **Wall** for a circular face. **Light height** adjusts their position. **Cast light on bare wall** adds spill from lights, impacts and burning equipment. With it off, the fixtures still light the 3D rims and catch the glass.
+- **Glass effect** adjusts the intact lens. **Crack visibility** sets edge contrast and width. Projection presets start at 115% for 1080p. Check from the seating area. **Shard refraction** controls how far the view shifts across a fracture. Set it to zero for cracks without displacement.
+- **Reduce motion and flicker** holds rotating hardware still and suppresses flashes and sparks. **Light flicker** alone controls flicker without freezing the motor. Try **Low** graphics quality on a slower receiver. **High** allows resolutions up to 3840 × 2160.
+
+## Place the panels
+
+1. Choose **Panels → Hold panels open** to see all the equipment on the wall while you work. The preview ends after five minutes or when you select **End panel preview**. **Grid** also marks the panel positions.
+2. Choose up to three panels. **Scattered** and **Mirrored scatter** open them in order of physical size, smallest first. Resizing can change that order. **Row · nearest hit** opens the closest panel first.
+3. Drag each numbered panel in the preview, or use the position and size sliders. Leave room for the hinged covers to swing and for steam to rise. **Reset panel** restores the selected panel’s defaults.
+4. Set **Contents** and **Cover** separately. Try a relay with **Sparking wires** and **Swing open**, a leaking **Coolant pipes** bay, and a **Power & fire** bay with **Blow off**. **Auto** uses the defaults for that placement. Sparks, steam and fire can each be disabled.
+
+## Damage and repairs
+
+**Damage** runs for 21 seconds on the selected output. At 1.15 seconds the shields catch a shot. On the three-port and long projection presets, the hits at 3, 6.1 and 9.3 seconds break the glass and open successively larger panels. A fourth hit extends an existing break. At 14.7 seconds repairs begin. The wiring reconnects, the valve closes and a sleeve seals the pipe. A replacement cover slides into the torn hinge before it shuts.
+
+The projector leaves a faint seam around each repaired opening for the rest of the mission, including after a reconnect or in replay. Adjust **Panels → Repaired seams** for the room. Set it to 0% to restore solid black. A modeled wall keeps the closed covers visible.
+
+In a mission, hull repairs from docking or a GM restore the bays as structural damage falls. Repairing an unrelated subsystem leaves them alone. A new break gets a random pattern, shared by receivers and saved for replays. Further hits extend it. Epsilon draws in about 10% of the outer cracks on full hull repair. Repeated repairs at full health leave the remaining break intact.
+
+Scenario authors can set `glassRepair` on the scenario or `engine.state.player.glassRepair` on the ship during setup. Use `0` for permanent fractures, `0.1` for Epsilon’s default or `1` for fully regenerating laminate. **Effects → Preview self-healing glass** demonstrates the full repair on one screen without changing the live ship. The calibration pattern is repeatable for comparing settings.

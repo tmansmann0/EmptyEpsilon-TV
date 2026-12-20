@@ -41,10 +41,14 @@ export function sky(scene,camera) {
     new T.MeshBasicMaterial({map:skyMap,vertexColors:true,color:0xa3abcc,side:T.BackSide,depthWrite:false,toneMapped:false}))
   far.rotation.set(.025,Math.PI/2,.13)
   far.renderOrder=-5
+  // Two independent receivers must agree on where the stars are. The same
+  // seed also makes replays and the split off-axis windows deterministic.
+  let seed=715213
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
   const stars=[]
   for (let i=0;i<4200;i++) {
-    const point=new T.Vector3().randomDirection().multiplyScalar(410)
-    stars.push(point.x,point.y,point.z)
+    const y=random()*2-1,a=random()*Math.PI*2,r=Math.sqrt(1-y*y)
+    stars.push(Math.cos(a)*r*410,y*410,Math.sin(a)*r*410)
   }
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(stars,3))
@@ -71,8 +75,8 @@ export function sky(scene,camera) {
   scene.add(sun,edge,fill)
   const glow=gradient([[0,'#ffffff'],[.04,'#d7edfffd'],[.15,'#85cbff90'],[.34,'#529fff35'],[1,'#1482ff00']])
   const streaks=[]
-  for (let i=0;i<370;i++) {
-    const x=(Math.random()-.5)*20, y=(Math.random()-.5)*12, z=-Math.random()*19
+  for (let i=0;i<740;i++) {
+    const x=(random()-.5)*20, y=(random()-.5)*12, z=random()*40
     streaks.push(x,y,z,x,y,z-2)
   }
   const lines=new T.BufferGeometry()
@@ -80,8 +84,7 @@ export function sky(scene,camera) {
   lines.setAttribute('position',positions)
   const warp=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x8fcfff,opacity:.55,transparent:true,blending:T.AdditiveBlending}))
   warp.frustumCulled=false
-  camera.add(warp)
-  scene.add(camera)
+  scene.add(warp,camera)
   return {
     glow,
     update(game,dt,now) {
@@ -113,10 +116,12 @@ export function sky(scene,camera) {
       }
       warp.visible=!!game?.player.warp && Math.abs(game.player.speed)>2
       if (warp.visible) {
+        // Streaks travel parallel to the ship, including in the side glass.
+        warp.position.copy(camera.position)
+        warp.rotation.y=-T.MathUtils.degToRad(game.player.heading)
         const data=positions.array
         for (let i=2;i<data.length;i+=6) {
-          data[i]+=dt*30
-          if (data[i]>.1) data[i]-=20
+          data[i]=(streaks[i]+game.time*30)%40-20
           data[i+3]=data[i]-2
         }
         positions.needsUpdate=true

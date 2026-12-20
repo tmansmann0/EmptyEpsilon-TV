@@ -20,6 +20,16 @@ export const success = () => ({ ok: true });
 export const failure = error => ({ ok: false, error });
 export const efficiency = ({ power, health }) => power / 100 * health / 100;
 
+export function updateShieldStrain(engine) {
+  const { player, time } = engine.state;
+  if (player.shieldsUp && (efficiency(player.systems.shields) < .75 ||
+      (player.shields > 0 && player.shields <= 30))) {
+    player.shieldStrainAt ??= time;
+  } else {
+    delete player.shieldStrainAt;
+  }
+}
+
 export function advancePosition(object, speed, seconds) {
   const radians = object.heading * Math.PI / 180;
   object.x += Math.sin(radians) * speed * seconds;

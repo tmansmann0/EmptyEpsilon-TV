@@ -35,7 +35,7 @@ export function effects(scene,glow) {
     }
     for (const [key,{event,mesh,life,from,to,travel,isBeam}] of active) {
       const t=Math.max(0,(time-event.time)/life)
-      if (!game || t>=1) {
+      if (!game || t>=1 || event.time>time+.25) {
         scene.remove(mesh)
         mesh.material.dispose()
         active.delete(key)

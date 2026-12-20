@@ -160,7 +160,9 @@ export function createTube() {
     uniforms.mode.value=mode
     uniforms.pixels.value.set(w,h)
     uniforms.t.value=reduced?0:time
-    uniforms.stress.value=state.stress
+    // A clean deflection leaves the exterior camera mostly stable. Keep
+    // blackouts from weak sensors and the full breakup on the crew's feeds.
+    uniforms.stress.value=mode===0 && state.shield ? state.stress*.037 : state.stress
     uniforms.fault.value=state.fault
     uniforms.brightness.value=state.brightness
     uniforms.framed.value=Number(framed)

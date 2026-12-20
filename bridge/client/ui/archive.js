@@ -115,7 +115,7 @@ export function previewTime(input) {
   input.setAttribute('aria-valuetext', time)
 }
 
-export function playback(s) {
+export function playback(s, screens = '') {
   const {at, duration, id, crew} = s.replay
   const playing = s.status === 'running'
   return `<section class="playback">
@@ -133,6 +133,7 @@ export function playback(s) {
     </div>
     <div class="menu">
       <button class="btn soft" data-act="journal" data-value="${esc(id)}">${icon('log')} Event log</button>
+      ${screens}
       <button class="btn soft" data-act="continue" data-value="${esc(id)}" data-at="${at}"${disabled(!!s.game.outcome)}>Continue as new session</button>
       <button class="btn soft" data-act="lobby">Return to lobby</button>
     </div>

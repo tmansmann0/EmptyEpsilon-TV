@@ -1,6 +1,6 @@
 import { inSensorRange } from './stations.js';
 import {
-  RANGES, clamp, bearing, distance, approach, advancePosition, turnTowards, efficiency,
+  RANGES, clamp, bearing, distance, approach, advancePosition, turnTowards, efficiency, updateShieldStrain,
 } from './rules.js';
 
 const IMPULSE_SPEED = 2;
@@ -37,7 +37,10 @@ export function tickPlayer(engine, dt) {
   }
 
   if (player.energy < 1 || engineEfficiency < 0.1) player.warp = false;
-  if (player.energy < 1 || shieldEfficiency < 0.1) player.shieldsUp = false;
+  if (player.energy < 1 || shieldEfficiency < 0.1) {
+    if (player.shieldsUp) player.shieldChangedAt = engine.state.time;
+    player.shieldsUp = false;
+  }
 
   player.heading = turnTowards(player.heading, player.course, (20 + 45 * engineEfficiency) * dt);
   const topSpeed = player.warp ? WARP_SPEED : IMPULSE_SPEED;
@@ -78,6 +81,7 @@ export function tickPlayer(engine, dt) {
   player.heat = clamp(player.heat + heatRate * dt);
   player.beamCooldown = Math.max(0, player.beamCooldown - dt);
   player.torpedoCooldown = Math.max(0, player.torpedoCooldown - dt);
+  updateShieldStrain(engine);
 }
 
 export function tickScan(engine, dt) {

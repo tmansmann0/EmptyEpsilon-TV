@@ -1,13 +1,10 @@
 import * as T from 'three'
 import { createModel } from './models.js'
-import { sky } from './sky.js'
-import { effects } from './effects.js'
+import { exterior } from './exterior.js'
 import { viewscreen } from './viewscreen.js'
 
 const rad=T.MathUtils.degToRad
 const vec=(...args)=>new T.Vector3(...args)
-const bearing=(from,to,f)=>from+(((to-from)%360+540)%360-180)*f
-const sizes={crown:6.4,hearthline:3.6,lantern:2.8,patrol:1.6,collector:4.2}
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
 
 async function backend(canvas,scene,camera,mode) {
@@ -25,15 +22,13 @@ async function backend(canvas,scene,camera,mode) {
 export async function createView(canvas) {
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
-  const background=sky(scene,camera)
-  const fx=effects(scene,background.glow)
+  const sector=exterior(scene,camera)
   const surround=viewscreen()
   const hero=createModel('epsilon')
-  const contacts=new Map()
   const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(vec(-1,.6,-1.02),vec(),vec(0,1,0))).invert()
   const tilt=new T.Quaternion()
   scene.add(hero)
-  let state,received,prev=0,lastDraw=-Infinity,hdg,now=0,backendMode,driver,loading=false,dirty=true
+  let state,received,prev=0,lastDraw=-Infinity,now=0,backendMode,driver,loading=false,dirty=true
   const warn=message=>{
     console.warn(message)
     canvas.title=message
@@ -80,53 +75,8 @@ export async function createView(canvas) {
     dirty=false
   }
   window.addEventListener('resize',()=>{dirty=true})
-  function spawn(o) {
-    const mesh=o.kind==='asteroid'
-      ? new T.Mesh(new T.DodecahedronGeometry(.45,1),new T.MeshStandardMaterial({color:0x68656d,flatShading:true}))
-      : createModel(o.model)
-    mesh.scale.setScalar(sizes[o.model]||2)
-    mesh.position.set(o.x,0,-o.y)
-    scene.add(mesh)
-    contacts.set(o.id,{mesh,heading:o.heading,model:o.model})
-  }
-  function sync(game) {
-    const objects=game?.objects.filter(o=>o.kind!=='planet') || []
-    for (const [key,{mesh,model}] of contacts) {
-      if (objects.some(o=>o.id===key && o.model===model)) continue
-      scene.remove(mesh)
-      if (mesh.isMesh) { mesh.geometry.dispose(); mesh.material.dispose() }
-      contacts.delete(key)
-    }
-    for (const o of objects) {
-      if (!contacts.has(o.id)) spawn(o)
-    }
-  }
-  const destination=vec()
   const fit=new T.Vector3()
-  function flight(game,dt,elapsed) {
-    const p=game.player, f=1-Math.exp(-dt*18)
-    hdg=hdg==null?p.heading:bearing(hdg,p.heading,f)
-    const jitter=game.events.findLast(e=>e.to.id==='player' && e.type==='impact')
-    const shake=jitter && !reduced.matches && !state.settings.reduced?Math.max(0,1-(elapsed-jitter.time)*2.8):0
-    camera.position.set(p.x,.12,-p.y)
-    const pitch=state.settings.frame?-.05:.008
-    camera.rotation.set(pitch+Math.sin(elapsed*59)*.016*shake,-rad(hdg)+(game.view==='rear'?Math.PI:0),
-      Math.sin(elapsed*24)*.01*shake,'YXZ')
-    camera.updateMatrixWorld()
-
-    for (const o of game.objects) {
-      if (o.kind==='planet') continue
-      const c=contacts.get(o.id)
-      const {mesh}=c
-      destination.set(o.x,0,-o.y)
-      mesh.position.lerp(destination,f)
-      c.heading=bearing(c.heading,o.heading,f)
-      mesh.rotation.y=-rad(c.heading)
-      if (o.model==='collector') mesh.rotation.z=elapsed*.14
-    }
-  }
   function lobby() {
-    hdg=undefined
     camera.position.set(0,0,0)
     camera.rotation.set(0,0,0)
     const t=reduced.matches || state.settings.reduced?0:now
@@ -152,7 +102,7 @@ export async function createView(canvas) {
     prev=ms
     if (status!=='paused') now+=dt
     if (dirty) resize()
-    const time=game?game.time+(status==='running'?Math.min(.125,(ms-received)/1000):0):0
+    const time=game?game.time+(status==='running'&&!state.replay?.hold?Math.min(.125,(ms-received)/1000):0):0
     if (obscured) {
       lastDraw=-Infinity
       surround(canvas,game,settings,ms,time,reduced.matches || settings.reduced)
@@ -161,10 +111,9 @@ export async function createView(canvas) {
     hero.visible=!game
     const fov=game?(settings.frame?61:57):37
     if (camera.fov!==fov) { camera.fov=fov; camera.updateProjectionMatrix() }
-    if (game) flight(game,dt,time)
-    else lobby()
-    background.update(game,dt,now)
-    fx(game,time)
+    if (!game) lobby()
+    sector.draw(game,dt,time,now,settings.frame?-.05:.008,game?.view==='rear'?180:0,
+      reduced.matches || settings.reduced)
     try {
       const elapsed=ms-lastDraw
       driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.view,fov].join('/'):'lobby')
@@ -179,8 +128,10 @@ export async function createView(canvas) {
   }
   requestAnimationFrame(frame)
   return snapshot=>{
+    if(state?.replay?.revision!==snapshot.replay?.revision ||
+      (state?.game && (!snapshot.game || snapshot.game.time<state.game.time)))sector.reset()
     state=snapshot
     received=performance.now()
-    sync(state.game)
+    sector.sync(state.game)
   }
 }
