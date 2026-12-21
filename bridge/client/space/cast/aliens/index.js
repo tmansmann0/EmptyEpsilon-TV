@@ -1,6 +1,7 @@
 import { T, joint, finish, enamel } from './mesh.js'
 import { speaker } from './speaker.js'
-import { hive, machine } from './nonhuman.js'
+import { hive } from './nonhuman.js'
+import { machine } from './ghost.js'
 import { wardrobe } from './wardrobe.js'
 import { media } from '../../../peoples/media.js'
 import { raceBy } from '../../../peoples/catalog.js'

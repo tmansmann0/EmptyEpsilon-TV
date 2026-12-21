@@ -2,7 +2,19 @@
 
 ![The six default peoples in the 3D hailing viewer](roster.webp)
 
-Open **Character studio → Faction archive** on the [local host](http://localhost:8080/peoples.html), or open **Archive.html** inside the exported kit in a WebGL 2 browser. Choose a faction, play a sample, turn the head, toggle the empty set or rotate the ship. **Edit NPC → Style** offers three presets for each faction. You can replace each piece, recolor it and save the result with **Export JSON**. Load that file in **Admin → NPC editor** to give the character a new vessel or assign an existing contact.
+Open the [NPC editor](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/) in a WebGL 2 browser. On the [local host](http://localhost:8080/peoples.html) or in the kit’s **Archive.html**, choose a faction and select **Edit NPC**. The **Style** tab offers three presets for each faction. You can replace each piece, recolor it and save the result with **Export JSON**. Load that file in **Admin → NPC editor** to give the character a new vessel or assign an existing contact.
+
+### Directing a 3D performance
+
+Choose **Expression** or press **Cycle expressions** to compare all eight poses. Drag **Intensity** while playing **Voice** to see how an officer delivers the same line. **Use in preview** returns to the archive with the current expression. The JSON records the officer's identity and appearance. The mission controls the emotional performance.
+
+| Officer | What to watch |
+| --- | --- |
+| [Ktlitan](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#ktlitans) | A wary guard watches with one side of the face. During grief the head lowers, the forelegs shelter the eyes and the sensory palps withdraw. |
+| [Exuari](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#exuari) | A crooked grin gives way to bared teeth during anger. Notice how the pupils, snout and cheek lights change together. |
+| [Ghost](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#ghosts) | Resolve narrows the lens to a blue slit. Anger closes the shutters in a red V. Relief forms a green arc. Returning to neutral restores the custom lens color. |
+
+Each rig receives the same continuous emotion weights from `Performance.step`. Neutral sets all seven weights to zero. When adding a species, use the weights for posture, light or facial shape and keep speech articulation independent. Check silent poses, a spoken line, a blink and both ends of the turn slider.
 
 The [catalog](../../client/peoples/catalog.js) joins three independent things. A species supplies a body and voice pool. A faction supplies a posting, insignia, colors and ship choices. A character can override those defaults. For example, [Vekkar](../../client/peoples/characters/envoy.js) is a Kraylor in USN plum. [Swarm Command](../../client/peoples/characters/swarm.js) is a Ghost on a Ktlitan Queen.
 

@@ -7,14 +7,17 @@ import { openNPCEditor } from './npc-editor.js'
 import { previewNPC } from '../space/cast/npc-preview.js'
 import { createModel, disposeModels } from '../space/models.js'
 import { Radio } from '../radio.js'
-import { speechLevel, articulation } from '../performance.js'
+import { speechLevel, articulation, emotions } from '../performance.js'
 
 const $=id=>document.getElementById(id)
-const preview=previewNPC($('caller'))
+const preview=previewNPC($('caller'),isFlat=>{
+  $('direction').hidden=isFlat
+  $('turn').disabled=isFlat
+})
 const radio=new Radio(()=>{},s=>$('take').textContent=s,(samples,bins,hz)=>{
   if (take) preview.speech(speechLevel(samples),articulation(bins,hz))
 })
-let npc, take, empty=false, flat=false
+let npc, take, editor, empty=false, flat=false
 const nav=$('factions')
 for (const f of factions) {
   if (f.id==='navy' || f.origin) {
@@ -34,6 +37,12 @@ function select(id,items,current) {
   el.replaceChildren(...items.map(o=>new Option(o.label||o.name||o.id,o.id,false,o.id===current)))
   el.disabled=items.length<2
 }
+select('mood',emotions.map(id=>({id,label:id[0].toUpperCase()+id.slice(1)})),'neutral')
+function direct(){
+  preview.expression($('mood').value,$('strength').valueAsNumber/100)
+}
+$('mood').onchange=direct
+$('strength').oninput=direct
 function artLink(id,path) {
   const url=media(path)
   $(id).href=url
@@ -124,8 +133,13 @@ function show(next){
   viewShip(npc.ship)
 }
 function browse(){
-  const f=factionBy(location.hash.slice(1))||factionBy('kraylor')
-  show(exampleOfficer(f))
+  // Fragment links can switch factions without loading a new document.
+  editor?.()
+  editor=null
+  const directLink=document.body.hasAttribute('data-editor')
+  const f=factionBy(location.hash.slice(1))||factionBy(directLink?'ktlitans':'kraylor')
+  if (directLink) edit(exampleOfficer(f),true)
+  else show(exampleOfficer(f))
 }
 function useFlat(value){
   flat=value
@@ -133,6 +147,7 @@ function useFlat(value){
   $('mode').setAttribute('aria-pressed',String(flat))
   $('turn').disabled=flat
   $('flat-note').hidden=!flat
+  $('direction').hidden=flat
   if (npc) preview.update(npc,flat)
 }
 $('mode').onclick=()=>useFlat(!flat)
@@ -142,10 +157,33 @@ $('random').onclick=()=>show(generateNPC({species:npc.species,sex:npc.sex,factio
 $('sex').onchange=e=>show(generateNPC({species:npc.species,sex:e.target.value,faction:npc.faction,seed:npc.seed}))
 $('voices').onchange=e=>show(normalizeNPC({...npc,voice:e.target.value}))
 $('actors').onchange=e=>show(e.target.value==='generated'?generateNPC({faction:npc.faction}):characterNPC(e.target.value))
-$('edit').onclick=()=>{
+function edit(initialNPC,directLink=false){
   stop()
-  openNPCEditor({host:document.body,initialNPC:npc,studio:true,onSave:({npc})=>show(npc)})
+  // An editor deep link starts without constructing a second actor or a
+  // ship behind the dialog. Closing it reveals the matching archive page.
+  let selected
+  editor=openNPCEditor({
+    host:document.body,initialNPC,studio:true,
+    expression:$('mood').value,intensity:$('strength').valueAsNumber/100,
+    onSave:result=>{selected=result},
+    onClose(){
+      editor=null
+      if (directLink) {
+        document.title='Faction archive · EmptyEpsilon TV'
+        history.replaceState(null,'','../peoples/#'+(selected?.npc||initialNPC).faction)
+        delete document.body.dataset.editor
+      }
+      if (selected) {
+        $('mood').value=selected.expression
+        $('strength').value=Math.round(selected.intensity*100)
+        direct()
+        if(flat && !$('mode').disabled) useFlat(false)
+      }
+      if (selected || directLink) show(selected?.npc||initialNPC)
+    }
+  })
 }
+$('edit').onclick=()=>edit(npc)
 $('listen').onclick=async()=>{
   if (take) return stop()
   showSet(false)
@@ -200,5 +238,5 @@ $('vessel').onpointermove=e=>{
   spin()
 }
 addEventListener('hashchange',browse)
-addEventListener('pagehide',e=>{stop();if(!e.persisted){preview.dispose();disposeModels();gpu?.dispose();radio.ctx?.close()}})
+addEventListener('pagehide',e=>{stop();if(!e.persisted){editor?.();preview.dispose();disposeModels();gpu?.dispose();radio.ctx?.close()}})
 browse()

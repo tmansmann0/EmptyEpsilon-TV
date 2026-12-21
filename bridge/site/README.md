@@ -14,7 +14,7 @@ Select **Enable sound** on the TV. In **Settings → Sound mix** on the admin ph
 
 The forward window stays live behind camera views, tactical charts and calls. Use **Captain → Window**, **Admin → Main screen → Front window** or **Home** on the TV to return to the view ahead. Losing sensor power drops the projection until power returns. For each paired display, **Effects → Sound on main TV** controls test and damage sounds through the TV’s stereo mix.
 
-To create an officer, open [the faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) and export a character. During a mission use **Admin → NPC editor → Load JSON** to bring them aboard. You can also design an officer in the editor, search for a vessel or add a new one. Web rooms keep the current mission roster. The installed host supports a continuing campaign.
+Open the [NPC editor](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/) from the home page to create a 3D officer. Choose **Cycle expressions**, adjust **Intensity** and try **Voice** to audition the performance. Use **Export JSON** to save your officer or **Use in preview** to see their posting in the [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/). During a mission choose **Admin → NPC editor → Load JSON** to bring them aboard. Web rooms keep the current mission roster. The installed host supports a continuing campaign.
 
 To review your ship’s log, tap the log icon beside **Orders** on any phone, or choose **Ship’s log** while paused or after the mission. Search by message, speaker or channel. Filter by **Ship events** or **Comms**, scroll down for **Earlier entries**, and tap **Latest** or the new entry count to catch up.
 

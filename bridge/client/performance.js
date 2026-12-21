@@ -1,4 +1,4 @@
-import { act, deliveryAt, mannerisms } from './acting.js'
+import { act, deliveryAt, mannerisms, moodKeys, react } from './acting.js'
 
 // The Live protocol supplies sound and transcript fragments, not a facial
 // skeleton. Analyse the radio's output path alone, after Web Audio has
@@ -51,6 +51,8 @@ const expressions={
   surprise:{browRaise:.92,flare:.68,gazeY:.22,pitch:-.055},
   grief:{browRaise:.42,browFurrow:.56,squint:.25,frown:.8,gazeY:-.65,pitch:.073}
 }
+const restingMoods=Object.fromEntries(moodKeys.map(key=>[key,0]))
+for (const key of moodKeys) expressions[key.slice(4).toLowerCase()][key]=1
 
 const direction={
   voss:{pose:'resolve',movement:.61,side:-1,period:4.7},
@@ -76,7 +78,7 @@ export function dialogueEmotion(text) {
 export function neutralPose() {
   return {jaw:0,round:0,wide:0,teeth:0,blink:0,browRaise:0,browFurrow:0,browBias:0,
     squint:0,smile:0,frown:0,flare:0,energy:0,gazeX:0,gazeY:0,
-    yaw:0,pitch:0,roll:0,time:0,breath:0,shift:0}
+    yaw:0,pitch:0,roll:0,time:0,breath:0,shift:0,...restingMoods}
 }
 
 export class Performance {
@@ -105,7 +107,7 @@ export class Performance {
     const delivery=!directed && deliveryAt(hail?.delivery,missionTime)
     const words=hail?.lines?.findLast(l=>l.speaker!=='USS Epsilon')?.text
     const mood=directed ? cue.emotion : dialogueEmotion(words) || style.pose
-    const strength=directed ? cue.intensity : .65
+    const strength=directed ? clamp(cue.intensity??1) : .65
     const active=level>0
     if (active) {
       this.talkTime+=dt
@@ -153,6 +155,8 @@ export class Performance {
       const look=force*(pulse(1.04,.53)+.6*pulse(2.05,.39))
       const fear=force*(pulse(.75,.62)+.45*pulse(1.93,.79))
       const alarm=force*Math.min(1,Math.exp(-Math.max(0,age-2)*.46))
+      react(target,'moodConcern',alarm*(reduced?.4:.82))
+      react(target,'moodSurprise',wince*(reduced?.25:.93))
       target.browFurrow=clamp(target.browFurrow+alarm*(.96-.65*fear))
       target.browRaise=clamp(target.browRaise+fear)
       target.frown=clamp(target.frown+alarm*.71)
@@ -178,7 +182,7 @@ export class Performance {
     for (const key in pose) {
       if (key==='time') continue
       const mouth=key==='jaw' || key==='round' || key==='wide' || key==='teeth'
-      const speed=key==='blink'?70:mouth?35:key==='energy'?18:key.startsWith('gaze')?21:impact && impact.age<.5?23:10
+      const speed=key==='blink'?70:mouth?35:key==='energy'?18:key.startsWith('gaze')?21:impact && impact.age<.5?23:key.startsWith('mood')?8:10
       pose[key]=snap ? target[key] : interpolate(pose[key],target[key],1-Math.exp(-dt*speed))
       if (Math.abs(pose[key])<.0001 || (mouth && this.pause>.13)) pose[key]=0
     }

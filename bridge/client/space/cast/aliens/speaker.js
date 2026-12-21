@@ -1,5 +1,6 @@
-import {Surface, sides, sample, bell, mix, clamp, uv, v, mount, ratio, sweep, facet, bead, joint} from './mesh.js'
+import {Surface, sides, sample, bell, mix, clamp, uv, v, mount, ratio, sweep, facet, joint} from './mesh.js'
 import { mantle } from './wardrobe.js'
+import { exuari } from './exuari.js'
 
 // Per-row bind landmarks [sheet Y, half width, brow/cheek depth, nose relief].
 // The front section continues around the temples to a closed occipital arc.
@@ -12,10 +13,10 @@ const faces={
       [264,80,119,18],[282,61,108,16],[298,39,95,9],[300,12,73]]
   },
   exuari:{
-    tone:'#914f97',eye:[80,123,80,36,19,15],lip:[234,70,113,-9],
-    rows:[[44,22,39],[55,43,64],[69,101,79],[87,117,98],[102,124,109,8],[119,124,98,18],
+    tone:'#914f97',eye:[80,123,80,36,19,15],lip:[236,70,113,-11],
+    rows:[[44,21,39],[55,41,64],[66,61,76],[69,100,79],[87,117,98],[102,124,109,8],[119,124,98,18],
       [133,134,99,29],[149,153,108,33],[161,149,105,38],[180,142,105,50],
-      [197,127,102,59],[215,108,104,65],[222,104,111,41],[226,100,112,6],[234,94,113],
+      [197,127,102,59],[215,108,104,65],[222,104,111,41],[226,100,112,6],[236,94,113],
       [249,80,108],[266,63,106],[282,46,95],[297,24,81],[299,5,73]]
   },
   arlenian:{
@@ -37,7 +38,7 @@ function eyes(r,def,width,dy) {
     const point=(t,b,z,c,k,iris=false)=> {
       const edge=Math.sqrt(Math.max(0,1-t*t))
       const upper=b<0
-      return v(x+s*w*t,y-slope*t+h*b*edge,ez+6+z-13*t-(a.species==='exuari'?8:4)*t*t,c,k,
+      return v(x+s*w*t,y-slope*t+h*b*edge,ez+6+z-13*t-4*t*t,c,k,
         (p,f)=>{
           const aperture=(1-f.blink)*(1-.49*f.squint)
           const gaze=iris?f.gazeX*.44:0
@@ -50,10 +51,9 @@ function eyes(r,def,width,dy) {
     surface.patch([[-1.22,0,.016],[-1,1,.14],[-.57,3,.65],[0,4,1.08],[.7,2,.87],[1,1,.23],[1.21,0,.045]]
       .map(([b,z,k])=>sample(15,(_,t)=>point(2*t-1,b,z,a.eyes,k*(arcane?1.9:1)))))
     if (!arcane) {
-      const long=a.species==='exuari'
-      const pupil=long?.35:.145
+      const pupil=.145
       surface.patch([-.88,-.6,.1,.7,.9].map(b=>sample(7,(_,t)=>
-        point(pupil*(t*2-1)*Math.sqrt(1-b*b),b*(long?.22:1),6,'#190e13',1,true))))
+        point(pupil*(t*2-1)*Math.sqrt(1-b*b),b,6,'#190e13',1,true))))
       surface.patch([-.37,-.13].map(b=>[-.11,.04].map(t=>point(t*s,b,8,'#ffefd0',1,true))))
     }
     // A brow plane rolls toward the eye at the inner corner.
@@ -109,10 +109,11 @@ function sculpt(r,def) {
   const [line,span,depth,curve]=def.lip
   const ix=def.rows.findIndex(q=>q[0]===line)
   const corner=span/def.rows[ix][1]
+  const ex=a.species==='exuari' && exuari(r,def,width,dy,corner)
   const surface=new Surface(), inside=new Surface()
   const pigment=ratio(a.skin,def.tone)
   const xs=light ? [0,.1,.19,.28,.36,.44,corner,.58,.66,.74,.81,.89,.96,1]
-    : [0,.11,.21,.29,.38,.46,.54,.6,.66,.74,.81,.89,.96,1]
+    : [0,.11,.21,.29,.38,.46,.54,.6,.66,ex?corner:.74,.81,.89,.96,1]
   const pull=(u,p)=>u*(p.wide*.205-p.round*.24+.14*p.smile)
   const row=(y,w,z,nose=0,lower=false)=> {
     const points=[]
@@ -133,8 +134,8 @@ function sculpt(r,def) {
           (jaw?Math.max(0,y-line)*(a.jaw-.5)*.31:0)
         const edge=1-lip*lip
         const tint=pigment.clone().multiplyScalar(t>.92?.74:1)
-        const stop=!light && y===line ? (jaw?1.75:-1.75) : 0
-        const move=light && y>=222 ? aperture(a,t,y,line,corner,jaw) : (p,b)=>{
+        const stop=kr && y===line ? (jaw?1.75:-1.75) : 0
+        const move=ex ? ex.move(s,t,y,jaw) : light && y>=222 ? aperture(a,t,y,line,corner,jaw) : (p,b)=>{
           // Rotate about the rear of the jaw. Blend to zero at the hinge.
           const angle=jaw?b.jaw*(kr?.37:.34)*(.78+.44*a.lips)*(1-t**2):0
           if(angle) {
@@ -163,7 +164,9 @@ function sculpt(r,def) {
   const under=def.rows.slice(ix).map(([y,w,z,n])=>row(y,w,z,n,true))
   surface.patch(upper,true).patch(under,true)
   const seam=[upper.at(-1),under[0]]
-  if (light) {
+  if (ex) {
+    ex.mouth(inside,seam[0])
+  } else if (light) {
     lightMouth(inside,seam[0],span)
   } else {
     const band=seam.map((points,i)=>points.map(([x,y,z,u,w,c,move])=>
@@ -188,7 +191,7 @@ function sculpt(r,def) {
   }
   mount(r,surface,head,'Faceted cranium and hinged lower jaw',true)
   mount(r,inside,head,'Mouth lining, lip and teeth')
-  eyes(r,def,width,dy)
+  if(!ex) eyes(r,def,width,dy)
 }
 
 function ornaments(r) {
@@ -204,11 +207,6 @@ function ornaments(r) {
       const px=98+len*47
       sweep(shell,[[s*64,105,41,24],[s*87,85,38,25],[s*110,74,28,18],[s*px,88-14*len,-32,.3]],a.hairColor)
       if (style===5) sweep(shell,[[s*88,85,40,26],[s*96,80,36,24]],a.trim)
-    }
-  } else if(a.species==='exuari') {
-    for(const s of sides)for(let i=0;i<style;i++){
-      const t=i*.53+.5
-      bead(shell,s*(93+32*Math.sin(t))*(r.width+(a.cheeks-.5)*.16),154+24*Math.cos(t),79+3*Math.sin(t),2+5*a.extra,2+4*a.extra,2,a.hairColor,1.1)
     }
   } else {
     for(const s of sides) {
@@ -226,6 +224,6 @@ function ornaments(r) {
 }
 export function speaker(r) {
   sculpt(r,faces[r.a.species])
-  ornaments(r)
+  if(r.a.species!=='exuari') ornaments(r)
   if(r.a.species==='arlenian') mantle(r)
 }

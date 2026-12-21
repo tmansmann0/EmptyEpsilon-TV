@@ -66,7 +66,7 @@ h1, h2, h3 { font: 700 1em/1 var(--display); text-transform: uppercase }
 .menu svg, .downloads svg { color: var(--gold) }
 nav { display: flex; flex-wrap: wrap; gap: 0 1.05em }
 nav svg, .guide svg, footer svg { color: var(--gold); width: .92em; height: .92em }
-@media (max-width: 749px) {
+@media (max-width: 959px) {
   .downloads { font-size: clamp(.87rem, 4vw, 1rem); gap: .35em }
   .menu[aria-expanded="false"]:not([hidden]) + nav { display: none }
   .menu[hidden] + nav { flex-basis: 100%; order: 1 }
@@ -243,10 +243,9 @@ dialog::backdrop { background: #01030ad9 }
   .setup { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr) }
 }
 @media (min-width: 750px) {
-  .menu { display: none }
   .mast { --gap: min(3vw, 2em); padding-top: max(2.1vw, env(safe-area-inset-top)); font-size: clamp(1rem, 1.38vw, 1.65rem) }
   .mast img { width: clamp(210px, 21vw, 380px) }
-  nav { gap: var(--gap) }
+  nav { column-gap: var(--gap) }
   .downloads { position: relative; margin-left: var(--gap); padding-left: var(--gap) }
   .downloads::before { content: ""; position: absolute; left: 0; height: 1.1em; width: 1px; background: var(--line) }
   .crew { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: .72rem }
@@ -254,10 +253,13 @@ dialog::backdrop { background: #01030ad9 }
   .crew span { font-size: .84rem }
   .crew b { margin-bottom: .15em; font-size: 1.16rem }
 }
+@media (min-width: 960px) {
+  .menu { display: none }
+}
 @media (min-width: 960px) and (orientation: portrait) {
   .lead .kicker, .rule { font-size: min(2.1vw, 2rem) }
-  .mast { font-size: min(1.93vw, 2rem) }
-  .mast img { width: min(28vw, 430px) }
+  .mast { font-size: min(1.7vw, 2rem) }
+  .mast img { width: min(24vw, 430px) }
   h1 { font-size: min(14.4vw, 8.6svh, 10.2rem) }
   .lead > p:not(.kicker) { font-size: min(3vw, 2.2rem) }
   .actions { margin-top: 2rem }

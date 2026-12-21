@@ -38,7 +38,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(files.has(module), path+' → '+module)
     }
   }
-  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','peoples/index.html','projector/index.html','screen/index.html']
+  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','peoples/index.html','npc/index.html','projector/index.html','screen/index.html']
   for (const page of pages) {
     const html = await readFile(join(out,page),'utf8')
     const check = link => {
@@ -51,7 +51,14 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) check(m[1])
     assert.doesNotMatch(html, /type="importmap"|<!--IMPORTS-->/)
     assert.doesNotMatch(html, /play solo|solo\.js|solo\.css|Play offline/i)
+    if (page === 'npc/index.html') {
+      assert.match(html, /<body data-editor>/)
+      assert.match(html, /<title>NPC editor/)
+      assert.match(html, /peoples\.js\?v=/)
+      assert.match(html, /peoples\.css\?v=/)
+    }
     if (page === 'index.html') {
+      assert.match(html, /<nav[^>]*id="navigation">[^]*?href="\.\/npc\/">NPC editor<\/a>[^]*?<\/nav>/)
       assert.ok(!html.includes('./play/'))
       for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1','./cast/','./peoples/',
         './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023',

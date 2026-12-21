@@ -74,13 +74,21 @@ export function finish(texture,a) {
   const code={kraylor:1,exuari:2,arlenian:3,ktlitan:4,ghost:5}[a.species]
   const skin=new T.ShaderMaterial({
     side:T.DoubleSide,vertexColors:true,
+    defines:code===2 ? {EXUARI:1} : {},
     uniforms:{sheet:{value:texture},kind:{value:code},age:{value:a.age},
+      ...(code===2 && {spots:{value:new T.Vector4()},lamp:{value:new T.Color(a.hairColor)}}),
       scar:{value:new T.Vector4(scar?scar[0]*a.scarSide:0,scar?.[1]||0,scar?a.scarSide:0,a.scar==='double'?1:0)}},
     vertexShader:`
       varying vec2 source;
       varying vec3 pigment,view;
+      #ifdef EXUARI
+        varying float depth;
+      #endif
       void main(){
         source=vec2(832.*uv.x-416.,466.*(1.-uv.y));
+        #ifdef EXUARI
+          depth=position.z;
+        #endif
         pigment=color;
         view=(modelViewMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*vec4(view,1.);
@@ -92,6 +100,11 @@ export function finish(texture,a) {
       uniform int kind;
       uniform float age;
       uniform vec4 scar;
+      #ifdef EXUARI
+        varying float depth;
+        uniform vec4 spots;
+        uniform vec3 lamp;
+      #endif
       void main(){
         vec2 p=source;
         vec2 at=vec2((p.x+416.)/1664.,1.-p.y/932.);
@@ -100,12 +113,38 @@ export function finish(texture,a) {
         // remain readable on a full blink, even with very small eyes.
         float x=abs(p.x);
         if (kind==1 && length((vec2(x,p.y)-vec2(49.,149.))/vec2(22.,11.))<1. && base.g>base.r*.24) base=vec3(.052,.014,.008);
-        if (kind==2 && x>40. && x<124. && p.y>94. && p.y<149. && base.g>base.b*.6) base*=.05;
+        #ifdef EXUARI
+        float glow=0.;
+        if (depth>0. && x>32. && p.y>85. && p.y<198.) {
+          // The painted eye slopes towards the nose. Fill the socket even
+          // during a full blink without darkening the rim of the temple.
+          vec2 socket=vec2((x-82.)/40.,(p.y-124.+.41*(x-82.))/23.);
+          base=mix(base,vec3(.053,.015,.071)*(.84+.30*socket.y),1.-smoothstep(.97,1.4,dot(socket,socket)));
+          // Two permanent lights on each cheek and up to five satellites.
+          // Sheet coordinates keep them embedded in the moving cheek.
+          if (x>76. && p.y>138.) {
+            vec2 q=vec2(x,p.y);
+            float d=min(distance(q,vec2(135.,151.)),distance(q,vec2(115.,160.)));
+            base=mix(base,vec3(.066,.019,.07),1.-smoothstep(4.,7.,d));
+            if(spots.x>0.) d=min(d,1.25*distance(q,vec2(99.,166.)));
+            if(spots.x>1.) d=min(d,1.48*distance(q,vec2(123.,169.)));
+            if(spots.x>2.) d=min(d,1.23*distance(q,vec2(109.,178.)));
+            if(spots.x>3.) d=min(d,1.38*distance(q,vec2(90.,178.)));
+            if(spots.x>4.) d=min(d,1.74*distance(q,vec2(99.,187.)));
+            float power=spots.z*(1.-sign(p.x)*spots.w);
+            d/=max(.01,spots.y*sqrt(max(0.,power)));
+            glow=power*(.92*(1.-smoothstep(.52,1.,d))+.24*(1.-smoothstep(0.,2.,d)));
+          }
+        }
+        #endif
         if (kind==3 && x>19. && x<73. && p.y>144. && p.y<170. && base.g>.44) base=vec3(.48,.14,.024);
         if (kind==4 && x>37. && x<153. && p.y>126. && p.y<217. && base.r>base.g*1.4) base=vec3(.013,.019,.007);
         if (kind==5 && (distance(vec2(x,p.y),vec2(0.,222.))<79. || (x<53. && p.y>322. && base.g>base.r*2.))) base=vec3(.009,.021,.024);
         vec3 n=normalize(cross(dFdx(view),dFdy(view)));
         vec3 c=base*pigment;
+        #ifdef EXUARI
+          c+=glow*lamp;
+        #endif
         c*=.90+.13*n.z+.14*n.y-.065*n.x;
         c+=vec3(.024,.036,.063)*pow(1.-abs(n.z),3.)*smoothstep(.0,.48,n.x);
         float wear=fract(sin(dot(floor(p*.88),vec2(37.3,41.3)))*43758.5453);

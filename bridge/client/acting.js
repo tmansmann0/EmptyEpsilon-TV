@@ -11,6 +11,15 @@ const noise=n=>{
 const blink=t=>t<0 || t>.21?0:t<.055?ease(t/.055):1-ease((t-.073)/.137)
 const glance=(t,start,hold)=>ease((t-start)/.088)*(1-ease((t-start-hold)/.13))
 
+// Species can signal an emotion without a human face. Keep continuous
+// weights alongside the muscle channels so a cue can interrupt another
+// smoothly. Any unused weight is neutral.
+export const moodKeys=['moodResolve','moodWary','moodConcern','moodAnger','moodRelief','moodSurprise','moodGrief']
+export function react(pose,key,amount) {
+  const weight=clamp(amount)
+  for (const id of moodKeys) pose[id]=pose[id]*(1-weight)+(id===key?weight:0)
+}
+
 const people={
   // Respiration period, head movement, eye-line bias, phase and recovery tempo.
   voss:[4.8,.76,-1,47,1],
@@ -151,6 +160,8 @@ export function act(pose,time,hail,style,character,speaking,quiet,delivery) {
     const source=recent.attacker
     const blame=source?.player ? 1 : source?.sameFaction ? .65 : 0
     const confront=glance(beat,8.74,3.47)*blame*severity
+    react(pose,'moodConcern',.66*shock)
+    react(pose,'moodAnger',.88*confront)
     pose.gazeX*=1-.94*confront
     pose.gazeY*=1-.83*confront
     pose.yaw*=1-.74*confront
@@ -203,12 +214,14 @@ export function act(pose,time,hail,style,character,speaking,quiet,delivery) {
     pose.gazeY*=1-.8*hold
     pose.yaw*=1-.63*hold
     if (cue.tone==='challenge') {
+      react(pose,'moodAnger',.76*weight)
       pose.browBias=limit(pose.browBias+side*.52*weight)
       pose.browFurrow=clamp(pose.browFurrow+.72*weight)
       pose.squint=clamp(pose.squint+.53*weight)
       pose.frown=clamp(pose.frown+.38*weight)
       pose.pitch-=.046*beat
     } else {
+      react(pose,cue.tone==='offer'?'moodRelief':'moodWary',weight*(cue.tone==='offer'?.69:.3))
       pose.browBias=limit(pose.browBias-side*.38*weight)
       pose.browRaise=clamp(pose.browRaise+.35*weight)
       pose.pitch+=.084*beat-.036*bell(since,.91,.2)

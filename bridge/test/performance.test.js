@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { listenerCue } from '../client/acting.js'
-import { Performance, articulation, speechLevel, dialogueEmotion } from '../client/performance.js'
+import { listenerCue, moodKeys } from '../client/acting.js'
+import { Performance, articulation, emotions, speechLevel, dialogueEmotion } from '../client/performance.js'
 import { reception, remoteImpact } from '../client/signal.js'
 import { generateNPC, normalizeNPC, voiceOptions } from '../client/npc.js'
 import { Room } from '../server/room.js'
@@ -16,6 +16,32 @@ function contact(overrides={}) {
 const strike={time:0,id:17,damage:27,hullDamage:22,absorbed:5,from:{x:-6,y:0},to:{id:'alpha',x:0,y:0},weapon:'torpedo'}
 const step=(face,hail,t,level=0,reduced=false)=>({...face.step(t*1000,level,null,hail,t,reduced,remoteImpact({hail},t,reduced))})
 const span=values=>Math.max(...values)-Math.min(...values)
+
+test('nonhuman acting cues blend through neutral, speech, listening and damage',()=>{
+  const weight=p=>moodKeys.reduce((v,k)=>v+p[k],0)
+  const direct=(emotion,intensity=1)=>contact({performance:{emotion,intensity,until:30}})
+  for(const character of ['ghost','exuari','ktlitan']){
+    const face=new Performance(character)
+    for(const emotion of emotions) {
+      const pose=face.step(0,0,null,direct(emotion,.8),null,false,null,true)
+      assert.equal(weight(pose),emotion==='neutral'?0:.8)
+      for(const key of moodKeys) assert.equal(pose[key],key.slice(4).toLowerCase()===emotion?.8:0)
+    }
+    const speaking=step(face,direct('relief'),.07,.6)
+    assert.ok(speaking.moodGrief>0 && speaking.moodRelief>0 && speaking.jaw>0)
+    const scripted=contact({delivery:{at:1,marks:[[0,'wary',.84]]}})
+    assert.equal(face.step(1200,0,null,scripted,1.2,false,null,true).moodWary,.84)
+    const offer=contact({listening:listenerCue('We can offer a truce.',2)})
+    assert.ok(step(face,offer,2.6).moodRelief>.3)
+    const challenge=contact({listening:listenerCue('Surrender!',3)})
+    assert.ok(step(face,challenge,3.6).moodAnger>.35)
+    const hit=contact({impact:{...strike,time:4}})
+    const reaction=step(face,hit,4.23)
+    assert.ok(reaction.moodSurprise>.5 && weight(reaction)<=1)
+    for(let i=0;i<16;i++) step(face,direct('neutral'),5+i/10)
+    assert.equal(weight(face.pose),0)
+  }
+})
 
 test('named and generated rigs keep breathing, blinking and shifting attention while silent',()=>{
   for (const character of ['sela','voss','nera','human','osari']) {

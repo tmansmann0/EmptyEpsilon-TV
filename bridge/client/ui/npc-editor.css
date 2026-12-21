@@ -153,6 +153,20 @@
 .npc-editor footer select { border: 0 }
 .npc-editor [data-tool=load] { color: var(--ink); background: var(--gold) }
 .npc-editor [data-tool=save] { color: var(--ink); background: var(--green); border-radius: var(--edge); padding-inline: 1.5em 1em }
+.npc-editor [data-tool=cycle] { color: var(--lavender); background: #29243e; border-radius: 0 0 0 calc(var(--key) * .65) }
+.npc-editor [data-tool=cycle][aria-pressed=true] { color: var(--ink); background: var(--lavender) }
+.npc-editor [data-tool=cycle] .icon { margin-right: .25em }
+.npc-editor footer .npc-intensity { gap: .65em; align-items: center; padding-inline: var(--pad) }
+.npc-intensity input { flex: 1; min-width: 0 }
+.npc-intensity output { color: var(--gold); width: 2.15em; text-align: right }
+.npc-editor :disabled { opacity: .56; cursor: default }
+@media (max-width: 690px) {
+  .npc-editor [data-tool=cycle] span { display: none }
+  .npc-editor footer .npc-intensity { display: grid; grid-template-columns: 1fr auto; gap: 0; padding-inline: 4px }
+  .npc-intensity input { grid-column: 1/-1; grid-row: 2; width: 100%; min-height: 27px !important }
+  .npc-intensity input[type=range]::-webkit-slider-thumb { height: 22px }
+  .npc-intensity input[type=range]::-moz-range-thumb { height: 22px }
+}
 
 @media (max-width: 950px), (max-height: 540px) {
   .npc-editor button { padding-inline: .75em }

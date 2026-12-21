@@ -95,7 +95,7 @@ function controls(tab, npc) {
   }
 }
 
-function layout(contacts, tabs) {
+function layout(contacts, tabs, studio) {
   return `<article>
     <header>
       <h2 id="npc-title" tabindex="-1">${icon('crew')} NPC editor</h2>
@@ -125,6 +125,11 @@ function layout(contacts, tabs) {
       <div class="npc-scroll"><div id="npc-fields" role="tabpanel"></div></div>
     </section>
     <footer>
+      ${studio?`<button data-tool="cycle" aria-pressed="false">${icon('play')} Cycle<span> expressions</span></button>
+        <label class="npc-intensity">Intensity
+          <input type="range" name="intensity" min="0" max="100" value="100">
+          <output>100%</output>
+        </label>`:''}
       <label><span>Assign to</span><select name="contact" aria-label="Assign character to">
         <option value="">New ship</option>${options(contacts.map(({id,name}) => ({id, label: name})), '')}
       </select></label>
@@ -136,21 +141,50 @@ function layout(contacts, tabs) {
 
 // Keep draft edits and preview resources local to this dialog. Bridge snapshots
 // can continue to update the station behind it without replacing active inputs.
-export function openNPCEditor({host, contacts = [], totalContacts=contacts.length, onContactSearch, roster = [], more = false, onSearch, onSave, onClose, initialNPC, studio=false}) {
+export function openNPCEditor({host, contacts = [], totalContacts=contacts.length, onContactSearch, roster = [], more = false, onSearch, onSave, onClose, initialNPC, studio=false, expression='neutral', intensity=1}) {
   const tabs = {identity: 'Identity', face: 'Face', style: 'Style', story: 'Story'}
   if (roster.length) tabs.roster = 'Roster'
   const dialog = document.createElement('dialog')
   dialog.className = 'npc-editor'
   dialog.setAttribute('aria-labelledby', 'npc-title')
-  dialog.innerHTML = layout(contacts, tabs)
+  dialog.innerHTML = layout(contacts, tabs, studio)
   if (studio) {
-    dialog.querySelector('footer label').hidden=true
+    dialog.querySelector('[name=contact]').parentElement.hidden=true
     dialog.querySelector('[data-tool=save]').textContent='Use in preview'
   }
   host.append(dialog)
   const find = selector => dialog.querySelector(selector)
   const fields = find('#npc-fields'), target = find('[name=contact]'), file = find('[type=file]')
   const play = find('[data-tool=voice]'), undo = find('[data-tool=undo]'), message = find('.npc-message')
+  const mood = find('[name=expression]'), strength = find('[name=intensity]'), cycle = find('[data-tool=cycle]')
+  mood.value=expression
+  if (strength) strength.value=Math.round(intensity*100)
+  let cycleTimer
+  function direct(){
+    if (strength) {
+      strength.style.setProperty('--amount',strength.value+'%')
+      find('.npc-intensity output').textContent=strength.value+'%'
+    }
+    view?.expression(mood.value,strength?strength.valueAsNumber/100:1)
+  }
+  function stopCycle(){
+    if (!cycleTimer) return
+    clearInterval(cycleTimer)
+    cycleTimer=null
+    cycle.setAttribute('aria-pressed','false')
+    cycle.innerHTML=icon('play')+' Cycle<span> expressions</span>'
+  }
+  function toggleCycle(){
+    if (cycleTimer) return stopCycle()
+    function next(){
+      mood.selectedIndex=(mood.selectedIndex+1)%mood.length
+      direct()
+    }
+    cycle.setAttribute('aria-pressed','true')
+    cycle.innerHTML=icon('pause')+' Pause<span> expressions</span>'
+    next()
+    cycleTimer=setInterval(next,1900)
+  }
   const contact = () => contacts.find(c => c.id === target.value)
   const picker = !studio && onContactSearch && (totalContacts > 14 || totalContacts > contacts.length)
     ? postingSearch({target,total:totalContacts,request:onContactSearch,choose:item=>{
@@ -347,6 +381,7 @@ export function openNPCEditor({host, contacts = [], totalContacts=contacts.lengt
   function teardown() {
     if (closed) return
     closed = true
+    stopCycle()
     stop()
     radio.ctx?.close().catch(()=>{})
     cancelAnimationFrame(frame)
@@ -381,8 +416,10 @@ export function openNPCEditor({host, contacts = [], totalContacts=contacts.lengt
       case 'export': return exportFile()
       case 'load': return replace(normalizeNPC(contact().npc))
       case 'voice': return listen()
+      case 'cycle': return toggleCycle()
       case 'save':
-        try { onSave({npc: normalizeNPC(npc), contactId: target.value}) }
+        try { onSave({npc: normalizeNPC(npc), contactId: target.value,
+          ...(studio && {expression:mood.value,intensity:strength.valueAsNumber/100})}) }
         catch (error) { return notify(error.message) }
         close()
     }
@@ -390,7 +427,8 @@ export function openNPCEditor({host, contacts = [], totalContacts=contacts.lengt
   dialog.addEventListener('input', ({target: input}) => {
     if (fields.contains(input)) return update(input)
     if (input.name === 'yaw') view?.yaw(input.valueAsNumber / 100)
-    if (input.name === 'expression') view?.expression(input.value)
+    if (input===mood) {stopCycle();direct()}
+    if (input===strength) direct()
   })
   target.addEventListener('change', () => {
     find('[data-tool=load]').hidden = !contact()?.npc
@@ -414,7 +452,14 @@ export function openNPCEditor({host, contacts = [], totalContacts=contacts.lengt
   dialog.showModal()
   find('h2').focus()
   try {
-    view = previewNPC(find('canvas'))
+    view = previewNPC(find('canvas'),flat=>{
+      if (flat) {
+        stopCycle()
+        notify('3D expressions require WebGL 2.')
+      }
+      for (const control of [mood,cycle,strength,find('[name=yaw]')]) if(control)control.disabled=flat
+    })
+    direct()
     draw()
   } catch { notify('Character preview unavailable.') }
   return teardown
