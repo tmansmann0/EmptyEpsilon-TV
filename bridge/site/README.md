@@ -35,6 +35,21 @@ npm test --prefix bridge/site
 node --test bridge/site/relay/server.test.mjs
 ```
 
+### Test Huge Battlefield from a file
+
+Run the same 1,066-ship battle through the TV’s file picker and the first phone’s admin controls. This starts its own loopback relay and mutes all eight clients. From the repository root, run
+
+```sh
+cd bridge/site
+npx playwright install webkit chromium
+npm run stress -- --import --browser webkit --camera bridge --seconds 120
+npm run stress -- --import --browser chromium --camera chase --seconds 150
+```
+
+The test opens a fresh TV, loads the unmodified `scripts/scenario_99_battlefield.lua`, selects Huge, and checks the settings again on the phone before launch. It verifies the initial ship and object counts, motion, missiles, radar selection, six station connections and a paired 1080p display. The JSON output includes draw rate, frame gaps and the number of intervals above 200 ms. Leave out `--import` to exercise the [built-in mission link](../docs/battlefield.md) instead.
+
+### Preview the site manually
+
 Run a local copy of the room service in one terminal.
 
 ```sh
