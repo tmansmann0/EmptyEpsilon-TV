@@ -1,4 +1,4 @@
-import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as D,g as R,h as M}from"./chunk-ZE6MI32Q.js";import{Id as q,n as A,vd as I,xf as E}from"./chunk-BSY5DTS3.js";var U=`
+import{a as z,b as X}from"./chunk-WMBIBPPM.js";import{a as A,c as N,e as F,f as R,g as D,h as M}from"./chunk-ZE6MI32Q.js";import{Id as q,n as _,vd as I,xf as j}from"./chunk-BSY5DTS3.js";var U=`
   float hash(vec2 p) {
     vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
     q+=dot(q,q.yzx+33.33);
@@ -15,7 +15,7 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
     return 1.-smoothstep(max(0.,r-aa),r+aa,abs(x));
   }
   float rim(vec3 n) { return 1.-min(1.,abs(n.z)); }
-`,$=`
+`,G=`
   vec3 surface(vec3 local, vec3 n, vec3 dye, vec2 seam) {
     vec2 p=vec2(local.x,-local.y)+local.z*vec2(-.29,.11);
     float skin=1.-step(0.,seam.y);
@@ -50,7 +50,7 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
     c+=(sqrt(dye)+vec3(.18,.10,.11))*(.094*stitch*hem+.105*stroke(d-7.,.63)+.1*braid);
     return c+vec3(.004,.003,.007);
   }
-`,G=`
+`,P=`
   vec2 planes(vec2 p) {
     vec2 f=fract(p);
     float a=step(f.y,f.x);
@@ -79,7 +79,7 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
     c+=vec3(.096,.12,.22)*smoothstep(.82,1.,chip.x)*(.19+light);
     return c+vec3(.004,.002,.006);
   }
-`,L=`
+`,$=`
   vec3 surface(vec3 local, vec3 n, vec3 shell, vec2 part) {
     vec2 p=vec2(local.x,-local.y)+vec2(.31,-.52)*local.z;
     float edge=rim(n);
@@ -110,8 +110,8 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
     c+=mix(vec3(.14,.048,.012),vec3(.027,.074,.105),step(.0,n.x))*edge*edge*(.49+.45*mottling);
     return c+vec3(.003,.003,.006);
   }
-`,V={cloth:$,crystal:G,chitin:L};var B=(o,e=1)=>new q(o).multiplyScalar(e);function te(o,e){let t=new q(o),a=new q(e);return t.setRGB(t.r/Math.max(.01,a.r),t.g/Math.max(.01,a.g),t.b/Math.max(.01,a.b))}var b=(o,e,t,a,i=1,s)=>[o,e,t,o+416,e,B(a,i),s],oe=(o,e,t,a,i,s,f)=>[o,e,t,a+416,i,s,f];function N(o,e,t,a,i=o.paint){e.points.length&&o.moves.push(e.mount(t,i,a))}function w(o,e,t){return o[3]=832*e,o[4]=466*(1-t),o}function S(o,e,t,a=8,i=!1){let s=e.map(([f,p,c,n,l=n,m=1],r)=>{let d=e[Math.max(r-1,0)],h=e[Math.min(r+1,e.length-1)],v=Math.atan2(h[1]-d[1],h[0]-d[0]);return Array.from({length:a},(y,u)=>{let x=u*F/a,k=n*Math.cos(x);return w(b(f+k*Math.sin(v),p-k*Math.cos(v),c+l*Math.sin(x),t,m*(.55+.4*Math.sin(x)-.23*Math.cos(v)*-Math.cos(x)+.08*Math.cos(x*3))),r,-1)})});i?o.curved(s,!0):o.patch(s,!0)}function _(o,e,t,a,i,s,f,p,c=1){S(o,[[-1,.025],[-.68,.78],[-.25,1],[.3,.94],[.73,.69],[1,.025]].map(([n,l])=>[e,t+n*s,a,l*i,l*f,c*(1-.38*n)]),p,10)}function g(o,e,t,a=12,i=1){let s=[0,1,2].map(f=>e.reduce((p,c)=>p+c[f],0)/e.length);o.patch([[1,-6,.35],[1,0,.68],[.89,2,1],[0,a,1.28]].map(([f,p,c])=>e.map(([n,l,m],r)=>w(b(C(s[0],n,f),C(s[1],l,f),C(s[2],m,f)+p,t,c*i*(1+(s[1]-l)*.003+(r%2?.13:-.07))),0,1-f))),!0)}function P(o){let e=V[o];return new E({side:A,vertexColors:!0,vertexShader:`
-      ${X}
+`,L={cloth:G,crystal:P,chitin:$};var B=(o,e=1)=>new q(o).multiplyScalar(e);function te(o,e){let t=new q(o),a=new q(e);return t.setRGB(t.r/Math.max(.01,a.r),t.g/Math.max(.01,a.g),t.b/Math.max(.01,a.b))}var b=(o,e,t,a,i=1,c)=>[o,e,t,o+416,e,B(a,i),c],oe=(o,e,t,a,i,c,f)=>[o,e,t,a+416,i,c,f];function S(o,e,t,a,i=o.paint){e.points.length&&o.moves.push(e.mount(t,i,a))}function w(o,e,t){return o[3]=832*e,o[4]=466*(1-t),o}function T(o,e,t,a=8,i=!1){let c=e.map(([f,p,s,n,l=n,d=1],r)=>{let h=e[Math.max(r-1,0)],v=e[Math.min(r+1,e.length-1)],m=Math.atan2(v[1]-h[1],v[0]-h[0]);return Array.from({length:a},(y,u)=>{let x=u*X/a,k=n*Math.cos(x);return w(b(f+k*Math.sin(m),p-k*Math.cos(m),s+l*Math.sin(x),t,d*(.55+.4*Math.sin(x)-.23*Math.cos(m)*-Math.cos(x)+.08*Math.cos(x*3))),r,-1)})});i?o.curved(c,!0):o.patch(c,!0)}function E(o,e,t,a,i,c,f,p,s=1){T(o,[[-1,.025],[-.68,.78],[-.25,1],[.3,.94],[.73,.69],[1,.025]].map(([n,l])=>[e,t+n*c,a,l*i,l*f,s*(1-.38*n)]),p,10)}function g(o,e,t,a=12,i=1){let c=[0,1,2].map(f=>e.reduce((p,s)=>p+s[f],0)/e.length);o.patch([[1,-6,.35],[1,0,.68],[.89,2,1],[0,a,1.28]].map(([f,p,s])=>e.map(([n,l,d],r)=>w(b(A(c[0],n,f),A(c[1],l,f),A(c[2],d,f)+p,t,s*i*(1+(c[1]-l)*.003+(r%2?.13:-.07))),0,1-f))),!0)}function V(o){let e=L[o],t=o==="face";return new j({side:_,vertexColors:!0,uniforms:t?{aperture:{value:0}}:{},defines:t?{FACE_DETAIL:1}:{},vertexShader:`
+      ${F}
       varying vec2 detail;
       varying vec3 pigment,local,front;
       void main(){
@@ -122,9 +122,12 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
         local=position;
         gl_Position=projectionMatrix*vec4(front,1.);
       }`,fragmentShader:`
-      ${D}
+      ${R}
       varying vec2 detail;
       varying vec3 pigment,local,front;
+      #ifdef FACE_DETAIL
+        uniform float aperture;
+      #endif
       ${e?U+e:""}
       float grain(vec2 p){return fract(sin(dot(floor(p),vec2(57.23,12.4)))*4375.152);}
       void main(){
@@ -138,10 +141,24 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
         vec3 c=pigment*textureGain*key;
         c*=1.-seam*.21;
         c+=vec3(.005,.004,.009)+edge*mix(vec3(.11,.034,.016),vec3(.036,.047,.088),step(.0,N.x));
+        #ifdef FACE_DETAIL
+          if(detail.x>.5){
+            // The head's rim lights cannot reach inside. The lip cuts
+            // off light as it closes and a small wet highlight turns
+            // with the rounded teeth and tongue.
+            float light=.24+.76*smoothstep(.03,.62,aperture);
+            if(detail.x>1.5) light*=.44+.56*smoothstep(.1,.58,aperture);
+            float shine=pow(max(0.,dot(N,vec3(-.27,.44,.856))),19.);
+            float gloss=detail.y*shine*smoothstep(.003,.19,pigment.r);
+            float wrap=.60+.31*N.y+.23*N.z-.22*N.x;
+            c=light*(pigment*textureGain*wrap+vec3(.072,.049,.046)*gloss);
+            c+=vec3(.003,.002,.004);
+          }
+        #endif
         `}
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
-      }`})}function ae(o,e){let t={brow:[61,112],cheek:[83,196],jaw:[54,267],nose:[12,196],double:[69,158]}[e.scar],a={kraylor:1,exuari:2,arlenian:3,ktlitan:4,ghost:5}[e.species],i=new E({side:A,vertexColors:!0,defines:a===2?{EXUARI:1}:{},uniforms:{sheet:{value:o},kind:{value:a},age:{value:e.age},...a===2&&{spots:{value:new I},lamp:{value:new q(e.hairColor)}},scar:{value:new I(t?t[0]*e.scarSide:0,t?.[1]||0,t?e.scarSide:0,e.scar==="double"?1:0)}},vertexShader:`
+      }`})}function ae(o,e){let t={brow:[61,112],cheek:[83,196],jaw:[54,267],nose:[12,196],double:[69,158]}[e.scar],a={kraylor:1,exuari:2,arlenian:3,ktlitan:4,ghost:5}[e.species],i=new j({side:_,vertexColors:!0,defines:a===2?{EXUARI:1}:{},uniforms:{sheet:{value:o},kind:{value:a},age:{value:e.age},...a===2&&{spots:{value:new I},lamp:{value:new q(e.hairColor)}},scar:{value:new I(t?t[0]*e.scarSide:0,t?.[1]||0,t?e.scarSide:0,e.scar==="double"?1:0)}},vertexShader:`
       varying vec2 source;
       varying vec3 pigment,view;
       #ifdef EXUARI
@@ -220,4 +237,4 @@ import{a as z,b as F}from"./chunk-WMBIBPPM.js";import{a as C,c as j,e as X,f as 
         }
         gl_FragColor=vec4(c+vec3(.002,.001,.003),1.);
         #include <colorspace_fragment>
-      }`});return i.map=o,i}function O(o,e){let t=e.uniform==="command",a=e.uniform==="engineering",i=e.species==="kraylor",s=i?112:90;S(o,[[0,167,-54,s*.8,58,.48],[0,230,-49,s,69,.48],[0,301,-46,s+5,77,.39],[0,412,-33,s+19,78,.19]],e.skin,22,!0);let f=t?241:a?288:e.uniform==="flight"?275:307,p=s+(t?51:34),c="#191622";for(let n of z){if(i&&t){let m=[[0,0,c,.44],[4,5,e.cloth,1.19],[9,7,e.cloth,.87],[13,9,c,1.33],[59,14,c,.74],[66,16,e.cloth,.82],[75,12,c,.46]],r=[[4,338,151],[19,331,152],[63,315,138],[114,291,104],[150,265,54],[155,248,7],[145,239,-51],[93,233,-97],[2,230,-121]];o.curved(m.map(([d,h,v,y])=>r.map(([u,x,k],T)=>w(b(n*(u+d*.1),x+d,k+h,T===0?e.trim:v,y),T*41,d)))),g(o,[[n*6,346,161],[n*54,330,158],[n*27,353,165],[n*13,396,171]],e.trim,4,.75);continue}let l=[[0,-9,c,.6],[2,1,e.trim,.8],[6,4,e.trim,.68],[8,5,e.cloth,.9],[48,11,e.cloth,.56],[73,15,c,.54],[80,17,c,.3]].map(([m,r,d,h])=>j(19,(v,y)=>{let u=y*2.63,x=Math.cos(u),k=8+Math.sin(u)*(p+r),T=f+m+Math.max(x,0)**2*(t?83:66);return w(b(n*k,T,(126+r)*x,d,h*(.71+.22*x+.32*Math.cos(u+n))),u*p,m)}));if(o.curved(l),t)for(let m=0;m<3;m++){let r=342+m*11;S(o,[[n*19,r,141+m*2,3],[n*44,r-6,139+m*2,3]],e.trim,6)}}}function H(o,e){if(!e.accessory||e.accessory==="none")return;let t=new M,a=e.trim;e.accessory==="sash"&&t.patch([[-25,.45],[-23,.9],[-19,.38],[15,.34],[20,.7],[25,.31]].map(([s,f])=>[[-228,334,61],[-190,355,128],[-144,389,163],[-56,455,170],[87,552,175]].map(([p,c,n])=>b(p+s,c-s*.7,n,a,f)))),e.accessory==="guard"&&(g(t,[[170,351,134],[222,313,66],[372,355,8],[406,421,76],[336,443,114],[203,405,149]],a,22,.63),g(t,[[193,377,151],[352,408,109],[337,431,120],[208,400,150]],e.cloth,5,1.2));let i=e.accessory==="guard"||["human","osari"].includes(e.species)?-216:212;_(t,i,398,181,29,28,9,"#211a21"),_(t,i,397,188,26,25,10,a,.75),_(t,i,397,194,22,21,7,"#12131f",.9),o.userData.pinX=i,t.mount(o,P(),"Exchangeable insignia")}function ne(o){let{a:e,actor:t}=o,a=new M,i=.9+.2*e.weight,s=e.species==="kraylor";O(a,e);let f=e.uniform==="engineering",p=e.uniform==="flight",c=[[299,134,36,.44],[333,258,88,1],[367,363,119,.86],[397,399,133,.65],[452,430,149,.59],[513,466,168,.47],[604,461,170,.3]].map(([n,l,m,r])=>j(23,(d,h)=>{let v=(h-.5)*Math.PI;return w(b(l*i*Math.sin(v),n,Math.cos(v)*m-12,e.cloth,r*(.91+.14*Math.sin(v*6)+.08*Math.cos(v*13))),v*l,100)}));a.curved(c);for(let n of z){let l=s?313:334,m=n===1&&s&&e.uniform==="command"?e.trim:e.cloth,r=(d,h,v)=>[n*d*i,h,v];if(g(a,[r(173,l+20,49),r(213,l,49),r(360,l+42,42),r(389,l+91,54),r(294,l+81,125),r(199,l+63,132)],m,30,1.04),(f||p)&&(a.patch([[-28,.4],[-22,1],[-16,.72],[17,.68],[22,1],[28,.45]].map(([d,h])=>[[211,327,85],[191,354,139],[159,399,152],[135,475,166],[127,540,170]].map(([v,y,u])=>w(b(n*(v*i+d),y,u,f?"#e4a544":e.trim,h),y,28-Math.abs(d))))),f&&g(a,[r(119,397,160),r(194,395,154),r(184,431,163),r(110,433,170)],"#302d30",6)),!s&&n===1&&!f)for(let d of[0,60])a.curved([[0,.85],[32,.65]].map(([h,v])=>[[188,331,71],[179,349,126],[60,469,158],[15,529,177]].map(([y,u,x])=>w(b((y+d+h)*i,u+d*.17,x,e.trim,v),u,h))))}s&&g(a,[[-223,529,170],[-72,444,154],[179,358,147],[137,409,152]],e.trim,9,.44),N(o,a,t,"Collar, chest and duty kit",o.detail),H(t,e)}function ie(o){let{actor:e,a:t}=o,a=new M;S(a,[[0,150,-49,40],[0,243,-40,57],[0,340,-48,68],[0,469,-88,155,69]],t.skin,14);let i=["command","flight","civilian","engineering"].indexOf(t.uniform);for(let s of z){let f=R(e,"Mantle pivot",0,452,0),p=new M;for(let c=0;c<5;c++){let n=144+62*c+c%2*16+(i===0?30:0),l=243+39*c+(i===2?27:0);g(p,[[0,483,72-c*16],[s*(60+53*c),l+56,4-c*12],[s*n,l,-24-c*9],[s*(n-55),l+144,22-c*20],[s*(126+45*c),548,-27-c*12],[0,562,1-c*14]],c%2===0?t.skin:t.cloth,47,1-c*.12),t.accessory!=="none"&&c<({pin:1,sash:2,guard:4}[t.accessory]||0)&&g(p,[[s*49,439,99],[s*(n-34),l+50,46],[s*(n-70),l+94,62]],t.trim,14,1.4)}N(o,p,f.body,"Light vanes",o.detail),o.moves.push(c=>{f.bone.rotation.z=s*(c.breath*.03+c.flare*.07)}),g(a,[[0,483,143],[s*91,307,21],[0,365,88]],t.hairColor,31,1.47)}N(o,a,e,"Luminous core",o.detail)}export{te as a,b,oe as c,N as d,S as e,_ as f,g,P as h,ae as i,H as j,ne as k,ie as l};
+      }`});return i.map=o,i}function O(o,e){let t=e.uniform==="command",a=e.uniform==="engineering",i=e.species==="kraylor",c=i?112:90;T(o,[[0,167,-54,c*.8,58,.48],[0,230,-49,c,69,.48],[0,301,-46,c+5,77,.39],[0,412,-33,c+19,78,.19]],e.skin,22,!0);let f=t?241:a?288:e.uniform==="flight"?275:307,p=c+(t?51:34),s="#191622";for(let n of z){if(i&&t){let d=[[0,0,s,.44],[4,5,e.cloth,1.19],[9,7,e.cloth,.87],[13,9,s,1.33],[59,14,s,.74],[66,16,e.cloth,.82],[75,12,s,.46]],r=[[4,338,151],[19,331,152],[63,315,138],[114,291,104],[150,265,54],[155,248,7],[145,239,-51],[93,233,-97],[2,230,-121]];o.curved(d.map(([h,v,m,y])=>r.map(([u,x,k],C)=>w(b(n*(u+h*.1),x+h,k+v,C===0?e.trim:m,y),C*41,h)))),g(o,[[n*6,346,161],[n*54,330,158],[n*27,353,165],[n*13,396,171]],e.trim,4,.75);continue}let l=[[0,-9,s,.6],[2,1,e.trim,.8],[6,4,e.trim,.68],[8,5,e.cloth,.9],[48,11,e.cloth,.56],[73,15,s,.54],[80,17,s,.3]].map(([d,r,h,v])=>N(19,(m,y)=>{let u=y*2.63,x=Math.cos(u),k=8+Math.sin(u)*(p+r),C=f+d+Math.max(x,0)**2*(t?83:66);return w(b(n*k,C,(126+r)*x,h,v*(.71+.22*x+.32*Math.cos(u+n))),u*p,d)}));if(o.curved(l),t)for(let d=0;d<3;d++){let r=342+d*11;T(o,[[n*19,r,141+d*2,3],[n*44,r-6,139+d*2,3]],e.trim,6)}}}function H(o,e){if(!e.accessory||e.accessory==="none")return;let t=new M,a=e.trim;e.accessory==="sash"&&t.patch([[-25,.45],[-23,.9],[-19,.38],[15,.34],[20,.7],[25,.31]].map(([c,f])=>[[-228,334,61],[-190,355,128],[-144,389,163],[-56,455,170],[87,552,175]].map(([p,s,n])=>b(p+c,s-c*.7,n,a,f)))),e.accessory==="guard"&&(g(t,[[170,351,134],[222,313,66],[372,355,8],[406,421,76],[336,443,114],[203,405,149]],a,22,.63),g(t,[[193,377,151],[352,408,109],[337,431,120],[208,400,150]],e.cloth,5,1.2));let i=e.accessory==="guard"||["human","osari"].includes(e.species)?-216:212;E(t,i,398,181,29,28,9,"#211a21"),E(t,i,397,188,26,25,10,a,.75),E(t,i,397,194,22,21,7,"#12131f",.9),o.userData.pinX=i,t.mount(o,V(),"Exchangeable insignia")}function ne(o){let{a:e,actor:t}=o,a=new M,i=.9+.2*e.weight,c=e.species==="kraylor";O(a,e);let f=e.uniform==="engineering",p=e.uniform==="flight",s=[[299,134,36,.44],[333,258,88,1],[367,363,119,.86],[397,399,133,.65],[452,430,149,.59],[513,466,168,.47],[604,461,170,.3]].map(([n,l,d,r])=>N(23,(h,v)=>{let m=(v-.5)*Math.PI;return w(b(l*i*Math.sin(m),n,Math.cos(m)*d-12,e.cloth,r*(.91+.14*Math.sin(m*6)+.08*Math.cos(m*13))),m*l,100)}));a.curved(s);for(let n of z){let l=c?313:334,d=n===1&&c&&e.uniform==="command"?e.trim:e.cloth,r=(h,v,m)=>[n*h*i,v,m];if(g(a,[r(173,l+20,49),r(213,l,49),r(360,l+42,42),r(389,l+91,54),r(294,l+81,125),r(199,l+63,132)],d,30,1.04),(f||p)&&(a.patch([[-28,.4],[-22,1],[-16,.72],[17,.68],[22,1],[28,.45]].map(([h,v])=>[[211,327,85],[191,354,139],[159,399,152],[135,475,166],[127,540,170]].map(([m,y,u])=>w(b(n*(m*i+h),y,u,f?"#e4a544":e.trim,v),y,28-Math.abs(h))))),f&&g(a,[r(119,397,160),r(194,395,154),r(184,431,163),r(110,433,170)],"#302d30",6)),!c&&n===1&&!f)for(let h of[0,60])a.curved([[0,.85],[32,.65]].map(([v,m])=>[[188,331,71],[179,349,126],[60,469,158],[15,529,177]].map(([y,u,x])=>w(b((y+h+v)*i,u+h*.17,x,e.trim,m),u,v))))}c&&g(a,[[-223,529,170],[-72,444,154],[179,358,147],[137,409,152]],e.trim,9,.44),S(o,a,t,"Collar, chest and duty kit",o.detail),H(t,e)}function ie(o){let{actor:e,a:t}=o,a=new M;T(a,[[0,150,-49,40],[0,243,-40,57],[0,340,-48,68],[0,469,-88,155,69]],t.skin,14);let i=["command","flight","civilian","engineering"].indexOf(t.uniform);for(let c of z){let f=D(e,"Mantle pivot",0,452,0),p=new M;for(let s=0;s<5;s++){let n=144+62*s+s%2*16+(i===0?30:0),l=243+39*s+(i===2?27:0);g(p,[[0,483,72-s*16],[c*(60+53*s),l+56,4-s*12],[c*n,l,-24-s*9],[c*(n-55),l+144,22-s*20],[c*(126+45*s),548,-27-s*12],[0,562,1-s*14]],s%2===0?t.skin:t.cloth,47,1-s*.12),t.accessory!=="none"&&s<({pin:1,sash:2,guard:4}[t.accessory]||0)&&g(p,[[c*49,439,99],[c*(n-34),l+50,46],[c*(n-70),l+94,62]],t.trim,14,1.4)}S(o,p,f.body,"Light vanes",o.detail),o.moves.push(s=>{f.bone.rotation.z=c*(s.breath*.03+s.flare*.07)}),g(a,[[0,483,143],[c*91,307,21],[0,365,88]],t.hairColor,31,1.47)}S(o,a,e,"Luminous core",o.detail)}export{te as a,b,oe as c,S as d,T as e,E as f,g,V as h,ae as i,H as j,ne as k,ie as l};
