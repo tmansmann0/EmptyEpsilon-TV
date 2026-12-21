@@ -38,23 +38,24 @@
   window.addEventListener('load', () => { if (!failed) clear() }, {once:true})
 })()
 </script>
-<link rel="stylesheet" href="./check.css?v=c1e7c5521292">
+<link rel="stylesheet" href="./check.css?v=dafb62ca6f8f">
 <link rel="icon" href="../client/assets/logo.svg">
 </head>
 <body><main>
 <header><a class="brand" href="../" title="Return home"><img width="52" alt="" src="../client/assets/logo.svg"><div><div class="eyebrow">← EmptyEpsilon TV</div><h1>Projector check</h1></div></a>
-<div class="buttons"><button id="timer" aria-pressed="true" title="Toggle the timing display (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="label">Clock on</span></button><button id="expand" title="Toggle full screen (F)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"/></svg><span id="expandText">Full screen</span></button></div>
+<div class="buttons"><button id="timer" aria-pressed="false" title="Toggle the timing display (T)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="label">Clock off</span></button><button id="expand" title="Toggle full screen (F)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5"/></svg><span id="expandText">Full screen</span></button></div>
 </header><section class="grid">
 <div class="monitor">
-<div id="stage"><div id="plane"><canvas id="sky" width="1920" height="1080" aria-label="Starboard projection showing simulated impacts and repairs on a 21-second loop"></canvas>
-<div id="clock"><span id="ticks">000000</span><small>ms</small></div>
+<div id="stage"><div id="plane"><canvas id="sky" width="1920" height="1080" aria-label="Starboard windows looking out into empty space"></canvas>
+<div id="clock" hidden><span id="ticks">000000</span><small>ms</small></div>
 <p id="trouble" hidden>3D rendering is unavailable. Open this page in Chrome or Safari with WebGL 2 enabled and reload.</p>
 </div></div>
 <nav><div class="options" role="group" aria-label="Window style"><button data-shape="long" aria-pressed="true">Long port</button><button data-shape="triple" aria-pressed="false">Three ports</button>
-<button id="restart" title="Restart the 21-second damage loop (R)" aria-label="Restart damage sequence"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/></svg></button>
+<button id="damage" aria-pressed="false" title="Toggle simulated impacts and repairs (D)">Test damage</button>
+<button id="restart" hidden title="Restart the 21-second damage loop (R)" aria-label="Restart damage sequence"><svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/></svg></button>
 </div><div class="tech"><span id="res">1920 × 1080</span><i></i><b id="fps">3D</b></div></nav>
-<p class="sweep">Watch the starboard windows take damage and recover in a 21-second loop. <a href="../screen/">Connect to a live TV room →</a></p>
-<div class="foot"><span><kbd>F</kbd> Full screen</span><span><kbd>T</kbd> Clock</span><span><kbd>1</kbd> <kbd>2</kbd> Switch ports</span><span><kbd>R</kbd> Restart impacts</span></div>
+<p class="sweep">Turn on the clock to measure delay. Test damage plays a 21-second loop of impacts and repairs. <a href="../screen/">Connect to a live TV room →</a></p>
+<div class="foot"><span><kbd>F</kbd> Full screen</span><span><kbd>T</kbd> Clock</span><span><kbd>1</kbd> <kbd>2</kbd> Switch ports</span><span><kbd>D</kbd> Damage</span><span><kbd>R</kbd> Restart</span></div>
 </div>
 <aside><div><h2>Check the delay</h2><ol>
 <li><span>Mirror this window to your projector or TV. Switch on the clock.</span></li>
@@ -66,5 +67,5 @@
 <p id="feedback">Use numbers from the same photo. Try a few shots during impacts.</p>
 </div></aside>
 </section></main>
-<script type="module" src="./check.js?v=739bd8458de2"></script>
+<script type="module" src="./check.js?v=08b230347e13"></script>
 </body></html>

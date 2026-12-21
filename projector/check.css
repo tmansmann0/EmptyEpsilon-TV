@@ -42,7 +42,9 @@ nav{display:flex;align-items:center;gap:10px;justify-content:space-between;paddi
 .options button{font-size:16px}
 .options button[aria-pressed=true]{background:#c9b9ee;color:var(--ink)}
 .options button:first-child{border-radius:22px 4px 4px 22px;padding-left:19px}
+#damage[aria-pressed=true]{background:var(--gold);color:var(--ink)}
 #restart{width:43px;padding:0}
+#restart[hidden],#clock[hidden]{display:none}
 .tech{font-size:16px;gap:10px;color:var(--dim)}
 .tech b{color:var(--mint);font-weight:600;min-width:50px}
 .tech i{width:1px;background:var(--line);height:15px}
