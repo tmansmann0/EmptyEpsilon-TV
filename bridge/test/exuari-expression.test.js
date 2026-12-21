@@ -98,6 +98,13 @@ for(const [name,source,character] of [['Kraylor',kraylor,'crusader'],['Exuari',e
           assert.ok(Math.min(...gaps)>=-.001)
           const opening=Math.max(...gaps)
           if(speech.jaw) assert.ok(opening>8 && opening<48)
+          else if(emotion==='anger' && hooks){
+            // The warning display uncovers both hooks even during a pause.
+            assert.ok(opening>8 && opening<13)
+            for(const side of [-1,1]) {
+              assert.ok(seam.some(([a],i)=>side*points[a][0]>20 && gaps[i]>8))
+            }
+          }
           else if(emotion==='neutral'||emotion==='anger') assert.equal(opening,0)
           // Even a rolled vowel must not push the dental arch through the snout.
           assert.ok(Math.max(...teeth.map(i=>face.getZ(i)))<Math.max(...seam.map(([i])=>face.getZ(i))))
@@ -114,3 +121,27 @@ for(const [name,source,character] of [['Kraylor',kraylor,'crusader'],['Exuari',e
     }
   })
 }
+
+test('Exuari warning spreads both cheeks, warms the lamps and restores the chosen color on release',async()=>{
+  const npc=normalizeNPC({species:'exuari',seed:29,hairColor:'#a1eafa'})
+  const {root,update}=await createAlien({appearance:npc,background:null})
+  const skin=root.getObjectByName('Exuari skull and mandible')
+  const {lamp,spots}=skin.material.uniforms
+  const face=skin.geometry.attributes.position
+  const perf=new Performance('exuari')
+  function hold(intensity){
+    const performance={emotion:'anger',intensity,until:10}
+    update(perf.step(0,0,null,{npc,performance},0,false,null,true))
+    const x=exuari.meshes.Exuari.points.flatMap((p,i)=>p[5]===0?[face.getX(i)]:[])
+    return {left:Math.min(...x),right:Math.max(...x),color:lamp.value.clone(),size:spots.value.y}
+  }
+  const rest=hold(0),mid=hold(.5),full=hold(1)
+  assert.ok(full.left<mid.left && mid.left<rest.left)
+  assert.ok(full.right>mid.right && mid.right>rest.right)
+  assert.ok(full.size>mid.size && mid.size>rest.size)
+  assert.ok(full.color.r>mid.color.r && mid.color.r>rest.color.r)
+  assert.ok(full.color.b<mid.color.b && mid.color.b<rest.color.b)
+  assert.deepEqual(hold(.5),mid)
+  assert.deepEqual(hold(0),rest)
+  root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+})

@@ -11,7 +11,7 @@ Choose **Expression** or press **Cycle expressions** to compare all nine poses. 
 | Officer | What to watch |
 | --- | --- |
 | [Ktlitan](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#ktlitans) | A wary guard narrows one eye. Fear raises the forelegs and pulls in the palps. During grief the head lowers, the forelegs shelter the eyes and the sensory palps withdraw. |
-| [Exuari](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#exuari) | A wary officer glances sideways and dims one bank of cheek lights. Anger tightens the jaw. Fear dilates the pupils and dims both cheeks. |
+| [Exuari](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#exuari) | A wary officer glances sideways and dims one bank of cheek lights. Anger fans the cheeks, turns the lights orange and bares the green hooks. Fear dilates the pupils and dims both cheeks. |
 | [Ghost](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#ghosts) | Resolve narrows the lens to a blue slit. Anger closes the shutters in a red V. Relief softens the green shutters around the lens. Fear draws the gimbal inward around a pink diamond. Returning to neutral restores the custom lens color. |
 
 Each rig receives the same continuous emotion weights from `Performance.step`. Neutral sets all eight weights to zero. When adding a species, use the weights for posture, light or facial shape and keep speech articulation independent. Check silent poses, a spoken line, a blink and both ends of the turn slider.
@@ -20,7 +20,7 @@ Each rig receives the same continuous emotion weights from `Performance.step`. N
 
 Open [kraylor.blend](kraylor.blend) or [exuari.blend](exuari.blend) in Blender 4.5 or later. Select the head and use **Object Data Properties → Shape Keys** to audition the jaw, tongue, lips, eyes and brows. Each Kraylor horn has three more controls. Both files include their portrait sheet. The editor supplies the uniform, iris colors and lighting.
 
-The Kraylor’s upper teeth stay fixed as the lips move. The Exuari’s green hooks flex slightly at the roots. On both heads **Open** carries the lower teeth with the jaw. **Tongue** raises the tip behind the teeth. Check an open vowel from an angle, then lower **Open** to see the lip cover the tongue. The game also uses **Open** to shade the interior as the mouth closes.
+The Kraylor’s upper teeth stay fixed as the lips move. The Exuari’s green hooks flex slightly at the roots. On both heads **Open** carries the lower teeth with the jaw. **Tongue** raises the tip behind the teeth. Check an open vowel from an angle, then lower **Open** to see the lip cover the tongue. The game also uses **Open** to shade the interior as the mouth closes. For the Exuari warning display, **Fan** spreads the cheek plates, **Glare** lowers the upper lids, **Brace** brings the chin forward and **Bare L** and **Bare R** raise the lip on either side.
 
 Keep the vertex order, named keys, pigment and gain attributes intact. Save your edits, then run `blender -b --python tools/kraylor.py -- --export-only` from the package root to update [the game mesh](../../client/space/cast/aliens/kraylor-model.js). Use `tools/exuari.py` for [the Exuari mesh](../../client/space/cast/aliens/exuari-model.js). Running either script without `--export-only` rebuilds and overwrites the Blender file from its original control points. The game reads the exported mesh directly and requires no Blender installation.
 

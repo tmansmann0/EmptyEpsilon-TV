@@ -55,7 +55,14 @@ def features(p,t,u,below):
     drop = (z-10)*sin(angle)+(y-188)*(cos(angle)-1)
     rear = (z-10)*(cos(angle)-1)-(y-188)*sin(angle)
     flare = bell(u-159,32)*clamp((d-.34)*2.3)
+    snarl = bell(u-237,9)*bell(abs(x)-33,15)*cut
+    # Lift each side of the upper lip. The hooks stay planted.
+    lift = snarl*(1 if not below else -.08)
     return {
+        'Bare L':(0,-12*lift*(x<0),3*lift*(x<0)),
+        'Bare R':(0,-12*lift*(x>0),3*lift*(x>0)),
+        'Fan':(side*23*flare,-9*flare,8*flare),
+        'Brace':(side*6*jaw,-3*jaw,13*jaw),
         'Open':(0,drop-2.9*lip*cut+7*turn,rear+2*lip*cut),
         'Round':(-x*.38*mouth,lip*(2.5*cut*(1 if below else -1))+4*turn,
                  (11-3*a)*mouth),
@@ -128,7 +135,10 @@ def eye(m,s):
         z = 113-28*t-12*t*t+arch*depth
         f = stick*arch
         follow = (0 if iris else v)*f
+        # Lower the upper hood without tilting the pupil and socket.
+        hood = 0 if iris else .5*(1-v)*f
         moves = {
+            'Glare':(0,9*hood*(1-.5*t),2*hood),
             'Blink':(0,-v*17*f,0),
             'Widen':(0,follow*7.3,0),
             'Lids':(0,-follow*10.5,0),

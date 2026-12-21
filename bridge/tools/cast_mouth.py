@@ -150,6 +150,8 @@ def exuari_teeth(m, at, top, under):
                 for key in ('Open','Round','Spread','Smile','Frown','Press','Sneer','Flare'):
                     if key in moves and not (lower and key=='Open'):
                         moves[key] = tuple(v*.15 for v in moves[key])
+                moves.pop('Bare L',None)
+                moves.pop('Bare R',None)
                 y += sign*(height*t-1.4)
                 z += radius*width*.62*sin(angle) - depth - 3.6*bend
                 shade = gain*light*(.65+.31*sin(angle)-.14*side*cos(angle))

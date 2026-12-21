@@ -60,6 +60,7 @@ const speciesCues={
     squint:.45,roll:-.035,gazeX:.45,yaw:-.072}},
   // Look back across the turn. Watchfulness travels to the cheek lights.
   exuari:{...expressions,
+    anger:{...expressions.anger,pitch:-.018,roll:.035},
     wary:{moodWary:1,gazeX:.67,yaw:-.13,pitch:.027,roll:.016},
     fear:{...expressions.fear,pitch:-.036,roll:.009,gazeY:.03}}
 }
