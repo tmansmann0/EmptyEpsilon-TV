@@ -1,0 +1,1 @@
+import{a}from"./chunk-T2B52TBJ.js";import"./chunk-XYUXFZLQ.js";import"./chunk-OIKFPOFZ.js";import"./chunk-WLN6K2NX.js";import"./chunk-U7D36GPU.js";import"./chunk-QZUPPYHN.js";import"./chunk-YXNQHD3D.js";import"./chunk-HZL4GELV.js";export{a as createPerformance};

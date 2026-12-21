@@ -1,0 +1,53 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: \n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.6\n"
+
+#: scripts/shiptemplates/ktlitan.lua:2
+msgctxt "ship"
+msgid "Ktlitan Fighter"
+msgstr "Ktlitanischer Jäger"
+
+#: scripts/shiptemplates/ktlitan.lua:9
+msgctxt "ship"
+msgid "Ktlitan Breaker"
+msgstr "Ktlitanischer Durchbrecher"
+
+#: scripts/shiptemplates/ktlitan.lua:19
+msgctxt "ship"
+msgid "Ktlitan Worker"
+msgstr "Ktlitanische Arbeiterin"
+
+#: scripts/shiptemplates/ktlitan.lua:26
+msgctxt "ship"
+msgid "Ktlitan Drone"
+msgstr "Ktlitanische Drohne"
+
+#: scripts/shiptemplates/ktlitan.lua:32
+msgctxt "ship"
+msgid "Ktlitan Feeder"
+msgstr "Ktlitanischer Fütterer"
+
+#: scripts/shiptemplates/ktlitan.lua:42
+msgctxt "ship"
+msgid "Ktlitan Scout"
+msgstr "Ktlitanisches Scout"
+
+#: scripts/shiptemplates/ktlitan.lua:48
+msgctxt "ship"
+msgid "Ktlitan Destroyer"
+msgstr "Ktlitanische Zerstörerin"
+
+#: scripts/shiptemplates/ktlitan.lua:59
+msgctxt "ship"
+msgid "Ktlitan Queen"
+msgstr "Ktlitanische Königin"

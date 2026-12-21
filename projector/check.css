@@ -3,6 +3,7 @@
 @font-face{font-family:BarlowC;src:url(../fonts/barlow-condensed-latin-600-normal.woff2);font-weight:600;font-display:swap}
 @font-face{font-family:BarlowC;src:url(../fonts/barlow-condensed-latin-700-normal.woff2);font-weight:700;font-display:swap}
 *{box-sizing:border-box}
+.sweep a{color:var(--mint);text-underline-offset:.2em}
 :root{--cream:#f8f3e9;--ink:#080d16;--line:#2c3443;--gold:#ffb771;--mint:#8de3cb;--dim:#acb7c8;--tile:#101723;color:var(--cream);background:#080d16;font:500 16px/1.42 Barlow,sans-serif}
 body{margin:0;min-height:100svh;display:grid;align-items:center}
 main{margin:auto;width:min(96vw,1780px,calc(140vh + 200px));padding:clamp(15px,2.4vw,38px) clamp(8px,1.5vw,24px)}
