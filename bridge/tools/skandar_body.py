@@ -13,7 +13,8 @@ TORSO=[(202,31,29),(211,54,36),(222,80,41),(231,84,43),(248,82,42),
 def trunk(y):
     if y<318:return blend('Chest','Ribs',(y-288)/30)
     if y<374:return blend('Ribs','Spine',(y-340)/34)
-    return blend('Spine','Pelvis',(y-386)/60)
+    if y<390:return blend('Spine','Belt',(y-374)/16)
+    return blend('Belt','Pelvis',(y-428)/30)
 
 def bones():
     chain=[('Root',(0,995,0),(0,915,0),None),
@@ -30,8 +31,10 @@ def bones():
     arms=Surface('Four arms')
     hands=Surface('Hands and cuffs','lower')
     pants=Surface('Trousers and boots','lower')
-    extras=Surface('Sash and coat tails','lower')
-    sash(extras)
+    extras=Surface('Riding coat and pockets','lower')
+    belt=Surface('Waist and knot','lower')
+    sash(extras,belt,chain)
+    ends=[ribbon(chain,short) for short in (True,False)]
     for sign,s in SIDES:
         for name,y,ry,rz in LEVELS:
             high=name=='High'
@@ -82,7 +85,7 @@ def bones():
                 tube(hands,[(elbow.lerp(wrist,q),rad*k,f) for q,k in [(a-.006,.985),(a+.012,1.025),(a+.023,1)]], 'braid' if slot=='cuff' else 'border',count=16)
             make_hand(hands,chain,sign,label,elbow,wrist)
         make_leg(pants,chain,sign,s)
-    return chain,[main,skin,trim,arms,hands,pants,extras]
+    return chain,[main,skin,trim,arms,hands,pants,extras,belt,*ends]
 
 def cloth_uv(slot):
     x,y,w,d={'trim':(464,841,5,7),'coat':(400,940,36,36),'hem':(668,986,24,21),
@@ -189,19 +192,27 @@ def clothes(shirt,skin,finish):
 def make_hand(m,chain,side,label,elbow,wrist):
     wrist=V(wrist)
     along=(wrist-elbow).normalized()
-    cross=V((-along.y*side,along.x*side,0)).normalized()
-    palm=V((0,0,1))
+    # Drawing coordinates have +Y down. A supinated left hand points
+    # its thumb out to the character's left, including on the lower pair.
+    cross=V((along.y*side,-along.x*side,0)).normalized()
+    palm=cross.cross(along)*side
     def local(x,y,z=0):return wrist+(cross*x+along*y+palm*z)*1.08
     hand='Hand'+label
     chain.append((hand,wrist,local(0,38),'Forearm'+label))
-    tube(m,[(local(0,t,z),r,hand,d) for t,z,r,d in
-        [(-3,0,10,9),(3,0,12,9),(14,2,16,9),(28,3,17,8),(36,4,14,6),(39,4,10,4)]],'palm',count=12)
-    for digit,x,length in [('Index',10.6,34),('Middle',0,39),('Outer',-10.6,32),('Thumb',14,27)]:
+    tube(m,[(local(x,t,z),r,hand,d) for x,t,z,r,d in
+        [(0,-5,0,9,8),(0,0,0,10.6,9),(.6,8,.5,13,9),(1,15,1,15.8,8.8),
+         (0,24,1.8,17.7,8),(-.5,30,2,17.3,7.1),(0,34,2.1,15.4,6.4),
+         (1,37,2,11.2,4.2),(1,38,2,6,2)]],'palm',count=14,axis=palm)
+    # The thumb pad joins the wrist before the free, opposable joints.
+    tube(m,[(local(x,t,z),r,hand,d) for x,t,z,r,d in
+            [(3,4,3,4,3),(7,10,4,8,5),(10,16,5,7.4,5.1),(12,22,4,5.9,4),
+             (10,26,3,3,2)]],'palm',count=10,axis=palm)
+    for digit,x,length in [('Index',10.9,35),('Middle',0,38),('Outer',-10.9,30),('Thumb',14,27)]:
         thumb=digit=='Thumb'
         joints=[]
         for f in [0,.40,.75,1]:
-            if thumb:p=local(10+17*f,10+length*f,3+12*f)
-            else:p=local(x*(1+.31*f),33+length*f,4+8*f*f)
+            if thumb:p=local(10+21*f-5*f*f,13+length*f,4+8*f+6*f*f)
+            else:p=local(x*(1+.21*f),32+length*f-(2 if x<0 else 0),2.4+4*f*f+abs(x)*.08)
             joints.append(p)
         names=[digit+'.'+str(i+1)+label for i in range(3)]
         path=[]
@@ -211,11 +222,11 @@ def make_hand(m,chain,side,label,elbow,wrist):
             r=(6.3 if thumb else 5.1)-.62*i
             path.extend([(a,r,blend(prev,names[i],.5)),(a.lerp(b,.46),r*.96,names[i])])
         path.extend([(joints[-2].lerp(joints[-1],.82),3.3,names[-1]),(joints[-1],1.85,names[-1])])
-        tube(m,path,'palm',count=8)
+        tube(m,path,'palm',count=10,axis=palm)
         tip=joints[-1]
         tipdir=(tip-joints[-2]).normalized()
-        tube(m,[(tip+tipdir*q-palm*2.7,r,names[-1],.85) for q,r in [(-5,1.6),(-3,2.9),(.35,1.9),(1.15,.55)]],
-             'nail',count=6)
+        tube(m,[(tip+tipdir*q-palm*2.76,r,names[-1],.85) for q,r in [(-5,1.6),(-3,2.9),(.35,1.9),(1.15,.55)]],
+             'nail',count=8,axis=palm)
 
 def make_leg(m,chain,sign,s):
     hip=V((sign*43,465,0))
@@ -225,7 +236,7 @@ def make_leg(m,chain,sign,s):
     a,b,c,d='Thigh'+s,'Shin'+s,'Foot'+s,'Toe'+s
     chain.extend([(a,hip,knee,'Pelvis'),(b,knee,ankle,a),(c,ankle,toe,b),(d,toe,toe+V((0,0,23)),c)])
     loose=[]
-    for t,r in [(-.09,39),(.12,46),(.4,45),(.64,54),(.79,61),(.92,52),(.99,37),(1.08,26),(1.16,22)]:
+    for t,r in [(-.075,32),(.04,39),(.15,44),(.4,45),(.64,54),(.79,61),(.92,52),(.99,37),(1.08,26),(1.16,22)]:
         p=hip.lerp(knee,t) if t<1 else knee.lerp(ankle,t-1)
         loose.append((p,r,blend(a,b,(t-.84)/.29),r*1.02))
     tube(m,loose,'pants',cloth_uv('pants'),12)
@@ -254,40 +265,50 @@ def make_leg(m,chain,sign,s):
     tube(m,[(ankle.lerp(toe,u),r,c,r*.86) for u,r in [(.44,20),(.49,22),(.59,22),(.62,18)]],
              'boot',cloth_uv('boot'),14,axis=(1,0,0))
 
-def sash(m):
+def panel_weight(s,f,t):
+    # The front follows the knee, the outer pocket follows the hip and
+    # the back stays behind the saddle. Every seam uses the same blend.
+    front=clamp((cos(t)+.10)/.66)
+    influence=clamp(f*4.8)
+    return {n:v for n,v in [
+        ('Belt',1-influence),
+        ('Panel'+s,influence*front),
+        ('Thigh'+s,influence*(1-front)*.57),
+        ('Pelvis',influence*(1-front)*.43)] if v>0}
+
+def sash(m,belt,chain):
+    chain.append(('Belt',(0,410,0),(0,365,0),'Pelvis'))
     # Split hanging panels let the trousers and both legs move freely.
     for sign,s in SIDES:
+        chain.append(('Panel'+s,(43*sign,421,34),(43*sign,553,34),'Belt'))
         rows=[]
-        for j in range(10):
+        for j in range(14):
             line=[]
-            f=j/9
+            f=j/13
             for i in range(17):
                 t=-.04+i*(pi+.08)/16
                 y=419+f*(153+sign*32*cos(t)-38*sin(t)**2)
-                p=(sign*((61+f*47)*sin(t)+f*f*14),y,(45+27*f)*cos(t))
-                line.append(m.v(p,blend('Pelvis','Thigh'+s,f*.84),'coat',cloth_uv('coat')(p,j,t)))
+                p=(sign*((60+f*52)*sin(t)+f*f*14),y,(42+34*f)*cos(t))
+                line.append(m.v(p,panel_weight(s,f,t),'coat',cloth_uv('coat')(p,j,t)))
             rows.append(line)
         m.strip(rows)
-        tube(m,[(m.points[k],4,m.bones[k]) for k in rows[-1 ]],'braid',count=8)
+        tube(m,[(m.points[k],4,m.bones[k]) for k in rows[-1]],'braid',count=8)
+    # Three overlapping diagonal folds form the waistband. Knot,
+    # band and upper rim of the panel share a rigid anchor at the waist.
     for j in range(3):
-        lines=[]
-        for v,r in [(-13,-1),(-11,4),(-8,7),(8,7),(10,5),(12,-1)]:
-            line=[]
-            for i in range(40):
-                t=TAU*i/40
-                y=395+j*12+v+(1 if j==1 else -1)*3*sin(t)
-                p=((54+r+1.9*j)*sin(t),y,(36+r+1.9*j)*cos(t))
-                line.append(m.v(p,trunk(y),'sash',cloth_uv('sash')(p,j,t)))
-            lines.append(line)
-        m.strip(lines,True)
-    tube(m,[((32,y,42),r,'Spine',r*.68) for y,r in [(392,10),(397,21),(412,20),(419,13)]],'sash',cloth_uv('sash'),12)
-    for x,dy,lift in [(24,148,6),(43,220,0)]:
         rows=[]
-        for i in range(10):
-            f=i/9
-            rows.append([m.v((x+19*f+u,397+f*dy-u*f*.5,48+27*min(1,f*2.85)+8*f+lift+3*sin(i*.87)+u*u*.012),
-                   blend('Pelvis','Thigh.L',f*.67),'sash',(1296+u*.36,440+f*86)) for u in [-12,-5,2,12]])
-        m.strip(rows)
+        for v,r in [(-13,0),(-11,4),(-8,7),(7,7),(10,5),(12,0)]:
+            line=[]
+            for i in range(48):
+                t=TAU*i/48
+                y=394+j*13+v+(1 if j==1 else -1)*3*sin(t)
+                p=((57+r+2.8*j)*sin(t),y,(39+r+2.8*j)*cos(t))
+                line.append(belt.v(p,'Belt','sash',cloth_uv('sash')(p,j,t)))
+            rows.append(line)
+        belt.strip(rows,True)
+    tube(belt,[((30,y,48),r,'Belt',r*.78) for y,r in
+         [(386,10),(390,17),(398,23),(409,22),(422,16),(424,9)]],
+         'sash',cloth_uv('sash'),18)
     # Fit each hip pocket to the curved coat panel using the same
     # parameterization and skinning so it follows the corresponding leg.
     for sign,s in SIDES:
@@ -300,13 +321,41 @@ def sash(m):
                     for i in (range(9) if layer else reversed(range(9))):
                         t=1.29+(i-4)*k*(.074 if flap else .069)
                         lift=(1 if not layer else (18 if flap else 14)*k)
-                        x=sign*((61+f*47+lift)*sin(t)+f*f*14)
+                        x=sign*((60+f*52+lift)*sin(t)+f*f*14)
                         y=419+f*(153+sign*32*cos(t)-38*sin(t)**2)
-                        z=(45+27*f+lift)*cos(t)
-                        row.append(m.v((x,y,z),blend('Pelvis','Thigh'+s,f*.84),
+                        z=(42+34*f+lift)*cos(t)
+                        row.append(m.v((x,y,z),panel_weight(s,f,t),
                                       'boot' if flap else 'leather',(1150+2*i,908+32*f)))
                 rows.append(row)
             m.strip(rows,True,True)
+
+def ribbon(chain,short):
+    """A shaped, double-sided tie with its own three linked controls."""
+    name='Tie.Short' if short else 'Tie.Long'
+    m=Surface(name,'lower')
+    length=146 if short else 209
+    start=V((23 if short else 39,403,57 if short else 48))
+    def point(t):
+        return start+V(((3 if short else 23)*t,length*t,
+                         (37 if short else 31)*(1-(1-t)**3)+3*t))
+    controls=[name+'.'+str(i+1) for i in range(3)]
+    for i,b in enumerate(controls):
+        chain.append((b,point(i/3),point((i+1)/3),controls[i-1] if i else 'Belt'))
+    rows=[]
+    for i in range(19):
+        f=i/18
+        p=point(f)
+        if i<3:w=blend('Belt',controls[0],i/3)
+        elif i<=9:w=blend(*controls[:2],(i-4)/4)
+        else:w=blend(*controls[1:],(i-10)/4)
+        line=[]
+        for u,d in [(-11,0),(-10,1.45),(-5,2.4),(3,1.75),(10,1.4),
+                    (11,0),(10,-1),(-2,-1.2),(-10,-1)]:
+            where=p+V((u,-u*f*f*.54,d+.012*u*u))
+            line.append(m.v(where,w,'sash',(1296+u*.36,438+f*86)))
+        rows.append(line)
+    m.strip(rows,True,True)
+    return m
 
 def weave(m):
     """Broken lozenge brocade follows the curved front panels."""

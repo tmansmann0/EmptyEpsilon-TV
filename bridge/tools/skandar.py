@@ -62,7 +62,9 @@ def armature(chain):
     groups={}
     for b in data.bones:
         if b.name in goals.values():continue
-        if b.name.endswith(('.L','.R')):
+        if b.name=='Belt' or b.name.startswith(('Panel.','Tie.')):
+            group='Waist and drape'
+        elif b.name.endswith(('.L','.R')):
             if '.High.' in b.name or '.Low.' in b.name:
                 part='Fingers' if b.name.startswith(('Index','Middle','Outer','Thumb')) else 'Arms'
                 group=part+' • '+b.name.split('.')[-2]
@@ -116,6 +118,11 @@ def actions(arm):
                             angle=(.11+k*.023)*(.92+sign*.25+(.5+.5*wave if high else .85*spread))
                             local=rest[b.name].inverted()@V((0,-1,0))
                             b.rotation_quaternion=Quaternion(V((local.z,0,-local.x)).normalized(),angle)
+            for end,lag in [('Short',.4),('Long',0.)]:
+                for j in range(3):
+                    # The tail follows the preceding joint with a small delay.
+                    rotate('Tie.'+end+'.'+str(j+1),Quaternion((0,1,0),
+                            .022*sin(phase-lag-j*.43)*(.4+.6*spread)))
             rig['Chest'].rotation_quaternion=Quaternion((1,0,0),.023*a)
             rig['Ribs'].rotation_quaternion=Quaternion((0,1,0),.031*sin(phase))
             rig['Head'].rotation_quaternion=Quaternion((0,1,0),.14*sin(phase)*spread)@Quaternion((1,0,0),.08*a)
@@ -189,6 +196,10 @@ Position the matching Reach bone at the desired joint. On that Forearm
 or Shin raise the Reach constraint influence from 0 to 1. Key both the
 target and influence when switching in an animation. Rotate Hand or
 Foot for orientation. Fingers have three joints per digit.
+Waist and drape contains Belt, both riding panels and both three-link
+sash ties. Keep the belt on the pelvis. Rotate Panel.L and Panel.R
+forward over raised thighs, then lay Tie.Short and Tie.Long over them.
+Each tie has independent base, bend and tip controls.
 Select Face then Object Data Properties for the mouth and all four lids.
 Look moves the main eyes. Track moves the upper pair. The ear folds
 and crest have their own object and keys. Reset shape keys before export.

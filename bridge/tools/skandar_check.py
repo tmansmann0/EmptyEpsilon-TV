@@ -40,6 +40,26 @@ for ob in bpy.context.scene.objects:
     for v in ob.data.vertices:
         assert abs(sum(g.weight for g in v.groups)-1)<1e-4,(ob.name,v.index)
         assert all(ob.vertex_groups[g.group].name in rig.data.bones for g in v.groups)
+rest=rig.data.bones
+# In the bind pose the palms face forward. Check that each thumb starts
+# on the radial side of the hand and extends out past the index finger.
+for pair in ('High','Low'):
+    for side,sign in [('L',1),('R',-1)]:
+        suffix='.'+pair+'.'+side
+        hand=rest['Hand'+suffix]
+        radial=Vector((0,-1,0)).cross(hand.tail_local-hand.head_local).normalized()*sign
+        thumb=rest['Thumb.1'+suffix]
+        assert thumb.parent==hand and radial.dot(thumb.head_local-hand.head_local)>0,suffix
+        assert radial.dot(rest['Thumb.3'+suffix].tail_local-rest['Index.3'+suffix].tail_local)>0,suffix
+
+waist=bpy.data.objects['Waist and knot']
+for v in waist.data.vertices:
+    assert all(waist.vertex_groups[g.group].name=='Belt' for g in v.groups if g.weight>0)
+for length in ('Short','Long'):
+    tie=bpy.data.objects['Tie.'+length]
+    weighted={tie.vertex_groups[g.group].name for v in tie.data.vertices for g in v.groups if g.weight>0}
+    assert {'Tie.'+length+'.'+str(i) for i in (1,2,3)} <= weighted
+
 for track in rig.animation_data.nla_tracks:track.mute=True
 bpy.context.scene.frame_set(1)
 bones=rig.pose.bones
@@ -62,4 +82,4 @@ for target in targets:
     assert all((bones[name].head-p).length<.0001 for name,p in stable.items())
     constraint.influence=0
     bpy.context.view_layer.update()
-print('All four shoulder openings, skin weights and six independent targets passed.')
+print('Four armholes, thumb orientation, sash weights and six independent targets passed.')

@@ -69,7 +69,7 @@ test('all expressions can speak, blink and return the Skandar to rest',async()=>
   assert.deepEqual(face.array,bind)
 })
 
-test('the optional full-body asset has four hand chains and both performances',()=>{
+test('the optional full-body asset has four hand chains, a poseable sash and both performances',()=>{
   const {model,preset}=raceBy('skandar').fullBody
   assert.equal(characterNPC(preset).species,'skandar')
   const glb=readFileSync(new URL('../'+model,import.meta.url))
@@ -80,6 +80,18 @@ test('the optional full-body asset has four hand chains and both performances',(
     for(const bone of ['Arm','Forearm','Hand','Thumb.3','Index.3','Middle.3','Outer.3']){
       assert.ok(joints.has([bone,pair,arm].join('.')))
     }
+  }
+  function checkChild(parent,child) {
+    assert.ok(joints.has(child),child)
+    assert.ok(nodes.find(n=>n.name===parent).children.some(i=>nodes[i].name===child),child)
+  }
+  checkChild('Pelvis','Belt')
+  for(const side of ['L','R']) checkChild('Belt','Panel.'+side)
+  for(const length of ['Long','Short']){
+    const tie='Tie.'+length+'.'
+    checkChild('Belt',tie+'1')
+    checkChild(tie+'1',tie+'2')
+    checkChild(tie+'2',tie+'3')
   }
   assert.deepEqual(animations.map(a=>a.name).sort(),['S2 • At ease','S2 • Four-hand greeting'])
 })
