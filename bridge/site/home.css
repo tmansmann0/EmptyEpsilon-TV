@@ -186,6 +186,7 @@ h3 { font-size: clamp(1.7rem, 2.8vw, 3.2rem); display: flex; align-items: center
 .platform:last-child { padding-bottom: 0 }
 .platform > div { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between }
 .platform h3 { font-size: 1.55em; text-transform: none }
+.architectures { display: block; color: var(--mist); font: 500 max(.9rem, .83em)/1.4 var(--display) }
 .guide { font-size: max(.92rem, .84em) }
 .package, .checksum { display: flex; min-height: max(44px, 2.5em); align-items: center }
 .package {
@@ -228,7 +229,6 @@ dialog::backdrop { background: #01030ad9 }
 @media (min-width: 495px) {
   .platform { grid-template-columns: 1fr 2fr auto }
   .platform > div { display: block; grid-column: 1; grid-row: span 2; padding-top: .35em }
-  .platform:last-child > div { grid-row: span 1 }
 }
 @media (min-width: 700px) {
   .programmes, .briefing { grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: clamp(1.75rem, 3vw, 3.6rem) }
@@ -379,14 +379,18 @@ dialog::backdrop { background: #01030ad9 }
 .cast-call { display: grid; align-items: center; gap: 1.7rem }
 .cast-call h2 { margin-top: .22em }
 .cast-links { display: flex; flex-wrap: wrap; align-items: center; margin-top: 1.2em; gap: .3em 1.35em }
+.cast-kit { display: inline-flex; align-items: center; gap: .9em }
 .lineup { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.5% }
 .lineup figure {
   position: relative; overflow: hidden; aspect-ratio: .78;
   border-radius: .55em; background: linear-gradient(150deg,#57242a,#211524 65%,#0a0c14);
   margin: 0; isolation: isolate;
 }
-.lineup figure:nth-child(2) { background: linear-gradient(160deg,#664330,#251b22 65%,#0f0e16) }
-.lineup figure:last-child { background: linear-gradient(165deg,#143442,#0b171f 60%,#0d0f16) }
+.lineup a:nth-child(2) figure { background: linear-gradient(160deg,#664330,#251b22 65%,#0f0e16) }
+.lineup a:last-child figure { background: linear-gradient(165deg,#143442,#0b171f 60%,#0d0f16) }
+@media (hover: hover) {
+  .lineup a:hover figcaption { color: var(--gold) }
+}
 .lineup img {
   position: absolute; height: 188%; width: auto; max-width: none;
   top: 6%; left: 50%; transform: translateX(-25%); z-index: -1;
