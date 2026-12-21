@@ -1,10 +1,17 @@
 import * as T from 'three'
+import {shipDestroyed} from '../ship-loss.js'
 
 import { signalState, klaxonPeriod } from '../signal.js'
 
 export function powerState(game,time,reduced) {
   const p=game.player
   const signal=signalState(game,time,reduced)
+  if(shipDestroyed(game)) {
+    const age=Math.max(0,time-game.shipLoss.at)
+    const charge=reduced?0:Math.exp(-age*3.2)
+    return {...signal,alarm:.08+.73*charge,warp:false,bus:charge,alertColor:0xff3116,
+      lamps:{port:.33*charge,starboard:.39*charge,power:.53*charge,radio:0,alert:.42+charge}}
+  }
   const {bus,dip,side,flicker}=signal
   const red=game.alert==='red', yellow=game.alert==='yellow'
   const cycle=reduced ? .68 : .5+.5*Math.cos((time-(game.alertSince||0)-.58)*Math.PI*2/klaxonPeriod)

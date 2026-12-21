@@ -16,6 +16,7 @@ import {paintTactical} from './tactical.js'
 import {signalState,remoteImpact,reception} from '../signal.js'
 import {animatePortrait, releasePortrait} from '../portraits.js'
 import {tapScope} from './scope.js'
+import {bindScopeZoom,scaleScope} from './scope-zoom.js'
 
 const display = document.querySelector('#display')
 const sheet = document.querySelector('#sheet')
@@ -130,6 +131,7 @@ const api = connect({
 
 bindMainScreen(()=>state,api)
 bindRangeCommit(document)
+bindScopeZoom(display,ui,()=>state,render)
 bindManeuvers(action=>api.send(action))
 bindSensors(ui,()=>state,action=>api.send(action),render)
 const refreshSector = sectorController(sheet,api,notify)
@@ -522,7 +524,7 @@ async function perform({act, value, mode, at}) {
       ui.relay = ui.relay ? '' : state.game.hail?.id
       ui.place = ''
       break
-    case 'zoom': ui.zoom = Math.max(1, Math.min(8, ui.zoom * (value === 'in' ? 2 : .5))); break
+    case 'zoom': scaleScope(state.game,ui,state.me?.role,value==='in'?2:.5); break
     case 'strafe': return api.send({type: act, direction: Number(value)})
     case 'shield': case 'beam': return api.send({type:'frequency', system: act, value: Number(value)})
     case 'tune': return api.send({type:act, value:Number(value)})

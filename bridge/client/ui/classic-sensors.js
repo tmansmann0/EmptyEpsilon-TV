@@ -1,4 +1,5 @@
-import {bearing, canHail, distance, objects, radar, rangeLabel, scopeOrigin, selection, scienceRadarRange, scienceZoomLimit} from './scope.js'
+import {bearing, canHail, distance, objects, radar, rangeLabel, scopeOrigin, selection, scienceRadarRange} from './scope.js'
+import {scaleScope} from './scope-zoom.js'
 import {frequencyDamage} from '../classic-ballistics.js'
 import {clock, degrees, disabled, esc, meter, pct, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
@@ -59,11 +60,8 @@ export function bindSensors(ui, state, send, refresh) {
         key.closest('.classic-database').querySelector('[data-db-search]').value = ''
         break
       case 'center': ui.relayCenter = null; break
-      case 'relayZoom':
-        ui.relayZoom = Math.max(.25, Math.min(8,(ui.relayZoom || 1)*(value === 'in' ? 2 : .5)))
-        break
-      case 'scienceZoom':
-        ui.zoom=Math.max(1,Math.min(scienceZoomLimit(g,ui),(ui.zoom||1)*(value==='in'?2:.5)))
+      case 'relayZoom': case 'scienceZoom':
+        scaleScope(g,ui,sensor==='relayZoom'?'comms':'science',value==='in'?2:.5)
         break
       case 'sciencePage': case 'scienceDetails': case 'hackTarget': case 'hackSystem': case 'hackGame':
         ui[sensor] = value
@@ -108,6 +106,7 @@ export function bindSensors(ui, state, send, refresh) {
 
 function bindPan(ui, state, refresh) {
   let pan
+  document.addEventListener('scopepinch',()=>{pan=null})
   document.addEventListener('pointerdown', e => {
     const svg = e.target.closest?.('.classic-relay svg[data-scope]')
     if (!svg || ui.place || pan || e.button !== 0) return

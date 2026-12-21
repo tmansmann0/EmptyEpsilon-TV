@@ -1,8 +1,9 @@
 import {playerShips, stationActions, missionShortcut} from './mission-library.js'
 import {classicRoleAllowed} from '../classic-roles.js'
 import {brand, icon} from './icons.js'
-import {activeBulletin, control, esc, launchMenu, meter, mission, outcome, roster, stationPicker, stations} from './shared.js'
+import {activeBulletin, control, esc, launchMenu, meter, mission, outcome, lossNotice, roster, stationPicker, stations} from './shared.js'
 import {station} from './stations.js'
+import {shipDestroyed} from '../ship-loss.js'
 import {selfDestruct} from './classic-flight.js'
 import {displayShortcut} from './screens-ui.js'
 
@@ -82,7 +83,7 @@ function orders(s, ui) {
   const preview=unread && activeBulletin(g)?.text
   return `<footer class="orders">
     <button data-act="open" data-value="orders">
-      <b>${esc(g.alert)} alert</b>
+      <b>${shipDestroyed(g)?'Offline':esc(g.alert)+' alert'}</b>
       <span class="guidance">${esc(g.classicScriptPaused ? 'Mission paused' : preview || g.guidance?.[s.me.role] || g.objective)}</span>
       <strong aria-live="polite">${unread?'<small aria-label="New mission bulletin">New</small>':''}Orders ${icon('right')}</strong>
     </button>
@@ -97,11 +98,12 @@ export function phone(s, ui, api) {
   const me = s.me, role = me?.role || ui.role
   const playing = me && s.status === 'running'
   const layout = !me || s.status === 'lobby' ? 'dock boarding' : playing ? 'console' : 'dock'
-  return `<div class="phone ${layout}" data-role="${role}" data-key="${me ? role + s.status : 'join'}" data-alert="${s.game?.alert || 'green'}">
+  return `<div class="phone ${layout}" data-role="${role}" data-key="${me ? role + s.status : 'join'}" data-alert="${shipDestroyed(s.game)?'red':s.game?.alert || 'green'}">
     ${header(s, ui, playing)}
     <div class="spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     ${!me ? join(s, ui, api) : s.status === 'lobby' ? waiting(s) : playing && s.game.classicWaiting ? playerShips(s) : playing ? station(s, ui, api) : outcome(s)}
     ${playing ? orders(s, ui) : '<div class="dock-rail"><i></i><i></i><i></i></div>'}
+    ${playing && !s.game.classicWaiting ? lossNotice(s.game,s.settings.reduced):''}
     ${playing && s.game.classic ? selfDestruct(s.game, ui, role) : ''}
   </div>`
 }

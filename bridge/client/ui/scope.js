@@ -70,6 +70,16 @@ export function scienceZoomLimit(g,ui={}) {
   return Math.max(1,scienceRadarRange(g,ui)/Math.max(.1,g.player.classicShortRange??50))
 }
 
+// Both touch/scroll and the step keys operate in ship-centred scale units.
+// Relay owns its pan and scale. A linked science probe has a fixed footprint.
+export function scopeZoom(g, ui, role) {
+  const relay=g.classic && role==='comms'
+  const key=relay?'relayZoom':'zoom'
+  const min=relay ? .25 : 1
+  const max=g.classic && role==='science'?scienceZoomLimit(g,ui):8
+  return {key,min,max,value:Math.max(min,Math.min(max,ui[key]||1))}
+}
+
 function symbol(o) {
   if (o.classicScanLevel === 'none' && o.kind === 'ship') return '<circle r="3.2"/>'
   if (o.classicType === 'ScanProbe') return '<circle r="2"/><circle r="5" fill="none" stroke="currentColor"/>'
@@ -135,10 +145,9 @@ export function radar(g, wide = false, role = '', ui = {}) {
     ? (short ? p.classicShortRange ?? 50 : p.classicLongRange ?? 300)
     : Math.ceil(Math.max(36, ...list.map(o => distance(p, o))) / 9) * 10
   const relay = g.classic && role === 'comms'
-  const maxZoom=science ? scienceZoomLimit(g,ui) : 8
-  const zoom = relay ? ui.relayZoom || 1 : Math.min(maxZoom,ui.zoom || 1)
+  const {min:minZoom,max:maxZoom,value:zoom}=scopeZoom(g,ui,role)
   const radius = Math.max(g.classic ? .1 : 10, auto / zoom)
-  const scaleLabel = g.classic ? rangeLabel(g, radius) : radius + ' km'
+  const scaleLabel = g.classic ? rangeLabel(g, radius) : +radius.toFixed(1) + ' km'
   const scale = 100 / radius
   const pixel=g.classic?radarPixel():1
   const rings = list.filter(o => o.kind === 'probe' || o.classicType === 'ScanProbe').map(o =>
@@ -200,7 +209,7 @@ export function radar(g, wide = false, role = '', ui = {}) {
   const grid = g.classic && short && radius >= 20 && radius <= 100
     ? Array.from({length:Math.ceil(radius / 10) - 1}, (_, i) => `<circle r="${(i + 1) * 10 * scale}"/>`).join('')
     : '<circle r="75"/><circle r="50"/><circle r="25"/>'
-  const svg = `<svg class="radar" viewBox="${wide ? '-196 -119 392 238' : '-121 -118 242 236'}" role="img" aria-label="Tactical radar, north up. Outer ring ${scaleLabel}." data-range="${radius}" data-scope="${role}">
+  const svg = `<svg class="radar" viewBox="${wide ? '-196 -119 392 238' : '-121 -118 242 236'}" role="img" aria-label="Tactical radar, north up. Outer ring ${scaleLabel}.${wide?'':' Pinch, scroll or use the zoom buttons to change range.'}" data-range="${radius}" data-scope="${role}">
     <defs>
       <radialGradient id="scope-fill"><stop stop-color="#213b52"/><stop offset=".75" stop-color="#102234"/><stop offset="1" stop-color="#081321"/></radialGradient>
       <clipPath id="sensor"><circle r="100"/></clipPath>
@@ -225,7 +234,7 @@ export function radar(g, wide = false, role = '', ui = {}) {
     ${svg}
     <span class="scale">${scaleLabel}</span>
     <div class="zoom">
-      <button ${relay ? 'data-sensor="relayZoom"' : science ? 'data-sensor="scienceZoom"' : 'data-act="zoom"'} data-value="out" aria-label="Zoom out"${disabled(zoom <= (relay ? .25 : 1))}>−</button>
+      <button ${relay ? 'data-sensor="relayZoom"' : science ? 'data-sensor="scienceZoom"' : 'data-act="zoom"'} data-value="out" aria-label="Zoom out"${disabled(zoom <= minZoom)}>−</button>
       <button ${relay ? 'data-sensor="relayZoom"' : science ? 'data-sensor="scienceZoom"' : 'data-act="zoom"'} data-value="in" aria-label="Zoom in"${disabled(zoom >= maxZoom)}>+</button>
     </div>
   </div>`

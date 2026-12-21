@@ -1,3 +1,4 @@
+import {shipDestroyed} from './ship-loss.js'
 import {missionEffects} from './mission-effects.js'
 import {effectName} from './mission-audio.js'
 import {decodeResource} from './music.js'
@@ -132,9 +133,24 @@ export class FlightSound {
 
   update(state,duck) {
     const g = state.game
-    if (!g?.player || g.classicWaiting || state.status !== 'running' || state.replay?.hold ||
-        document.hidden || this.ctx.state !== 'running') return this.stop()
-    if (g.time < this.time || this.revision !== state.replay?.revision || this.ship !== g.player.id) this.stop()
+    if (!g?.player || state.replay?.hold || document.hidden || this.ctx.state !== 'running') return this.stop()
+    // The last hit often changes status before the normal event pass. Cut
+    // the engine and give this TV one low hull impact, even at mission end.
+    // Never replay that impact on reload, seek, or returning from mute.
+    if (shipDestroyed(g) && (state.status==='running' || state.status==='ended')) {
+      const {id,at}=g.shipLoss
+      if(this.terminal===id && this.revision===state.replay?.revision)return
+      const fresh=this.ship===g.player.id && this.revision===state.replay?.revision &&
+        at>=this.time && g.time-this.time<=1 && g.time-at<=.45
+      this.stop()
+      if (fresh) {
+        this.terminal=id
+        void this.play({name:'explosion',rate:.67,level:.37})
+      }
+      return
+    }
+    if (g.classicWaiting || state.status !== 'running') return this.stop()
+    if (this.terminal!=null || g.time < this.time || this.revision !== state.replay?.revision || this.ship !== g.player.id) this.stop()
     const p = g.player, countdown = p.classicSelfDestruct?.countdown > 0
     if (duck !== this.duck) {
       this.bus.gain.setTargetAtTime(duck ? .24 : 1,this.ctx.currentTime,.06)
@@ -169,7 +185,8 @@ export class FlightSound {
   }
 
   stop() {
-    if (this.time === undefined) return
+    if (this.time === undefined && this.terminal==null) return
+    this.terminal=undefined
     this.generation++
     this.time = undefined
     this.lastId = -Infinity

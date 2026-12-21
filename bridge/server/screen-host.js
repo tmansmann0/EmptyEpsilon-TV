@@ -57,7 +57,7 @@ export class ScreenHost extends ScreenRegistry {
     const source=status==='lobby'?null:room.engine?.state
     const observer=source?.classic?primaryClassicShip(room.engine):null
     const pilot=source?.classic?classicObserverView(room.engine):source?.player
-    const bridge=source?.classic?observer?classicBridge(room.engine,observer):{alert:'green'}:source
+    const bridge=source?.classic?observer?classicBridge(room.engine,observer):source.classicWreck??{alert:'green'}:source
     const canSee=source?.classic?classicVisibility(room.engine,pilot):null
     const game=visualGame(source,pilot,bridge,room.engine?.projectiles,canSee)
     const state={settings:{quality:settings.quality,reduced:settings.reduced},status,selected,game}

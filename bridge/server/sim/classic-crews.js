@@ -1,4 +1,5 @@
 import { classicAllowedRoles, classicRoleAllowed } from '../../client/classic-roles.js';
+import { updateLoss } from './ship-loss.js';
 import { appendShipLog } from './ship-log.js';
 export { classicAllowedRoles, classicRoleAllowed, classicNativePositionAllowed } from '../../client/classic-roles.js';
 
@@ -110,6 +111,7 @@ export function setClassicCrews(engine, assignments) {
     const role = old && (old.requestedRole ?? old.role) === seat.role ? old.role : seat.role;
     const assignment = { id: seat.id, role, requestedRole: seat.role, connected: seat.connected ?? old?.connected ?? true,
       shipId: old?.shipId ?? null, faction: old?.faction ?? null, waiting: old?.waiting ?? false };
+    if (old?.loss) assignment.loss = old.loss;
     if (Object.hasOwn(seat, 'shipId')) {
       const ship = classicPlayerShips(engine).find(candidate => candidate.id === seat.shipId);
       if (ship && classicRoleAllowed(ship, role)) Object.assign(assignment, { shipId: ship.id, faction: ship.faction, waiting: false });
@@ -183,7 +185,11 @@ export function transferClassicCrew(engine, fromId, toId, role = null) {
 // A ship may disappear while Lua is executing a respawn callback. Keep the
 // crew's faction reservation so a replacement can be assigned on creation.
 export function reconcileClassicCrews(engine) {
-  if (!classicMultiCrew(engine)) return;
+  if (!classicMultiCrew(engine)) {
+    const state = engine.state;
+    if (state.shipLoss?.relievedAt != null && !updateLoss(state.shipLoss, true, state.time)) delete state.shipLoss;
+    return;
+  }
   const ships = classicPlayerShips(engine);
   const living = new Map(ships.map(ship => [ship.id, ship]));
   for (const ship of ships) classicBridge(engine, ship);
@@ -205,5 +211,18 @@ export function reconcileClassicCrews(engine) {
   const selected = living.get(engine.state.classicPrimaryShip) ?? living.get(assignments.find(seat => seat.shipId)?.shipId) ?? ships[0];
   engine.state.classicPrimaryShip = selected?.id ?? null;
   engine.state.classicCrew = selected ? classicCrewRoles(engine, selected) : [];
-  if(selected)delete engine.state.classicObserverAnchor;
+  const state = engine.state;
+  for (const seat of assignments) if (seat.loss) {
+    const active = updateLoss(seat.loss, !!seat.shipId, state.time);
+    if (active) seat.loss = active;
+    else delete seat.loss;
+  }
+  if (selected) {
+    delete state.classicObserverAnchor;
+    if (state.classicWreck) {
+      state.classicHandover = updateLoss(state.classicWreck.shipLoss, true, state.time);
+      delete state.classicWreck;
+    }
+  }
+  if (state.classicHandover && !updateLoss(state.classicHandover, true, state.time)) delete state.classicHandover;
 }

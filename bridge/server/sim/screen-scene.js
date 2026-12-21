@@ -102,6 +102,8 @@ export function visualGame(game,p=game?.player,bridge=game,projectiles=game?.pro
     ...endpoint(p),...numbers(p,['heading','speed','throttle','impulse','hull','shields','energy','shieldChangedAt','shieldStrainAt','glassRepair']),
     warp:!!p.warp,shieldsUp:!!p.shieldsUp,systems
   },objects,events,damageZones,panelBanks}
+  // Receiver needs only the time of loss for the final fault animation.
+  if(bridge.shipLoss && !p.hull) visual.shipLoss=numbers(bridge.shipLoss,['id','at'])
   if(game.classic) {
     visual.classic=true
     if(skyboxes.has(game.skybox))visual.skybox=game.skybox

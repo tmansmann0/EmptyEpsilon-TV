@@ -24,7 +24,7 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 
 ## Install a local host
 
-[Download version 0.3.3 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.3) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.4 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.4) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
@@ -84,7 +84,7 @@ From Comms, answer a hail and put it on screen to see the caller. The three lead
 
 ![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
 
-The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers seven species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.3/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
+The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers seven species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.4/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
 
 Use **Admin → NPC editor** during a mission to design a supporting officer, audition a voice or load a character file. On an installed host, open **Saved sessions** to review the log, replay a call or continue from an earlier decision without changing the original.
 

@@ -1,3 +1,4 @@
+import {lossClock} from '../ship-loss.js'
 import { driveEffects } from './drive-effects.js'
 import { projectionKey, projectorPowered } from './projection.js'
 import * as T from 'three'
@@ -37,6 +38,7 @@ export async function createView(canvas) {
   const camera=new T.PerspectiveCamera(50,1,.1,700)
   const sector=exterior(scene,camera)
   const surround=viewscreen()
+  const finishLoss=lossClock()
   const budget=resolutionBudget()
   const hero=createModel('epsilon')
   const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(vec(-1,.6,-1.02),vec(),vec(0,1,0))).invert()
@@ -165,7 +167,8 @@ export async function createView(canvas) {
       if (game?.classic && !low && !reduce) driver.drive?.draw(game.player,time)
       if(game && !still)stats.drawn(performance.now())
       lastDraw=ms
-      if (surround(canvas,game,settings,ms,time,reduce,budget.width(),projection,still)) settle=ms+130
+      const tail=finishLoss(state,dt,reduce)
+      if (surround(canvas,game,settings,ms,time+tail,reduce,budget.width(),projection,still) || tail>0 && tail<4) settle=ms+130
     } catch (error) {
       console.warn('Graphics backend failed',error)
       if (canvas.dataset.backend.startsWith('webgpu')) {

@@ -19,9 +19,15 @@ Tap the station name to see the current ship and its drive type in a Lua mission
 | **Warp** | Tap a factor. The ship slows to zero impulse before charging. The large number is the actual factor and the arrow points to the requested one. Tap **Off** to return to your throttle setting. |
 | **Impulse only** | Use the throttle and steer with the course slider or by tapping the radar. |
 
+Spread two fingers over a station radar to zoom in. Pinch to zoom out. With a mouse, point at the radar and scroll up or down. The **+** and **−** buttons still double or halve the scale. Each station changes its own view. One finger still steers at Helm or pans the Comms chart. Science zooms from long range to short range, and a linked probe has a fixed range.
+
 **All stop** clears automatic navigation, throttle and warp. Cancel a running jump using **Abort**. During automatic navigation the ship can hold warp while it turns, avoids an obstruction or arrives near its destination. Set the course or throttle manually to take over.
 
 In *Ghost from the Past*, the Atlantis has jump only. The Maverick carries warp. For a different loadout in a Lua mission, open **Host rules → Player ship drives** before launch. **Ship default** respects each template. An override applies to player templates, including later spawns, and can change the timing or difficulty of a mission. A subsequent scripted refit still applies.
+
+## Losing a ship
+
+**Ship destroyed** identifies the ship and the mission time of the loss. The TV keeps its last viewpoint and the damage to the windows and panels. If the scenario continues, use the same ship selection or launch controls as before. A scripted transfer can also put you aboard another ship immediately. **Now aboard** confirms the change. From that moment the displays show the new ship's condition.
 
 ## Screens and projectors
 

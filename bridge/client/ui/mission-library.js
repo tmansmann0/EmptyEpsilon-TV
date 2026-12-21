@@ -2,7 +2,7 @@ import { driveName, missionRules } from '../classic-rules.js'
 import { missionControls } from '../classic-roles.js'
 import { classicMissions, exampleMissions } from '../classic-missions.js'
 import { battlefieldFleet } from '../battlefield.js'
-import { activeBulletin, esc, mission, missionClock, disabled, stations } from './shared.js'
+import { activeBulletin, esc, mission, missionClock, lossNotice, disabled, stations } from './shared.js'
 import { icon } from './icons.js'
 
 export function canImport(s) {
@@ -195,7 +195,7 @@ export function playerShips(s) {
   const ships=game.classicPlayerShips
   if(!game.classicWaiting && ships.length===1)return `<section class="boarding-list"><h3>${esc(ships[0].name)}</h3><small>${shipLabel(ships[0])}</small></section>`
   const launch=!ships.length && s.me?.admin && game.classicSpawnable?.find(ship=>ship.id==='Atlantis')
-  return `<section class="boarding-list"><h3>${game.classicWaiting?'Choose a ship':'Player ships'}</h3>
+  return `<section class="boarding-list${game.classicWaiting&&game.shipLoss?' awaiting-ship':''}">${game.classicWaiting?lossNotice(game,s.settings.reduced):''}<h3>${game.classicWaiting?'Choose a ship':'Player ships'}</h3>
     ${ships.map(ship=>{
       const members=s.crew.filter(c=>c.shipId===ship.id&&c.connected!==false).length
       const allowed=ship.allowedRoles

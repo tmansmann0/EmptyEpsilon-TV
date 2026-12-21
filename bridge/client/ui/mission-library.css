@@ -144,3 +144,19 @@
 @media (max-width: 355px) {
   .waiting :is(.paired-entry,.mission-entry) { font-size: 16px; gap: .28em }
 }
+
+@media (min-aspect-ratio: 6/5) and (max-height: 620px) {
+  .phone > .boarding-list.awaiting-ship {
+    display: grid; grid-template-columns: minmax(0,.78fr) minmax(0,1.3fr);
+    grid-template-rows: auto auto auto; column-gap: var(--space); align-content: center;
+    align-content: safe center; padding-bottom: 0;
+  }
+  .phone > .awaiting-ship .lost-ship {
+    grid-column: 1; grid-row: 1/4; display: grid; place-items: center; min-width: 0;
+    font-size: min(3.84vw, 9.6vh); margin: 0; padding-inline: .2em;
+  }
+  .phone > .awaiting-ship > :not(.lost-ship) { grid-column: 2 }
+  .phone > .awaiting-ship h3 { margin: 0 }
+  .phone > .awaiting-ship .menu { margin: 0; display: flex; gap: 5px }
+  .phone > .awaiting-ship .menu .btn { flex: 1; font-size: clamp(15px,2.2vw,19px); padding-inline: .36em; min-width: 0 }
+}

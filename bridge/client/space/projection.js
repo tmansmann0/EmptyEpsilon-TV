@@ -1,3 +1,4 @@
+import {shipDestroyed} from '../ship-loss.js'
 import { flightCameraMode, radarView } from '../main-screen.js'
 
 // The bow is a physical window. Only the image floating inside it needs
@@ -5,7 +6,7 @@ import { flightCameraMode, radarView } from '../main-screen.js'
 // so that restoring power reacquires the feed.
 export function projectorPowered(game) {
   const sensors=game?.player?.systems?.sensors
-  return !!game && (game.player?.energy??100)>0 && (sensors?.power??100)>0 && (sensors?.health??100)>0
+  return !!game && !shipDestroyed(game) && (game.player?.energy??100)>0 && (sensors?.power??100)>0 && (sensors?.health??100)>0
 }
 
 export function projectionKey(game,settings) {

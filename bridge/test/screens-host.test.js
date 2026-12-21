@@ -279,6 +279,11 @@ test('classic auxiliary displays follow the TV primary ship and receive only nat
   assert.equal(screen.visual.game.player.heading,95)
   assert.equal(screen.visual.game.player.hull,0)
   assert.ok(screen.visual.game.events.some(event=>event.type==='destroy'&&event.to.id==='rival'))
+  const wreck=room.engine.state.classicWreck
+  assert.deepEqual(screen.visual.game.shipLoss,{id:wreck.shipLoss.id,at:wreck.shipLoss.at})
+  assert.equal(screen.visual.game.damageZones.port1.damage,15)
+  assert.ok(Object.values(screen.visual.game.panelBanks).some(bank=>bank.trips.length===3))
+  assert.ok(!JSON.stringify(screen.packets).includes(secret))
 })
 
 test('saved screen names, calibration and revoked credentials survive a fresh room; display tests expire',async t=>{

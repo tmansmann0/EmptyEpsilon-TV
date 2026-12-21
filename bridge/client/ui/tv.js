@@ -1,7 +1,7 @@
 import {chartRange, flightCameraMode, keyView, radarView, screenNames} from '../main-screen.js'
 import {projectionKey, projectorPowered} from '../space/projection.js'
 import {brand, icon} from './icons.js'
-import {activeBulletin, camera, control, esc, joinCard, mission, outcome, roles, stations} from './shared.js'
+import {activeBulletin, camera, control, esc, joinCard, mission, outcome, lossNotice, roles, stations} from './shared.js'
 
 function crewStrip(s) {
   const slots = roles.map(role => {
@@ -42,6 +42,7 @@ function lobby(s, ui) {
 export function tv(s, ui) {
   if (!s.game || s.status === 'lobby') return lobby(s, ui)
   const g = s.game
+  const lost = g.shipLoss && g.shipLoss.relievedAt==null
   const powered = projectorPowered(g)
   const hail = g.hail?.onScreen && g.hail
   const countdown = g.player?.classicSelfDestruct?.countdown
@@ -54,12 +55,13 @@ export function tv(s, ui) {
   const notice = g.classicScriptPaused ? 'Mission paused' : countdown > 0 ? 'Self-destruct in '+Math.ceil(countdown)+' s' :
     message ? message.text : lines.join('\n')
   const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
-  return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}" data-signal="${powered?'on':'off'}">
+  return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}" data-lost="${!!lost}" data-signal="${powered?'on':'off'}">
     ${hail ? `<section class="channel">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
       radarView(g.view) ? `<canvas id="tactical-feed" role="img" aria-label="${screenNames[g.view]} radar, north up"></canvas>` :
       s.settings.flightHud && powered ? inset(g,!!projectionKey(g,s.settings)) : ''}
-    ${notice && !paused ? `<div class="flight-notice" role="status">${esc(notice)}</div>` : ''}
-    ${banner && !paused ? `<div class="flight-banner" data-still="${!!s.settings.reduced}">
+    ${!paused?lossNotice(g,s.settings.reduced):''}
+    ${notice && !lost && !paused ? `<div class="flight-notice" role="status">${esc(notice)}</div>` : ''}
+    ${banner && !lost && !paused ? `<div class="flight-banner" data-still="${!!s.settings.reduced}">
       <span style="animation-duration:${12+banner.length*.14}s">${esc(banner)}</span></div>` : ''}
     ${paused ? `<div class="interrupt">${tvControls(ui, true)}${outcome(s)}</div>` : ''}
   </div>`

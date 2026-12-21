@@ -3,6 +3,7 @@ import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
 import { missionControls } from '../client/classic-roles.js';
 import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
 import { applyClassicDamage, destroyedReputation } from './sim/classic-damage.js';
+import { recordShipLoss, updateLoss } from './sim/ship-loss.js';
 import { flightState } from './sim/observations.js';
 import { appendShipLog, newHailLines, shipLogPage, trimLogSnapshot } from './sim/ship-log.js';
 import { markHull, mendHull, standardGlassRepair } from '../client/damage-zones.js';
@@ -327,12 +328,14 @@ export class Engine {
     const old = this.state.player;
     const index = this.state.objects.indexOf(target);
     if (index < 0) return false;
-    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view', 'camera'];
+    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view', 'camera', 'damageZones', 'panelBanks'];
     old.classicStationState = Object.fromEntries(stationFields.map(key => [key, this.state[key]]));
     const incoming = target.classicStationState ?? {
       target: null, scan: null, hail: null, waypoints: [], probes: [], alert: 'green', view: 'front',
     };
     for (const key of stationFields) this.state[key] = incoming[key];
+    this.state.damageZones ??= {};
+    if (this.state.shipLoss) this.state.shipLoss = updateLoss(this.state.shipLoss, true, this.state.time);
     delete target.classicStationState;
     const runtime = this.npcs.get(targetId);
     this.npcs.set(targetId, { cooldown: 0, lastHit: this.lastPlayerHit, maxShields: 100 });
@@ -582,7 +585,7 @@ export class Engine {
 
     this.scenario.onDamage?.(this, id, amount, fromId, weapon, totals);
     if (target.hull > 0 || this.getObject(id) !== target) return hullDamage;
-    this.finishDestruction(target,source,destination,fromId,weapon,playerHit);
+    this.finishDestruction(target,source,destination,fromId,weapon,playerHit,hullDamage>0);
     return hullDamage;
   }
 
@@ -599,12 +602,13 @@ export class Engine {
     return true;
   }
 
-  finishDestruction(target,source,destination,fromId,weapon,playerHit) {
+  finishDestruction(target,source,destination,fromId,weapon,playerHit,marked=false) {
     const {id}=target;
-    if(playerHit)rememberClassicObserver(this,target);
+    const observing = playerHit && rememberClassicObserver(this,target);
     if (this.state.classic) destroyedReputation(this,target,fromId);
-    this.emit('destroy', source, destination, { weapon });
+    const destruction = this.emit('destroy', source, destination, { weapon });
     if (playerHit) {
+      recordShipLoss(this,target,classicBridge(this,target),destruction,observing,marked);
       this.scenario.onDestroy?.(this, id, target, fromId);
       if (classicMultiCrew(this)) {
         // A script can spawn a replacement immediately or on a later update.

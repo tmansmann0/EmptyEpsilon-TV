@@ -205,3 +205,61 @@ body:has(#sheet[open]) { overflow: hidden }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important }
 }
+
+/* Match the ship's casualty report across the glass and crew consoles.
+   The centre stays legible against either a dark sky or a sunlit planet. */
+.lost-ship {
+  --rescue: #ffa082;
+  color: #fff2df; text-align: center; text-transform: uppercase; pointer-events: none;
+  font: 700 clamp(27px, 6.8vw, 46px)/.98 var(--display);
+}
+.loss-report {
+  display: inline-grid; min-width: 0; max-width: 100%;
+  padding-block: .2em; gap: .18em;
+}
+.loss-report > div {
+  display: flex; align-items: center; gap: .7em; color: var(--rescue);
+  white-space: nowrap; letter-spacing: .1em; font: 600 max(13px, .35em)/1 var(--display);
+}
+.loss-report > div::before, .loss-report > div::after {
+  content: ''; width: 1.35em; height: .64em; background: currentColor;
+  clip-path: polygon(15% 0, 100% 0, 85% 100%, 0 100%);
+}
+.loss-report > div > span { margin-right: auto }
+.loss-report strong { letter-spacing: .035em; font-weight: 700 }
+.loss-report b {
+  color: #fbd4bf; letter-spacing: .13em; font: 600 max(14px, .43em)/1.14 var(--display);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.tv-game .lost-ship { font-size: clamp(32px,min(5.3vw,10vh),220px) }
+.tv-game > .lost-ship {
+  position: absolute; inset: 0; display: grid; justify-items: center; align-content: center;
+  z-index: 1; padding-bottom: 6vh;
+  background: radial-gradient(ellipse at 50% 47%, #070307ef 0%, #130710b8 26%, #19020b18 58%, #22030666);
+}
+.tv-game .loss-report { max-width: 70vw; text-shadow: 0 .03em .24em #000 }
+.tv-game[data-lost=true] .interrupt {
+  backdrop-filter: none; background: radial-gradient(ellipse, #050409ef 6%, #100408a8 42%, #26030a22);
+}
+.outcome.casualty { gap: clamp(7px,1.5vh,16px); text-align: center; margin-top: 0 }
+.outcome.casualty .overline { color: #ffb398 }
+.phone .boarding-list .lost-ship {
+  flex: none; background: linear-gradient(100deg, #47151d, #230d16); border-inline: 4px solid #e87966;
+  padding: .26em .42em; border-radius: 3px; margin: 0 0 6px;
+}
+.transfer-notice {
+  position: absolute; z-index: 3; bottom: 14%; left: 50%; transform: translateX(-50%);
+  pointer-events: none; text-align: center; text-transform: uppercase;
+  padding: .42em 1em; line-height: 1.1; font: 600 clamp(16px,2.7vh,60px)/1.14 var(--display);
+  background: #200a10ec; border-inline: .17em solid #e66c57;
+}
+.transfer-notice b { color: #ffab8e; margin-right: .5em }
+.phone .transfer-notice { width: max-content; max-width: 86vw; bottom: 15%; font-size: 16px }
+.transfer-notice :is(b,span) { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+@media (prefers-reduced-motion: no-preference) {
+  .tv-game > .lost-ship[data-still=false] .loss-report { animation: loss 460ms ease-out }
+}
+@keyframes loss {
+  from { opacity: 0; transform: scale(.91) }
+  to { opacity: 1; transform: none }
+}

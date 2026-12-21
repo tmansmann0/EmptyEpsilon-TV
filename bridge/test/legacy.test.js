@@ -183,6 +183,13 @@ test('scripted respawn callback transfers crew before the destroyed ship is remo
   assert.equal(engine.state.outcome,null);
   assert.equal(engine.state.player.name,'Replacement');
   assert.equal(engine.state.objects.some(o=>o.name==='Lost'),false);
+  const live=engine.snapshot();
+  assert.equal(live.shipLoss.name,'Lost');
+  assert.equal(live.shipLoss.relievedAt,live.time);
+  assert.deepEqual(live.damageZones,{});
+  assert.equal(live.panelBanks,undefined);
+  engine.tick(6.1);
+  assert.equal(engine.snapshot().shipLoss,undefined);
 });
 
 

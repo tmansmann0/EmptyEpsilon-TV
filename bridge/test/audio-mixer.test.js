@@ -206,3 +206,33 @@ test('story ships use actual impulse, engine power, shield changes and modern to
   configureAudio(mix,{volume:138,musicVolume:-4,effectsVolume:81.5,missionVolume:NaN})
   assert.deepEqual(mix,{volume:100,musicVolume:0,effectsVolume:82,missionVolume:100})
 })
+
+test('terminal hull impact sounds once on the TV without replay after reconnect, mute or seek',async t=>{
+  const {ctx,starts,state}=harness(t)
+  const flight=new FlightSound(ctx,ctx.createGain())
+  const g=state.game
+  flight.update(state,false)
+  g.shipLoss={id:11,at:.15}
+  g.time=.15
+  g.classicWaiting=true
+  state.status='ended'
+  for(let i=0;i<4;i++)flight.update(state,false)
+  await delay()
+  assert.deepEqual(starts.map(source=>source.buffer.name),['sfx/explosion.wav'])
+  assert.ok(starts[0].playbackRate.value<1)
+  flight.stop()
+  assert.ok(starts[0].stopped)
+  flight.update(state,false)
+  new FlightSound(ctx,ctx.createGain()).update(state,false)
+  state.status='running'
+  g.classicWaiting=false
+  delete g.shipLoss
+  g.time=1
+  flight.update(state,false)
+  state.replay={revision:1}
+  g.shipLoss={id:21,at:1.1}
+  g.time=1.1
+  flight.update(state,false)
+  await delay()
+  assert.equal(starts.length,1)
+})

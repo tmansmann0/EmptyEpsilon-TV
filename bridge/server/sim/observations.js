@@ -125,7 +125,7 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
   })
   const classicDBChanges=engine.story.legacy?.database??{}
   const classicSpawnable=engine.scenario.spawnableTemplates?.(engine).map(({id,label,drives})=>({id,label,drives}))??[]
-  const {classicCrews,classicCrew,classicObserverAnchor,classicNextScenario,classicScriptShutdown,...common}=state
+  const {classicCrews,classicCrew,classicObserverAnchor,classicWreck,classicHandover,classicNextScenario,classicScriptShutdown,...common}=state
   const view={...common,...(multi?bridge:{}),player,objects,legacyScenery,classicDBChanges,classicSpawnable,projectiles}
   if(multi) {
     // Older archives may carry a stale copy in the primary bridge.
@@ -139,7 +139,10 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
       ...(Array.isArray(o.classicAllowedPositions)&&{allowedRoles:classicAllowedRoles(o)}),
     }))
     view.classicControls=(state.classicControls??[]).filter(c=>c.entity===ship.id).map(c=>({...c,entity:'player'}))
-    if (!observer) view.classicWaiting=true
+    if (!observer) {
+      view.classicWaiting=true
+      if (classicWreck) Object.assign(view,classicWreck)
+    } else if (!shipId && classicHandover) view.shipLoss=classicHandover
     if (state.outcome && state.classicWinningFaction) {
       const success=state.classicWinningFaction===ship.faction||relation(state.classicWinningFaction)==='ally'
       view.outcome={...state.outcome,success,title:success?'Mission complete':'Mission failed'}
@@ -266,12 +269,15 @@ export function syncCrews(engine,crew) {
   engine.setClassicCrews(crew.map(({id,role,connected})=>({id,role,connected})))
   for (const seat of crew) {
     seat.shipId=engine.classicCrewShip(seat.id)
-    seat.role=engine.classicCrewSeat(seat.id)?.role??seat.role
+    const assignment=engine.classicCrewSeat(seat.id)
+    seat.role=assignment?.role??seat.role
+    if(assignment?.loss) seat.lossId=assignment.loss.id
+    else delete seat.lossId
   }
 }
 
 export function streamId(seat) {
-  return (seat.shipId??'unassigned')+(seat.admin?'/admin':'')
+  return (seat.shipId??'unassigned')+(seat.admin?'/admin':'')+(seat.lossId?'/loss/'+seat.lossId:'')
 }
 
 // Generate at most one radar projection per occupied ship and tick. Only the
@@ -289,7 +295,16 @@ export function stationViews(engine,crew,game,options) {
         seat.shipId===game.player.id ? game : engine.snapshot(seat.shipId,true,true),engine,options)
       cache.set(seat.shipId,view)
     }
-    const view=cache.get(seat.shipId)
+    // An unassigned seat can belong to a different ship or be joining
+    // for the first time. Never give it another crew's casualty report.
+    const base=cache.get(seat.shipId)
+    const loss=seat.lossId && engine.classicCrewSeat(seat.id)?.loss
+    let view=base
+    if(loss || base.shipLoss) {
+      view={...base}
+      if(loss)view.shipLoss=loss
+      else delete view.shipLoss
+    }
     if(seat.admin)views[key]=view
     else {
       const {classicGM,classicMap,classicSpawnable,classicCallbackErrors,classicScriptLog,...shared}=view

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine } from '../server/engine.js';
+import { visualGame } from '../server/sim/screen-scene.js';
 import { classicAllowedRoles, classicBridge, classicCrewRoles, classicNativePositionAllowed, classicObserverAnchor, classicObserverView, classicPlayerShips } from '../server/sim/classic-crews.js';
 import { configureClassicSystems } from '../server/sim/classic-systems.js';
 import { classicScanState, classicVisibility } from '../server/sim/classic-science.js';
@@ -279,6 +280,9 @@ test('classic station views isolate the destroyed crew while a rival continues, 
   const redWaiting=waiting[streamId(crew[0])];
   assert.equal(redWaiting.classicWaiting,true);
   assert.equal(redWaiting.player.id,null);
+  assert.equal(redWaiting.shipLoss.name,'Red ship');
+  assert.equal(redWaiting.shipLoss.relievedAt,undefined);
+  assert.equal(waiting[streamId(crew[1])].shipLoss,undefined);
   assert.ok(!JSON.stringify(redWaiting).includes(secret));
   assert.equal(waiting[streamId(crew[1])].player.id,'blue');
   player(e,'red-respawn','Red',20,90);
@@ -287,6 +291,9 @@ test('classic station views isolate the destroyed crew while a rival continues, 
   assert.equal(crew[0].shipId,'red-respawn');
   const respawn=stationViews(e,crew,e.snapshot());
   assert.equal(respawn[streamId(crew[0])].player.id,'red-respawn');
+  assert.equal(respawn[streamId(crew[0])].shipLoss.name,'Red ship');
+  assert.ok(respawn[streamId(crew[0])].shipLoss.relievedAt!=null);
+  assert.equal(respawn[streamId(crew[1])].shipLoss,undefined);
   assert.ok(!JSON.stringify(respawn[streamId(crew[0])]).includes(secret));
   assert.equal(respawn[streamId(crew[1])].player.id,'blue');
 });
@@ -373,6 +380,10 @@ test('the last replacement ship leaves a camera anchor until another live bridge
   assert.equal(offline.id,'blue');
   assert.equal(offline.x,420);
   assert.equal(offline.hull,0);
+  const lost=e.snapshot();
+  assert.equal(lost.shipLoss.weapon,'gravity');
+  assert.equal(Object.keys(lost.damageZones).length,1);
+  assert.ok(Object.values(lost.panelBanks).some(bank=>bank.trips.length===3));
   assert.deepEqual(classicPlayerShips(e),[]);
 
   const restored=new Engine(e.scenario,{restoring:true});
@@ -385,4 +396,66 @@ test('the last replacement ship leaves a camera anchor until another live bridge
   assert.equal(classicObserverView(e),next);
   assert.equal(classicObserverAnchor(e),null);
   assert.equal(e.state.classicObserverAnchor,undefined);
+});
+
+test('a removed replacement preserves exact fractures for the TV and paired screens until the next ship', () => {
+  const e=testWorld();
+  const crew=[seat('pilot','helm','blue')];
+  e.setClassicCrews(crew);
+  e.destroyClassicEntity('player');
+  e.tick(.4);
+  const hit=(x,amount)=>e.damage('blue',amount,'environment','torpedo',{id:'environment',x,y:0});
+  hit(484,22);
+  const before=structuredClone(bridge(e,'blue').damageZones.starboard2);
+  assert.ok(before.damage>0);
+  e.tick(.3);
+  hit(516,100000);
+  assert.equal(e.getObject('blue'),undefined);
+  assert.equal(e.state.outcome,null);
+  syncCrews(e,crew);
+  const dead=e.snapshot();
+  assert.equal(dead.classicWaiting,true);
+  assert.equal(dead.shipLoss.name,'Blue ship');
+  assert.equal(dead.shipLoss.at,dead.time);
+  assert.deepEqual(dead.damageZones.starboard2,before);
+  assert.ok(dead.damageZones.port2.damage>0);
+  assert.equal(dead.panelBanks.port.trips.length,3);
+  assert.equal(dead.classicWreck,undefined);
+  const receiver=visualGame(dead);
+  assert.deepEqual(receiver.shipLoss,{id:dead.shipLoss.id,at:dead.time});
+  assert.deepEqual(receiver.damageZones,dead.damageZones);
+  assert.deepEqual(receiver.panelBanks,dead.panelBanks);
+  const restored=new Engine(e.scenario,{restoring:true});
+  restored.state=structuredClone(e.state);
+  assert.deepEqual(restored.snapshot().damageZones,dead.damageZones);
+  assert.deepEqual(restored.snapshot().panelBanks,dead.panelBanks);
+
+  crew[0].connected=false;
+  crew.push({id:'new',role:'helm'});
+  syncCrews(e,crew);
+  e.tick(10);
+  crew[0].connected=true;
+  syncCrews(e,crew);
+  const waiting=stationViews(e,crew,e.snapshot());
+  assert.notEqual(streamId(crew[0]),streamId(crew[1]));
+  assert.deepEqual(waiting[streamId(crew[0])].shipLoss,dead.shipLoss);
+  assert.equal(waiting[streamId(crew[1])].shipLoss,undefined);
+  assert.deepEqual(e.snapshot().panelBanks,dead.panelBanks);
+  assert.deepEqual(e.snapshot().damageZones,dead.damageZones);
+
+  player(e,'launched','Blue',500,0);
+  e.tick(.1);
+  syncCrews(e,crew);
+  const live=e.snapshot();
+  assert.equal(live.player.id,'launched');
+  assert.ok(live.shipLoss.relievedAt>dead.shipLoss.at);
+  assert.equal(live.classicWaiting,undefined);
+  assert.equal(e.state.classicWreck,undefined);
+  assert.deepEqual(visualGame(live).panelBanks,{});
+  assert.deepEqual(visualGame(live).damageZones,{});
+  assert.equal(visualGame(live).shipLoss,undefined);
+  e.tick(6.1);
+  syncCrews(e,crew);
+  assert.equal(e.snapshot().shipLoss,undefined);
+  assert.equal(crew[0].lossId,undefined);
 });

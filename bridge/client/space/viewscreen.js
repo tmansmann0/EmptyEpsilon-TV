@@ -1,3 +1,5 @@
+import { shipDestroyed } from '../ship-loss.js'
+import { forwardBreak } from './forward-break.js'
 import { radarView } from '../main-screen.js'
 import { projectionDrive, projectionRect } from './projection.js'
 import { projectedCamera } from './projected-camera.js'
@@ -100,6 +102,7 @@ function createStage() {
   const lights=practicals(scene,desk)
   const tube=createTube(renderer)
   const shield=createShield()
+  const glass=forwardBreak(scene)
   scene.add(tube.mesh,shield.mesh)
   // Compile the phosphor pass off the first camera switch. Its quad is
   // normally invisible until the first line has already started opening.
@@ -108,6 +111,7 @@ function createStage() {
   function reset() {
     if (usingEye) eye.reset()
     usingEye=false
+    glass.clear()
     node.hidden=true
     document.body.classList.remove('tv-feed-ready')
     node.dataset.projection='window'
@@ -151,6 +155,7 @@ function createStage() {
     }
     const source=tube.update(game,signal,time,reduced,frame,w,h,projection,rect,picture)
     shield.update(renderer,cue,time,frame)
+    glass.update(game,time,h,reduced)
     wall.visible=desk.visible=frame
     if (frame) feed.sample(source && projection.phase>.42 ? source : canvas,game,ms,low)
     feed.brightness.value=view ? .65+.35*signal.brightness**1.8 : 1
@@ -184,7 +189,7 @@ export function viewscreen() {
     const projection=drive.step(channel,ms,reduced)
     const cue=shieldCue(game,time,reduced,0)
     capture(true)
-    if (!settings.frame && !projection.id && !cue) {
+    if (!settings.frame && !projection.id && !cue && !shipDestroyed(game)) {
       if (stage && !stage.node.hidden) stage.reset()
       return false
     }

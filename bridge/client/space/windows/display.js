@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lossClock} from '../../ship-loss.js'
 import {screenLayout,screenCamera} from '../../screens.js'
 import {exterior} from '../exterior.js'
 import {changedObserver} from '../flight.js'
@@ -142,6 +143,7 @@ export function createWindowRenderer(canvas,wake) {
   const light=windowLight()
   let testClock=calibrationClock(),playhead=calibrationPlayhead(),layer=calibrationLayer()
   const launch=launchBlend()
+  const finishLoss=lossClock()
   let stage,retired,signature,view,lastScene,lastGame,lastPlayer,lastTime=-Infinity,lowDetail=false
   function clear() {
     launch.clear()
@@ -187,7 +189,8 @@ export function createWindowRenderer(canvas,wake) {
     const sceneKey=[state.selected,!!state.game,state.game?.player?.id,state.replay?.revision].join('/')
     const game=layer(displayGame(state,playhead(screen.test,age,dt)),dt,reduced)
     const testing=game!==outside
-    const time=testing?game.time:flightTime
+    const tail=finishLoss(state,dt,reduced)
+    const time=testing?game.time:flightTime+tail
     const clock=testClock(testing,game,dt,reduced,time)
     if(screen.test==='damage' && !reduced && !shieldReady){
       shield.prepare(renderer)
@@ -235,7 +238,7 @@ export function createWindowRenderer(canvas,wake) {
       retired.dispose()
       retired=null
     }
-    return launching || clock?.coasting
+    return launching || clock?.coasting || tail>0 && tail<4
   }
   return {configure,draw,clear}
 }

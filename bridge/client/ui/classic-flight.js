@@ -217,6 +217,7 @@ export function bindManeuvers(send) {
   }
   const release = id => { if (held.delete(id)) update() }
   let drag
+  document.addEventListener('scopepinch',()=>{drag=undefined})
   function reset() {
     drag = undefined
     if (held.size) { held.clear(); update() }
@@ -233,13 +234,14 @@ export function bindManeuvers(send) {
     const svg = event.target.closest?.('.classic-helm svg[data-scope]')
     if (!svg) return
     svg.setPointerCapture(event.pointerId)
-    drag = {svg, id:event.pointerId, x:event.clientX, y:event.clientY, last:0}
+    drag = {svg, id:event.pointerId, x:event.clientX, y:event.clientY, last:0,
+      ready:event.timeStamp+(event.pointerType==='touch'?85:0)}
   })
   function steer(event, finish) {
     if (drag?.id !== event.pointerId) return
     const {svg, x, y, last} = drag
     if (!last && Math.hypot(event.clientX - x, event.clientY - y) < 5) return
-    if (!finish && event.timeStamp - last < 65) return
+    if (!finish && (event.timeStamp<drag.ready || event.timeStamp - last < 65)) return
     const box = svg.getBoundingClientRect()
     const angle = Math.atan2(event.clientX - box.x - box.width / 2, box.y + box.height / 2 - event.clientY)
     send({type:'course', heading:Math.round(angle * 180 / Math.PI + 360) % 360})

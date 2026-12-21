@@ -82,4 +82,6 @@ Choose **Refit covers** to have the lids close and fade to a faint seam after re
 
 In a mission, hull repairs from docking or a GM restore the bays as structural damage falls. Repairing an unrelated subsystem leaves them alone. A new break gets a random pattern, shared by receivers and saved for replays. Further hits extend it. Epsilon draws in about 10% of the outer cracks on full hull repair. Repeated repairs at full health leave the remaining break intact.
 
+When the ship is destroyed, the damaged glass and opened panels stay visible while the crew waits for another ship. A reconnected display recovers the same cracks. On respawn or transfer the windows follow the ship now on the TV, including any damage it already has. A ship that has yet to launch starts in empty space.
+
 Scenario authors can set `glassRepair` on the scenario or `engine.state.player.glassRepair` on the ship during setup. Use `0` for permanent fractures, `0.1` for Epsilon’s default or `1` for fully regenerating laminate. **Effects → Preview self-healing glass** demonstrates the full repair on one screen without changing the live ship. The calibration pattern is repeatable for comparing settings.

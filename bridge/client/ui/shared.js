@@ -103,10 +103,30 @@ export function camera(hail, label = true) {
   </div>`
 }
 
+// A vacant starting bridge is normal. Only an authoritative loss event
+// indicates destruction. A replacement may arrive in that very same tick.
+export function lossNotice(g, reduced=false) {
+  const loss=g?.shipLoss
+  if(!loss)return ''
+  const relieved=loss.relievedAt!=null
+  const name=esc(loss.name)
+  const time=missionClock(loss.at)
+  if (relieved) return `<div class="transfer-notice" data-key="transfer-${loss.id}" role="status">
+    <b>${name} destroyed</b> <span>Now aboard ${esc(g.player.name)}</span></div>`
+  return `<div class="lost-ship" data-key="loss-${loss.id}" data-still="${!!reduced}" role="alert">
+    <div class="loss-report">
+      <div><span>Hull 0%</span><time>${time}</time></div>
+      <strong>Ship destroyed</strong>
+      <b>${name}</b>
+    </div>
+  </div>`
+}
+
 export function outcome(s) {
   const result = s.game?.outcome
   const ended = s.status === 'ended'
   const admin = s.tv || s.me?.admin
+  const lost = s.game?.shipLoss && s.game.shipLoss.relievedAt==null
   const log = s.tv || !s.me ? '' : `<button class="btn soft" data-act="open" data-value="log">${icon('log')} Ship’s log</button>`
   if (s.replay) return `<section class="outcome">
     <small class="overline">Replay · ${clock(s.replay.at/1000)}</small>
@@ -114,9 +134,11 @@ export function outcome(s) {
     ${admin ? '<button class="btn" data-act="open" data-value="admin">Replay controls</button>' : '<p>Waiting for the bridge admin</p>'}
     ${log}
   </section>`
-  return `<section class="outcome">
+  return `<section class="outcome${lost?' casualty':''}">
+    ${lost?lossNotice(s.game,s.settings?.reduced):''}
     <small class="overline">${ended ? (result?.success ? 'Mission complete' : 'Mission ended') : 'Simulation paused'}</small>
-    <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>
+    ${lost && (!result||result.title==='Ship lost')?'':`<h2>${esc(result?.title || s.game.phase)}</h2>`}
+    ${lost && !ended?'':`<p>${esc(result?.text || s.game.objective)}</p>`}
     ${admin ? `<button class="btn" data-act="${ended ? 'lobby' : 'resume'}">${icon(ended ? 'leave' : 'play')} ${ended ? 'Return to lobby' : 'Resume mission'}</button>` : '<p>Waiting for the bridge admin</p>'}
     ${log}
   </section>`
