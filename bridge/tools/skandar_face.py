@@ -8,19 +8,38 @@ from mathutils import Vector as V, geometry
 from skandar_mesh import Surface, TAU, lerp, bell, interp, clamp
 
 # Dimensions of the large head on the atlas. X originates on the facial midline.
-PROFILE=[(135,19,58),(151,102,116),(185,155,153),(222,186,174),
-    (253,202,186),(291,215,187),(323,224,187),(344,237,186),(364,246,191),
-    (386,228,199),(409,214,202),(436,182,214),(457,174,218),
-    (493,163,218),(525,122,212),(555,92,200),(582,63,189),(610,27,157),(616,15,138)]
+PROFILE=[(135,18,51,-22),(151,93,101,-99),(171,133,136,-136),(188,156,154,-156),
+    (211,180,174,-173),(233,196,185,-186),(254,206,191,-195),(277,213,194,-202),
+    (299,219,196,-206),(323,226,194,-206),(344,237,191,-204),(364,243,191,-200),
+    (386,233,195,-194),(409,214,204,-184),(436,191,217,-168),(457,178,224,-152),
+    (477,168,227,-133),(493,159,228,-108),(509,150,229,-80),(525,137,226,-44),
+    (540,123,222,-8),(555,107,217,33),(570,90,211,67),(584,71,203,94),
+    (599,52,190,118),(609,34,178,134),(615,14,161,146)]
+
+def curve(rows,x):
+    """Cubic Hermite section through the sculpted control stations."""
+    if x<=rows[0][0]:return rows[0][1:]
+    if x>=rows[-1][0]:return rows[-1][1:]
+    for i,(a,b) in enumerate(zip(rows,rows[1:])):
+        if x>b[0]:continue
+        left,right=rows[max(0,i-1)],rows[min(len(rows)-1,i+2)]
+        span=b[0]-a[0]
+        t=(x-a[0])/span
+        r=t*t*(3-2*t)
+        return [a[k]*(1-r)+b[k]*r+span*((b[k]-left[k])/(b[0]-left[0])*t*(1-t)**2
+                -(right[k]-a[k])/(right[0]-a[0])*t*t*(1-t)) for k in range(1,len(a))]
 
 def base(x,y):
-    w,h=interp(PROFILE,y)
+    w,h,back=curve(PROFILE,y)
     u=min(1,abs(x)/w)
-    z=h*(1-.25*u**1.85-.455*u**5.4)
-    z+=31*bell(abs(x)-142,76)*bell(y-392,46)
-    z-=15*bell(abs(x)-112,88)*bell(y-356,37)
-    z+=27*bell(x,29)*bell(y-405,83)+59*bell(x,38)*bell(y-462,26)
-    z+=15*bell(x,53)*bell(y-537,35)
+    c=(back+h)*.5
+    # Soft lateral arc from temple to chin with a flatter orbital plane.
+    z=c+(h-c)*(1-.36*u*u-.64*u**7)
+    z+=22*bell(abs(x)-143,78)*bell(y-409,52)
+    z-=9*bell(abs(x)-112,70)*bell(y-357,34)
+    z+=17*bell(x,38)*bell(y-405,91)+24*bell(x,45)*bell(y-462,32)
+    z+=9*bell(abs(x)-32,35)*bell(y-501,27)
+    z+=9*bell(x,65)*bell(y-551,32)
     return z
 
 def traits(x,y):
@@ -58,7 +77,7 @@ def eye(m,side,small):
     suffix=' L' if side>0 else ' R'
     blink=('Blink high' if small else 'Blink')+suffix
     prefix='Track' if small else 'Look'
-    steps=22
+    steps=30
     rims=[[],[]]
     glass=[]
     outer=[[],[]]
@@ -67,10 +86,18 @@ def eye(m,side,small):
         f=sin(pi*t)**.52
         u=start+extent*t
         x=side*u
-        hi,lo=interp(arc,t)
+        hi,lo=curve(arc,t)
         h=lo-hi
-        rest=lerp(hi,lo,.66)
-        zc=base(x,rest)+(11+19*f)*scale
+        rest=lerp(arc[0][1],arc[-1][1],t)+(7 if small else 20)*sin(pi*t)
+        # Set the cornea into a socket whose tangent is determined by
+        # the brow, not by the profile of the cheek beneath it.
+        def lens(v):
+            center=178 if small else 184
+            plane=center-(u-(92 if small else 118))*(.48 if small else .46)
+            arc=plane+scale*(10-40*(t-.5)**2-24*(v-.5)**2)*f
+            # The canthi return into the skull at both ends of the lens.
+            return lerp(base(x,lerp(hi,lo,v)),arc,clamp(sin(pi*t)*1.62))
+        zc=lens(.5)+5*scale
         def eye_keys(xx,yy,s,amt,upper):
             d=traits(xx,yy)
             d.update({'Widen':(0,-amt*s*.26,0),'Narrow':(0,amt*s*.49,7*f*s*scale),
@@ -82,16 +109,17 @@ def eye(m,side,small):
         for layer,y in enumerate([hi,lo]):
             sign=1 if layer else -1
             line=[]
-            for k,(extend,rise,motion) in enumerate([(19,0,0),(13,7,.1),(7,13,.51),(2,11,1),(0,6,1)]):
+            for k,(extend,rise,motion) in enumerate([(19,0,0),(13,5,.1),(7,10,.51),(2,9,1),(0,5,1)]):
                 ux=u+(2*t-1)*extend*.86*scale
                 yy=y+sign*extend*f*scale
                 xx=side*ux
-                z=base(xx,yy)+rise*scale
+                anchor=base(xx,yy)
+                z=lerp(anchor,lens(layer),[0,.22,.7,.99,1][k])+rise*scale*.77*f
                 d=eye_keys(xx,yy,motion,rest-yy,1-layer)
                 target=rest+sign*2.7*f*scale if k==3 else rest
                 d[blink]=((x-xx)*motion,(target-yy)*motion,(zc-z+(4-k)*scale)*motion)
-                uv=(539+xx,y+sign*f*max(9 if layer else 1,extend)*scale)
-                line.append(point(m,xx,yy,z,'ink' if k==3 and layer==0 else 'skin',uv,d))
+                uv=(539+xx,yy) if k<=1 else (1536*(.1+.8*t),1024*(.08+.21*k))
+                line.append(point(m,xx,yy,z,'ink' if k==3 and layer==0 else 'skin' if k<=1 else 'lid',uv,d))
             rims[layer].append(line)
             outer[layer].append(line[0])
         row=[]
@@ -99,7 +127,7 @@ def eye(m,side,small):
             v=j/12
             y=lerp(hi,lo,v)
             g=sin(v*pi)
-            z=base(x,y)+(6+15*f*g)*scale
+            z=lens(v)+2*scale
             d=eye_keys(x,y,1,rest-y,1-v)
             d[blink]=(0,rest-y,zc-z-g*f*scale)
             # At the periphery the UV island stays attached to the lids.
@@ -169,22 +197,40 @@ def face():
     # Go around the silhouette, then loft complete back and side planes.
     outline=[]
     skull=[]
-    for j,(y,w,h) in enumerate(PROFILE):
+    for j,(y,w,h,back) in enumerate(PROFILE):
         row=[]
         for k in range(21):
             t=k*pi/20
             x=w*cos(t)
-            z=base(w,y)-sin(t)*(h*.96+20)
+            z=lerp(base(w,y),back*.89,sin(t))
             d=mouth_motion(x,y)
-            uv=(535+64*cos(t),658+45*sin(t)+j)
-            row.append(point(m,x,y,z,uv=uv,moves=d))
+            uv=(1536*(.04+.92*k/20),1024*clamp((y-134)/485))
+            row.append(point(m,x,y,z,'mane',uv=uv,moves=d))
         skull.append(row)
     m.strip(skull)
+    # Tapered temple locks turn the colour boundary into a furline.
+    # Start within the cheek, curl over its contour and end at the nape.
+    for side in (-1,1):
+        for j,(sy,count) in enumerate([(351,8),(405,7),(443,7)]):
+            band=[]
+            for l in range(count+1):
+                f=l/count
+                row=[]
+                for offset,thick in [(-1,-4),(-.43,6),(.16,10),(.79,3),(1,-5)]:
+                    yy=sy+32*f+22*offset*(1-f**2)+5*sin(f*pi)
+                    w,h,back=curve(PROFILE,yy)
+                    t=-.35+f*(.84+.135*cos(j*3))
+                    xx=side*(w*cos(t)+thick*sin(pi*f)*.65+1.2)
+                    z=base(w*cos(t),yy) if t<0 else lerp(base(w,yy),back*.89,sin(t))
+                    uv=(1536*(.25+.28*f+.018*j),1024*(.13+.09*j+.045*offset))
+                    row.append(point(m,xx,yy,z, 'mane',uv,mouth_motion(xx,yy)))
+                band.append(row)
+            m.strip(band)
     # Split the UV seam at the temples so the texture never crosses an eye
     # on its way to the occiput. Both sides use identical motion weights.
     outline=[]
     for sign in (1,-1):
-        for y,w,h in (PROFILE if sign==1 else reversed(PROFILE)):
+        for y,w,h,back in (PROFILE if sign==1 else reversed(PROFILE)):
             x=sign*w
             uv=(539+(w-5)*sign,max(183,y-3))
             outline.append(point(m,x,y,base(x,y),uv=uv,moves=mouth_motion(x,y)))
@@ -260,7 +306,7 @@ def ears():
                 a=j*TAU/8
                 x=lerp(tip,off,t)+cos(a)*r*w
                 y=lerp(h,209,t)+sin(a)*10*t
-                z=lerp(27,149,t)+r*39*sin(a)
+                z=lerp(14,149,t)+r*39*sin(a)
                 uv=(539+off*.87+cos(a)*r*w*.72,max(92,y+10))
                 row.append(point(m,x,y,z,'crest',uv,{'Tuft':(off*.17*(1-t),-43*(1-t),36*(1-t))}))
             rows.append(row)

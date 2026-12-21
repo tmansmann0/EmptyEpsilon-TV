@@ -6,8 +6,8 @@ from skandar_mesh import Surface, TAU, tube, blend, lerp, clamp, interp, bell
 # Coordinates increase down and toward the camera. Names end in Blender's
 # mirroring suffix, so a pose can be flipped inside either pair of arms.
 SIDES=[(1,'.L'),(-1,'.R')]
-LEVELS=[('High',270,41,30),('Low',354,33,25)]
-TORSO=[(202,27,26),(211,44,32),(222,73,37),(231,79,40),(248,82,42),
+LEVELS=[('High',268,42,31),('Low',354,33,25)]
+TORSO=[(202,31,29),(211,54,36),(222,80,41),(231,84,43),(248,82,42),
        (272,79,44),(293,74,43),(310,63,39),(319,60,39),(337,65,41),
        (353,66,41),(372,60,37),(388,52,35),(414,53,36),(450,66,44),(486,78,49)]
 def trunk(y):
@@ -55,12 +55,31 @@ def bones():
                 path.append((center,radius,w,radius*1.04))
             def arm_uv(p,j,t):
                 # Follow the mottled shoulder pigment up to the wrist.
-                return (495+2.1*j+32*cos(t),652+6*j+7*sin(t))
-            tube(arms,path,'fur',arm_uv,16)
+                return (1536*t/TAU,1024*(.012+.974*(path[j][0]-path[0][0]).length/(path[-1][0]-path[0][0]).length))
+            limb=tube(arms,path,'fur',arm_uv,16)
+            # Cream markings curve with the deltoid and forearm. Anchor
+            # each patch to the same two rings as the skin below it.
+            for j,t0,t1,alpha,size in [(3,.19,.66,.95,.26),(3,.68,.95,1.04,.21),
+                     (4,.08,.34,1.14,.16),(4,.43,.64,1.13,.14),(8,.2,.72,.78,.26),
+                     (9,.13,.47,.72,.33),(9,.6,.88,.67,.19),(10,.08,.28,.64,.16)]:
+                def spot(q,a):
+                    k=(a*16/TAU) if sign>0 else 8-(a*16/TAU)
+                    k0=int(k)
+                    def sample(l):
+                        v=arms.points[limb[l][k0]].lerp(arms.points[limb[l][k0+1]],k-k0)
+                        return path[l][0].lerp(v,1.059)
+                    w0,w1=path[j][2],path[j+1][2]
+                    w={n:lerp(w0.get(n,0),w1.get(n,0),q) for n in set(w0)|set(w1)}
+                    return arms.v(sample(j).lerp(sample(j+1),q),w,'spot')
+                mid=(t1+t0)/2
+                center=spot(mid,alpha)
+                rim=[spot(mid+(t1-t0)*.5*cos(i*TAU/10),alpha+.86*size*sin(i*TAU/10)) for i in range(10)]
+                for i in range(10):arms.face(center,rim[i-1],rim[i])
             for a,b,rad in [(.71,.81,14.7),(.80,.90,15),(.89,.977,13.8)]:
-                slot='trim' if (sign<0)==high else 'coat'
+                slot='cuff' if (sign<0)==high else 'wrist'
                 tube(hands,[(elbow.lerp(wrist,q),rad*k,f) for q,k in
-                     [(a-.01,.85),(a,1),(b,1),(b+.012,.90)]],slot,cloth_uv(slot),16)
+                     [(a-.01,.85),(a,1),(b,1),(b+.012,.90)]],slot,lambda p,j,t:(1536*t/TAU,1024*(.03+.313*j)),20)
+                tube(hands,[(elbow.lerp(wrist,q),rad*k,f) for q,k in [(a-.006,.985),(a+.012,1.025),(a+.023,1)]], 'braid' if slot=='cuff' else 'border',count=16)
             make_hand(hands,chain,sign,label,elbow,wrist)
         make_leg(pants,chain,sign,s)
     return chain,[main,skin,trim,arms,hands,pants,extras]
@@ -87,10 +106,24 @@ def clothes(shirt,skin,finish):
         row=[]
         for j in range(36):
             t=TAU*j/36
-            uv=(535+80*sin(t),max(648,min(734,653+(y-163)*1.24)))
-            row.append(skin.v((rx*sin(t),y,rz*cos(t)-4),w,'skin',uv))
+            uv=(1536*j/36,1024*clamp((360-y)/230))
+            row.append(skin.v((rx*sin(t),y,rz*cos(t)-4),w,'throat',uv))
         rings.append(row)
     skin.strip(rings,True,True)
+    # A raised wrap collar connects over both shoulders and covers the
+    # throat seam. The high rear lip falls into the deep front V.
+    cols=[]
+    for i,(r,d,off,mat) in enumerate([(28,26,0,'braid'),(32,30,-1,'edge'),(33,30.5,2,'braid'),
+        (35,32,7,'border'),(39,34,9,'coat'),(41,35,16,'coat'),(43,35,21,'border'),(44,34,26,'coat')]):
+        row=[]
+        for k in range(48):
+            t=TAU*k/48
+            z=cos(t)
+            y=181+off+8*z+54*max(0,z)**5
+            p=(r*sin(t),y,z*(d+11*max(z,0)**4))
+            row.append(finish.v(p,blend('Neck','Chest',clamp((y-160)/42)),mat,cloth_uv('coat')(p,i,t)))
+        cols.append(row)
+    finish.strip(cols,True)
     # Cut out the arc from the forward to the rear lip of each armhole.
     # Preserve a bridge of solid fabric along each side between the openings.
     rows={1:[],-1:[]}
@@ -98,7 +131,7 @@ def clothes(shirt,skin,finish):
     levels=[202,211,222,226,316,392,401,416,443,464,482]
     for name,cy,ry,rz in LEVELS:
         levels.extend(cy-ry*cos(pi*k/14) for k in range(15))
-    for y in sorted(levels):
+    for y in sorted(set(levels)):
         rx,rz=interp(TORSO,y)
         angle=0
         for name,cy,ry,r in LEVELS:
@@ -127,24 +160,26 @@ def clothes(shirt,skin,finish):
     for name,lip in holes.items():
         for sign,s in SIDES:
             rim=[(sign*x,y,z) for x,y,z in lip]+[(sign*x,y,-z) for x,y,z in reversed(lip[1:-1])]
-            tube(finish,[(p,4.25,trunk(p[1])) for p in rim],'trim',cloth_uv('trim'),10,True,(sign,0,0))
+            tube(finish,[(p,4.9,trunk(p[1])) for p in rim],'braid',count=10,closed=True,axis=(sign,0,0))
+            tube(finish,[((x+sign*4,y,z),1.5,trunk(y)) for x,y,z in rim],'edge',count=7,closed=True,axis=(sign,0,0))
     # The two front lapels sit above the weave, cross, and tuck under the sash.
     for sign,stop in ((-1,253),(1,400)):
-        for dx,slot,rise in [(5.5,'hem',2.8),(0,'trim',5)]:
+        for dx,slot,rise in [(17,'border',3.8),(10,'coat',5.1),(0,'braid',6.5),(-4,'edge',6.8)]:
             strip=[]
             for i in range(36):
-                y=lerp(201,stop,i/35)
-                x=sign*(28-.52*(y-201)+dx)
+                y=lerp(190,stop,i/35)
+                x=sign*(27-.52*(y-201)+dx*clamp((y-189)/40)-5*clamp((210-y)/20))
                 rx,rz=interp(TORSO,y)
                 line=[]
-                for u in [-5,-4,0,4,5]:
+                for u in ([-1,0,1] if slot=='edge' else [-6,-4,0,4,6]):
                     xx=x+u
                     wrap=clamp((253-y)/49)
                     z=rz*sqrt(max(.015,1-(xx/rx)**2))+rise-abs(u)*.36+(1.6 if sign>0 else 0)
-                    z-=wrap**2*5
-                    line.append(finish.v((xx,y,z),trunk(y),slot,cloth_uv(slot)(None,i,u)))
+                    z=lerp(z,5+rise+(y-190)*.76,wrap**1.35)
+                    line.append(finish.v((xx,y,z),trunk(y),slot,cloth_uv('coat')(None,i,u)))
                 strip.append(line)
             finish.strip(strip)
+    weave(finish)
     for dx,dy in [(0,-8),(8,0),(-8,0),(0,8)]:
         x,y=41+dx,263+dy
         z=44*sqrt(1-(x/80)**2)+5
@@ -156,7 +191,7 @@ def make_hand(m,chain,side,label,elbow,wrist):
     along=(wrist-elbow).normalized()
     cross=V((-along.y*side,along.x*side,0)).normalized()
     palm=V((0,0,1))
-    def local(x,y,z=0):return wrist+cross*x+along*y+palm*z
+    def local(x,y,z=0):return wrist+(cross*x+along*y+palm*z)*1.08
     hand='Hand'+label
     chain.append((hand,wrist,local(0,38),'Forearm'+label))
     tube(m,[(local(0,t,z),r,hand,d) for t,z,r,d in
@@ -177,6 +212,10 @@ def make_hand(m,chain,side,label,elbow,wrist):
             path.extend([(a,r,blend(prev,names[i],.5)),(a.lerp(b,.46),r*.96,names[i])])
         path.extend([(joints[-2].lerp(joints[-1],.82),3.3,names[-1]),(joints[-1],1.85,names[-1])])
         tube(m,path,'palm',count=8)
+        tip=joints[-1]
+        tipdir=(tip-joints[-2]).normalized()
+        tube(m,[(tip+tipdir*q-palm*2.7,r,names[-1],.85) for q,r in [(-5,1.6),(-3,2.9),(.35,1.9),(1.15,.55)]],
+             'nail',count=6)
 
 def make_leg(m,chain,sign,s):
     hip=V((sign*43,465,0))
@@ -192,9 +231,12 @@ def make_leg(m,chain,sign,s):
     tube(m,loose,'pants',cloth_uv('pants'),12)
     tube(m,[(knee.lerp(ankle,t),r,b) for t,r in [(.07,26),(.23,28),(.42,23),(.73,16),(.89,17),(1.075,20)]],
          'boot',cloth_uv('boot'),12)
-    for t,r in [(.16,28),(.28,27),(.48,23),(.68,20),(.87,20)]:
+    for t,r in [(.16,28),(.27,27),(.67,20),(.87,20)]:
         tube(m,[(knee.lerp(ankle,u),r+k,b) for u,k in [(t-.05,0),(t-.04,3),(t+.04,2),(t+.05,-1)]],
              'leather',cloth_uv('leather'),12)
+    for t,r in [(.12,31),(.29,29),(.69,22)]:
+        tube(m,[(knee.lerp(ankle,u),r+k,b) for u,k in [(t-.01,0),(t,1),(t+.014,0)]],
+             'clasp',count=16)
     for sole in (False,True):
         profile=[(974,27,58),(979,31,62),(992,31,62),(995,29,59)] if sole else [
             (907,17,19),(933,23,26),(947,25,35),(957,27,51),(969,29,58),(982,29,58)]
@@ -226,7 +268,7 @@ def sash(m):
                 line.append(m.v(p,blend('Pelvis','Thigh'+s,f*.84),'coat',cloth_uv('coat')(p,j,t)))
             rows.append(line)
         m.strip(rows)
-        tube(m,[(m.points[k],4,m.bones[k]) for k in rows[-1]],'trim',cloth_uv('trim'),8)
+        tube(m,[(m.points[k],4,m.bones[k]) for k in rows[-1 ]],'braid',count=8)
     for j in range(3):
         lines=[]
         for v,r in [(-13,-1),(-11,4),(-8,7),(8,7),(10,5),(12,-1)]:
@@ -265,3 +307,22 @@ def sash(m):
                                       'boot' if flap else 'leather',(1150+2*i,908+32*f)))
                 rows.append(row)
             m.strip(rows,True,True)
+
+def weave(m):
+    """Broken lozenge brocade follows the curved front panels."""
+    for j in range(16):
+        for i in range(-5,6):
+            x=12*(i+(j%2)*.5)
+            y=242+j*9-.11*x
+            rx=interp(TORSO,y)[0]
+            if abs(x)>rx*.725 or abs(x-(27-.52*(y-201)))<10 or (x*x+(y-247)**2)<230:continue
+            if y<320 and 233<y<290 and x>27:continue
+            a,b=[],[]
+            for sx,sy in [(0,-1),(1,0),(0,1),(-1,0),(0,-1)]:
+                for r,row in [(3.85,a),(2.9,b)]:
+                    xx=x+r*sx
+                    yy=y+r*sy*1.3-.11*r*sx
+                    wr,hr=interp(TORSO,yy)
+                    z=hr*sqrt(1-(xx/wr)**2)+1.15
+                    row.append(m.v((xx,yy,z),trunk(yy),'weave'))
+            m.strip([a,b])
