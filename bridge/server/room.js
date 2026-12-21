@@ -15,6 +15,7 @@ import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
 import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
+import { specialVoices } from '../client/peoples/catalog.js'
 import { voiceOptions } from '../client/npc.js'
 import { assignable, createPosting } from './cast.js'
 import { seatGraceMs, adminGraceMs } from '../client/seat-memory.js'
@@ -29,7 +30,7 @@ const providers = ['provider','audioProvider','liveProvider']
 const voiceNames = ['voss','nera','sela']
 const bank=new Map(Object.entries(recordings).flatMap(([voice,lines])=>Object.entries(lines)
   .map(([cue,text])=>[voice+'|'+text,'/assets/voice/'+voice+'-'+cue+'.mp3'])))
-for (const v of voiceOptions) bank.set(v.id+'|'+v.greeting,v.sample)
+for (const v of [...voiceOptions,...specialVoices]) bank.set(v.id+'|'+v.greeting,v.sample)
 for (const [speaker,variants] of Object.entries(distress)) for (const [blame,line] of Object.entries(variants))
   bank.set(speaker+'|'+line,'/assets/voice/'+speaker+'-'+blame+'.mp3')
 

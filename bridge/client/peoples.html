@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090c14">
+  <title>Faction archive · EmptyEpsilon TV</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/ui/peoples.css">
+  <link rel="stylesheet" href="/ui/npc-editor.css">
+  <script type="importmap">{"imports":{"modern-gif":"/gif/index.mjs","modern-palette":"/palette/index.mjs","three":"/three/three.module.js"}}</script>
+  <script type="module" src="/ui/peoples.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <img src="/assets/title.svg" width="208" alt="EmptyEpsilon TV">
+    <h1>Faction archive</h1>
+    <a href="/cast.html">Character studio ↗</a>
+  </header>
+  <main>
+    <nav id="factions" aria-label="Faction"></nav>
+    <div class="record">
+      <section class="banner">
+        <img id="scene" alt="">
+        <div>
+          <img id="crest" width="50" alt="">
+          <small id="number"></small>
+          <h2 id="name"></h2>
+          <div id="palette"></div>
+        </div>
+      </section>
+      <div class="columns">
+        <section class="cast">
+          <div class="bar"><h3>Hailing channel</h3><button id="mode" aria-pressed="false">Show 2D</button><button id="empty">Empty set</button></div>
+          <figure class="link">
+            <canvas width="832" height="466" id="caller" aria-label="Character preview"></canvas>
+            <figcaption><strong id="officer"></strong><span id="role"></span></figcaption>
+          </figure>
+          <p id="flat-note" hidden>2D uses a fixed portrait for each character or crew type. Choose 3D to see custom features and outfits.</p>
+          <div class="actions">
+            <button id="listen">▶ Play voice</button>
+            <button id="random">Randomize</button>
+            <button id="edit">Edit NPC ↗</button>
+          </div>
+          <div class="selectors">
+            <label>Character<select id="actors"></select></label>
+            <label>Voice<select id="voices"></select></label>
+          </div>
+          <div class="selectors">
+            <label>Body<select id="sex"></select></label>
+            <label>Head turn<input id="turn" type="range" min="-100" max="100" value="0"></label>
+          </div>
+          <p id="take" role="status"></p>
+        </section>
+        <div class="info">
+          <section>
+            <div class="bar"><h3 id="people">Species</h3><small id="source"></small></div>
+            <p id="lore"></p>
+            <p id="story"></p>
+            <p id="brief" hidden></p>
+          </section>
+          <section><h3>Default relations</h3><div id="ties"></div></section>
+        </div>
+      </div>
+      <div class="columns lower">
+        <section class="hangar">
+          <div class="bar"><h3>Ship model</h3><select id="ship" aria-label="Ship model"></select></div>
+          <canvas width="800" height="400" id="vessel" aria-label="Drag to rotate the ship"></canvas>
+          <label>Rotate ship<input id="rotation" type="range" min="-180" max="180" value="45"></label>
+        </section>
+        <section class="notes">
+          <h3>Art direction</h3>
+          <p id="design"></p><p id="uniform"></p>
+          <div class="files"><a id="sprite">2D poses ↗</a><a id="sheet">Source sheet ↗</a><a id="set">Hailing set ↗</a><a id="flag">Banner ↗</a><a id="icon">Icon ↗</a></div>
+        </section>
+      </div>
+      <footer class="origin">TV edition artwork and casting · Missions can change local alliances.</footer>
+    </div>
+  </main>
+</body>
+</html>

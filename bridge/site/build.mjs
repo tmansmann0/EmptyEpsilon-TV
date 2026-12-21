@@ -76,6 +76,7 @@ const result = await build({
     'client/ui/bridge':'client/ui/bridge.js',
     'client/ui/receiver':'site/projector/viewer.js',
     'scripts/runtime-worker':'site/crew/runtime-worker.js',
+    'client/ui/peoples':'client/ui/peoples.js',
     'client/ui/cast':'client/ui/cast.js', 'projector/check':'site/projector/check.js',
   },
   plugins:[crew],external:['module','url'], define:{__RELAY_URL__:JSON.stringify(relay.href),process:'undefined'},
@@ -121,7 +122,9 @@ async function consolePage(name, dest, extraCSS='') {
 }
 
 const studio=await consolePage('client/cast.html','cast/cast')
-await put('cast/index.html',studio.replace('<a href="/">Crew lobby','<a href="../">Home'))
+await put('cast/index.html',studio.replace('<a href="/">Crew lobby','<a href="../">Home').replace('/peoples.html','../peoples/'))
+const archive=await consolePage('client/peoples.html','peoples/peoples')
+await put('peoples/index.html',archive.replace('/cast.html','../cast/'))
 const receiver=await consolePage('client/screen.html','screen/receiver',await read('site/projector/viewer.css'))
 await put('screen/index.html',receiver
   .replace('<div class="actions">',`<form id="room" hidden>
@@ -149,7 +152,7 @@ for (const image of ['comms','main-screen','projector','performances','long-port
 // GitHub Pages caches by URL. Version entry scripts and styles as well as
 // the shared chunks so a fresh page won't pull stale imports after an update.
 const recovery=await read('site/recovery.js')
-for (const doc of ['index.html','cast/index.html','play/index.html','tv/index.html','join/index.html','projector/index.html','screen/index.html']) {
+for (const doc of ['index.html','cast/index.html','peoples/index.html','play/index.html','tv/index.html','join/index.html','projector/index.html','screen/index.html']) {
   let html=await readFile(join(output,doc),'utf8')
   for (const [,url] of html.matchAll(/(?:href|src)="(\.[^"]+\.(?:js|css))"/g)) {
     const bytes=await readFile(join(output,dirname(doc),url))

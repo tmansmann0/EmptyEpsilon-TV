@@ -1,10 +1,12 @@
+import { ships } from '../../client/peoples/catalog.js'
+
 export const RANGES = Object.freeze({ beam: 20, torpedo: 55, scan: 35, hail: 100 });
 export const POWER_BUDGET = 400;
 export const SYSTEMS = Object.freeze(['engines', 'shields', 'weapons', 'sensors']);
 export const RELATIONS = Object.freeze(['ally', 'neutral', 'hostile']);
 export const ORDERS = Object.freeze(['attack', 'hold', 'retreat', 'escort', 'approach']);
 export const KINDS = Object.freeze(['ship', 'planet', 'station', 'beacon', 'asteroid']);
-export const MODELS = Object.freeze(['crown', 'lantern', 'hearthline', 'collector', 'veyra', 'patrol']);
+export const MODELS = Object.freeze([...Object.keys(ships), 'collector', 'veyra']);
 
 export const clamp = (value, min = 0, max = 100) => Math.min(max, Math.max(min, value));
 export const normalizeHeading = heading => ((heading % 360) + 360) % 360;

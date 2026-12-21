@@ -5,6 +5,7 @@ import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
 import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
+import { specialVoices } from '../client/peoples/catalog.js'
 import { voiceOptions } from '../client/npc.js'
 import { KINDS, MODELS, ORDERS, RELATIONS, SYSTEMS } from '../server/sim/rules.js'
 
@@ -18,7 +19,7 @@ const catalogue = missions.map(({ id, title, duration, description, ai }) => ({
 
 const bank = new Map(Object.entries(recordings).flatMap(([voice, lines]) =>
   Object.entries(lines).map(([cue, line]) => [voice + '|' + line, '/assets/voice/' + voice + '-' + cue + '.mp3'])))
-for (const voice of voiceOptions) bank.set(voice.id + '|' + voice.greeting, voice.sample)
+for (const voice of [...voiceOptions,...specialVoices]) bank.set(voice.id + '|' + voice.greeting, voice.sample)
 for (const [speaker, variants] of Object.entries(distress)) {
   for (const [blame, line] of Object.entries(variants)) {
     bank.set(speaker + '|' + line, '/assets/voice/' + speaker + '-' + blame + '.mp3')

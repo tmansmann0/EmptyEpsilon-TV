@@ -6,6 +6,8 @@ Open the [character studio](http://localhost:8080/cast.html) on a running host. 
 
 ![The source portrait and animated 3D model of Voss in the comparison viewer](character-studio.webp)
 
+For a recurring species, use the [race and faction package guide](peoples/README.md). It covers the dialogue sheets, procedural bodies, named cast, hailing rooms, Qwen references and ship exports. The [faction archive](http://localhost:8080/peoples.html) runs on the same host as the studio.
+
 ## Design a guest
 
 Write down what the officer wants, the fact they will volunteer, the fact they would rather conceal and what might change their mind. Pick a physical habit that can give them away, such as checking the escape route before refusing aid. Use one distinctive silhouette, one recognizable material and one asymmetry. Leave the center of the face open.

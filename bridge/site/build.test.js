@@ -20,7 +20,9 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     assert.doesNotMatch(path, /^(server|scenarios|site|client\/connection\.js)(\/|$)/)
   }
   for (const path of ['.nojekyll','LICENSE.txt','scripts/LICENSE.txt','client/assets/voice/sela.mp3',
-    'vendor/three/LICENSE.txt','vendor/qrcode/LICENSE.txt','tv/index.html','join/index.html','client/ui/bridge.js','client/ui/cast.js','projector/check.js']) {
+    'vendor/three/LICENSE.txt','vendor/qrcode/LICENSE.txt','tv/index.html','join/index.html','client/ui/bridge.js','client/ui/cast.js','projector/check.js',
+    'peoples/index.html','peoples/peoples.css','client/ui/peoples.js','client/assets/flags/kraylor.svg',
+    'client/assets/portraits/ktlitan.webp','client/assets/voice/parity-hail.mp3']) {
     assert.ok(files.has(path), path)
   }
   // Verify the split modules, including lazy 3D entry points, stay within

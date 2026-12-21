@@ -80,6 +80,8 @@ From Comms, answer a hail and put it on screen to see the caller. The three lead
 
 ![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
 
+The [faction archive](http://localhost:8080/peoples.html) lets you browse the crews, play their voices, turn the ship models and export a custom officer. See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
+
 Use **Admin → NPC editor** during a mission to design a supporting officer, audition a voice or bring back a captain from the archive. From the lobby, open **Saved sessions** to review the log, replay a call or continue from an earlier decision without changing the original.
 
 ## Guides and development

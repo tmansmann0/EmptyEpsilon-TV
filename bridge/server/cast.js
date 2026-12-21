@@ -1,4 +1,5 @@
 import { generateNPC, normalizeNPC, npcKey } from '../client/npc.js'
+import { factionBy, ships } from '../client/peoples/catalog.js'
 
 // Named mission leads retain their authored roles. A new character may
 // command a new vessel or take a posting on an unoccupied ship or station.
@@ -31,18 +32,21 @@ export function createPosting(engine,{contactId,npc}) {
   if (engine.state.objects.some(o=>o.npc && npcKey(o.npc)===key)) return {ok:false,error:'That character already has a posting.'}
   if (engine.state.objects.filter(o=>o.id.startsWith('gm-')).length>=8) return {ok:false,error:'Eight GM contacts are already in play.'}
   const {player}=engine.state
-  const angle=design.seed%360*Math.PI/180, osari=design.species==='osari'
-  const object={id:'gm-'+key,name:design.name+' · '+(osari?'Cutter':'Courier'),kind:'ship',model:osari?'lantern':'hearthline',
+  const angle=design.seed%360*Math.PI/180
+  const faction=factionBy(design.faction)
+  // GM guest ships enter peacefully. A mission still controls local diplomacy.
+  const object={id:'gm-'+key,name:design.name+' · '+ships[design.ship],kind:'ship',model:design.ship,
     x:player.x+23*Math.cos(angle),y:player.y+23*Math.sin(angle),
-    faction:osari?'Osari Tide Guard':'Cloud Haven Refuge',relation:'neutral',hull:72,shields:38,aggression:0,
+    faction:faction.name,relation:'neutral',hull:72,shields:38,aggression:0,
     description:'A local vessel commanded by '+design.name+'.'}
   const result=engine.spawnAI(object)
   return result.ok ? assign(engine,engine.getObject(object.id),design) : result
 }
 
 export function randomCommander(engine,object,brief={}) {
-  const species=brief.species || (/osari|tide guard/i.test(object.faction)?'osari':/human|refuge/i.test(object.faction)?'human':undefined)
-  const npc=generateNPC({species,sex:brief.sex,ancestry:brief.ancestry})
+  const faction=factionBy(object.faction) || factionBy(/osari|tide guard/i.test(object.faction)?'tide':
+    /refuge/i.test(object.faction)?'independent':/human/i.test(object.faction)?'navy':'')
+  const npc=generateNPC({...brief,faction:faction?.id,ship:object.model})
   for (const [key,value] of Object.entries(brief)) if (value!=null && Object.hasOwn(npc,key)) npc[key]=value
   return assign(engine,object,npc)
 }

@@ -10,6 +10,11 @@ export const practicals = `
   vec3 deckLights(vec3 paint, vec2 p) {
     float t = setClock.y;
     if (t < 0.) return paint;
+    if (setClock.x>3.5) {
+      float fixture = smoothstep(.14,.52,max(paint.r,max(paint.g,paint.b)));
+      float swing = sin(1.7*t+.006*p.x)+.4*sin(3.4*t+.023*p.y);
+      return paint*(1.+.076*fixture*swing);
+    }
     if (setClock.x < 1.5) {
       // Crown. Running lights pass the two upper ports, with a slow cycle
       // on the long amber strips. The dark sill is outside the mask.

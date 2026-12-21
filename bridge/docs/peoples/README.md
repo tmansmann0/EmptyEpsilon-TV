@@ -1,0 +1,91 @@
+# Race, faction and character packages
+
+![The six default peoples in the 3D hailing viewer](roster.webp)
+
+Open **Character studio → Faction archive** on the [local host](http://localhost:8080/peoples.html), or open **Archive.html** inside the exported kit in a WebGL 2 browser. Choose a faction, play a sample, turn the head, toggle the empty set or rotate the ship. **Edit NPC → Style** offers three presets for each faction. You can replace each piece, recolor it and save the result with **Export JSON**. Load that file in **Admin → NPC editor** to give the character a new vessel or assign an existing contact.
+
+The [catalog](../../client/peoples/catalog.js) joins three independent things. A species supplies a body and voice pool. A faction supplies a posting, insignia, colors and ship choices. A character can override those defaults. For example, [Vekkar](../../client/peoples/characters/envoy.js) is a Kraylor in USN plum. [Swarm Command](../../client/peoples/characters/swarm.js) is a Ghost on a Ktlitan Queen.
+
+## What came from the game
+
+Use the repository’s `scripts/factionInfo.lua` for default diplomacy, GM colors and the core lore. The ten stock factions have 45 distinct pairs. Three are friendly, 21 hostile and 21 neutral. Scenarios can change them. New ships placed by a GM start neutral. Assigning an existing contact leaves its ship and local standing intact.
+
+The Osari and Tide Guard come from *The Borrowed Dawn*. The archive also interprets people and scenes from *Ghost from the Past*, *Rescue*, *Liberation Day*, *Allies and Enemies* and *Clash in Shangri-La*. A file’s `source` describes the role. The named fleet officers, their uniforms, voices, sex groups, physiognomy, colors and assigned TV hulls are casting choices. A title like *Zin sentry* represents a crew member imagined for a named ship. Existing mission scripts keep their original casting and orders.
+
+| Species | Visual direction for the TV edition | Voice IDs |
+| --- | --- | --- |
+| Human | Angular cheek and brow planes, painted hair masses, service coats, harnesses and civilian scarves | Flint, Reed, Kite, Lake, Vale, Lark |
+| Kraylor | Reptilian muzzle, hinged jaw, horn sheaths and an oxblood gorget with a bronze shoulder | Basalt, Cinder |
+| Arlenian | A projected amber face, luminous mantle and independently moving orbital facets | Corona, Halo |
+| Exuari | Broad amphibian cheeks, pointed nose and a persistent grin above asymmetric racing stripes | Caper, Vespa |
+| Ktlitan | Four pairs of limbs, hinged mandibles and eight eyes. Duty changes mineral bands and thorax plates | Flintwing, Chitin |
+| Ghost | The intelligence inhabits a system. A gimballed receiver, aperture and speech meter give it a visible interface | Parity, Cache |
+| Osari | Cheek fins, swept dorsal crest, copper flight webbing and indigo dress uniforms | Shoal, Brine |
+
+## File contract · version 1
+
+Edit the small ES modules under [client/peoples](../../client/peoples). They are the shared source for the host, NPC editor, web viewer and export tools. Keep IDs stable. A character save stores its resolved appearance alongside the seed. Old saves can retain specific colors, features and voice choices as defaults evolve.
+
+| Record | Fields and behavior |
+| --- | --- |
+| [Race](../../client/peoples/races/kraylor.js) | `id`, `name`, `home`, `lore`, `design`, optional `form`, name pools, base colors, feature labels and voices. The catalog adds the model, sheet, home banner, icon, palette, standings, sets, ships and character IDs. |
+| [Faction](../../client/peoples/factions/usn.js) | `primary` selects an initial species. `colors` holds two base colors followed by two accents. `gmColor` preserves the game’s map color. `looks` selects a role, attachment and palette indices. `sets` and `ships` list allowed starting choices. Declare each friendly or enemy pair once. Unlisted pairs are neutral. |
+| [Character](../../client/peoples/characters/queen.js) | Import the race and store `race.id`. Set `id`, `name`, `faction`, `seed` and `source`. Override `sex`, `appearance`, `persona`, `goal`, `ship`, `background`, `banner` or `voice` independently. [Voss](../../client/peoples/characters/voss.js) shows a dedicated `model` and an embedded voice record. |
+| [Voice](../../client/peoples/voices.js) | Pick a stable ID. Store the sample URL, exact transcript in `greeting`, label and design direction. The twelve new profiles also store their generation seeds. A character can supply a unique private voice ID, sample, label and greeting. |
+| [Officer save](tio-uppoxo.json) | An editor-ready, fully resolved NPC. The example is an Exuari pilot with the USN insignia, a Frontier ship, a CUF survey backdrop and the Vespa voice. |
+
+A race can define any number of groups with arbitrary string IDs in `sexes`. Each group may supply a display label, a nonempty list of voice IDs, names, a width multiplier and starting offsets in `shape`. Keep a race-level list of voices for groups that share it. For a species with no sex field in its source, omit `sexes` and provide `voices`, `names` and `families`. Saves then use `sex: null`. A single `unisex` group is a casting convention. It makes no claim about reproduction. The editor allows deliberate voice overrides.
+
+The four role slots are `command`, `flight`, `civilian` and `engineering`. The four attachment slots are `none`, `pin`, `sash` and `guard`. Each rig interprets them according to its anatomy. On a Ghost these slots affect the optical frame and signal display. A Ktlitan wears no jacket. When a posting has an incompatible body form, the editor offers the species’ home presets. Hand-edited fields remain independent.
+
+```js
+import { raceBy, factionBy } from './client/peoples/catalog.js'
+import { generateNPC, characterNPC, normalizeNPC, voiceBy } from './client/npc.js'
+
+const officer = generateNPC({species:'kraylor', faction:'usn', sex:'female', seed:171})
+const casting = raceBy(officer.species)
+const orders = factionBy(officer.faction).relations
+const reference = voiceBy(officer.voice)
+const guest = characterNPC('swarm')
+const saved = normalizeNPC({...guest, background:'navy'})
+```
+
+## 2D and 3D hailing
+
+Each race record exposes a 3D `model`, its source `sheet` and a `sprites` list. Each sprite selects a faction, species and optional sex group. Each character file resolves its own `sprite`. The 38 transparent WebP sheets under [callers](../../client/assets/callers/) include 23 general crew portraits and all 15 individual roles. Use the room from `background` as the layer underneath. In a 1664 × 932 sheet, read the four 832 × 466 cells in row order. The poses are rest, rounded vowel, open jaw and narrow consonant.
+
+**Show 2D** in the archive and the game's **3D characters** switch use these images with a Canvas 2D speech player. A named actor retains their individual likeness. Randomized callers use a representative portrait for their species, posting and group, with a home portrait when a posting has no local design. The selected background, officer name and voice still apply. Custom face, anatomy and outfit edits appear in 3D. The three leads also retain their original 2D GIFs.
+
+Run `node site/bake-peoples.mjs` after changing the casts or models. This regenerates the transparent sheets from the actual 3D actors using Playwright Chromium. Choose the default race with `primary` and list additional supported species in a faction's `members` field. Use [examples.js](../../client/peoples/examples.js) to direct any representative portrait. All other crew remain assignable through the editor.
+
+## Add an actor or a species
+
+1. Start with the repository’s `bridge/docs/style-guide.md` and the [actual ImageGen prompts](prompts.md). Match Voss, Nera and Sela at the same camera distance. Paint broad facets, readable eyelids and large material changes. Use a 1664 × 932 four-pose sheet and an empty 832 × 466 room. Keep the actor off the background.
+2. Put the sheet and room in `client/assets/portraits/<id>.webp` and `<set>-set.webp`. Add a transparent SVG and wide WebP in `client/assets/flags/<faction>.*`. Register the new IDs and modules in the catalog. Keep the race and flag separate even if their names currently match.
+3. Build an actual mesh. The [alien builders](../../client/space/cast/aliens/index.js) bind the neutral painting to geometry in sheet coordinates. Set landmarks on the central face and give moving parts their own joints or vertex weights. Register the builder by ID. The stage handles camera movement, plate lighting and impacts. A dedicated actor can use the existing lead path in [stage.js](../../client/space/cast/stage.js) with a registered model loader and a four-frame GIF.
+4. Add a hull builder to [models](../../client/space/models/factions.js) and a matching catalog label. Choose its faction defaults and optional actor overrides. Test the silhouette at a distance.
+5. Register voices, generate takes, listen to each and verify its transcript. Check close-ups from both sides, a blink, a full jaw opening, a spoken line, a hard turn and a damage hit. Export, randomize and reload the officer.
+
+## Render a new line with Qwen
+
+Use the local Apple silicon environment described in the repository’s `bridge/docs/art.md`. It uses Node, MLX Audio, NumPy, SoundFile and FFmpeg. VoiceDesign generates the initial synthetic takes. Base uses the actual selected MP3 and transcript to speak new dialogue. Run from `bridge` or the extracted kit root. Choose a fresh WAV filename.
+
+```sh
+python3 tools/voice_line.py docs/peoples/tio-uppoxo.json "Captain, you missed the best part. The fireworks are already on their way." /tmp/tio.wav
+python3 tools/voice_line.py parity "I remember every ship that passed this way." /tmp/parity.wav
+```
+
+Compare the [original greeting](../../client/assets/voice/vespa-hail.mp3) with the [new line](vespa.wav). To redesign a voice, run `python3 tools/voices.py /tmp/epsilon-auditions --peoples --only vespa`. This writes the new MP3 into the game assets. Leave out `--only vespa` to rebuild the twelve new voices. The live conversation provider still uses the host’s own voice configuration. This local tool makes no change to that setting.
+
+## Build or exchange a kit
+
+Run `npm install` in the package root and `site` if the respective dependencies are missing. The complete bridge repository also supports `npm test` and `npm --prefix site test`. From the package root, run either command below. The second uses Playwright Chromium. Set `CHROME_EXECUTABLE` to the local Chrome executable to use an installed copy.
+
+```sh
+node site/pack-peoples.mjs Archive.html
+node site/export-peoples.mjs /tmp/epsilon-cast-kit
+```
+
+The offline viewer embeds images, fonts and audio. The export command also creates `index.json` with ID-to-file maps. Read the race, faction, character and voice JSON records through those maps. Resolve URLs beginning with `/assets/` under `client/`. The `officers/` directory contains editor-ready saves. The `ships/` directory has standalone glTF binary files with materials and vertex colors. Their procedural surface relief remains in the game renderer. Facial performances are supplied as editable Three.js rigs and textures. The viewer renders those rigs at runtime, or reads the transparent 2D frames directly.
+
+To change the kit, edit the source modules and export to a fresh directory. The JSON files are snapshots for other tools. In-game imports accept officer saves, with model, voice and ship IDs resolved against the installed registry.

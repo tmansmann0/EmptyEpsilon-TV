@@ -1,12 +1,30 @@
-import {generateNPC, normalizeNPC, npcChoices, humanPresets, voiceOptions} from '../npc.js'
+import {media} from '../peoples/media.js'
+import {generateNPC, normalizeNPC, npcChoices, humanPresets, voiceOptions, characterNPC, voiceBy, voicesFor, looksFor} from '../npc.js'
 import {previewNPC} from '../space/cast/npc-preview.js'
 import {emotions, speechLevel, articulation} from '../performance.js'
 import {Radio} from '../radio.js'
 import {icon} from './icons.js'
 import {esc} from './shared.js'
 
-const sets = {sela: 'Refuge station', nera: 'Cockpit', voss: 'Command deck'}
+import {races, raceBy, characters, characterBy, factions, ships, backgrounds as sets} from '../peoples/catalog.js'
+const named = list => list.map(({id, name})=>({id, label:name}))
+const entries = obj => Object.entries(obj).map(([id,label])=>({id,label}))
+const kits = {
+  uniform:['Command','Flight','Civilian','Engineering'],
+  projection:['Envoy','Transit','Study','Refraction'],
+  carapace:['Vanguard','Scout','Worker','Keeper'],
+  interface:['Command','Pilot','Beacon','Maintenance']
+}
+const attachments = {
+  uniform:['None','Rank pin','Sash','Pauldron'],
+  projection:['None','Ray','Twin rays','Corona'],
+  carapace:['None','Front bands','Leg bands','Full bands'],
+  interface:['None','Port','Twin','Full']
+}
+const labeled = (ids,labels) => ids.map((id,i)=>({id,label:labels[i]}))
 const colors = {skin: 'Skin', hairColor: 'Hair', eyes: 'Eyes', cloth: 'Cloth', trim: 'Trim'}
+const outfitKeys=['uniform','accessory','cloth','trim']
+const matchingLook = (npc,presets) => presets.findIndex(l=>outfitKeys.every(k=>l[k]===npc[k]))
 const title = s => s[0].toUpperCase() + s.slice(1)
 const options = (list, value) => list.map(item => {
   const id = item.id ?? item
@@ -14,7 +32,17 @@ const options = (list, value) => list.map(item => {
 }).join('')
 
 function controls(tab, npc) {
-  const osari = npc.species === 'osari'
+  const race=raceBy(npc.species), osari = race.id === 'osari', human = race.id === 'human'
+  const fixed = !!characterBy(npc.character)?.model
+  const [jaw,cheeks,nose,extra,eyes,brow,lips]=race.features
+  const bases=voicesFor(race,npc.sex)
+  const other=voiceOptions.filter(v=>!bases.includes(v))
+  if (!voiceOptions.some(v=>v.id===npc.voice)) bases.unshift(voiceBy(npc.voice))
+  const kit=(!fixed && race.form!=='uniform')
+  const presets=looksFor(npc.species,npc.faction)
+  const current=matchingLook(npc,presets)
+  const labels=kit ? {skin:'Base',hairColor:'Accent',eyes:race.id==='ghost'?'Lens':'Eyes',cloth:'Shell',trim:'Trim'} :
+    human || osari ? colors : {...colors,hairColor:race.id==='kraylor'?'Horn':'Accent'}
   const select = (key, label, list = npcChoices[key]) => `<label>${label}
     <select name="${key}">${options(list, npc[key])}</select></label>`
   const segments = (key, label, list = npcChoices[key]) => `<fieldset><legend>${label}</legend>
@@ -32,26 +60,33 @@ function controls(tab, npc) {
   switch (tab) {
     case 'identity': return `
       <label class="npc-wide">Name<input type="text" maxlength="48" name="name" value="${esc(npc.name)}" autocomplete="off"></label>
-      ${segments('species', 'Species')}${segments('sex', 'Sex')}
-      ${osari ? '' : select('ancestry', 'Heritage', humanPresets)}
-      ${select('voice', 'Voice', voiceOptions)}
-      ${slider('age', 'Age')}${slider('weight', 'Weight')}
+      ${select('species', 'Species',named(races))}${select('faction','Faction',named(factions))}
+      ${select('character','Character',[{id:'random',label:'Generated officer'}, ...named(characters)])}
+      ${select('ship','Ship',entries(ships))}
+      ${fixed ? '' : race.sexes.length>1 ? select('sex','Sex',race.sexes) : ''}
+      ${human&&!fixed ? select('ancestry', 'Heritage', humanPresets):''}
+      ${select('voice', 'Voice', [...bases,...other])}
+      ${fixed ? '' : slider('age',kit?'Wear':'Age')+slider('weight',kit?'Width':'Weight')}
     `
-    case 'face': return `
+    case 'face': return fixed ? '<p class="npc-wide">This character has a dedicated 3D model. Select Generated officer under Identity to edit facial features.</p>' : `
       <h3>Structure</h3>
-      ${slider('jaw', 'Jaw')}${slider('cheeks', 'Cheeks')}
-      ${slider('nose', 'Nose')}${slider('extra', osari ? 'Fins' : 'Chin')}
+      ${slider('jaw', jaw)}${slider('cheeks', cheeks)}
+      ${slider('nose', nose)}${slider('extra', extra)}
       <h3>Features</h3>
-      ${slider('eyeShape', 'Eye shape')}${slider('brow', 'Brow')}${slider('lips', 'Lips')}
+      ${slider('eyeShape', eyes)}${slider('brow', brow)}${slider('lips', lips)}
     `
-    case 'style': return `
-      ${select('hair', osari ? 'Crest' : 'Hair')}${select('beard', osari ? 'Tendrils' : 'Beard')}
-      ${select('scar', 'Scar')}${segments('scarSide', 'Scar side', [{id: -1, label: 'Left'}, {id: 1, label: 'Right'}])}
-      ${select('uniform', 'Uniform')}${select('background', 'Background', npcChoices.background.map(id => ({id, label: sets[id]})))}
-      <div class="npc-colors npc-wide">${Object.entries(colors).map(([key, label]) =>
+    case 'style': return select('background', 'Background',entries(sets))+(fixed?'':`
+      <label>Preset<select name="preset">${options([{id:-1,label:'Custom'},...presets.map((l,id)=>({id,label:l.label}))],current)}</select></label>
+      ${select('uniform',kit?'Form':'Uniform',labeled(npcChoices.uniform,kits[race.form]))}
+      ${select('accessory',kit?'Detail':'Accessory',labeled(npcChoices.accessory,attachments[race.form]))}
+      ${select('hair',osari?'Crest':human?'Hair':'Ornament',race.ornaments?labeled(npcChoices.hair,race.ornaments):npcChoices.hair)}
+      ${human||osari?select('beard', osari ? 'Tendrils' : 'Beard'):''}
+      ${select('scar', kit?'Damage':'Scar')}${segments('scarSide','Side',[{id:-1,label:'Left'},{id:1,label:'Right'}])}
+      <div class="npc-colors npc-wide">${Object.entries(labels).map(([key, label]) =>
         `<label>${osari && key === 'hairColor' ? 'Crest' : label}
           <input type="color" name="${key}" value="${esc(npc[key])}"></label>`).join('')}</div>
-    `
+      <p class="npc-wide">${esc(race.design)} ${kit?'':esc(factions.find(f=>f.id===npc.faction).uniform)}</p>
+    `)
     case 'story': return text('persona', 'Personality', 320) + text('goal', 'Goal', 200) + text('greeting', 'Greeting', 300)
     case 'roster': return `
       <input type="search" name="search" maxlength="80" class="npc-wide" placeholder="Find a name, species or voice" aria-label="Search saved characters">
@@ -100,19 +135,23 @@ function layout(contacts, tabs) {
 
 // Keep draft edits and preview resources local to this dialog. Bridge snapshots
 // can continue to update the station behind it without replacing active inputs.
-export function openNPCEditor({host, contacts = [], roster = [], more = false, onSearch, onSave, onClose}) {
+export function openNPCEditor({host, contacts = [], roster = [], more = false, onSearch, onSave, onClose, initialNPC, studio=false}) {
   const tabs = {identity: 'Identity', face: 'Face', style: 'Style', story: 'Story'}
   if (roster.length) tabs.roster = 'Roster'
   const dialog = document.createElement('dialog')
   dialog.className = 'npc-editor'
   dialog.setAttribute('aria-labelledby', 'npc-title')
   dialog.innerHTML = layout(contacts, tabs)
+  if (studio) {
+    dialog.querySelector('footer label').hidden=true
+    dialog.querySelector('[data-tool=save]').textContent='Use in preview'
+  }
   host.append(dialog)
   const find = selector => dialog.querySelector(selector)
   const fields = find('#npc-fields'), target = find('[name=contact]'), file = find('[type=file]')
   const play = find('[data-tool=voice]'), undo = find('[data-tool=undo]'), message = find('.npc-message')
   const contact = () => contacts.find(c => c.id === target.value)
-  let npc = generateNPC(), edited = new Set(), tab = 'identity'
+  let npc = initialNPC ? normalizeNPC(initialNPC) : generateNPC(), edited = new Set(), tab = 'identity'
   let view, frame, audio, timer, previous, closed = false
   let searchTimer, query=''
   const initial={roster,more}
@@ -144,7 +183,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
     view?.update(npc)
   }
   function caption() {
-    find('figcaption small').textContent = npc.species + ' · ' + npc.sex
+    find('figcaption small').textContent = raceBy(npc.species).name + (npc.sex && npc.sex!=='unisex'?' · '+npc.sex:'')
     find('figcaption strong').textContent = npc.name || 'Unnamed'
   }
   function stop() {
@@ -156,7 +195,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
   }
   async function listen() {
     if (audio) return stop()
-    const url = voiceOptions.find(v => v.id === npc.voice)?.sample
+    const url = media(voiceBy(npc.voice)?.sample)
     if (!url) return notify('No sample for this voice.')
     const clip = audio = {}
     play.innerHTML = icon('pause') + ' Stop'
@@ -224,7 +263,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
     undo.hidden = false
     npc = next
     // Preserve customized fields from saved profiles across preset changes.
-    const original = generateNPC({seed: npc.seed, species: npc.species, sex: npc.sex, ancestry: npc.ancestry})
+    const original = generateNPC({seed:npc.seed, species:npc.species, sex:npc.sex, ancestry:npc.ancestry, faction:npc.faction, character:npc.character})
     edited = changes ?? new Set(Object.keys(npc).filter(k => original[k] !== npc[k]))
     caption()
     show(tab === 'roster' ? 'identity' : tab)
@@ -234,10 +273,26 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
   function update(input) {
     const key = input.name
     if (key === 'search') return search(input.value)
+    if (key==='character') {
+      return replace(input.value==='random'?generateNPC({species:npc.species,faction:npc.faction}):characterNPC(input.value),new Set())
+    }
+    if (key==='preset') {
+      const look=looksFor(npc.species,npc.faction)[Number(input.value)]
+      if (!look) return
+      const {uniform,accessory,cloth,trim}=look
+      return replace({...npc,uniform,accessory,cloth,trim},new Set([...edited,'uniform','accessory','cloth','trim']))
+    }
+    if (key==='faction') {
+      const posting=generateNPC({seed:npc.seed,species:npc.species,sex:npc.sex,faction:input.value})
+      const next={...npc,faction:input.value}
+      for(const k of ['cloth','trim','uniform','accessory','background','ship']) if(!edited.has(k)) next[k]=posting[k]
+      return replace(next,edited)
+    }
     if (['species', 'sex', 'ancestry'].includes(key)) {
       // Presets supply defaults for untouched fields. Preserve deliberate edits.
-      const next = generateNPC({species: npc.species, sex: npc.sex, ancestry: npc.ancestry, seed: npc.seed, [key]: input.value})
-      for (const k of edited) next[k] = npc[k]
+      const next = generateNPC({species:npc.species,sex:npc.sex,ancestry:npc.ancestry,seed:npc.seed,
+        faction:key==='species'?undefined:npc.faction,[key]:input.value})
+      for (const k of edited) if(!['species','sex','ancestry','character','faction','seed'].includes(k)) next[k] = npc[k]
       next.greeting = normalizeNPC(next).greeting
       replace(next, edited)
       find(`[name="${key}"]${input.type === 'radio' ? ':checked' : ''}`)?.focus()
@@ -250,6 +305,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
       input.style.setProperty('--amount', input.value + '%')
       input.closest('label').querySelector('output').value = input.value
     } else npc[key] = key === 'scarSide' ? Number(input.value) : input.value
+    if (outfitKeys.includes(key)) find('[name=preset]').value=matchingLook(npc,looksFor(npc.species,npc.faction))
     if (key === 'voice') {
       npc.greeting = normalizeNPC(npc).greeting
       return stop()
@@ -310,7 +366,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
         replace(previous.npc, previous.edited)
         undo.hidden = true
         return
-      case 'random': return replace(generateNPC({species: npc.species, sex: npc.sex}))
+      case 'random': return replace(generateNPC({species:npc.species,sex:npc.sex,faction:npc.faction}),new Set())
       case 'import': return file.click()
       case 'export': return exportFile()
       case 'load': return replace(normalizeNPC(contact().npc))

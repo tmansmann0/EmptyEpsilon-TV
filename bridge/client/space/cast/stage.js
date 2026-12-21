@@ -1,8 +1,11 @@
+import { media } from '../../peoples/media.js'
 import * as T from 'three'
 import { Performance } from '../../performance.js'
 import { remoteImpact } from '../../signal.js'
 import { createDamage } from './damage.js'
 import { refineCharacter } from './finish.js'
+import { factionBy, characterBy, raceBy, setsFor } from '../../peoples/catalog.js'
+import { decodePortrait } from '../../portraits.js'
 
 const cast={
   voss:async()=> (await import('./voss.js')).createVoss,
@@ -17,7 +20,7 @@ let renderer,osariPlate
 function plate() {
   if (!osariPlate) {
     const img=new Image()
-    img.src='/assets/portraits/osari.webp'
+    img.src=media('/assets/portraits/osari.webp')
     osariPlate=img.decode().then(()=>img).catch(error=>{osariPlate=null;throw error})
   }
   return osariPlate
@@ -90,10 +93,17 @@ function portraitRenderer() {
 }
 
 export async function createPerformance(character,frames,appearance) {
-  if (!Object.hasOwn(cast,character)) throw Error('Unknown actor')
+  const custom=characterBy(appearance?.character)?.model
+  const model=custom || character
+  const loader=Object.hasOwn(cast,model) ? cast[model]
+    : raceBy(model) && appearance ? async()=> (await import('./aliens/index.js')).createAlien : null
+  if (!loader) throw Error('Unknown actor')
+  if (custom && !frames?.length) {
+    frames=(await decodePortrait(media('/assets/portraits/'+model+'.gif'))).map(f=>f.image)
+  }
   const [build,background]=await Promise.all([
-    cast[character](),
-    new T.TextureLoader().loadAsync('/assets/portraits/'+(appearance?.background||character)+'-set.webp')
+    loader(),
+    new T.TextureLoader().loadAsync(media(setsFor(appearance?.background||model)))
   ])
   background.colorSpace=T.SRGBColorSpace
   let texture, target
@@ -108,11 +118,15 @@ export async function createPerformance(character,frames,appearance) {
   const scene=new T.Scene()
   const camera=new T.OrthographicCamera(-416,416,233,-233,1,4000)
   camera.position.z=1400
-  let performance=new Performance(character)
+  let performance=new Performance(model)
   let rig
   try {
-    const skin=character==='osari'?await plate():null
+    const skin=model==='osari'?await plate():null
     rig=await build({texture,frames,background,appearance,plate:skin})
+    if (appearance?.accessory && appearance.accessory!=='none' && ['human','osari'].includes(model)) {
+      const {accessories}=await import('./aliens/wardrobe.js')
+      accessories(rig.root.getObjectByName('Actor'),appearance)
+    }
   }
   catch (error) {
     texture?.dispose()
@@ -122,7 +136,19 @@ export async function createPerformance(character,frames,appearance) {
   scene.add(rig.root)
   const actor=rig.root.getObjectByName('Actor')
   // Pivot about the base of the chest. Each rig uses its own bind space.
-  const finish=appearance && refineCharacter(rig.root,appearance)
+  const finish=!custom && appearance ? refineCharacter(rig.root,appearance) : null
+  // The insignia follows the actor, including during a ship impact.
+  if (actor.userData.pinX!==undefined) {
+    const icon=factionBy(appearance.faction)?.icon
+    const map=icon && await new T.TextureLoader().loadAsync(media(icon)).catch(()=>null)
+    if (map) {
+      map.colorSpace=T.SRGBColorSpace
+      const badge=new T.Mesh(new T.PlaneGeometry(34,34),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+      badge.name='Faction emblem'
+      badge.position.set(actor.userData.pinX,-397,203)
+      actor.add(badge)
+    }
+  }
   const body=new T.Group()
   body.position.copy(rig.root.worldToLocal(new T.Vector3(0,-215,0)))
   const neutral=body.position.clone()
@@ -130,7 +156,8 @@ export async function createPerformance(character,frames,appearance) {
   body.attach(actor)
   const damage=createDamage(rig.root,appearance?.background)
   function renderPose(canvas,pose,empty=false,impact=null,time=-1) {
-    const gpu = canvas.tvRenderer || portraitRenderer()
+    const gpu = canvas.tvRenderer || canvas.spriteRenderer || portraitRenderer()
+    if (canvas.spriteRenderer) rig.root.getObjectByName('Set').visible=false
     if (gpu.getContext().isContextLost()) throw Error('3D portrait context lost')
     actor.visible=!empty
     rig.update(pose)
@@ -151,7 +178,9 @@ export async function createPerformance(character,frames,appearance) {
       canvas.rigTexture=target.texture
     } else {
       gpu.render(scene,camera)
-      canvas.getContext('2d').drawImage(gpu.domElement,0,0,canvas.width,canvas.height)
+      const ctx=canvas.getContext('2d')
+      if (canvas.spriteRenderer) ctx.clearRect(0,0,canvas.width,canvas.height)
+      ctx.drawImage(gpu.domElement,0,0,canvas.width,canvas.height)
       canvas.frameChanged=true
     }
     canvas.rigShown=true
@@ -179,7 +208,7 @@ export async function createPerformance(character,frames,appearance) {
       if (!jumped && motionReduced && canvas.rigShown && resting && !level && !directed && !previousCue && !hit) return
       if (jumped || (paused && state.replay)) {
         // Discard the old pose when the operator jumps across a line or hit.
-        performance=new Performance(character)
+        performance=new Performance(model)
         resting=false
       }
       frozen=paused

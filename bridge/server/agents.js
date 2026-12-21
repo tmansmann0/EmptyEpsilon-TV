@@ -3,6 +3,7 @@ import { ToolLoopAgent, generateText, Output, tool, isStepCount } from 'ai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { z } from 'zod'
 import { emotions } from '../client/performance.js'
+import { ships, raceBy, factionBy } from '../client/peoples/catalog.js'
 import { humanPresets, npcChoices, npcKey, voiceOptions } from '../client/npc.js'
 import { assign, randomCommander } from './cast.js'
 import { hailDecision } from './decisions.js'
@@ -110,6 +111,7 @@ export function contextFor(engine,shipId) {
   if (shipId) {
     const self=game.objects.find(object=>object.id===shipId)
     return {...result,direction:shipDirection(engine,shipId),self:self && {...contactBrief(self,true),agent:self.agent,
+      culture:self.npc ? {species:raceBy(self.npc.species)?.lore,affiliation:factionBy(self.faction)?.lore} : undefined,
       previousEncounters:self.npc ? engine.campaign?.encounters(npcKey(self.npc)) : undefined}}
   }
   return {...result,objective,guidance,view,choices,waypoints,coolantBudget,log:log.slice(-18),
@@ -212,7 +214,7 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
   tools.place = tool({
     description:'Place a ship with its own orders and command brief, rescue beacon or obstacle. Coordinates in km. Keep a path to the objective.',
     inputSchema:z.object({id,name:z.string().min(2).max(60),kind:z.enum(['ship','asteroid','beacon']),
-      model:z.enum(['crown','lantern','hearthline','patrol','collector']),faction:z.string().min(2).max(48),
+      model:z.enum([...Object.keys(ships),'collector']),faction:z.string().min(2).max(48),
       relation,x:z.number(),y:z.number(),hull:z.number().min(10).max(90),shields:z.number().min(0).max(60),
       aggression:z.number().min(0).max(100),description:sentence,persona:sentence,goal:sentence}),
     execute:run(({persona,goal,...spec})=>{
@@ -241,7 +243,7 @@ export function toolsFor(engine, shipId, current, allowOrders = true, responding
       ancestry:z.enum(humanPresets.map(p=>p.id)).nullable(),
       weight:z.number().min(0).max(1).nullable(),age:z.number().min(0).max(1).nullable(),
       scar:z.enum(npcChoices.scar).nullable(),hair:z.enum(npcChoices.hair).nullable(),beard:z.enum(npcChoices.beard).nullable(),
-      uniform:z.enum(npcChoices.uniform).nullable(),background:z.enum(npcChoices.background).nullable(),
+      uniform:z.enum(npcChoices.uniform).nullable(),accessory:z.enum(npcChoices.accessory).nullable(),background:z.enum(npcChoices.background).nullable(),
       voice:z.enum(voiceOptions.map(v=>v.id)).nullable(),persona:sentence.nullable(),goal:sentence.nullable()
     }),
     execute:run(({id,rosterKey,...traits})=>{

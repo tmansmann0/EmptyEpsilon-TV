@@ -4,6 +4,15 @@ import { practicals } from './practicals.js'
 // Attachment points on the actual port/starboard sill, switch panel or
 // cockpit seam, in the portrait camera's pixel coordinates and world Z.
 const contacts = {
+  navy: [[76, 318, -376], [731, 229, -376]],
+  tsn: [[58, 192, -376], [774, 192, -376]],
+  usn: [[94, 178, -376], [762, 249, -376]],
+  cuf: [[86, 253, -376], [736, 262, -376]],
+  kraylor: [[77, 177, -376], [759, 177, -376]],
+  exuari: [[64, 142, -376], [769, 142, -376]],
+  arlenian: [[59, 191, -376], [773, 191, -376]],
+  ktlitan: [[63, 187, -376], [766, 187, -376]],
+  ghost: [[144, 316, -376], [690, 316, -376]],
   voss: [[83, 341, -222], [749, 341, -222]],
   sela: [[112, 294, -374], [733, 330, -378]],
   nera: [[86, 273, -361], [746, 334, -283]],
@@ -246,11 +255,11 @@ function fragments(root) {
 }
 
 export function createDamage(root, backgroundName = home[root.name]) {
-  const emitters = contacts[backgroundName]
+  const emitters = contacts[backgroundName] || contacts.navy
   const source = new T.Vector4(0, 0, 0, 0)
   const beacon = new T.Vector4(0, 0, 0, 0)
   const circuits = new T.Vector4(0,0,0,0)
-  const clock = new T.Vector2({voss:1,sela:2,nera:3}[backgroundName],-1)
+  const clock = new T.Vector2({voss:1,sela:2,nera:3}[backgroundName] || 4,-1)
   lightRig(root, source, beacon, circuits, clock)
   const debris = new T.Group()
   debris.name = 'Impact spray'

@@ -60,9 +60,9 @@ Create a new technical model texture sheet for two original Osari officer faces,
 
 The local [audition script](../tools/audition.py) contains the spoken lines, direction and reproducible seed for all six [Qwen3-TTS VoiceDesign](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit) auditions. The three selected synthetic performances are [Voss, take 1](../client/assets/voice/voss.mp3), [Nera, take 2](../client/assets/voice/nera.mp3) and [Sela, take 1](../client/assets/voice/sela.mp3). The clips were rendered locally using MLX on Apple silicon. They are original voice designs.
 
-The 104 local clips include those three opening lines, 86 scripted exchanges, nine emergency reactions and [six voice samples for generated officers](../tools/voices.py). The [dialogue renderer](../tools/render_dialogue.py) uses the three chosen takes as references for Qwen3-TTS Base. The [impact renderer](../tools/impact_voices.py) uses a separate, more forceful performance for each role. Choose the correct line for a missile from Epsilon, its faction or another source using the launch record. The in-game radio adds an interruption, sparks and a short loss of signal.
+The 116 local clips include those three opening lines, 86 scripted exchanges, nine emergency reactions and 18 voice samples for generated officers. The [race packages](peoples/README.md) add twelve of those voices and a way to read new lines from a saved officer. The [dialogue renderer](../tools/render_dialogue.py) uses the three chosen takes as references for Qwen3-TTS Base. The [impact renderer](../tools/impact_voices.py) uses a separate, more forceful performance for each role. Choose the correct line for a missile from Epsilon, its faction or another source using the launch record. The in-game radio adds an interruption, sparks and a short loss of signal.
 
-To reproduce the takes on a Mac with Apple silicon, install MLX Audio, NumPy, SoundFile and FFmpeg in your development environment. You also need Node for the scripts that read the game's line tables. Run from `bridge`. The first generation downloads both Qwen3-TTS models. Use a separate output directory to review takes. The last command rebuilds the supporting cast samples in the asset directory.
+To reproduce the takes on a Mac with Apple silicon, install MLX Audio, NumPy, SoundFile and FFmpeg in your development environment. You also need Node for the scripts that read the game's line tables. Run from `bridge`. The first generation downloads both Qwen3-TTS models. Use a separate output directory to review takes. The last two commands rebuild the supporting cast samples in the asset directory.
 
 ```sh
 python3 tools/audition.py /tmp/epsilon-auditions
@@ -71,6 +71,7 @@ python3 tools/render_dialogue.py /tmp/epsilon-auditions --directed --output /tmp
 python3 tools/impact_voices.py /tmp/epsilon-auditions --performed --seed 800 --only voss-player voss-other nera-player nera-other
 python3 tools/impact_voices.py /tmp/epsilon-auditions --mix /tmp/epsilon-mix
 python3 tools/voices.py /tmp/epsilon-auditions
+python3 tools/voices.py /tmp/epsilon-auditions --peoples
 ```
 
 When designing a voice for Live, use [the host instructions](host.md#live-voice-design). The game host needs none of the recording tools during normal play.

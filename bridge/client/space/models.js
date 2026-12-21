@@ -4,7 +4,9 @@ import { epsilon } from './models/epsilon.js'
 import { crown, lantern, patrol } from './models/osari.js'
 import { hearthline, collector } from './models/utility.js'
 
-const builders = new Map(Object.entries({ epsilon, crown, lantern, patrol, hearthline, collector }))
+import { fleetBuilders } from './models/factions.js'
+
+const builders = new Map(Object.entries({ ...fleetBuilders, epsilon, crown, lantern, patrol, hearthline, collector }))
 const templates = new Map()
 const materials = new Map()
 

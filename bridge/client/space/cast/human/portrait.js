@@ -1,3 +1,4 @@
+import { media } from '../../../peoples/media.js'
 import * as T from 'three'
 import { mix, clamp } from './model.js'
 
@@ -6,7 +7,7 @@ import { mix, clamp } from './model.js'
 let sheet
 export async function portrait() {
   if (typeof document === 'undefined') return null
-  sheet ??= new T.ImageLoader().loadAsync('/assets/portraits/human.webp').catch(() => {
+  sheet ??= new T.ImageLoader().loadAsync(media('/assets/portraits/human.webp')).catch(() => {
     sheet = null
     return null
   })

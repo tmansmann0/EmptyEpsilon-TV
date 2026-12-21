@@ -1,33 +1,20 @@
+import { schemaVersion, backgrounds, ships, factions, races, specialVoices, raceBy, factionBy, characterBy } from './peoples/catalog.js'
+import { voices } from './peoples/voices.js'
+
 // Shared by the editor, host and GM tools. All random choices are made
 // once when a character is created. Save the resolved design alongside
 // the seed so a future change to these palettes cannot recast a saved NPC.
 export const npcChoices = {
-  species:['osari','human'], sex:['male','female'],
+  species:races.map(r=>r.id), sex:[...new Set(races.flatMap(r=>r.sexes.map(s=>s.id)))],
+  faction:factions.map(f=>f.id), ship:Object.keys(ships),
+  accessory:['none','pin','sash','guard'],
   hair:['bare','crop','swept','long','curled','braid'],
   beard:['none','stubble','goatee','full','mustache'],
   scar:['none','brow','cheek','nose','jaw','double'],
   uniform:['command','flight','civilian','engineering'],
-  background:['voss','sela','nera']
+  background:Object.keys(backgrounds)
 }
-const humanSkin=['#53352b','#754833','#965c42','#b57854','#c88d69','#d9a27d','#e8b895','#f4cfb1']
-// These are optional starting palettes and name pools. All facial proportions,
-// body types, hairstyles, uniforms and voices remain independently editable.
-const heritages=[
-  ['african','African',0,4,['Diallo','Okafor','Mensah','Biko'],['Ayo','Kofi','Kwame'],['Abena','Amara','Asha']],
-  ['east-asian','East Asian',3,7,['Chen','Kang','Mori','Liu'],['Jun','Daisuke','Ming'],['Yun','Keiko','Hana']],
-  ['south-asian','South Asian',1,6,['Patel','Rao','Khan','Das'],['Farid','Dev','Rohan'],['Priya','Rani','Nisha']],
-  ['west-asian','West Asian',2,6,['Azizi','Nassar','Halabi','Karimi'],['Rami','Darius','Ilyas'],['Azra','Salma','Tala']],
-  ['pacific','Pacific Islander',1,5,['Vea','Taito','Rangi','Mata'],['Tane','Ariki','Niko'],['Mele','Anahera','Aroha']],
-  ['european','European',4,7,['Marin','Byrne','Lind','Rossi'],['Adrian','Luca','Eoin'],['Marta','Lena','Elin']],
-  ['latin','Latin American',1,7,['Ortiz','Costa','Vega','Rojas'],['Julio','Carlos','Mateo'],['Rosa','Lucía','Clara']],
-  ['mixed','Mixed heritage',0,7,['Ibrahim','Park','Ito','Bennett'],['Ari','Eli','Noah'],['Liv','Ada','Mika']]
-]
-export const humanPresets=heritages.map(([id,label])=>({id,label}))
-const names={
-  male:['Hesh','Terek','Darin','Kel','Irun','Ulan','Shor','Tolek','Rhen','Erit'],
-  female:['Ona','Vehri','Kirae','Isha','Lira','Sey','Adri','Zhel','Peri','Mira'],
-  family:['Noll','Ren','Saath','Vel','Keth','Orel','Riss','Huun','Tord','Maal','Sull','Enar']
-}
+export const humanPresets=raceBy('human').heritages.map(({id,label})=>({id,label}))
 export const standardGreetings=[
   'Receiving you clearly. What do you need from us?',
   'Your signal is coming through. Go ahead, Captain.',
@@ -37,21 +24,9 @@ export const standardGreetings=[
 export const voiceOptions=[
   ['flint','Flint · weathered','male'],['reed','Reed · measured','male'],['kite','Kite · bright','male'],
   ['lake','Lake · steady','female'],['vale','Vale · low','female'],['lark','Lark · clear','female']
-].map(([id,label,sex],i)=>({id,label,sex,sample:'/assets/voice/'+id+'-hail.mp3',greeting:standardGreetings[i%4]}))
+].map(([id,label,sex],i)=>({id,label,sex,sample:'/assets/voice/'+id+'-hail.mp3',greeting:standardGreetings[i%4]})).concat(voices)
 
 export const morphs=['weight','age','jaw','cheeks','nose','eyeShape','brow','lips','extra']
-const palettes={
-  osari:{
-    skin:['#494181','#634b89','#568ba8','#80c9cc','#456375','#987164','#778ebc','#b96d4d'],
-    hairColor:['#b1723f','#e2ac62','#1f4552','#75a2a1','#be8279','#795199','#c5d8c2'],
-    eyes:['#eda745','#71d5c2','#9fceee','#f1cf83','#f59148']
-  },
-  human:{
-    skin:humanSkin,
-    hairColor:['#211a21','#4c3126','#93513b','#aa7d4d','#d2b47a','#b5b4ae'],
-    eyes:['#503528','#60909a','#778258','#aa7446','#302424']
-  }
-}
 const duties=[
   ['A direct officer who remembers every promise.', 'Resolve the standoff without losing anyone.'],
   ['A cautious navigator who watches the instruments while speaking.', 'Keep a route through this sector open for civilian traffic.'],
@@ -59,7 +34,8 @@ const duties=[
   ['An engineer who asks for proof before taking a risk.', 'Keep the local relay operational and get the crew home.']
 ]
 function generator(seed) {
-  let n=seed
+  // Spread consecutive small seeds across the first draw as well.
+  let n=Math.imul(seed^(seed>>>16),0x9e3779b1)>>>0
   return ()=>{
     n=(Math.imul(n,1664525)+1013904223)>>>0
     return n/4294967296
@@ -67,50 +43,93 @@ function generator(seed) {
 }
 const validSeed=seed=>Number.isInteger(seed) && seed>0 && seed<=2147483647
 
+export const voiceBy = id=>voiceOptions.find(v=>v.id===id) || specialVoices.find(v=>v.id===id)
+const scripts = new Set([...standardGreetings,...voices.map(v=>v.greeting),...specialVoices.map(v=>v.greeting)])
+export function voicesFor(race,sex) {
+  const group=race.sexes.find(s=>s.id===sex) || race.sexes[0]
+  return (group?.voices || race.voices).map(voiceBy)
+}
+
+export function looksFor(species,faction) {
+  const post=factionBy(faction), race=raceBy(species)
+  return (raceBy(post?.primary)?.form===race.form ? post : factionBy(race.home)).looks
+}
+
+// Separate random streams keep the face stable when a voice, uniform or
+// posting changes. Fully resolved old saves retain their original values.
 export function generateNPC(input={}) {
-  const seed=validSeed(input.seed) ? input.seed : 1+Math.floor(Math.random()*2147483647)
+  const file=characterBy(input.character)
+  const seed=validSeed(input.seed) ? input.seed : file?.seed ?? 1+Math.floor(Math.random()*2147483647)
   const random=generator(seed)
   const pick=list=>list[Math.floor(random()*list.length)]
-  const choice=k=>{
-    const fallback=pick(npcChoices[k])
-    return npcChoices[k].includes(input[k]) ? input[k] : fallback
+  const choice=(k,list=npcChoices[k])=>{
+    const fallback=pick(list)
+    return list.includes(input[k]) ? input[k] : fallback
   }
-  const species=choice('species'),sex=choice('sex')
-  const possible=pick(heritages)
-  const [ancestry,,min,max,surnames,masc,fem]=heritages.find(([key])=>key===input.ancestry) || possible
-  const human=species==='human', palette=palettes[species]
-  const voice=pick(voiceOptions.filter(v=>v.sex===sex))
-  const name=pick(human ? sex==='male'?masc:fem : names[sex])+' '+pick(human?surnames:names.family)
-  const uniform=choice('uniform')
+  const posting=factionBy(input.faction || file?.faction)
+  const race=raceBy(file?.race || input.species || posting?.primary) || pick(races)
+  const species=race.id, faction=posting || factionBy(race.home)
+  const sex=file?.sex ?? (race.sexes.length ? choice('sex',race.sexes.map(s=>s.id)) : null)
+  const group=race.sexes.find(s=>s.id===sex)
+  const heritage=pick(race.heritages || [null])
+  const preset=race.heritages?.find(h=>h.id===input.ancestry) || heritage
+  const skin=preset?race.skin.slice(preset.skin[0],preset.skin[1]+1):race.skin
+  const stock=pick(voicesFor(race,sex))
+  const voice=voiceBy(input.voice) || voiceBy(file?.voice?.id || file?.voice) || stock
+  const given=group?.names || preset?.names[sex] || race.names || Object.values(preset.names).flat()
+  const family=preset?.families || race.families
+  const name=pick(given)+' '+pick(family)
+  const wardrobe=looksFor(species,faction.id).filter(l=>!input.uniform || l.uniform===input.uniform)
+  const look=wardrobe[Math.floor(generator(seed^0x81a161a7)()*wardrobe.length)]
+  const defaultUniform=choice('uniform')
+  const uniform=look?.uniform || defaultUniform
   const [persona,goal]=duties[npcChoices.uniform.indexOf(uniform)]
-  const npc={seed,species,sex,name,ancestry:human?ancestry:'',voice:voice.id,
-    persona,goal,greeting:voice.greeting,
-    skin:pick(human?humanSkin.slice(min,max+1):palette.skin),hairColor:pick(palette.hairColor),eyes:pick(palette.eyes),
-    hair:choice('hair'),beard:sex==='male' && random()>.31 ? pick(npcChoices.beard.slice(1)) : 'none',
+  const [base,secondary,accent,light]=faction.colors
+  const npc={version:schemaVersion,seed,species,sex,name:file?.name||name,ancestry:preset?.id||'',voice:voice.id,
+    faction:faction.id,ship:choice('ship',npcChoices.ship),background:choice('background'),
+    persona:file?.persona||race.persona||persona,goal:file?.goal||race.goal||goal,greeting:voice.greeting,
+    skin:pick(skin),hairColor:pick(race.hairColor),eyes:pick(race.eyes),
+    hair:choice('hair'),beard:(species==='human'||species==='osari')&&sex==='male'&&random()>.31 ? pick(npcChoices.beard.slice(1)) : 'none',
     scar:random()<.45?'none':pick(npcChoices.scar.slice(1)),scarSide:random()<.5?-1:1,
-    cloth:pick(['#283047','#592f35','#348083','#c27431','#729194']),
-    trim:pick(['#e8af66','#e5dbbc','#7aa3c0','#c6573d']),uniform,background:choice('background')}
-  for (const morph of morphs) npc[morph]=Math.round((.8*random()+.2*random())*100)/100
+    cloth:pick([base,secondary]),trim:pick([accent,light]),uniform,accessory:choice('accessory')}
+  if (look) {
+    npc.cloth=look.cloth
+    npc.trim=look.trim
+    if (!npcChoices.accessory.includes(input.accessory)) npc.accessory=look.accessory
+  }
+  if (!npcChoices.ship.includes(input.ship)) npc.ship=file?.ship || pick(faction.ships)
+  if (!npcChoices.background.includes(input.background)) npc.background=file?.background || pick(faction.sets)
+  if (file) npc.character=file.id
+  const shape=generator((seed^0x4b151369)>>>0)
+  for (const morph of morphs) {
+    const value=.8*shape()+.2*shape()+(group?.shape?.[morph]??0)
+    npc[morph]=Math.max(0,Math.min(1,Math.round(value*100)/100))
+  }
   return npc
+}
+
+export function characterNPC(id) {
+  const file=characterBy(id)
+  if (!file) throw Error('Unknown character')
+  return normalizeNPC({...file.appearance,seed:file.seed,character:id})
 }
 
 export function normalizeNPC(value) {
   const input=value && typeof value==='object' ? value : {}
   const npc=generateNPC({...input,seed:validSeed(input.seed)?input.seed:1})
-  for (const [key,values] of Object.entries(npcChoices)) if (values.includes(input[key])) npc[key]=input[key]
+  for (const [key,values] of Object.entries(npcChoices)) {
+    if (key!=='species' && key!=='sex' && values.includes(input[key])) npc[key]=input[key]
+  }
+  if (input.background!=null && !npcChoices.background.includes(input.background)) npc.background='nera'
   for (const key of morphs) if (Number.isFinite(input[key])) npc[key]=Math.max(0,Math.min(1,input[key]))
   for (const key of ['skin','hairColor','eyes','cloth','trim']) {
     if (typeof input[key]==='string' && /^#[\da-f]{6}$/i.test(input[key])) npc[key]=input[key].toLowerCase()
   }
   if ([1,-1].includes(input.scarSide)) npc.scarSide=input.scarSide
-  const voice=voiceOptions.find(v=>v.id===input.voice)
-  if (voice) {
-    npc.voice=voice.id
-    if (!input.greeting || standardGreetings.includes(input.greeting)) npc.greeting=voice.greeting
-  }
+  if (!input.version && !input.accessory && !input.character) npc.accessory='none'
   for (const [key,max] of Object.entries({name:48,goal:200,persona:320,greeting:300})) {
     const text=typeof input[key]==='string' && input[key].replace(/[\x00-\x1f\x7f]/g,' ').trim()
-    if (text && (key!=='greeting' || !standardGreetings.includes(text))) npc[key]=text.slice(0,max)
+    if (text && (key!=='greeting' || !scripts.has(text))) npc[key]=text.slice(0,max)
   }
   return npc
 }

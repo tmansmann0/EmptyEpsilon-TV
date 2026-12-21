@@ -4,6 +4,8 @@ import { relief } from './finish/depth.js'
 // Lights in the background plates. The principal backlight comes from the
 // planet on the shuttle, the brass strips on the bridge and blue sky at sea.
 const sets = {
+  navy:[0xff9852,0x8dbef2,-1],tsn:[0xffb254,0x708fcb,1],
+  usn:[0xe5b6ff,0xa988ba,1],cuf:[0x7ddacb,0xf3a966,-1],
   voss: [0xff8c32, 0x948dff, -1],
   nera: [0xffd39b, 0x68e9eb, 1],
   sela: [0x568aff, 0xb3caff, -1],

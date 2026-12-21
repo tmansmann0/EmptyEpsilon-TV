@@ -1,4 +1,4 @@
-"""Build the six original, non-human-source NPC greeting auditions on Apple silicon."""
+"""Build original NPC greeting auditions on Apple silicon."""
 import argparse
 import json
 from pathlib import Path
@@ -22,21 +22,23 @@ DIRECTIONS = {
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--peoples", action="store_true", help="Render the race package voice designs")
     parser.add_argument("--only", nargs="*")
     parser.add_argument("--seed", type=int, default=826)
     args = parser.parse_args()
     model = load_model("mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit")
     voices = json.loads(subprocess.check_output([
         "node", "--input-type=module", "-e",
+        "import {voices} from './client/peoples/voices.js'; console.log(JSON.stringify(voices))" if args.peoples else
         "import {voiceOptions} from './client/npc.js'; console.log(JSON.stringify(voiceOptions))"
     ], cwd=ROOT))
     args.output.mkdir(exist_ok=True, parents=True)
     for i, voice in enumerate(voices):
         key = voice["id"]
-        if args.only and key not in args.only:
+        if (not args.peoples and key not in DIRECTIONS) or (args.only and key not in args.only):
             continue
-        mx.random.seed(args.seed + 23 * i)
-        frames = list(model.generate_voice_design(text=voice["greeting"], instruct=DIRECTIONS[key],
+        mx.random.seed(voice.get("seed", args.seed + 23 * i))
+        frames = list(model.generate_voice_design(text=voice["greeting"], instruct=voice.get("direction") or DIRECTIONS[key],
                                                   language="english", max_tokens=145, temperature=.72))
         samples = np.concatenate([np.asarray(item.audio).reshape(-1) for item in frames])
         samples *= .88 / max(.02, np.max(np.abs(samples)))
