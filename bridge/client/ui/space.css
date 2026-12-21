@@ -34,3 +34,23 @@
   opacity: var(--static, .12);
   background: repeating-linear-gradient(1deg, transparent 0 10px, #90e8fa4d 10px 11px, transparent 12px 15px);
 }
+.flight-radar { position: absolute; top: 2.5%; right: 1.5%; width: 20vmin; cursor: pointer }
+.tv-game.window-frame .flight-radar { top: 12%; right: 9% }
+.flight-notice {
+  position: absolute; z-index: 3; top: 10%; left: 50%; transform: translateX(-50%);
+  background: #060b17db; color: #fff3df; padding: .55em .9em; border-inline: 3px solid var(--gold);
+  max-width: 64%; max-height: 26%; overflow: auto; text-align: center; white-space: pre-line;
+  font: 600 clamp(18px, 2.9vh, 46px)/1.18 Barlow, sans-serif;
+}
+.flight-banner {
+  position: absolute; z-index: 3; bottom: 2%; left: 6%; width: 88%;
+  background: #071328e8; color: #fff5e8; border-block: 1px solid #abcaff87;
+  font: 600 clamp(17px, 3.1vh, 42px)/1.4 var(--display); overflow: hidden;
+}
+.window-frame .flight-banner { bottom: 13%; left: 13%; width: 74% }
+.flight-banner span { display: inline-block; white-space: nowrap; padding-left: 100%; animation: flight-scroll linear infinite }
+@keyframes flight-scroll { to { transform: translateX(-100%) } }
+.flight-banner[data-still=true] span { animation: none; padding: .24em .68em; white-space: normal; max-height: 25vh; overflow: auto }
+@media (prefers-reduced-motion: reduce) {
+  .flight-banner span { animation: none; padding: .24em .68em; white-space: normal; max-height: 25vh; overflow: auto }
+}

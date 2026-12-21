@@ -1,6 +1,9 @@
+import {playerShips} from './mission-library.js'
+import {missionControls} from '../classic-roles.js'
 import {brand, icon} from './icons.js'
 import {control, esc, launchMenu, meter, mission, outcome, roster, stationPicker, stations} from './shared.js'
 import {station} from './stations.js'
+import {selfDestruct} from './classic-flight.js'
 
 function join(s, ui, api) {
   return `<form id="join" autocomplete="off">
@@ -41,7 +44,7 @@ function header(s, ui, playing) {
   const p = s.game?.player
   return `<header>
     ${me ? `<button class="role-select" data-act="open" data-value="station" aria-label="Change station, currently ${stations[role][0]}">
-      ${icon(role)}<span>${stations[role][0]}</span>${icon('down')}
+      ${icon(role)}<span>${stations[role][0]}${s.game?.classicMulticrew && s.me.shipId && s.game.classicPlayerShips?.length>1?`<small class="aboard-name"> ${esc(p.name)}</small>`:''}</span>${icon('down')}
     </button>` : brand()}
     ${playing ? `<div class="vitals">
       ${meter('Hull', p.hull, 'green')}
@@ -56,12 +59,16 @@ function header(s, ui, playing) {
 
 function orders(s) {
   const g = s.game
+  const custom=missionControls(g,s.me.role)
+  const action=custom.find(c=>c.type==='message')??custom.find(c=>c.type==='button')??custom[0]
   return `<footer class="orders">
     <button data-act="open" data-value="orders">
       <b>${esc(g.alert)} alert</b>
-      <span>${esc(g.guidance?.[s.me.role] || g.objective)}</span>
+      <span>${esc(g.classicScriptPaused ? 'Mission paused' : g.classicMessage?.text || g.guidance?.[s.me.role] || g.objective)}</span>
       <strong>Orders ${icon('right')}</strong>
     </button>
+    ${action?`<button class="station-action" data-act="open" data-value="originalActions">
+       ${action.type==='message'?'Message':esc(action.label)}${custom.length>1?` (+${custom.length-1})`:''}</button>`:''}
     ${control('open', 'log', 'Ship’s log', 'log')}
   </footer>`
 }
@@ -73,7 +80,8 @@ export function phone(s, ui, api) {
   return `<div class="phone ${layout}" data-role="${role}" data-key="${me ? role + s.status : 'join'}" data-alert="${s.game?.alert || 'green'}">
     ${header(s, ui, playing)}
     <div class="spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    ${!me ? join(s, ui, api) : s.status === 'lobby' ? waiting(s) : playing ? station(s, ui, api) : outcome(s)}
+    ${!me ? join(s, ui, api) : s.status === 'lobby' ? waiting(s) : playing && s.game.classicWaiting ? playerShips(s) : playing ? station(s, ui, api) : outcome(s)}
     ${playing ? orders(s) : '<div class="dock-rail"><i></i><i></i><i></i></div>'}
+    ${playing && s.game.classic ? selfDestruct(s.game, ui, role) : ''}
   </div>`
 }

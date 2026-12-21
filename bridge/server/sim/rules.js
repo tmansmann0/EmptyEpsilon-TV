@@ -20,8 +20,8 @@ export const success = () => ({ ok: true });
 export const failure = error => ({ ok: false, error });
 export const efficiency = ({ power, health }) => power / 100 * health / 100;
 
-export function updateShieldStrain(engine) {
-  const { player, time } = engine.state;
+export function updateShieldStrain(engine, player = engine.state.player) {
+  const { time } = engine.state;
   if (player.shieldsUp && (efficiency(player.systems.shields) < .75 ||
       (player.shields > 0 && player.shields <= 30))) {
     player.shieldStrainAt ??= time;

@@ -1,3 +1,5 @@
+import { classicBridge } from '../server/sim/classic-crews.js'
+import { missionCommand } from '../server/sim/mission-commands.js'
 import { Engine } from '../server/engine.js'
 import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
@@ -66,8 +68,8 @@ const impact = matches({
   id: integer, time: number, weapon: text, from: endpoint, to: endpoint, attacker: attribution,
   hull: number, shields: number, damage: number, absorbed: number, hullDamage: number, heading: number,
 })
-const event = value => shape(value, { id: integer, time: number, from: endpoint, to: endpoint, weapon: text }) &&
-  ['fire', 'impact', 'destroy'].includes(value.type) && (value.type !== 'impact' || impact(value))
+const event = value => shape(value, { id: integer, time: number, from: endpoint, to: endpoint, weapon: value?.type==='collision'?optional(text):text }) &&
+  ['fire', 'impact', 'destroy', 'collision'].includes(value.type) && (value.type !== 'impact' || impact(value))
 
 function hailShape(hail) {
   if (!shape(hail, {
@@ -174,17 +176,34 @@ function frameShape(frame, engine, allowEnded) {
   return (!frame.state.hail || frame.state.hail.session <= frame.hailId) && frame.state.events.every(event => event.id <= frame.eventId)
 }
 
+// Classic state is loaded from the host's own transaction in IndexedDB.
+// It contains mission-defined fields and arrays much larger than the TV
+// tutorial, so validate its structural limits independently.
+function classicCheckpoint(data, allowEnded) {
+  const frame=data?.frame, game=frame?.state
+  if (!game?.classic || !record(frame.story?.legacy) || !record(game.player) ||
+      !number(game.time) || game.time<0 || !allowEnded && game.outcome ||
+      !Array.isArray(game.objects) || game.objects.length>8192 || !game.objects.every(o=>id(o?.id)&&number(o.x)&&number(o.y)) ||
+      !Array.isArray(game.legacyScenery) || game.legacyScenery.length>16384 ||
+      !Array.isArray(frame.projectiles) || !Array.isArray(frame.npcs) ||
+      !Array.isArray(data.classic?.lua?.tape)) return false
+  const tracks=new Set(game.objects.map(o=>o.id))
+  return tracks.size===game.objects.length && !tracks.has('player') &&
+    frame.npcs.every(pair=>Array.isArray(pair) && tracks.has(pair[0]) && record(pair[1]))
+}
+
 // A single local crew seat can operate any of the production stations.
 // The caller owns the clock, rendering and playback, so this session needs
 // neither a connection nor any background timers.
 export class ScriptedSession {
   constructor({ emit = () => {}, error = () => {}, clip = () => {}, silence = () => {},
-    scenario = tutorial.id, role = 'captain', name = 'Player', settings } = {}) {
+    scenario = tutorial.id, role = 'captain', name = 'Player', settings, library } = {}) {
+    this.library = library
     this.emit = emit
     this.error = error
     this.clip = clip
     this.silence = silence
-    this.selected = missions.some(mission => mission.id === scenario) ? scenario : tutorial.id
+    this.selected = (missions.some(mission => mission.id === scenario) || library?.get(scenario)) ? scenario : tutorial.id
     this.member = {
       id: 'local', name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 20) : 'Player',
       role: roles.includes(role) ? role : 'captain', admin: true,
@@ -192,7 +211,7 @@ export class ScriptedSession {
     this.status = 'lobby'
     this.settings = {
       ai: false, gm: false, gmChat: false, ships: false, duplex: false, voice: true,
-      wled: false, frame: true, rigged: true, tvMic: false, reduced: false, klaxon: true,
+      wled: false, frame: true, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true,
       quality: 'auto', volume: 75, hasOpenAI: false, hasOpenRouter: false,
       hasKey: false, hasLiveKey: false, hasWled: false,
     }
@@ -205,11 +224,11 @@ export class ScriptedSession {
   }
 
   snapshot() {
-    const game = this.engine?.snapshot() || null
+    const game = this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
     if (game?.hail) game.hail.pending = false
     return {
       tv: false,
-      scenarios: structuredClone(catalogue), selected: this.selected, settings: { ...this.settings },
+      ...(this.library?.public(this.selected, catalogue, this.status==='lobby') ?? {scenarios:structuredClone(catalogue)}), selected: this.selected, settings: { ...this.settings },
       status: this.status, notice: '', me: { ...this.member }, crew: [{ ...this.member }],
       room: { code: '', url: '', address: '', local: '', qr: '' },
       game, recording: false, roomMic: false, callMic: false,
@@ -228,9 +247,10 @@ export class ScriptedSession {
   configure(patch) {
     if (!patch || typeof patch !== 'object') return
     if (this.settings.voice && patch.voice === false && this.playing) this.stopPlayback()
-    for (const key of ['voice', 'frame', 'rigged', 'reduced', 'klaxon']) {
+    for (const key of ['voice', 'frame', 'flightHud', 'rigged', 'reduced', 'klaxon']) {
       if (typeof patch[key] === 'boolean') this.settings[key] = patch[key]
     }
+    if (['bridge', 'chase'].includes(patch.camera)) this.settings.camera = patch.camera
     if (['high', 'low', 'auto', 'fsr2'].includes(patch.quality)) this.settings.quality = patch.quality
     if (Number.isFinite(patch.volume)) this.settings.volume = Math.max(0, Math.min(100, Math.round(patch.volume)))
   }
@@ -238,7 +258,11 @@ export class ScriptedSession {
   start() {
     if (this.disposed) return { ok: false }
     if (this.status !== 'lobby') return this.reject('Return to the lobby to start a mission.')
-    this.engine = new Engine(missions.find(mission => mission.id === this.selected))
+    try {
+      const scenario = missions.find(mission => mission.id === this.selected) ?? this.library?.build(this.selected)
+      if (!scenario) return this.reject('Select a valid mission.')
+      this.engine = new Engine(scenario, { crew:this.activeSeats ?? this.crewRoles, multiCrew:!!this.activeSeats })
+    } catch(error) { return this.reject(String(error.message).slice(0,600)) }
     this.status = 'running'
     this.started = true
     this.voiceLine = this.lastStrike = null
@@ -257,6 +281,11 @@ export class ScriptedSession {
     return structuredClone({
       version: checkpointVersion, scenario: this.selected,
       member: { name: this.member.name, role: this.member.role }, settings: this.settings,
+      ...(this.engine.scenario.legacy && {classic:{
+        settings:this.engine.scenario.legacySettings,
+        seed:this.engine.scenario.legacySeed,rules:this.engine.state.classicRules,corrected:this.engine.scenario.corrected,
+        lua:this.engine.scenario.checkpoint(this.engine),
+      }}),
       frame: {
         state, story, projectiles, eventId, hailId, markId, lastPlayerHit: number(lastPlayerHit) ? lastPlayerHit : null,
         burst: burst ?? null, dockOffset: dockOffset ?? null, resupply: resupply ?? null,
@@ -271,13 +300,19 @@ export class ScriptedSession {
     if (this.disposed || this.started || this.status !== 'lobby') return false
     let engine, saved
     try {
-      if (!plainData(data) || !shape(data, {
+      const classic=!!this.library?.get(this.selected)
+      if (!(classic ? classicCheckpoint(data,allowEnded) : plainData(data)) || !shape(data, {
         version: checkpointVersion, scenario: text, member: { name: value => text(value) && !!value.trim() && value.length <= 20, role: oneOf(roles) },
         settings: { voice: boolean, frame: boolean, rigged: boolean, reduced: boolean, klaxon: boolean,
-          volume: number, quality: oneOf(['high', 'low', 'auto', 'fsr2']) },
+          camera: optional(oneOf(['bridge', 'chase'])), flightHud: optional(boolean), volume: number, quality: oneOf(['high', 'low', 'auto', 'fsr2']) },
       }) || data.version !== checkpointVersion || data.scenario !== this.selected) return false
-      engine = new Engine(missions.find(mission => mission.id === this.selected))
-      if (!frameShape(data.frame, engine, allowEnded)) return false
+      if (classic) {
+        this.library.select(this.selected,data.classic.settings,data.classic.rules)
+        engine = new Engine(this.library.build(this.selected,data.classic), { restoring:true })
+      } else {
+        engine = new Engine(missions.find(mission => mission.id === this.selected))
+        if (!frameShape(data.frame, engine, allowEnded)) return false
+      }
       saved = structuredClone(data)
       const { frame } = saved
       for (const key of ['state', 'story', 'projectiles', 'eventId', 'hailId', 'markId']) engine[key] = frame[key]
@@ -288,7 +323,9 @@ export class ScriptedSession {
       for (const key of ['burst', 'dockOffset', 'resupply']) {
         if (frame[key] !== null) engine[key] = frame[key]
       }
+      if (classic) engine.scenario.restore(engine,saved.classic.lua)
     } catch {
+      engine?.scenario.dispose?.(engine)
       return false
     }
     this.engine = engine
@@ -324,21 +361,39 @@ export class ScriptedSession {
         break
       case 'resume':
         if (this.status === 'paused') this.status = 'running'
+        if (this.engine?.state.classicScriptPaused) this.engine.state.classicScriptPaused=false
         break
       case 'lobby':
       case 'leave':
         this.stopPlayback()
+        this.engine?.scenario.dispose?.(this.engine)
         this.engine = null
         this.status = 'lobby'
         this.voiceLine = this.lastStrike = null
         break
+      case 'classicOption':
+        if (this.status!=='lobby' || !this.library || action.id!==this.selected) return this.reject('Choose that scenario first.')
+        try { this.library.configure(action.id,action.key,action.value) }
+        catch (error) {return this.reject(error.message)}
+        break
+      case 'classicMap': case 'classicGM': case 'classicChannel': case 'classicGMClick': case 'classicSpawn': case 'classicObserve': case 'classicTransfer': {
+        if(!['running','paused'].includes(this.status))return this.reject('Start a mission first.')
+        const message=missionCommand(this.engine,action)
+        if(message)return this.reject(message)
+        break
+      }
       case 'select':
         if (this.status !== 'lobby') return this.reject('Return to the lobby to choose a mission.')
+        if (this.library?.get(action.id)) {
+          this.selected=this.library.select(action.id,this.library.options.get(action.id))
+          break
+        }
         if (!missions.some(mission => mission.id === action.id)) return this.reject('Select a valid mission.')
         if (action.mode !== undefined && action.mode !== 'scripted') return this.reject('Browser missions use scripted play.')
         this.selected = action.id
         break
       case 'restart':
+        this.engine?.scenario.dispose?.(this.engine)
         this.stopPlayback()
         this.status = 'lobby'
         return this.start()
@@ -358,14 +413,16 @@ export class ScriptedSession {
 
   command(action, member = this.member) {
     if (this.status !== 'running') return this.reject('Mission is not running.')
-    const role = member.role
-    if (role === 'comms' && this.engine.state.hail?.ringing && action.type === 'reply') {
+    const role = this.engine.state.classicMulticrew && member.id ? this.engine.classicCrewSeat(member.id)?.role : member.role
+    const shipId = this.engine.state.classicMulticrew && member.id ? this.engine.classicCrewShip(member.id) : undefined
+    if (shipId===null) return this.reject('Select your player ship at the station menu.')
+    if (role === 'comms' && classicBridge(this.engine,shipId).hail?.ringing && action.type === 'reply') {
       return this.reject('Answer the hail first.')
     }
     this.engine.operator = member.name
     let result
     try {
-      result = this.engine.act(role, action)
+      result = this.engine.act(role, action, {shipId,seatId:member.id})
     } finally {
       this.engine.operator = null
     }
@@ -376,7 +433,27 @@ export class ScriptedSession {
 
   step(dt) {
     if (this.disposed || this.status !== 'running' || !Number.isFinite(dt) || dt <= 0) return
-    this.engine.tick(dt)
+    const previous=this.engine
+    if (previous.state.classicScriptShutdown) {
+      this.dispatch({type:'lobby'})
+      return
+    }
+    if (previous.state.classicNextScenario) {
+      try {
+        const next=this.library.next(previous)
+        const crew=previous.state.classicCrews?.map(({id,role,connected})=>({id,role,connected}))
+        const engine=new Engine(next,{multiCrew:!!previous.state.classicMulticrew,crew})
+        this.stopPlayback()
+        this.engine=engine
+        previous.scenario.dispose?.(previous)
+        this.selected=this.library.select(next.id,next.legacySettings,next.classicRules)
+        this.voiceLine=this.lastStrike=null
+      } catch(error) {
+        previous.state.classicScriptError=String(error.message).slice(0,500)
+        delete previous.state.classicNextScenario
+        previous.setOutcome({title:'Mission change failed',success:false,text:previous.state.classicScriptError})
+      }
+    } else this.engine.tick(dt)
     this.update()
   }
 
@@ -443,6 +520,7 @@ export class ScriptedSession {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.engine?.scenario.dispose?.(this.engine)
     this.stopPlayback()
     this.engine = null
     this.status = 'lobby'

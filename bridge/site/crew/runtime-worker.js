@@ -1,0 +1,188 @@
+// The browser TV owns the simulation, including the Lua VM. Keep generation,
+// AI, collisions and saves off the UI/renderer thread. The worker never owns
+// a WebRTC key or a live microphone.
+import { BrowserRoom } from './room.js'
+import { classicMissions } from '../../client/classic-missions.js'
+
+const send=(type,...args)=>postMessage({type,args})
+const metadata=new Map(classicMissions.map(m=>[m.id,m]))
+const sources=new Map(),storage=new Map()
+let database,library,room,dirty=false,unavailable=false
+const request=op=>new Promise((success,failure)=>{
+  op.onsuccess=()=>success(op.result)
+  op.onerror=()=>failure(op.error)
+})
+function transaction(name,mode='readonly') {
+  return database.transaction(name,mode).objectStore(name)
+}
+async function persist(name,key,value) {
+  if(!database)return false
+  const store=transaction(name,'readwrite')
+  const done=new Promise((resolve,reject)=>{
+    store.transaction.oncomplete=()=>resolve(true)
+    store.transaction.onabort=()=>reject(store.transaction.error)
+  })
+  store.put(value,key)
+  return done
+}
+function warning() {
+  if(!unavailable)send('error','tv','Browser storage is unavailable. Keep the TV tab open to preserve play.')
+  unavailable=true
+}
+async function openDatabase() {
+  const req=indexedDB.open('EmptyEpsilon TV',1)
+  req.onupgradeneeded=()=>{
+    for(const name of ['rooms','imports','storage'])req.result.createObjectStore(name)
+  }
+  database=await request(req)
+  database.onversionchange=()=>{database.close();database=null}
+  return request(transaction('imports').getAll())
+}
+async function catalog() {
+  if(library)return library
+  const {MissionLibrary}=await import('../../legacy/library.js')
+  library=new MissionLibrary({read:name=>sources.get(name),loadStorage:id=>storage.get(id)})
+  if(room)room.library=room.session.library=library
+  return library
+}
+async function load(path,format) {
+  const response=await fetch('/classic/'+path)
+  if(!response.ok)throw Error('Missing original game file '+path+' ('+response.status+').')
+  return response[format]()
+}
+let helpers
+async function prepare(id) {
+  if (!metadata.has(id) && !library?.imports.has(id))return
+  await catalog()
+  const meta=metadata.get(id)
+  helpers??=load('library.json','json').catch(error=>{helpers=null;throw error})
+  const [files,source,saved]=await Promise.all([
+    helpers,
+    meta&&!sources.has(meta.filename) ? load('scripts/'+encodeURIComponent(meta.filename),'text'):null,
+    database?request(transaction('storage').get(id)):null,
+  ])
+  if(source!==null)sources.set(meta.filename,source)
+  if(saved)storage.set(id,saved)
+  library.helpers=files
+}
+async function save(force=false) {
+  if(!room || (!dirty&&!force))return
+  dirty=false
+  const snapshot=room.checkpoint()
+  if (snapshot.mission?.classic) {
+    const state=snapshot.mission.frame.story.legacy
+    if (state.storage) {
+      storage.set(snapshot.selected,state.storage)
+      await persist('storage',snapshot.selected,state.storage)
+    }
+    if (await persist('rooms',snapshot.code,snapshot)) {
+      send('checkpoint',{code:snapshot.code,stored:true,selected:snapshot.selected})
+    } else warning()
+  } else send('checkpoint',snapshot)
+}
+async function start({info,scenario,initial,saved}) {
+  let imports=[]
+  try {imports=await openDatabase()}catch {warning()}
+  if(imports.length) {
+    const registry=await catalog()
+    for(const pack of imports)registry.add(pack)
+  }
+  if(saved?.stored && database)saved=await request(transaction('rooms').get(info.code))
+  room=new BrowserRoom({
+    room:info,library,scenario:saved?.selected??scenario,
+    emit(snapshot,views) { dirty=true;send('emit',snapshot,views) },
+    welcome:(...args)=>send('welcome',...args),
+    error:(...args)=>send('error',...args),
+    clip:packet=>send('clip',packet),
+    silence:()=>send('silence'),
+  })
+  if(saved?.mission?.classic)await prepare(saved.selected)
+  if(!saved||!room.restore(saved)) {
+    if (saved)send('error','tv','Unable to restore the previous mission. Your imported files are still in the library.')
+    if(metadata.has(scenario)) {
+      const registry=await catalog()
+      // A share link can preselect authored options. Never load a new script
+      // or bypass joining the room from URL parameters.
+      const requested=new URLSearchParams(initial)
+      const seed=Number(requested.get('seed'))
+      room.session.selected=registry.select(scenario,Object.fromEntries(requested),undefined,
+        Number.isInteger(seed)&&seed>0&&seed<=2147483646?seed:undefined)
+    }
+    room.publish()
+  }
+  send('ready')
+}
+async function dispatch({type,args}) {
+  if(type==='start')return start(args[0])
+  if(!room)return
+  if(type==='qr') {
+    room.room.qr=args[0]
+    room.publish()
+    return
+  }
+  if(type==='save')return save()
+  if(type==='step') {
+    const prior=room.session.engine
+    const transition=prior?.state.classicNextScenario
+    const ending=prior?.state.classicScriptShutdown
+    if (transition || ending) {
+      await save(true).catch(warning)
+      if (transition && !ending) {
+        try {
+          const id=library.followup(prior.scenario.id,transition.filename)
+          await prepare(id)
+        } catch(error) {
+          prior.state.classicScriptError=String(error.message).slice(0,500)
+          delete prior.state.classicNextScenario
+          prior.setOutcome({title:'Mission change failed',success:false,text:prior.state.classicScriptError})
+        }
+      }
+    }
+    room.step(args[0])
+    if(room.session.engine!==prior)await save(true).catch(warning)
+    return
+  }
+  if(type==='disconnect') {room.disconnect(args[0]);return save()}
+  if(type==='import') {
+    if(room.session.status!=='lobby')throw Error('Return to the lobby before importing files.')
+    const registry=await catalog()
+    const pack={id:crypto.randomUUID(),scripts:args[0]}
+    const id=registry.add(pack)
+    try {if(!await persist('imports',pack.id,pack))warning()}catch{warning()}
+    room.receive('tv',{type:'select',id})
+    send('imported',id)
+    return save()
+  }
+  if(type!=='command')return
+  const [peer,action]=args
+  const id=action?.type==='select'?action.id:room.session.selected
+  if ((metadata.has(id)||library?.get(id)) && (peer==='tv'||room.peers.has(peer)&&room.peers.get(peer)===room.admin())) {
+    if(action?.type==='select')await catalog()
+    if(action?.type==='start' && room.session.status==='lobby' && room.peers.size) {
+      send('loading',true)
+      await prepare(id)
+    }
+  }
+  if(action?.type==='lobby' && room.session.engine?.state.classic)await save(true).catch(warning)
+  room.receive(peer,action)
+  if(['start','pause','resume','lobby','select','join','leave','role','classicOption'].includes(action?.type))await save().catch(warning)
+}
+
+// Serialized delivery prevents an incoming start from racing an import,
+// dependency fetch, checkpoint, seat transfer or second start command.
+let pending=Promise.resolve()
+onmessage=({data})=>{
+  pending=pending.then(async()=>{
+    try {await dispatch(data)}
+    catch(error) {
+      const message=String(error?.message||error).slice(0,600)
+      if(data.type==='start')send('failed',message)
+      else if(data.type==='import')send('importFailed',message)
+      else if(data.type==='save')warning()
+      else send('error',data.type==='command'?data.args[0]:'tv',message)
+    } finally {
+      if(data.type==='command' && data.args[1]?.type==='start')send('loading',false)
+      if(data.type==='step')send('stepped')
+    }
+  })
+}

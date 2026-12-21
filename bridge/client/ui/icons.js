@@ -1,5 +1,6 @@
 // Station marks share a 24-unit grid and the same stroke as console controls.
 const marks = {
+  alert: '<path d="M12 2L1 21H23Z M12 8v6 M12 17v.1"/>',
   captain: '<path d="M3 6l9-4 9 4M3 12l9-4 9 4M3 18l9-4 9 4"/><path fill="currentColor" d="M11 20l1-1 1 1-1 1z"/>',
   helm: '<path d="M12 2l9 19-9-5-9 5zM12 16V9"/>',
   weapons: '<circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="3"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',

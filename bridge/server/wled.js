@@ -63,11 +63,19 @@ export class Wled {
       this.hitUntil=0
       this.nextHit=0
     }
+    const bridge=game?.classicMulticrew && game.classicPrimaryShip
+      ? (game.classicPrimaryShip===game.player.id ? game.player : game.objects.find(o=>o.id===game.classicPrimaryShip))
+      : game?.player
+    const shipId=bridge?.id??'player'
+    if (this.shipId!==shipId) {
+      this.shipId=shipId
+      this.hitUntil=0
+    }
     let hit=false
     for (const event of game?.events || []) {
       if (!Number.isFinite(event.id) || event.id<=this.lastEvent) continue
       this.lastEvent=event.id
-      if (event.type==='impact' && event.to?.id==='player' && event.damage>0) hit=true
+      if (event.type==='impact' && event.to?.id===shipId && event.damage>0) hit=true
     }
     let next=null
     if (this.url && enabled && game && !game.outcome) {
@@ -77,8 +85,9 @@ export class Wled {
         this.hitUntil=now+FLASH_LENGTH
         this.nextHit=now+FLASH_INTERVAL
       }
-      const alert=['green','yellow','red'].includes(game.alert) ? game.alert : 'green'
-      next=now<this.hitUntil ? 'hit' : game.player.warp ? 'warp' : alert
+      const requested=bridge?.classicStationState?.alert??game.alert
+      const alert=['green','yellow','red'].includes(requested) ? requested : 'green'
+      next=now<this.hitUntil ? 'hit' : bridge?.warp ? 'warp' : alert
       if (reduced && ['red','warp'].includes(next)) next+='-steady'
     } else {
       // Keep observing event IDs while disabled, so enabling lights mid-mission

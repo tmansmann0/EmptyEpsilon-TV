@@ -6,7 +6,7 @@ import {codeOf, isCode} from './protocol.js'
 // alone imports the mission engine and the exterior renderer.
 export function connect({onState,onError,onAudio}) {
   const tv = document.body.dataset.client === 'tv'
-  let radio, controller, last, audioReady = false, muted = false
+  let radio, controller, last, audioReady = false, muted = false, warned = false
   function refreshSound() {
     const ready = radio?.ctx?.state === 'running'
     if (ready !== audioReady) {
@@ -20,7 +20,10 @@ export function connect({onState,onError,onAudio}) {
       radio?.unlock()
       if (radio?.ctx) radio.ctx.onstatechange = refreshSound
       refreshSound()
-    } catch { onError('Sound is unavailable in this browser.') }
+    } catch {
+      if (!warned)onError('Sound is unavailable in this browser.')
+      warned=true
+    }
   }
   function playback(packet) {
     if (!radio || !packet || packet.type !== 'clip' || typeof packet.url !== 'string') return
@@ -37,6 +40,7 @@ export function connect({onState,onError,onAudio}) {
     get audioReady() { return audioReady },
     mute(value) { muted = value; radio?.mute(value) },
     send(action) { controller?.send(action) },
+    importScripts(scripts) { return controller?.importScripts?.(scripts) },
     audio:onAudio, error:onError, playback, silence:() => radio?.silence(),
     publish(state) {
       last = state

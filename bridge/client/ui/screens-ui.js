@@ -103,12 +103,13 @@ function diagram(c, ratio, selected = -1, interactive = false, clip = 'sc-apertu
   </svg>`
 }
 
-function list({url, pending, devices, warning}) {
+function list({url, pending, devices, warning, roomCode}) {
   return `<div class="sc-list">
     <section><h3>Add a screen</h3>
       ${warning ? `<p role="alert">${esc(warning)}</p>` : ''}
-      <p>On the same network, open this address on the TV or projector.</p>
+      <p>${roomCode?'Open this address on the TV or projector.':'On the same network, open this address on the TV or projector.'}</p>
       <strong class="sc-address">${esc(url)}</strong>
+      ${roomCode?`<p>Enter room code <b>${esc(roomCode.slice(0,4))} ${esc(roomCode.slice(4))}</b> on that display.</p>`:''}
       <button data-sc="launch">${icon('tv')} Open in a new tab here</button>
       <p>Choose the code on the new screen.</p>
       <div class="sc-queue" aria-live="polite">${pending.map(d =>
@@ -452,7 +453,10 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
     switch (sc) {
       case 'launch': {
         const slot = crypto.getRandomValues(new Uint32Array(2)).join('-')
-        window.open('/screen?slot=desk-' + slot, '_blank', 'noopener')
+        const url = new URL(screens.roomCode ? '../screen/' : '/screen',location.href)
+        url.searchParams.set('slot','desk-'+slot)
+        if(screens.roomCode)url.hash=screens.roomCode
+        window.open(url.href, '_blank', 'noopener')
         return
       }
       case 'pair':

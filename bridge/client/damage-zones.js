@@ -82,8 +82,8 @@ function closePanels(state,time) {
   }
 }
 
-export function markHull(state,event,pattern) {
-  if(event.to.id!=='player'||!(event.hullDamage>0))return
+export function markHull(state,event,pattern,playerId='player') {
+  if(event.to.id!==playerId||!(event.hullDamage>0))return
   const bearing=impactBearing(event)
   const {key,side}=damageLocation(bearing)
   const zones=state.damageZones??={}

@@ -1,3 +1,6 @@
+import {sectorMap} from './gm-map.js'
+import {renderReadout} from '../space/render-stats.js'
+import {playerShips,libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
@@ -15,8 +18,8 @@ const hints = {
 
 function admin(s, ui) {
   if (s.replay) return playback(s, screenEntry(s))
-  const playing = s.status === 'running'
-  const active = playing || s.status === 'paused'
+  const playing = s.status === 'running' && !s.game?.classicScriptPaused
+  const active = s.status === 'running' || s.status === 'paused'
   return `<div class="menu">
     ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
     ${s.status === 'lobby' ? launchMenu(s) : `
@@ -25,6 +28,7 @@ function admin(s, ui) {
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
     ${s.status==='lobby'?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
+    ${s.game?.classicGM && !s.replay ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
     ${screenEntry(s)}
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
@@ -67,7 +71,7 @@ function invite(s) {
 }
 
 function scenario(s) {
-  return s.scenarios.flatMap(m => {
+  return libraryButton(s)+s.scenarios.filter(m=>!m.legacy).flatMap(m => {
     const entry = (mode, label, summary, unavailable = false) => {
       const current = s.selected === m.id && (mode === 'assisted') === !!(m.ai.text && s.settings.ai)
       return `<button class="scenario" data-act="select" data-value="${esc(m.id)}" data-mode="${mode}" aria-pressed="${current}"${disabled(unavailable)}>
@@ -107,7 +111,14 @@ function settings(s, ui, api) {
     <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Animate faces from incoming speech. Off uses GIFs.</small></span><i></i></button>
-    <label class="select-label">Graphics quality
+    <label class="select-label">Flight camera
+        <select data-setting="camera">
+          <option value="bridge" ${st.camera !== 'chase' ? 'selected' : ''}>First person · Bridge</option>
+          <option value="chase" ${st.camera === 'chase' ? 'selected' : ''}>Third person · Chase</option>
+        </select>
+      </label>
+      <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
+      <label class="select-label">Graphics quality
       <select data-setting="quality">${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${q === st.quality ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}</select>
     </label>
     <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
@@ -131,6 +142,7 @@ function settings(s, ui, api) {
       <p class="models">${[st.model, st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}`
   return `<section class="settings">
     ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
+    ${renderReadout(s)}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
     ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
     ${screenEntry(s)}
@@ -186,7 +198,12 @@ export function panel(s, ui, api) {
     settings: ['Settings', settings],
     invite: ['Invite crew', invite],
     scenario: ['Choose a scenario', scenario],
-    station: ['Change station', () => stationPicker(s, s.me.role) + '<h3>Crew</h3>' + roster(s)],
+    originals: ['EmptyEpsilon missions', originals],
+    originalSetup: ['Mission settings', originalSetup],
+    missionGM: ['Game master', missionGM],
+    gmMap: ['Sector map', sectorMap],
+    originalActions: ['Station actions',originalActions],
+    station: ['Change station', () => playerShips(s) + stationPicker(s, s.me.role) + '<h3>Crew</h3>' + roster(s)],
     end: ['End mission?', () => `<p>Returning to the lobby ends this mission for everyone.</p>
       <div class="menu"><button class="btn" data-act="back">Keep playing</button><button class="btn soft" data-act="lobby">End mission</button></div>`],
   }

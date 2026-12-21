@@ -1,3 +1,4 @@
+import { radarView } from '../main-screen.js'
 import * as T from 'three'
 import { remoteImpact, reception } from '../signal.js'
 import { createTube } from './crt.js'
@@ -98,20 +99,28 @@ function createStage() {
   const tube=createTube(renderer)
   const shield=createShield()
   scene.add(tube.mesh,shield.mesh)
-  let prev=-Infinity,previousView
-  function draw(canvas,game,ms,time,settings,reduced,cue) {
+  let prev=-Infinity,previousView,steady=false
+  function draw(canvas,game,ms,time,settings,reduced,cue,budget) {
     const {quality,frame}=settings
     const view=game.hail?.onScreen?'hail':game.view
-    if (!node.hidden && view===previousView && ms-prev<1000/30-2) return
+    const low=quality==='low'||(quality==='auto' && budget<=960)
+    const cap=quality==='low'?960:quality==='high'?3840:quality==='auto'?budget:1920
+    const scale=Math.min(devicePixelRatio,cap/innerWidth,cap*.75/innerHeight)
+    const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
+    const changed=node.hidden || view!==previousView || node.width!==w || node.height!==h
+    if (!changed && ms-prev<1000/30-2) return
+    const state=powerState(game,time,reduced)
+    // A healthy window changes only when we resample the reflected sky.
+    // Keep the last composited frame between samples. Damage, lamp pulses,
+    // shields and incoming video still update at the full monitor rate.
+    const quiet=frame && view!=='hail' && !radarView(view) && !cue &&
+      !state.alarm && !state.fault && !state.hit
+    if (quiet && steady && !changed && ms-prev<(low?400:125)) return
+    steady=quiet
     previousView=view
     node.hidden=false
     prev=ms
-    const low=quality==='low'
-    const cap=low?960:quality==='high'?3840:1920
-    const scale=Math.min(devicePixelRatio,cap/innerWidth,cap*.75/innerHeight)
-    const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
     if (node.width!==w || node.height!==h) renderer.setSize(w,h,false)
-    const state=powerState(game,time,reduced)
     const signal=reception(state,remoteImpact(game,time,reduced))
     const source=tube.update(game,signal,time,reduced,frame,w,h)
     shield.update(renderer,cue,time,frame)
@@ -130,8 +139,8 @@ function createStage() {
 
 export function viewscreen() {
   let stage,failed=false
-  return (canvas,game,settings,ms,time,reduced)=>{
-    const feed=game?.hail?.onScreen || game?.view==='tactical'
+  return (canvas,game,settings,ms,time,reduced,budget=1920)=>{
+    const feed=game?.hail?.onScreen || radarView(game?.view)
     const cue=shieldCue(game,time,reduced)
     if (!game || (!settings.frame && !feed && !cue)) {
       if (stage) stage.node.hidden=true
@@ -140,7 +149,7 @@ export function viewscreen() {
     if (failed) return
     try {
       stage ||= createStage()
-      stage.draw(canvas,game,ms,time,settings,reduced,cue)
+      stage.draw(canvas,game,ms,time,settings,reduced,cue,budget)
     } catch (error) {
       failed=true
       document.querySelector('#viewscreen')?.remove()

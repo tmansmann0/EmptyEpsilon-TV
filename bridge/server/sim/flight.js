@@ -1,4 +1,10 @@
 import { inSensorRange } from './stations.js';
+import { collisionRadius, navigationCourse } from './collisions.js';
+import { classicPropulsion, setClassicCourse, tickClassicNPC, tickClassicDock, warpJammed } from './classic-flight.js';
+import { classicEffectiveness } from './classic-systems.js';
+import { classicRadarBlocker, tickClassicScan } from './classic-science.js';
+import { classicCombatIndex, classicPathPlanner } from './classic-ai.js';
+import { classicBridge, classicWorldObjects, isClassicPlayer } from './classic-crews.js';
 import {
   RANGES, clamp, bearing, distance, approach, advancePosition, turnTowards, efficiency, updateShieldStrain,
 } from './rules.js';
@@ -7,52 +13,86 @@ const IMPULSE_SPEED = 2;
 const WARP_SPEED = 9;
 const NAVIGATION_RADIUS = 8;
 
-export function tickPlayer(engine, dt) {
-  const player = engine.state.player;
+export function stopWarp(player) {
+  player.warp = false;
+  player.warpRequest = 0;
+}
+
+function navigatePlayer(engine, player, dt) {
+  if (!player.destination) return;
+  const waypoint = classicBridge(engine, player).waypoints.find(o => o.id === player.destination);
+  const destination = waypoint ?? engine.getObject(player.destination);
+  if (!destination) {
+    player.destination = null;
+    player.throttle = 0;
+    stopWarp(player);
+    return;
+  }
+  const clearance = waypoint ? 0 : Math.max(NAVIGATION_RADIUS, collisionRadius(player) + collisionRadius(destination) + .5);
+  const remaining = distance(player, destination) - clearance;
+  if (remaining <= .2) {
+    player.destination = null;
+    player.throttle = 0;
+    stopWarp(player);
+    engine.log(`Helm has arrived near ${destination.name}.`, player);
+    return;
+  }
+
+  const navigation = navigationCourse(engine, player, destination, clearance);
+  if(engine.state.classic)setClassicCourse(player,navigation.course);
+  else player.course=navigation.course;
+  const alignment = Math.cos((player.course - player.heading) * Math.PI / 180);
+  const warpLevel = player.warpLevel ?? 0;
+  const warpSpeed = player.warpSpeed ?? WARP_SPEED;
+  const dechargeTime = player.warpDechargeTime ?? (engine.scenario.legacy ? 2 : .5);
+  const stoppingDistance = (warpSpeed * warpLevel * warpLevel * dechargeTime / 2) * (engine.state.classic ? classicEffectiveness(player, 'warpdrive') : efficiency(player.systems.engines));
+  if (remaining < Math.max(12, stoppingDistance + 8) || alignment < .6 ||
+      (navigation.obstructed && navigation.distance < Math.max(5, stoppingDistance + 4))) stopWarp(player);
+  const brakingSpeed = Math.sqrt(2 * Math.max(.01, player.reverseAcceleration ?? player.acceleration ?? 4.5) * remaining);
+  const topSpeed = player.impulseMaxSpeed ?? IMPULSE_SPEED;
+  player.throttle = clamp(Math.min(remaining * 30, brakingSpeed / Math.max(.01, topSpeed) * 100) * Math.max(0, alignment));
+}
+
+export function tickPlayer(engine, dt, player = engine.state.player) {
+  if (player.classicDestroyed) return;
+  if (engine.scenario.legacy) {
+    if (!tickClassicDock(engine, player) && !(player.jumpDelay > 0) && !player.docked) navigatePlayer(engine, player, dt);
+    if (classicEffectiveness(player, 'warpdrive') <= 0 || warpJammed(engine, player)) stopWarp(player);
+    if (!player.docked) classicPropulsion(player, dt);
+    return;
+  }
   const systems = player.systems;
   const engineEfficiency = efficiency(systems.engines);
   const shieldEfficiency = efficiency(systems.shields);
   const power = Object.values(systems).reduce((sum, system) => sum + system.power, 0);
 
-  if (player.destination) {
-    const waypoint = engine.state.waypoints.find(o => o.id === player.destination);
-    const destination = waypoint ?? engine.getObject(player.destination);
-    if (!destination) {
-      player.destination = null;
-      player.throttle = 0;
-    } else {
-      const remaining = distance(player, destination) - (waypoint ? 0 : NAVIGATION_RADIUS);
-      if (remaining <= 0.2) {
-        player.destination = null;
-        player.throttle = 0;
-        player.warp = false;
-        engine.log(`Helm has arrived near ${destination.name}.`);
-      } else {
-        player.course = bearing(player, destination);
-        const alignment = Math.cos((player.course - player.heading) * Math.PI / 180);
-        if (remaining < 12 || alignment < 0.6) player.warp = false;
-        player.throttle = clamp(remaining * 30 * Math.max(0, alignment), 0, 100);
-      }
-    }
-  }
-
-  if (player.energy < 1 || engineEfficiency < 0.1) player.warp = false;
+  if (!tickClassicDock(engine, player, engineEfficiency) && !(player.jumpDelay > 0)) navigatePlayer(engine, player, dt);
+  if (player.energy < 1 || engineEfficiency < .1 || warpJammed(engine, player)) stopWarp(player);
   if (player.energy < 1 || shieldEfficiency < 0.1) {
     if (player.shieldsUp) player.shieldChangedAt = engine.state.time;
     player.shieldsUp = false;
   }
 
-  player.heading = turnTowards(player.heading, player.course, (20 + 45 * engineEfficiency) * dt);
-  const topSpeed = player.warp ? WARP_SPEED : IMPULSE_SPEED;
-  const command = player.energy > 0.5 ? player.throttle / 100 : 0;
-  const desiredSpeed = topSpeed * command * engineEfficiency;
-  player.speed = approach(player.speed, desiredSpeed, (1.5 + 3 * engineEfficiency) * dt);
-  advancePosition(player, player.speed, dt);
+  if (!player.docked) {
+      player.heading = turnTowards(player.heading, player.course, (player.rotationRate != null ? player.rotationRate * engineEfficiency : 20 + 45 * engineEfficiency) * dt);
+      const request = player.warp ? player.warpRequest || 1 : 0;
+      const command = player.energy > .5 && !request && !(player.warpLevel > 0) ? player.throttle / 100 : 0;
+      const topSpeed = command < 0 ? player.reverseMaxSpeed ?? player.impulseMaxSpeed ?? IMPULSE_SPEED : player.impulseMaxSpeed ?? IMPULSE_SPEED;
+      const desiredSpeed = topSpeed * command * engineEfficiency;
+      player.impulseSpeed = approach(player.impulseSpeed ?? (player.warp ? 0 : player.speed), desiredSpeed, (player.acceleration ?? 1.5 + 3 * engineEfficiency) * dt);
+      const current = player.warpLevel ?? 0;
+      const desiredLevel = player.impulseSpeed === 0 ? request : 0;
+      const chargeTime = desiredLevel > current ? player.warpChargeTime ?? .7 : player.warpDechargeTime ?? .5;
+      player.warpLevel = chargeTime ? approach(current, desiredLevel, dt / chargeTime) : desiredLevel;
+      player.speed = player.impulseSpeed + (player.warpSpeed ?? WARP_SPEED) * player.warpLevel * engineEfficiency;
+      advancePosition(player, player.speed, dt);
+  }
 
   let energyRate = 0.85 - Math.max(0, power - 300) * 0.002;
   let heatRate = Math.max(0, ...Object.values(systems).map(system => (system.power - 120) * 0.02)) - 2.3;
-  if (player.warp && Math.abs(player.throttle) > 1) {
-    energyRate -= 1.2 * engineEfficiency * Math.abs(player.throttle) / 100;
+  if (player.warpLevel > 0) {
+    const level = Math.pow(player.warpLevel, 1.3);
+    energyRate -= 1.2 * engineEfficiency * level;
     heatRate += 1.0 * engineEfficiency;
   } else {
     energyRate -= 0.1 * Math.abs(player.throttle) / 100;
@@ -84,7 +124,8 @@ export function tickPlayer(engine, dt) {
   updateShieldStrain(engine);
 }
 
-export function tickScan(engine, dt) {
+export function tickScan(engine, dt, player = engine.state.player) {
+  if (engine.scenario.legacy) return tickClassicScan(engine, dt, player);
   const scan = engine.state.scan;
   if (!scan) return;
   const object = engine.getObject(scan.id);
@@ -92,7 +133,6 @@ export function tickScan(engine, dt) {
     engine.state.scan = null;
     return;
   }
-  const player = engine.state.player;
   const power = efficiency(player.systems.sensors);
   if (!inSensorRange(engine.state, object) || power < 0.1 || player.energy < 1) return;
   scan.progress = Math.min(100, scan.progress + (object.scanRate ?? 19) * power * dt * (scan.band === player.sensorBand ? 1.8 : 1));
@@ -107,8 +147,14 @@ export function tickScan(engine, dt) {
 }
 
 export function tickNPCs(engine, dt) {
+  const blocked = engine.scenario.legacy ? classicRadarBlocker(engine) : null;
+  const planner = engine.scenario.legacy ? classicPathPlanner(engine) : null;
+  const candidates = engine.scenario.legacy ? classicCombatIndex(engine,classicWorldObjects(engine).filter(object =>
+    object.collidable!==false && object.classicHasTransform!==false && !object.classicDestroyed && !object.internalDocked &&
+    (object.id==='player' || object.kind==='ship' || object.kind==='station' || object.classicType==='ScanProbe' || object.classicHasHull===true)),dt) : null;
   for (const object of [...engine.state.objects]) {
     if (!engine.getObject(object.id)) continue;
+    if (engine.scenario.legacy && isClassicPlayer(object)) continue;
     const runtime = engine.npcs.get(object.id);
     // A picket admitted near the end of a combat scene must also respect
     // the transition into a ceasefire or a hearing.
@@ -128,10 +174,14 @@ export function tickNPCs(engine, dt) {
       engine.removeObject(object.id);
       continue;
     }
-    if (object.shields < runtime.maxShields && engine.state.time - runtime.lastHit > 7) {
+    if (!engine.scenario.legacy && object.shields < runtime.maxShields && engine.state.time - runtime.lastHit > 7) {
       object.shields = Math.min(runtime.maxShields, object.shields + (object.shieldRegen ?? 0.4) * dt);
     }
     runtime.cooldown = Math.max(0, runtime.cooldown - dt);
+    if (engine.scenario.legacy) {
+      if (object.legacyOrder) tickClassicNPC(engine, object, runtime, dt, blocked, planner, candidates);
+      continue;
+    }
     const order = object.order ?? (object.relation === 'hostile' ? 'attack' : 'hold');
     if (order === 'hold') continue;
     const targetId = object.target ?? 'player';
@@ -153,7 +203,7 @@ export function tickNPCs(engine, dt) {
     }
 
     if (movable && !(runtime.crippledUntil > engine.state.time)) {
-      const course = movement < 0 ? targetBearing + 180 : targetBearing;
+      const course = movement > 0 ? navigationCourse(engine, object, target, Math.max(5, collisionRadius(object) + collisionRadius(target) + .5)).course : targetBearing + (movement < 0 ? 180 : 0);
       const fraction = clamp(object.hull / 40, 0.22, 1);
       object.heading = turnTowards(object.heading, course, 70 * dt);
       const alignment = Math.max(0, Math.cos((course - object.heading) * Math.PI / 180));

@@ -41,7 +41,8 @@ done
 # Install only the locked game packages in a clean staging directory. They
 # are shared across all four builds: stop if a future lockfile adds native code.
 mkdir "$staging/app"
-cp -R -- "$bridge/client" "$bridge/server" "$bridge/scenarios" "$staging/app/"
+cp -R -- "$bridge/client" "$bridge/server" "$bridge/scenarios" "$bridge/legacy" "$staging/app/"
+node "$bridge/tools/stage-classic.mjs" "$staging/app/classic"
 cp -- "$bridge/package.json" "$bridge/package-lock.json" "$here/launch.mjs" "$here/platform.mjs" "$here/config.env" "$staging/app/"
 node -e '
   const { packages } = require(process.argv[1])

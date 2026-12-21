@@ -69,7 +69,8 @@ try {
     } catch {}
   }
   assert.ok(ready, 'The packaged bridge did not start.')
-  for (const path of ['/tv', '/screen', '/fonts/barlow-condensed-latin-600-normal.woff2', '/three/three.module.js', '/assets/logo.svg']) {
+  for (const path of ['/tv', '/screen', '/fonts/barlow-condensed-latin-600-normal.woff2', '/three/three.module.js', '/assets/logo.svg',
+    '/classic/scripts/scenario_99_battlefield.lua', '/classic/resources/mesh/Artifact1.obj', '/classic/resources/Nebula1.png']) {
     const response = await fetch(origin + path)
     assert.equal(response.status, 200, path)
     assert.ok((await response.arrayBuffer()).byteLength > 0, path)
@@ -94,6 +95,24 @@ try {
   const running = state(tv, s => s.status === 'running' && s.recording)
   tv.send(JSON.stringify({ type: 'start' }))
   await running
+  async function command(action, predicate) {
+    const next=state(tv,predicate)
+    tv.send(JSON.stringify(action))
+    return next
+  }
+  // Exercise the bundled interpreter and asset root after extraction. A
+  // working tutorial alone cannot catch a missing Lua binary or catalogue.
+  await command({type:'lobby'},s=>s.status==='lobby')
+  const id='legacy-99_battlefield'
+  const chosen=await command({type:'select',id},s=>s.selected===id&&s.classicOptions)
+  const huge=chosen.classicOptions.settings[0].options.findIndex(o=>o.value==='Huge')
+  assert.ok(huge>=0)
+  await command({type:'classicOption',id,key:0,value:huge},s=>s.classicOptions?.values.Enemies==='Huge')
+  const fleet=await command({type:'start'},s=>s.status==='running'&&s.recording&&s.game?.classic)
+  assert.equal(fleet.game.objects.filter(o=>o.classicType==='CpuShip').length,1066)
+  await command({type:'classicSpawn',id:'Atlantis',x:0,y:24},s=>s.game?.player?.classicTemplate==='Atlantis')
+  const advanced=await state(tv,s=>s.game?.time>fleet.game.time)
+  assert.ok(!advanced.game.classicScriptError)
   tv.close()
   crew.close()
   child.stdin.end()
@@ -105,9 +124,9 @@ try {
   assert.match(await readFile(join(data, '.env'), 'utf8'), /PORT=8080/)
   const db = new DatabaseSync(join(data, 'recordings', 'campaign.sqlite'), { readOnly: true })
   try {
-    const session = db.prepare('SELECT scenario, report FROM sessions').get()
-    assert.equal(session.scenario, 'tutorial')
-    assert.ok(session.report, 'The running mission was saved during shutdown.')
+    const sessions = db.prepare('SELECT scenario, report FROM sessions ORDER BY rowid').all()
+    assert.deepEqual(sessions.map(s=>s.scenario),['tutorial',id])
+    assert.ok(sessions.every(s=>s.report), 'Both missions were saved during shutdown.')
   } finally { db.close() }
   console.log(`Desktop smoke passed on ${process.platform} ${process.arch}.`)
 } finally {

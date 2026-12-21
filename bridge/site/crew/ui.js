@@ -1,3 +1,7 @@
+import {screenEntry} from '../../client/ui/screens-ui.js'
+import {renderReadout} from '../../client/space/render-stats.js'
+import {libraryButton} from '../../client/ui/mission-library.js'
+export {bindMainScreen} from '../../client/ui/tv.js'
 import {tv as originalTV} from '../../client/ui/tv.js'
 import {phone as originalPhone} from '../../client/ui/phone.js'
 import {panel as originalPanel} from '../../client/ui/panels.js'
@@ -48,14 +52,14 @@ function crewStrip(crew) {
 }
 
 function start(s) {
-  return `<button class="btn" data-act="start"${disabled(!s.crew.some(c => c.connected !== false))}>
-    ${icon('play')} Start mission</button>`
+  return `<button class="btn" data-act="start"${disabled(s.loading||!s.crew.some(c => c.connected !== false))}>
+    ${icon('play')} ${s.loading?'Starting…':'Start mission'}</button>`
 }
 
 function choose(s) {
   const m = mission(s)
   return `<button class="btn" data-act="open" data-value="scenario">${icon('mission')}
-    <span><small>${m.ai.text ? 'Scripted' : 'Training'}</small>${esc(m.title)}</span>${icon('down')}
+    <span><small>${m.legacy ? 'EmptyEpsilon' : m.ai.text ? 'Scripted' : 'Training'}</small>${esc(m.title)}</span>${icon('down')}
   </button>`
 }
 
@@ -134,6 +138,8 @@ function admin(s) {
       ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}"${disabled(!playing && !s.crew.some(c => c.connected))}>
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
+    ${s.game?.classicGM ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
+    ${screenEntry(s)}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
     <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
   </div><h3>Bridge stations</h3>
@@ -149,12 +155,21 @@ function settings(s, ui) {
   const st = s.settings
   const toggle = (key, label) => `<button class="switch" role="switch" aria-checked="${!!st[key]}" data-act="setting" data-value="${key}"><span>${label}</span><i></i></button>`
   return `<section class="settings">
+    ${renderReadout(s)}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew · ${esc(pretty(s.room.code))}</button>` : ''}
     <h3>This device</h3>
     <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
     ${s.tv || s.me?.admin ? `
+      ${screenEntry(s)}
       <h3>Main screen</h3>
       ${toggle('frame', 'Ship window frame')}${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters')}
+      <label class="select-label">Flight camera
+        <select data-setting="camera">
+          <option value="bridge" ${st.camera !== 'chase' ? 'selected' : ''}>First person · Bridge</option>
+          <option value="chase" ${st.camera === 'chase' ? 'selected' : ''}>Third person · Chase</option>
+        </select>
+      </label>
+      <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
       <label class="select-label">Graphics quality<select data-setting="quality">
         ${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${st.quality === q ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}
       </select></label>
@@ -167,7 +182,7 @@ function settings(s, ui) {
 }
 
 function scenario(s) {
-  return s.scenarios.map(m => `<button class="scenario" data-act="select" data-value="${esc(m.id)}" data-mode="scripted" aria-pressed="${m.id === s.selected}">
+  return libraryButton(s)+s.scenarios.filter(m=>!m.legacy).map(m => `<button class="scenario" data-act="select" data-value="${esc(m.id)}" data-mode="scripted" aria-pressed="${m.id === s.selected}">
     <span>${esc(m.duration)} · ${m.ai.text ? 'Scripted' : 'Training'}</span>
     <h3>${esc(m.title)} ${m.id === s.selected ? icon('check') : ''}</h3><p>${esc(m.description)}</p>
   </button>`).join('')

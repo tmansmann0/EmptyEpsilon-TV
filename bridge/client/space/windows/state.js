@@ -55,7 +55,7 @@ export function displayGame(state,age) {
     const a=(p.heading+bearing)*Math.PI/180
     const event={id:10001+i,time:20+times[i],type:'impact',weapon:'torpedo',
       from:{id:'test',x:p.x+12*Math.sin(a),y:p.y+12*Math.cos(a)},
-      to:{id:'player',x:p.x,y:p.y},heading:p.heading,absorbed:i||repair?0:24,hullDamage:amounts[i]}
+      to:{id:p.id??'player',x:p.x,y:p.y},heading:p.heading,absorbed:i||repair?0:24,hullDamage:amounts[i]}
     p.hull-=event.hullDamage
     p.shields-=event.absorbed
     g.events.push(event)
@@ -96,7 +96,7 @@ export function localDamage(config,game,time) {
   }
   const impacts=[]
   for(const event of game.events){
-    if(event.type!=='impact' || event.to.id!=='player' || time-event.time>2.4 || time<event.time)continue
+    if(event.type!=='impact' || event.to.id!==(game.player?.id??'player') || time-event.time>2.4 || time<event.time)continue
     const x=visible(impactBearing(event))
     if(x!=null)impacts.push({event,x,age:time-event.time})
   }

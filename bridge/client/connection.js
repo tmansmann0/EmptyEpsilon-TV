@@ -1,3 +1,4 @@
+import {lanDecoder,lanProtocol} from './game-delta.js'
 import {Radio} from './radio.js'
 import {speechLevel,articulation} from './performance.js'
 
@@ -32,7 +33,8 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
   function open() {
     let inviteQR=''
     const scheme=location.protocol==='https:'?'wss':'ws'
-    socket=new WebSocket(scheme+'://'+location.host+(tv?'/display':'/crew'))
+    const decode=lanDecoder()
+    socket=new WebSocket(scheme+'://'+location.host+(tv?'/display':'/crew'),lanProtocol)
     socket.onopen=()=>{
       retry=400
       if (!tv && sessionStorage.getItem(store)) send({type:'restore',token:sessionStorage.getItem(store)})
@@ -50,7 +52,8 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
       retry=Math.min(5000,retry*1.8)
     }
     socket.onmessage=({data})=>{
-      const message=JSON.parse(data)
+      const message=decode(JSON.parse(data))
+      if(!message)return socket.close(4001,'Refresh state')
       switch (message.type) {
         case 'token': sessionStorage.setItem(store,message.token); break
         case 'state': {
@@ -120,5 +123,13 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
   window.addEventListener('pagehide',()=>{ radio.revokeSharing();socket.close() })
   window.addEventListener('pageshow',e=>{ if (e.persisted) location.reload() })
   open()
-  return Object.assign(radio,{tv,code})
+  async function importScripts(scripts) {
+    if(!tv)throw Error('Import files at the TV.')
+    const response=await fetch('/import-lua',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({scripts})})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error||'Import failed.')
+    return result.id
+  }
+  return Object.assign(radio,{tv,code,importScripts})
 }

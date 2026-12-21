@@ -10,7 +10,7 @@ const key = code => 'epsilon-tv:web-seat:1:'+code
 // The phone never controls its own permissions. The TV acknowledges each
 // join privately before the first public state is delivered.
 export async function start(api) {
-  let speaking, lastMouth = -Infinity
+  let screens, speaking, lastMouth = -Infinity
   let seat, token, link, current, timer, pending, connected = false, joining = false
   let room = info(api.code), pairing = supported() ? 'idle' : 'unsupported'
   let problem = supported() ? '' : incompatible, occupancy = [], tries = 0, epoch = 0
@@ -30,7 +30,7 @@ export async function start(api) {
     }
     if (shield.open) shield.close()
     const base = me ? state : {status:'lobby',game:null,settings:{volume:75},crew:occupancy,scenarios:[]}
-    api.publish({...base,room,pairing,problem,me:me || null,browserCrew:true})
+    api.publish({...base,room,pairing,problem,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
   }
   function disconnect() {
     ++epoch
@@ -39,6 +39,7 @@ export async function start(api) {
     link = null
     connected = joining = false
     delete document.body.dataset.connection
+    screens = null
     speaking = null
     api.silence()
   }
@@ -74,7 +75,7 @@ export async function start(api) {
     show()
   }
   function transmit(action) {
-    if (connected && link?.send({kind:'command',action})) return true
+    if (connected && link?.send({kind:'command',action,deflate:true})) return true
     failed('closed')
     return false
   }
@@ -100,6 +101,9 @@ export async function start(api) {
         pairing = 'open'
         show()
       }
+    } else if (packet.kind==='screenAdmin' && seat) {
+      screens=packet.screens
+      if(current)show()
     } else if (packet.kind === 'available' && !seat && Array.isArray(packet.roles)) {
       occupancy = packet.roles.slice(0,12).filter(r => roles.includes(r)).map(role => ({role}))
       show()
@@ -112,7 +116,7 @@ export async function start(api) {
     } else if (packet.kind === 'closed') {
       memory.save(key(api.code),null)
       change(expired)
-    } else if (seat && (packet.kind === 'frame' || packet.kind === 'delta')) {
+    } else if (seat && (packet.kind === 'frame' || packet.kind === 'delta' || packet.kind === 'packed')) {
       const next = expand(current,packet)
       if (!next) { link?.send({kind:'sync'}); return }
       const state = next.state

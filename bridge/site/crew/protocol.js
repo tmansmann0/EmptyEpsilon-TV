@@ -1,3 +1,6 @@
+import {deltaFrom,expandDelta} from '../../client/game-delta.js'
+import {deflateSync,inflateSync} from 'three/addons/libs/fflate.module.js'
+
 // The invite is only carried in the URL fragment. The service sees an opaque
 // rendezvous ID. Both devices verify the code before exchanging game data.
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -32,6 +35,34 @@ export async function invite(code) {
 // Bound each WebRTC message, including multibyte call signs. Reliable ordered
 // delivery lets every connection keep a single partial snapshot at a time.
 const sliceLength = 4000
+const maxDecoded = 2*1024*1024
+const decoder = new TextDecoder('utf-8',{fatal:true})
+
+// Scenario databases, contact names and beam arrays repeat heavily. Compress
+// only the already-redacted station stream, never handshake data or commands.
+// A single wire representation is shared by every seat on the same bridge.
+function deflateFrame(text) {
+  if (text.length < 2048 || text.length > maxDecoded) return text
+  const raw = encoder.encode(text)
+  if (raw.length>maxDecoded) return text
+  const compressed = deflateSync(raw,{level:1})
+  if (compressed.length*1.4>=text.length) return text
+  let binary=''
+  for(let i=0;i<compressed.length;i+=8192)binary+=String.fromCharCode(...compressed.subarray(i,i+8192))
+  return JSON.stringify({kind:'packed',size:raw.length,body:btoa(binary)})
+}
+
+function inflateFrame({size,body}) {
+  if(!Number.isSafeInteger(size) || size<=0 || size>maxDecoded || typeof body!=='string' || body.length>256000)return null
+  try {
+    const compressed=Uint8Array.from(atob(body),c=>c.charCodeAt(0))
+    const bytes=inflateSync(compressed,{out:new Uint8Array(size+1)})
+    if(bytes.length!==size)return null
+    const frame=JSON.parse(decoder.decode(bytes))
+    if(frame?.kind==='frame'||frame?.kind==='delta')return frame
+  } catch { /* Request a new full snapshot on corrupt data. */ }
+  return null
+}
 export function write(link, text) {
   if (!link?.open || text.length > 256000) return false
   let offset = 0
@@ -62,84 +93,41 @@ export function reader(accept, reject, max=256000) {
   }
 }
 
-const changed = (a,b) => a !== b && (typeof a !== 'object' || JSON.stringify(a) !== JSON.stringify(b))
+// Avoid rebuilding a full frame after every skipped update on a busy relay.
+// Only the last successfully sent snapshot is retained per controller.
 
-// A moving ship usually changes just two or three numbers. Avoid repeating
-// its description, appearance and scan data on every relay tick. Structural
-// changes (a ship appears, disappears or loses a field) use a fresh list.
-function changedFields(next,prior) {
-  if (!prior || Object.keys(prior).some(k => !Object.hasOwn(next,k))) return null
-  const changes = {}
-  for (const [name,value] of Object.entries(next)) {
-    if (changed(value,prior[name])) {
-      if (value === undefined) return null
-      changes[name]=value
-    }
-  }
-  return changes
-}
-
-function movement(next,prior) {
-  if (!Array.isArray(next) || next.length !== prior?.length) return null
-  const updates = []
-  for (let i=0;i<next.length;i++) {
-    if (next[i].id !== prior[i].id) return null
-    const diff = changedFields(next[i],prior[i])
-    if (!diff) return null
-    if (Object.keys(diff).length) updates.push([i,diff])
-  }
-  return updates
-}
-
-// Compare once per tick on the TV, regardless of crew size. Both transports
-// are reliable and ordered. A missed tick or new join gets a full frame.
 export class Frames {
   revision = 0
   update(snapshot) {
-    const prior = this.current
-    const {room, game, ...meta} = snapshot
-    // The generated QR, link and local presentation fields aren't replicated.
-    this.current = {...meta,game}
-    this.full = null
-    this.delta = null
-    const base = this.revision++
-    if (!prior?.game || !game) return
-    const change = {}
-    for (const [key,value] of Object.entries(meta)) if (changed(value,prior[key])) change[key] = value
-    const fields = {}
-    const objects = movement(game.objects,prior.game.objects)
-    const player = game.player && changedFields(game.player,prior.game.player)
-    for (const [key,value] of Object.entries(game)) {
-      if ((key === 'objects' && objects) || (key === 'player' && player)) continue
-      if (changed(value,prior.game[key])) fields[key] = value
+    this.prior=this.current
+    const {room,...state}=snapshot
+    this.current=state
+    this.full=this.delta=this.packedFull=null
+    this.bases=new Map()
+    ++this.revision
+  }
+  wire(previous,compress=false,base,telemetry=false) {
+    if(!compress)return this.next(previous)
+    if(previous===this.revision-1)base=this.prior
+    if(base?.game && this.current.game && previous>0) {
+      const key=telemetry?-previous:previous
+      if(!this.bases.has(key)) {
+        const delta=deltaFrom(base,this.current,previous,this.revision,true,telemetry)
+        this.bases.set(key,deflateFrame(delta))
+      }
+      return this.bases.get(key)
     }
-    const removed = Object.keys(prior.game).filter(key => !Object.hasOwn(game,key))
-    this.delta = JSON.stringify({kind:'delta',base,revision:this.revision,change,fields,removed,
-      move:objects?.length ? objects : undefined,
-      ship:player && Object.keys(player).length ? player : undefined})
+    return this.packedFull??=deflateFrame(this.next(0))
   }
   next(previous) {
-    if (this.delta && previous === this.revision - 1) return this.delta
+    if (this.prior?.game && this.current.game && previous===this.revision-1) {
+      return this.delta??=deltaFrom(this.prior,this.current,previous,this.revision,false)
+    }
     return this.full ??= JSON.stringify({kind:'frame',revision:this.revision,state:this.current})
   }
 }
 
 export function expand(previous,packet) {
-  if (!Number.isSafeInteger(packet.revision)) return null
-  if (packet.kind === 'frame') return packet
-  if (packet.kind !== 'delta' || !previous?.state?.game || packet.base !== previous.revision ||
-      !Array.isArray(packet.removed)) return null
-  const game = {...previous.state.game,...packet.fields}
-  if (packet.ship) game.player = {...game.player,...packet.ship}
-  if (packet.move) {
-    if (!Array.isArray(packet.move) || !Array.isArray(game.objects)) return null
-    game.objects = game.objects.slice()
-    for (const entry of packet.move) {
-      if (!Array.isArray(entry) || !Number.isSafeInteger(entry[0]) || !game.objects[entry[0]]) return null
-      const [index,patch] = entry
-      game.objects[index] = {...game.objects[index],...patch}
-    }
-  }
-  for (const key of packet.removed) delete game[key]
-  return {revision:packet.revision,state:{...previous.state,...packet.change,game}}
+  if (packet?.kind==='packed') packet=inflateFrame(packet)
+  return expandDelta(previous,packet)
 }

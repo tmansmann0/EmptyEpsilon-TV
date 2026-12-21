@@ -32,7 +32,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(files.has(module), path+' → '+module)
     }
   }
-  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','projector/index.html']
+  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','projector/index.html','screen/index.html']
   for (const page of pages) {
     const html = await readFile(join(out,page),'utf8')
     const check = link => {
@@ -47,9 +47,10 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     assert.doesNotMatch(html, /play solo|solo\.js|solo\.css|Play offline/i)
     if (page === 'index.html') {
       assert.ok(!html.includes('./play/'))
-      for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial']) assert.ok(html.includes('"'+path+'"'),path)
+      for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1',
+        './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023']) assert.ok(html.includes('"'+path+'"'),path)
       for (const target of ['macos-arm64.zip','macos-x64.zip','windows-x64.zip','windows-arm64.zip','linux-offline.tar.xz']) {
-        assert.ok(html.includes('/tv-v0.2.0/EmptyEpsilon-TV-0.2.0-'+target),target)
+        assert.ok(html.includes('/tv-v0.3.0/EmptyEpsilon-TV-0.3.0-'+target),target)
       }
     }
     if (/^(join|tv)\//.test(page)) {

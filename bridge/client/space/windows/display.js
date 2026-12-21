@@ -1,6 +1,9 @@
 import * as T from 'three'
 import {screenLayout,screenCamera} from '../../screens.js'
 import {exterior} from '../exterior.js'
+import {changedObserver} from '../flight.js'
+import {driveEffects} from '../drive-effects.js'
+import {resolutionBudget} from '../quality.js'
 import {createShield,shieldCue} from '../shield.js'
 import {buildCabin} from './cabin.js'
 import {wallSpill} from './light-spill.js'
@@ -97,26 +100,36 @@ function aim(camera,view,aspect) {
   else camera.clearViewOffset()
 }
 
-export function createWindowRenderer(canvas) {
+const qualityOf=state=>state.screen.config.quality==='auto'?state.settings.quality:state.screen.config.quality
+
+export function createWindowRenderer(canvas,wake) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,stencil:true,powerPreference:'high-performance'})
   renderer.autoClear=false
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   renderer.toneMapping=T.ACESFilmicToneMapping
   const scene=new T.Scene()
+  scene.userData.wake=wake
   const camera=new T.PerspectiveCamera(60,16/9,.1,700)
-  const sector=exterior(scene,camera)
+  const sector=exterior(scene,camera,{porthole:true})
+  const drive=driveEffects(renderer)
   const shield=createShield()
   const field=new T.Scene()
   field.add(shield.mesh)
   const light=windowLight()
   const testClock=calibrationClock()
-  let stage,retired,signature,view,lastScene,lastObjects,lastTime=-Infinity
-  function configure(state,w,h) {
+  let stage,retired,signature,view,lastScene,lastGame,lastPlayer,lastTime=-Infinity,lowDetail=false
+  function clear() {
+    sector.reset()
+    lastGame=lastPlayer=lastScene=null
+    lastTime=-Infinity
+  }
+  function configure(state,w,h,autoCap=1920) {
     const c=state.screen.config
-    const quality=c.quality!=='auto'?c.quality:state.settings.quality
+    const quality=qualityOf(state)
     const low=quality==='low'
-    const cap=low?960:quality==='high'?3840:1920
+    const cap=low?960:quality==='high'?3840:quality==='auto'?autoCap:1920
+    lowDetail=cap<=960
     const aspect=w/h
     const scale=Math.min(devicePixelRatio,cap/w,cap*.75/h)
     const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale))
@@ -140,22 +153,27 @@ export function createWindowRenderer(canvas) {
     const {screen}=state
     const c=screen.config
     const testing=sceneTest(screen.test)
-    const sceneKey=[state.selected,!!state.game,state.replay?.revision,testing?screen.test:''].join('/')
+    const sceneKey=[state.selected,!!state.game,state.game?.player?.id,state.replay?.revision,testing?screen.test:''].join('/')
     const game=displayGame(state,age)
     const time=game.time+(testing?0:extra)
     const clock=testClock(testing,game,dt,reduced)
-    const change=sceneKey!==lastScene || time+.25<lastTime
+    const change=sceneKey!==lastScene || time+.25<lastTime || changedObserver(lastGame,state.game)
     if(change)sector.reset()
-    // The host sends a new objects array per packet, also on paused edits.
-    // Between packets only transforms and transients need interpolation.
-    if(change || game.objects!==lastObjects)sector.sync(game)
-    lastObjects=game.objects
+    // Delta frames can reuse an unchanged objects array while missiles
+    // and effects change. Only camera-only samples can skip the scene.
+    if(change || (!state.poseOnly && state.game!==lastGame))sector.sync(game,state.relayed)
+    else if(state.poseOnly && game.player!==lastPlayer)sector.syncPilot(game)
+    lastGame=state.game
+    lastPlayer=game.player
     lastScene=sceneKey
     lastTime=time
-    sector.draw(game,dt,time,time,T.MathUtils.degToRad(view.pitch),view.yaw,reduced)
+    sector.draw(game,dt,time,time,T.MathUtils.degToRad(view.pitch),view.yaw,reduced,{
+      low:lowDetail,still:!testing && (state.status!=='running' || state.replay?.hold)
+    })
     renderer.toneMappingExposure=1.07
     renderer.clear()
     renderer.render(scene,camera)
+    if(game.classic && !testing && !reduced && !lowDetail)drive.draw(game.player,time,view.crop)
 
     // Only light that has passed through the ship's shield reaches the
     // observer. The exterior and the field share the same off-axis crop.
@@ -172,14 +190,15 @@ export function createWindowRenderer(canvas) {
     }
     return clock?.coasting
   }
-  return {configure,draw}
+  return {configure,draw,clear}
 }
 
 export function createReceiver(canvas,overlay,onError) {
-  const output=createWindowRenderer(canvas)
+  const output=createWindowRenderer(canvas,()=>{next=0;start()})
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
+  const budget=resolutionBudget()
   let state,lastMs=-Infinity,received,frame,changed=true,low,lastConfig,disabled=false
-  let settleUntil=0
+  let settleUntil=0,next=0
   const frameLoop=ms=>{
     frame=null
     if(disabled || !state || document.hidden)return
@@ -197,15 +216,24 @@ export function createReceiver(canvas,overlay,onError) {
     const advance=status==='running' && !replay?.hold && state.game
     if(changed || advance || (sceneTest(test) && test!=='repaired'))settleUntil=ms+700
     try {
-      if(changed) {
-        const view=output.configure(state,Math.max(1,innerWidth),Math.max(1,innerHeight))
+      // Count actual rendered frames only. Resizing the drawing buffer
+      // preserves the physical calibration, motor coast and pane damage.
+      const adapt=advance && test==='off' && qualityOf(state)==='auto'
+      if(changed || !adapt)budget.reset()
+      if(changed || (adapt && ms>=next-2 && budget.observe(since))) {
+        const view=output.configure(state,Math.max(1,innerWidth),Math.max(1,innerHeight),budget.width())
         low=view.low
         alignmentCard(overlay,state,view.layout)
+        next=0
         changed=false
       }
       // Receiver time never advances gameplay. Paused missions and replay
       // holds stay still, but the alignment tests run on their own clock.
-      if(since>=1000/(low?24:30)-1) {
+      // Follow display deadlines, rather than dropping a whole refresh
+      // whenever WebKit reports 32 ms for a pair of 60 Hz frames.
+      if(ms>=next-2) {
+        const period=1000/(low?24:30)
+        next=Math.max(next+period,ms+period*.5)
         const coasting=output.draw(state,Math.min(.1,since*.001),Math.max(0,screen.testAge+elapsed),
           advance?Math.min(.125,Math.max(0,elapsed)):0,reduced)
         if(coasting)settleUntil=ms+100
@@ -225,7 +253,11 @@ export function createReceiver(canvas,overlay,onError) {
   }
   function update(next){
     state=next
-    if(!state)return
+    if(!state) {
+      output.clear()
+      lastConfig=null
+      return
+    }
     received=performance.now()
     const {config,test,name}=state.screen
     const key=JSON.stringify([config,test,name,state.settings.quality])

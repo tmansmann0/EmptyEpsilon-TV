@@ -40,9 +40,10 @@ export function joinCard(room) {
 }
 
 export function stationPicker(s, selected) {
-  return `<div class="station-grid">${roles.map(role => {
+  const allowed=s.game?.classicPlayerShips?.find(ship=>ship.id===s.me?.shipId)?.allowedRoles
+  return `<div class="station-grid">${roles.filter(role=>!allowed||allowed.includes(role)).map(role => {
     const [title, detail] = stations[role]
-    const count = s.crew.filter(c => c.role === role).length
+    const count = s.crew.filter(c => c.role === role && (!s.me?.shipId||s.me.shipId===c.shipId)).length
     return `<button type="button" class="tile" data-act="station" data-value="${role}" data-role="${role}" aria-pressed="${role === selected}">
       <div>${icon(role)} <b>${title}</b></div>
       <small>${count ? count + ' on duty' : detail}</small>${role === selected ? icon('check') : ''}
@@ -61,7 +62,7 @@ export function mission(s) {
 export function launchMenu(s) {
   return `<div class="launch-menu">
     <button class="btn" data-act="open" data-value="scenario">${icon('mission')}
-      <span><small>${mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}</button>
+      <span><small>${mission(s).legacy ? 'EmptyEpsilon' : mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}</button>
     <button class="btn" data-act="start">${icon('play')} Start mission</button>
   </div>`
 }

@@ -4,6 +4,7 @@ import {mkdir, readFile, readdir, writeFile, copyFile} from 'node:fs/promises'
 import {resolve, dirname, join, extname, relative} from 'node:path'
 import {createHash} from 'node:crypto'
 import {build} from 'esbuild'
+import {stageClassic} from '../tools/stage-classic.mjs'
 
 const root = resolve(import.meta.dirname,'..')
 const relay = new URL(process.env.EPSILON_RELAY || 'wss://epsilon-tv-relay-production.up.railway.app/v1')
@@ -39,7 +40,7 @@ async function files(folder,allowed,each) {
 
 // The installed game has root-relative assets. All browser game documents
 // are exactly one level below the repository's Pages URL.
-const assets = text => text.replaceAll('/assets/', '../client/assets/')
+const assets = text => text.replaceAll('/assets/', '../client/assets/').replaceAll('/classic/', '../classic/')
 const bridge = join(root, 'client/ui/bridge.js')
 const crew = {
   name:'browser-crew',
@@ -53,7 +54,7 @@ const crew = {
     builder.onLoad({filter:/\.js$/}, async ({path}) => {
       const file=relative(root,path).replaceAll('\\','/')
       if (file.startsWith('node_modules/') || file.includes('/node_modules/')) return
-      const browser = /^(client|scenarios|site)\//.test(file) && file !== 'client/connection.js'
+      const browser = /^(client|scenarios|site|legacy)\//.test(file) && file !== 'client/connection.js'
       const simulation = /^server\/(engine|sim\/[^/]+)\.js$/.test(file)
       if (!browser && !simulation) throw Error('Unexpected host module: '+file)
       let contents=assets(await read(file))
@@ -73,15 +74,20 @@ const result = await build({
   chunkNames:'scripts/[name]-[hash]', entryNames:'[dir]/[name]', metafile:true,
   entryPoints:{
     'client/ui/bridge':'client/ui/bridge.js',
+    'client/ui/receiver':'site/projector/viewer.js',
+    'scripts/runtime-worker':'site/crew/runtime-worker.js',
     'client/ui/cast':'client/ui/cast.js', 'projector/check':'site/projector/check.js',
   },
-  plugins:[crew], define:{__RELAY_URL__:JSON.stringify(relay.href)},
+  plugins:[crew],external:['module','url'], define:{__RELAY_URL__:JSON.stringify(relay.href),process:'undefined'},
 })
 for (const expected of ['site/crew/connection.js','site/crew/room.js','site/crew/ui.js','server/engine.js','scenarios/dawn.js','scenarios/tutorial.js']) {
   if (!Object.hasOwn(result.metafile.inputs,expected)) throw Error('Missing browser module: '+expected)
 }
 
 await put('.nojekyll','')
+await stageClassic(join(output,'classic'),{web:true})
+await copy('node_modules/wasmoon/LICENSE','vendor/wasmoon/LICENSE.txt')
+await copy('node_modules/wasmoon/dist/glue.wasm','scripts/glue.wasm')
 await copy('../LICENSE','LICENSE.txt')
 await files('client/assets',['.webp','.gif','.svg','.png','.mp3'],path=>copy(path))
 // The FSR module resolves shaders next to its lazy chunk via import.meta.url.
@@ -116,6 +122,14 @@ async function consolePage(name, dest, extraCSS='') {
 
 const studio=await consolePage('client/cast.html','cast/cast')
 await put('cast/index.html',studio.replace('<a href="/">Crew lobby','<a href="../">Home'))
+const receiver=await consolePage('client/screen.html','screen/receiver',await read('site/projector/viewer.css'))
+await put('screen/index.html',receiver
+  .replace('<div class="actions">',`<form id="room" hidden>
+      <input id="room-code" aria-label="Room code" placeholder="Room code" autocomplete="off" autocapitalize="characters" maxlength="12" required>
+      <button type="submit">Connect display</button>
+    </form>
+    <div class="actions">
+      <button id="change" hidden>Change room</button>`))
 const consoleHTML=await consolePage('client/index.html','tv/bridge',await read('site/crew/crew.css'))
 for (const [mode,title] of [['tv','Host on TV'],['join','Join crew']]) {
   await put(mode+'/index.html',consoleHTML
@@ -135,7 +149,7 @@ for (const image of ['comms','main-screen','projector','performances','long-port
 // GitHub Pages caches by URL. Version entry scripts and styles as well as
 // the shared chunks so a fresh page won't pull stale imports after an update.
 const recovery=await read('site/recovery.js')
-for (const doc of ['index.html','cast/index.html','play/index.html','tv/index.html','join/index.html','projector/index.html']) {
+for (const doc of ['index.html','cast/index.html','play/index.html','tv/index.html','join/index.html','projector/index.html','screen/index.html']) {
   let html=await readFile(join(output,doc),'utf8')
   for (const [,url] of html.matchAll(/(?:href|src)="(\.[^"]+\.(?:js|css))"/g)) {
     const bytes=await readFile(join(output,dirname(doc),url))
@@ -144,9 +158,9 @@ for (const doc of ['index.html','cast/index.html','play/index.html','tv/index.ht
   }
   // The room code stays in the URL fragment. Controllers render live ship
   // data, so allow executable code and media only from this Pages build.
-  if (doc==='tv/index.html' || doc==='join/index.html') {
+  if (doc==='tv/index.html' || doc==='join/index.html' || doc==='screen/index.html') {
     const hash=createHash('sha256').update(recovery).digest('base64')
-    const policy=["default-src 'self'","script-src 'self' 'sha256-"+hash+"'",
+    const policy=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' 'sha256-"+hash+"'",
       "style-src 'self' 'unsafe-inline'","connect-src 'self' "+relay.origin,
       "img-src 'self' data: blob:","media-src 'self' blob:","worker-src 'self' blob:",
       "base-uri 'none'","frame-src 'none'","object-src 'none'","form-action 'none'"].join('; ')

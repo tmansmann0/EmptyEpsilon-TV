@@ -13,10 +13,16 @@ Connect the phones and TV to the same local network. Scan the QR code shown
 on the TV to join. Local play uses the bundled runtime and game assets.
 Allow local network access if the operating system requests it.
 
+For original scenarios, select EmptyEpsilon missions on the TV. You can
+import a Lua file or a folder of scripts. For a large battle, choose
+Battlefield and set Fleet size to Huge. Join from your phone, start the
+mission and tap Launch Atlantis on the admin phone.
+
 Select Stop Host in the launcher when finished. The host saves your session
 in your user data folder. Open Data Folder in the launcher reveals the local
 configuration, logs and recordings.
 
 See docs/desktop.md for requirements, setup, configuration and troubleshooting.
 See docs/host.md for optional services and saved sessions. See docs/screens.md
-for additional screens and projectors.
+for additional screens and projectors. See docs/lua-reference.md for
+mission compatibility and docs/battlefield.md for the fleet test.

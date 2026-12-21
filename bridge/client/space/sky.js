@@ -1,9 +1,10 @@
 import * as T from 'three'
+import { spaceDust } from './dust.js'
+import { sectorSky } from './skybox.js'
 
 function texture(name) {
   const map=new T.TextureLoader().load('/assets/'+name+'.webp')
   map.colorSpace=T.SRGBColorSpace
-  map.anisotropy=4
   return map
 }
 
@@ -27,7 +28,7 @@ export function sky(scene,camera) {
   skyMap.offset.set(0,-.5)
   // Fade the nebula at the edges of each patch so the independent stars
   // continue through dark space without a mirrored skyline on a turn.
-  const dome=new T.SphereGeometry(500,120,72)
+  const dome=new T.SphereGeometry(500,72,36)
   const {uv}=dome.attributes
   const colors=[]
   const fade=x=>T.MathUtils.smoothstep(Math.abs(x-Math.round(x)),.018,.135)
@@ -58,7 +59,7 @@ export function sky(scene,camera) {
   starfield.add(far,specks)
   scene.add(starfield)
   const globe=new T.Group()
-  const world=new T.Mesh(new T.SphereGeometry(1,96,64),
+  const world=new T.Mesh(new T.SphereGeometry(1,72,48),
     new T.MeshPhongMaterial({map:texture('veyra'),color:0x96b3c5,specular:0x0a1013,shininess:4,emissive:0x040a18}))
   world.rotation.z=-.38
   const rim=gradient([[0,'#133c8510'],[.61,'#2079bd07'],[.755,'#45beff3a'],
@@ -74,23 +75,17 @@ export function sky(scene,camera) {
   edge.position.set(4,-.4,-3)
   scene.add(sun,edge,fill)
   const glow=gradient([[0,'#ffffff'],[.04,'#d7edfffd'],[.15,'#85cbff90'],[.34,'#529fff35'],[1,'#1482ff00']])
-  const streaks=[]
-  for (let i=0;i<740;i++) {
-    const x=(random()-.5)*20, y=(random()-.5)*12, z=random()*40
-    streaks.push(x,y,z,x,y,z-2)
-  }
-  const lines=new T.BufferGeometry()
-  const positions=new T.Float32BufferAttribute(streaks,3).setUsage(T.DynamicDrawUsage)
-  lines.setAttribute('position',positions)
-  const warp=new T.LineSegments(lines,new T.LineBasicMaterial({color:0x8fcfff,opacity:.55,transparent:true,blending:T.AdditiveBlending}))
-  warp.frustumCulled=false
-  scene.add(warp,camera)
+  const drift=spaceDust(scene,random)
+  const native=sectorSky(scene,camera)
+  scene.add(camera)
   return {
     glow,
-    update(game,dt,now) {
+    update(game,p,now,time,reduced) {
       const lobby=!game
-      const planet=game?.objects.find(o=>o.kind==='planet')
-      if (scene.background !== (lobby?dust:null)) scene.background=lobby?dust:null
+      const planet=!game?.classic && game?.objects.find(o=>o.kind==='planet')
+      const cube=native(game)
+      scene.background=lobby?dust:cube
+      starfield.visible=!game?.classic
       far.visible=!lobby
       starfield.position.copy(camera.position)
       globe.visible=lobby || !!planet
@@ -105,7 +100,7 @@ export function sky(scene,camera) {
           // keeps the bridge above the atmosphere, even at zero planar range.
           radius=15
           globe.position.set(planet.x,-17,-planet.y)
-          world.rotation.y=1.6+game.time*.002
+          world.rotation.y=1.6+time*.002
         }
         world.scale.setScalar(radius)
         const dist=globe.position.distanceTo(camera.position)
@@ -114,18 +109,7 @@ export function sky(scene,camera) {
         atmosphere.lookAt(camera.position)
         atmosphere.scale.set(projected,projected,1)
       }
-      warp.visible=!!game?.player.warp && Math.abs(game.player.speed)>2
-      if (warp.visible) {
-        // Streaks travel parallel to the ship, including in the side glass.
-        warp.position.copy(camera.position)
-        warp.rotation.y=-T.MathUtils.degToRad(game.player.heading)
-        const data=positions.array
-        for (let i=2;i<data.length;i+=6) {
-          data[i]=(streaks[i]+game.time*30)%40-20
-          data[i+3]=data[i]-2
-        }
-        positions.needsUpdate=true
-      }
+      drift(camera,p,game,reduced)
     }
   }
 }

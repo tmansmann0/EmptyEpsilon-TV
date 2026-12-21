@@ -1,4 +1,6 @@
-import {BrowserRoom} from './room.js'
+import {WebScreens} from '../projector/host.js'
+import {RelayBudget} from './relay-budget.js'
+import {stationState,streamId} from '../../server/sim/observations.js'
 import {hostLinks, supported, congested} from './link.js'
 import {Frames, isCode, newCode, nonce, validNonce, write} from './protocol.js'
 import {incompatible, info, memory, withQR} from './room-info.js'
@@ -12,24 +14,54 @@ export async function start(api) {
   const code = isCode(saved?.code) ? saved.code : newCode()
   const resumeKey = validNonce(saved?.resumeKey) ? saved.resumeKey : nonce()
   api.code = code
-  const frames = new Frames()
-  let last, links, render, speaker, closed = false, dirty = false, warned = false
+  // Streams never share a delta base across ships. Changing ship, leaving
+  // admin or reconnecting always starts with a fresh, sanitized frame.
+  const streams = new Map()
+  const relayBudget=new RelayBudget()
+  const framesFor = client => {
+    if (!last) return null
+    const seat=last.crew.find(s=>s.id===client.seat)
+    if (!seat) return null
+    return streams.get(last.game?.classicMulticrew?streamId(seat):'bridge')
+  }
+  let last, links, render, speaker, closed = false, warned = false, busy = false, loading = false
   let pairing = supported() ? 'opening' : 'unsupported'
   let problem = supported() ? '' : incompatible
   const clients = () => links?.clients.values() || []
-  const room = new BrowserRoom({
-    scenario:new URLSearchParams(location.search).get('mission'),
-    room:info(code),
-    emit(state) {
+  const screens=new WebScreens({code,clients,budget:relayBudget,show,error:api.error})
+  const room=info(code)
+  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.0',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
+  const send=(type,...args)=>{ if(!closed)worker.postMessage({type,args}) }
+  let resolveReady, rejectReady, upload
+  const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
+  const handlers={
+    ready:resolveReady,
+    failed(message){rejectReady(Error(message))},
+    loading(value){loading=value; show()},
+    stepped(){busy=false},
+    imported(id){upload?.resolve(id);upload=null},
+    importFailed(message){upload?.reject(Error(message));upload=null},
+    checkpoint(data) {
+      if(!closed && !memory.save(checkpoint,{...data,resumeKey}) && !warned) {
+        warned=true
+        api.error('Tab storage is unavailable. Keep this page open to preserve your room.')
+      }
+    },
+    emit(state,views) {
       if (closed) return
       last = state
-      dirty = true
+      screens.update(state)
       show()
       render?.(state)
-      frames.update(state)
+      const active = views ?? {bridge:stationState(state.game)}
+      for (const key of streams.keys()) if (!Object.hasOwn(active,key)) streams.delete(key)
+      for (const [key,game] of Object.entries(active)) {
+        if(!streams.has(key))streams.set(key,new Frames())
+        streams.get(key).update({...state,game})
+      }
       for (const client of clients()) {
         if (client.seat) transmit(client)
-        else if (client.ready) availability(client)
+        else if (client.ready && !client.projector) availability(client)
       }
     },
     welcome(peer,{id,token}) {
@@ -37,7 +69,9 @@ export async function start(api) {
       if (!client) return
       client.seat = id
       client.revision = 0
+      client.base = client.stream = null
       client.send({kind:'welcome',id,token})
+      screens.admin(client)
     },
     error(peer,message) {
       if (peer === 'tv') api.error(message)
@@ -58,10 +92,22 @@ export async function start(api) {
       api.silence()
       for (const client of clients()) if (client.seat) client.send({kind:'silence'})
     },
-  })
+  }
+  worker.onmessage=({data})=>{
+    if (!closed && Object.hasOwn(handlers,data.type)) handlers[data.type](...data.args)
+  }
+  worker.onerror=event=>{
+    const error=Error(event.message||'Unable to run the simulation worker.')
+    console.error(error)
+    rejectReady(error)
+    upload?.reject(error)
+    api.error('The simulation stopped. Reload this TV tab to reopen the room.')
+  }
+  const params=new URLSearchParams(location.search)
+  send('start',{info:room,scenario:params.get('mission'),initial:location.search.slice(0,2048),saved})
 
   function show() {
-    if (last && !closed) api.publish({...last,tv:true,pairing,problem})
+    if (last && !closed) api.publish({...last,tv:true,pairing,problem,loading,screens:screens.snapshot()})
   }
   function availability(client) {
     // A scanned but unclaimed invitation receives occupancy only.
@@ -73,16 +119,30 @@ export async function start(api) {
   }
   function transmit(client) {
     if (!client.ready || !client.seat || congested(client.link)) return
-    if (write(client.link,frames.next(client.revision))) client.revision = frames.revision
-  }
-  function save() {
-    if (closed || !last || !dirty) return
-    dirty = false
-    if (!memory.save(checkpoint,{...room.checkpoint(),resumeKey}) && !warned) {
-      warned = true
-      api.error('Tab storage is unavailable. Keep this page open to preserve your room.')
+    const frames=framesFor(client)
+    if (!frames || client.stream===frames && client.revision===frames.revision) return
+    const full=client.stream!==frames || !client.revision
+    if(!client.link.direct && !relayBudget.ready(client.link,[...clients()].filter(c=>c.ready&&(c.seat||c.projector?.device)&&!c.link.direct).length))return
+    const payload=frames.wire(full?-1:client.revision,client.deflate,full?null:client.base,!client.link.direct)
+    if (payload.length>256000) {
+      if (!client.oversize) {
+        client.send({kind:'error',message:'This mission exceeds the browser station limit. Try the desktop host.'})
+        api.error('A station update is too large. The installed host supports larger mission data.')
+      }
+      client.oversize=true
+      return
+    }
+    client.oversize=false
+    // Loss → waiting → launch changes streams twice. Save the per-link
+    // boarding allowance for the new ship, even during a very fast relaunch.
+    const boarding=full && frames.current.game && !frames.current.game.classicWaiting
+    if (relayBudget.take(client.link,payload,boarding) && write(client.link,payload)) {
+      client.base=frames.current
+      client.stream=frames
+      client.revision=frames.revision
     }
   }
+  function save() {send('save')}
   function status(stage,reason) {
     pairing = stage
     problem = stage === 'retrying' ? retryMessage : stage === 'failed'
@@ -93,7 +153,7 @@ export async function start(api) {
     show()
   }
   function command(peer,action) {
-    return room.receive(peer,action)
+    send('command',peer,action)
   }
 
   let generation = 0
@@ -107,7 +167,11 @@ export async function start(api) {
         status,
         connected(id,client) { availability(client) },
         message(id,client,packet) {
-          if (packet.kind === 'command') command(id,packet.action)
+          if(screens.receive(id,client,packet))return
+          if (packet.kind === 'command') {
+            client.deflate=packet.deflate===true
+            command(id,packet.action)
+          }
           // When a TV still needs a user gesture to unlock audio, Comms
           // plays the packaged line and sends just its mouth animation.
           if (packet.kind === 'mouth' && client === speaker && client.seat &&
@@ -123,17 +187,16 @@ export async function start(api) {
             transmit(client)
           }
         },
-        closed(id) { if (!closed) room.disconnect(id) },
+        closed(id) { if (!closed && !screens.detach(id)) send('disconnect',id) },
       },resumeKey)
       if (closed || attempt !== generation) next.stop()
       else links = next
     } catch { status('failed') }
   }
 
-  if (!saved || !room.restore(saved)) room.publish()
-  withQR(room.room).then(invite => {
-    room.room.qr = invite.qr
-    room.publish()
+  await ready
+  withQR(room).then(invite => {
+    send('qr',invite.qr)
   }).catch(() => api.error('QR image unavailable. Join with the room code.'))
   import('../../client/space/view.js').then(async ({createView}) => {
     render = await createView(document.querySelector('#space'))
@@ -146,11 +209,15 @@ export async function start(api) {
   let previous = performance.now()
   const tick = setInterval(() => {
     const now = performance.now()
-    if (!document.hidden) room.step(Math.min(.25,(now-previous)/1000))
-    previous = now
-    for (const client of clients()) {
-      if (client.ready && client.seat && client.revision !== frames.revision) transmit(client)
+    if (!document.hidden && !busy && !loading) {
+      busy=true
+      send('step',Math.min(.25,(now-previous)/1000))
+      previous=now
     }
+    for (const client of clients()) {
+      if (client.ready && client.seat) transmit(client)
+    }
+    screens.tick()
   },100)
   const safety = setInterval(save,4000)
   document.addEventListener('visibilitychange',() => {
@@ -164,6 +231,8 @@ export async function start(api) {
     closed = true
     clearInterval(tick)
     clearInterval(safety)
+    screens.close()
+    worker.terminate()
     links?.stop()
     api.silence()
   }
@@ -172,7 +241,14 @@ export async function start(api) {
   let previousMouth = -Infinity
   return {
     sound:show,
-    send:action => command('tv',action),
+    importScripts(scripts) {
+      if(upload) return Promise.reject(Error('An import is already in progress.'))
+      return new Promise((resolve,reject)=>{
+        upload={resolve,reject}
+        send('import',scripts)
+      })
+    },
+    send(action) { if (!screens.manage(action)) command('tv',action) },
     retry:connect,
     envelope(level,shape) {
       if (!last?.game?.hail?.onScreen) return
@@ -188,6 +264,7 @@ export async function start(api) {
     async close() {
       closed = true
       memory.save(checkpoint,null)
+      screens.forget()
       const active = [...clients()].filter(c=>c.ready)
       for (const client of active) client.send({kind:'closed'})
       // Allow encrypted goodbye packets to reach the socket before teardown.

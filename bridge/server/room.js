@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { classicBridge } from './sim/classic-crews.js'
+import { boardShip, missionCommand } from './sim/mission-commands.js'
+import { InstalledLibrary } from './mission-library.js'
+import { stationState, stationViews, streamId, syncCrews } from './sim/observations.js'
 import { Engine } from './engine.js'
 import { Archive } from './archive.js'
 import { Replay, continueFrom } from './replay.js'
@@ -16,7 +20,7 @@ import { assignable, createPosting } from './cast.js'
 
 const missions = [tutorial,dawn]
 const roles = ['captain','helm','weapons','engineering','science','comms']
-const admin = ['start','pause','resume','lobby','select','settings']
+const admin = ['start','pause','resume','lobby','select','settings','classicOption','classicMap','classicGM','classicChannel','classicGMClick','classicTransfer','classicSpawn','classicObserve']
 const capabilities = ['gm','ships','duplex','voice','text']
 const catalogue = missions.map(({id,title,duration,description,ai})=>({id,title,duration,description,
   ai:Object.fromEntries(capabilities.map(k=>[k,!!ai[k]]))}))
@@ -47,6 +51,7 @@ export class Room {
       this.archive.failed=true
       storageFailure(error)
     }
+    this.library=new InstalledLibrary(this.archive.db)
     this.gmChat=new GMChat()
     this.tvInputs=[]
     this.speechQueue=[]
@@ -55,7 +60,7 @@ export class Room {
     this.wled=new Wled(config.wled,text=>this.notify(text))
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
     const provider=hasOpenRouter?'openrouter':'openai'
-    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,rigged:true,tvMic:false,reduced:false,klaxon:true,
+    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
       quality:'auto',volume:75,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
@@ -70,11 +75,12 @@ export class Room {
     const s=this.settings
     const wasPrivateGM=s.gmChat && s.gm && s.ai
     if (s.voice && patch.voice===false && !this.live) this.stopPlayback()
-    for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','rigged','reduced','klaxon']) {
+    for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','flightHud','rigged','reduced','klaxon']) {
       if (typeof patch[key]==='boolean') s[key]=patch[key]
     }
     if (!s.hasKey) s.ai=false
     if (!s.hasWled) s.wled=false
+    if (['bridge','chase'].includes(patch.camera)) s.camera=patch.camera
     if (['high','low','auto','fsr2'].includes(patch.quality)) s.quality=patch.quality
     if (Number.isFinite(patch.volume)) s.volume=Math.max(0,Math.min(100,Math.round(patch.volume)))
     for (const k of providers) {
@@ -139,7 +145,7 @@ export class Room {
       this.director?.cancelPrivateGM()
     }
     session.client=null
-    if (this.archive.active) this.archive.capture(this)
+    this.sync()
     session.timeout=setTimeout(()=>{
       if (!session.client) {
         this.sessions.delete(session.token)
@@ -207,12 +213,27 @@ export class Room {
     }
   }
   sync(only,screenChange=false) {
-    if (this.archive.active && !only && !screenChange) this.archive.capture(this)
     if (this.gmChat.setOwner(this.adminSession()?.id || null)) this.director?.cancelPrivateGM()
-    const crew=[...this.sessions.values()].map(({id,name,role},i)=>({id,name,role,admin:i===0}))
-    const game=this.engine?.snapshot() || null
+    const crew=[...this.sessions.values()].map(({id,name,role,client},i)=>({id,name,role,connected:!!client,admin:i===0}))
+    if(!this.replay) {
+      syncCrews(this.engine,crew)
+      if(this.engine?.state.classicMulticrew) {
+        let i=0
+        for(const member of this.sessions.values()) {
+          const next=crew[i++]
+          if(member.role===next.role)continue
+          if(member.client&&this.microphone===member.client)this.stopAudio()
+          if(member.client&&this.pendingDictation?.client===member.client)this.cancelDictation()
+          member.role=next.role
+        }
+      }
+    }
+    if (this.archive.active && !only && !screenChange) this.archive.capture(this)
+    const game=this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
+    const views=!this.replay && stationViews(this.engine,crew,game)
+    const instruments=views?null:stationState(game)
     if (game?.hail) game.hail.pending=!!this.director?.pending
-    const common={scenarios:catalogue,selected:this.selected,settings:this.settings,status:this.status,notice:''}
+    const common={...this.library.public(this.selected,catalogue,this.status==='lobby'),selected:this.selected,settings:this.settings,status:this.status,notice:''}
     const screens=this.screens.snapshot()
     for (const client of only?[only]:this.clients) {
       const managesScreens=client.tv || this.joinedAdmin(client)
@@ -221,7 +242,7 @@ export class Room {
       const admitted=!!me || client.tv
       const room=admitted ? this.invite : {code:'',url:'',address:'',local:'',qr:''}
       client.send({type:'state',state:{...common,room,me,tv:client.tv,
-        crew:admitted ? crew : crew.map(()=>({})),game:admitted ? game : null,
+        crew:admitted ? crew : crew.map(()=>({})),game:client.tv ? game : admitted ? (views ? views[streamId(me)] : instruments) : null,
         replay:admitted ? this.replay?.summary : undefined, recording:!!this.archive.active,
         storageWarning:this.storageWarning,
         roomMic:!!this.roomSource, callMic:!!this.pendingDictation || !!this.live?.ready,
@@ -254,8 +275,25 @@ export class Room {
     }
     switch (action.type) {
       case 'settings': this.configure(action.patch); break
+      case 'classicOption':
+        if (this.status!=='lobby' || action.id!==this.selected) return
+        try {this.library.configure(this.selected,action.key,action.value)}
+        catch(error) {return client.error(error.message)}
+        break
+      case 'classicMap': case 'classicGM': case 'classicChannel': case 'classicGMClick': case 'classicSpawn': case 'classicObserve': case 'classicTransfer': {
+        if(!['running','paused'].includes(this.status))return
+        const message=missionCommand(this.engine,action)
+        if(message)return client.error(message)
+        break
+      }
       case 'select':
-        if (this.status!=='lobby' || !missions.some(m=>m.id===action.id)) return
+        if (this.status!=='lobby') return
+        if(this.library.get(action.id)) {
+          this.configure({ai:false})
+          this.selected=this.library.select(action.id,this.library.options.get(action.id))
+          break
+        }
+        if (!missions.some(m=>m.id===action.id)) return
         if (action.mode==='assisted') {
           if (action.id!==dawn.id || !this.settings.hasKey) return client.error('Add an OpenAI or OpenRouter key to use AI-assisted play.')
           this.configure({ai:true,gm:true,ships:true})
@@ -266,7 +304,10 @@ export class Room {
       case 'start':
         if (this.status!=='lobby') return
         this.gmChat.clear()
-        this.engine=new Engine(missions.find(m=>m.id===this.selected))
+        try {
+          const scenario=missions.find(m=>m.id===this.selected)??this.library.build(this.selected)
+          this.engine=new Engine(scenario,{multiCrew:!!scenario.legacy,crew:[...this.sessions.values()].map(m=>scenario.legacy?{id:m.id,role:m.role}:m.role)})
+        } catch(error) {return client.error(String(error.message).slice(0,500))}
         this.director=this.createDirector()
         this.status='running'
         this.voiceLine=this.lastStrike=null
@@ -282,13 +323,18 @@ export class Room {
           this.stopAudio()
         }
         break
-      case 'resume': if (this.status==='paused') this.status='running'; break
+      case 'resume':
+        if (this.status==='paused') this.status='running'
+        if (this.engine?.state.classicScriptPaused) this.engine.state.classicScriptPaused=false
+        break
       case 'lobby':
         this.gmChat.clear()
         this.stopAudio()
         this.archive.end(this)
         this.status='lobby'
         this.director?.cancel()
+        this.library.saveStorage(this.engine,true)
+        this.engine?.scenario.dispose?.(this.engine)
         this.engine=this.director=null
         break
     }
@@ -379,7 +425,7 @@ export class Room {
         }
         client.member=session
         session.client=client
-        if (this.archive.active) this.archive.capture(this)
+        return this.sync()
       }
       return this.sync(client)
     }
@@ -393,6 +439,11 @@ export class Room {
       client.send({type:'token',token})
       return this.sync()
     }
+    if (client.tv && a.type==='view' && this.status==='running' && this.engine && !this.replay) {
+      const result=this.engine.act('captain',a)
+      if (!result.ok)return client.error(result.error)
+      return this.sync()
+    }
     if (admin.includes(a.type)) return this.admin(client,a)
     if (a.type==='gmChat') return this.privateGMMessage(client,a.text)
     if (!client.member) return client.error('Join the bridge first.')
@@ -401,16 +452,29 @@ export class Room {
       return this.sync()
     }
     if (a.type==='role' && roles.includes(a.role)) {
+      if(!this.replay&&this.engine?.state.classicMulticrew&&!this.engine.selectClassicCrewRole(client.member.id,a.role))
+        return client.error('That station is disabled on your ship.')
       if (this.microphone===client) this.stopAudio()
       if (this.pendingDictation?.client===client) this.cancelDictation()
       client.member.role=a.role
       return this.sync()
     }
     if (this.replay) return client.error('This is a recording. Continue from this point to take command.')
+    if (a.type==='classicBoard' && ['running','paused'].includes(this.status)) {
+      const message=boardShip(this.engine,client.member.id,a)
+      if(message)return client.error(message)
+      if (this.microphone===client) this.stopAudio()
+      if (this.pendingDictation?.client===client) this.cancelDictation()
+      client.member.role=this.engine.classicCrewSeat(client.member.id).role
+      return this.sync()
+    }
     if (this.status!=='running') return client.error('Mission is not running.')
-    const engine=this.engine, role=client.member.role, director=this.director
+    const engine=this.engine, director=this.director
+    const role=engine.state.classicMulticrew ? engine.classicCrewSeat(client.member.id)?.role : client.member.role
+    const shipId=engine.state.classicMulticrew ? engine.classicCrewShip(client.member.id) : undefined
+    if (shipId===null)return client.error('Choose a ship from the station menu.')
     if (role==='comms') {
-      const channel=engine.state.hail
+      const channel=classicBridge(engine,shipId).hail
       if (channel?.ringing && ['liveStart','dictate','say','reply'].includes(a.type)) return client.error('Answer the hail first.')
       if (a.type==='liveStop') {
         if (this.microphone===client) this.stopAudio()
@@ -466,7 +530,7 @@ export class Room {
       }
     }
     engine.operator=client.member.name
-    const result=engine.act(role,a)
+    const result=engine.act(role,a,{shipId,seatId:client.member.id})
     engine.operator=null
     if (!result.ok) return client.error(result.error)
     if (role==='comms' && a.type==='screen') this.movePlayback()
@@ -587,6 +651,33 @@ export class Room {
       }).catch(()=>{ if (this.speechCount===1) this.notify('Voice generation unavailable. Captions remain on.') })
     }
   }
+  changeMission() {
+    const prior=this.engine
+    let next
+    try {
+      this.library.saveStorage(prior,true)
+      const scenario=this.library.next(prior)
+      const crew=[...this.sessions.values()].map(m=>({id:m.id,role:m.role,connected:!!m.client}))
+      next=new Engine(scenario,{multiCrew:true,crew})
+    } catch(error) {
+      prior.state.classicScriptError=String(error.message).slice(0,500)
+      delete prior.state.classicNextScenario
+      prior.setOutcome({title:'Mission change failed',success:false,text:prior.state.classicScriptError})
+      return
+    }
+    this.gmChat.clear()
+    this.director.cancel()
+    this.stopAudio()
+    const parent=this.archive.active && {id:this.archive.active,at:this.archive.clock()}
+    this.archive.end(this,'completed')
+    prior.scenario.dispose(prior)
+    this.engine=next
+    this.selected=this.library.select(next.scenario.id,next.scenario.legacySettings,next.state.classicRules)
+    this.director=this.createDirector()
+    this.voiceLine=this.lastStrike=null
+    this.speechCount=0
+    this.archive.begin(this,parent)
+  }
   tick(dt,now) {
     // Static outputs get an occasional refresh for backpressure recovery.
     // Edits and tests still sync immediately via the screen host.
@@ -599,7 +690,12 @@ export class Room {
     if (this.replay) return this.replay.tick(dt,now)
     if (this.speechQueue.length) this.expireSpeech(this.archive.clock())
     if (this.status==='running') {
-      this.engine.tick(dt)
+      // Lua shutdown only closes this game. The host and paired devices
+      // stay available in the lobby, even for an untrusted import.
+      if (this.engine.state.classicScriptShutdown) return this.admin({tv:true},{type:'lobby'})
+      if (this.engine.state.classicNextScenario) this.changeMission()
+      else this.engine.tick(dt)
+      this.library.saveStorage(this.engine,!!this.engine.state.outcome)
       this.director.update()
       this.checkAudio()
       if (this.engine.state.outcome) {
@@ -619,6 +715,8 @@ export class Room {
     this.director?.cancel()
     this.stopAudio()
     this.archive.end(this)
+    if(!this.replay)this.library.saveStorage(this.engine,true)
+    this.engine?.scenario.dispose?.(this.engine)
     this.archive.close()
     for (const s of this.sessions.values()) clearTimeout(s.timeout)
     await this.wled.close()

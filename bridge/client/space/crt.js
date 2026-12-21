@@ -1,3 +1,4 @@
+import { radarView } from '../main-screen.js'
 import * as T from 'three'
 
 // The beam scans the picture before the physical frame is lit. The phosphors
@@ -160,7 +161,7 @@ export function createTube(renderer) {
   let token,previous,prevTrace
   function update(game,state,time,reduced,framed,w,h) {
     const hail=game.hail?.onScreen
-    const tactical=!hail && game.view==='tactical'
+    const tactical=!hail && radarView(game.view)
     const img=hail && document.querySelector('.channel img')
     const actor=hail && document.querySelector('.channel .actor')
     if (actor) actor.tvRenderer=renderer

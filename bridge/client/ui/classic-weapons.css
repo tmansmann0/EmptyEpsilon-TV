@@ -1,0 +1,71 @@
+/* Weapons keeps the original division into ordnance, radar and fire control.
+   Give each launcher a separately reachable chamber and firing key. */
+.classic-weapons { --fc:clamp(16px,4.1vmin,25px); --tap:clamp(41px,10vmin,64px); --gap:clamp(3px,.9vmin,8px) }
+.classic-weapons .bank { gap:var(--gap); min-width:0; font:600 var(--fc)/1 var(--display); text-transform:uppercase }
+.classic-weapons button, .classic-weapons .bank select { font:600 var(--fc)/1 var(--display); text-transform:uppercase; border-radius:3px }
+.classic-weapons .bank button { display:flex; gap:.24em; align-items:center; justify-content:center; min-height:var(--tap); padding:0 .24em; touch-action:manipulation }
+.classic-weapons .bank select { width:100%; flex:0 0 auto; min-height:var(--tap); min-width:0; padding-left:.52em; padding-right:25px; color:#fff3df; text-overflow:ellipsis }
+.classic-weapons .bank .icon { width:1.12em; height:1.12em; flex:none }
+.classic-weapons .fc-port>select { border-radius:var(--round) 3px 3px var(--round); padding-left:.95em; background-color:#573e30 }
+.fc-tubes { flex:auto; display:grid; grid-auto-rows:minmax(var(--tap),1fr); gap:var(--gap); min-width:0 }
+.fc-tube { display:grid; grid-template-columns:clamp(22px,4vmin,42px) minmax(0,1fr) minmax(0,1.16fr); gap:2px; max-height:calc(var(--tap) * 1.65) }
+.fc-tube .fc-number { display:grid; place-items:center; background:#ffbe7c; color:var(--ink); border-radius:var(--round) 0 0 var(--round); padding-left:.25em }
+.fc-tube .fc-chamber { flex-direction:column; gap:1px; min-width:0; background:#405178; color:var(--paper); overflow:hidden }
+.fc-tube .fc-chamber small { font:600 max(.78em,12px)/1 var(--display); color:#ccddff }
+.fc-tube .fc-operate { color:var(--ink); background:var(--gold) }
+.fc-tube[data-state=loaded] .fc-number, .fc-tube[data-state=loaded] .fc-operate { background:var(--coral) }
+.fc-tube .fc-operate:disabled { font-size:.93em; background:linear-gradient(to right,#465470 var(--fill),#1c2432 var(--fill)); color:#d4dbed }
+.fc-tube[data-state=loaded] .fc-operate:disabled { background:#63483a }
+.fc-tools, .fc-strip, .fc-charge, .fc-range, .fc-levels { display:flex; align-items:center; gap:var(--gap) }
+.fc-tools { align-items:stretch }
+.fc-tools button { flex:1; background:var(--lavender); color:var(--ink) }
+.fc-tools .fc-aim { flex:4; gap:.5em; white-space:nowrap }
+.fc-tools .fc-aim b { font-variant-numeric:tabular-nums; color:#483574 }
+.fc-tools button:last-child { border-radius:3px var(--round) var(--round) 3px; padding-right:.5em }
+.fc-tools button[aria-pressed=true] { background:var(--gold) }
+.fc-tools .fc-aim[aria-pressed=true] b { color:#562411 }
+.fc-strip { color:var(--gold) }
+.fc-strip, .fc-range { padding:.21em .2em; font-size:.94em; justify-content:space-between }
+.fc-range { color:#b4c3df; font-variant-numeric:tabular-nums }
+.fc-charge { flex:1; gap:3px }
+.fc-charge i { flex:1; height:.45em; background:linear-gradient(to right,var(--gold) var(--charge),#35303f var(--charge)) }
+.fc-defence { margin-top:auto }
+.fc-levels { gap:3px; flex-wrap:wrap; padding-bottom:var(--gap) }
+.fc-levels span { flex:1; padding:.12em 0 .32em; min-width:1.4em; text-align:center; font-size:.93em; color:var(--bar);
+  background:linear-gradient(to right,var(--bar) var(--charge),#2f3449 var(--charge)) left bottom / 100% .22em no-repeat }
+.fc-defence [data-act=shields] { width:100%; background:#333b53; color:#d6e5ff; border-radius:3px var(--round) var(--round) 3px }
+.fc-defence [data-act=shields][aria-pressed=true] { background:var(--blue); color:var(--ink) }
+.fc-empty { color:var(--muted); display:flex; gap:.5em; align-items:center; padding:.45em }
+.fc-tuning { flex:auto; display:flex; flex-direction:column; gap:var(--gap); padding-top:.3em }
+.fc-tuning .btn { background:var(--gold); color:var(--ink) }
+.fc-frequency { color:var(--lavender); display:grid; gap:var(--gap) }
+.fc-tuning small { color:var(--muted); text-transform:none; line-height:1.17 }
+@media (max-height:440px) and (orientation:landscape) {
+  .classic-weapons { --tap:clamp(35px,10vmin,39px); --fc:clamp(15px,4.1vmin,18px); --space:clamp(5px,1vmin,9px) }
+  .classic-weapons .bank { gap:3px }
+  .fc-tools .fc-aim .icon { display:none }
+}
+@media (max-width:619px) and (orientation:landscape) {
+  .console .classic-weapons { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); --tap:35px }
+  .instruments.classic-weapons .scope { grid-area:1 / 2 }
+  .fc-tube { grid-template-columns:18px 1fr 1fr }
+}
+@media (max-width:730px) {
+  .classic-weapons { --fc:clamp(14px,4vmin,17px) }
+  .fc-tools .fc-aim .icon, .fc-strip .icon { display:none }
+}
+@media (orientation:portrait) {
+  .classic-weapons { --tap:clamp(40px,9.7vmin,65px); --space:clamp(6px,2.1vmin,17px) }
+  .classic-weapons .fc-aim .icon { display:none }
+  .classic-weapons .fc-operate { font-size:.94em }
+}
+@media (orientation:portrait) and (min-width:530px) {
+  .classic-weapons {
+    --tap:clamp(40px,4.85vh,56px); --gap:4px; --fc:clamp(17px,2.8vmin,23px);
+    grid-template-rows:minmax(0,1fr) minmax(310px,46%);
+  }
+}
+@media (orientation:landscape) and (max-height:340px) {
+  .console .classic-weapons { --tap:31px; --gap:2px }
+  .classic-weapons .bank { gap:2px }
+}

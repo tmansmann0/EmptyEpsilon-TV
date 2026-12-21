@@ -1,3 +1,9 @@
+import {screenNames,sectorAt} from '../main-screen.js'
+import {missionEffects} from '../mission-effects.js'
+import {muzzle} from '../classic-ballistics.js'
+import {chartData,contactColor,fog,sectors,trace} from './radar-chart.js'
+import {traceDiameter,radarTerrain} from './radar-terrain.js'
+
 // Tactical feed for the main screen. Coordinates below are in a 1280 × 720
 // reference space, with (0, 0) at the optical centre of the window.
 const tau = Math.PI * 2
@@ -169,12 +175,11 @@ function symbol(ctx, contact) {
   ctx.restore()
 }
 
-function legend(ctx, contacts, side, radius, framed) {
+function legend(ctx, contacts, side, radius, framed, limit = framed ? 191 : 267) {
   if (!contacts.length) return
   // Reserve two columns beyond the compass. Push adjacent labels apart,
   // even for identical positions. In very crowded sectors prioritise the
   // lock, destination, hostiles and nearest ships, keeping all symbols.
-  const limit = framed ? 191 : 267
   const capacity = Math.floor(2 * limit / 19) + 1
   if (contacts.length > capacity) {
     contacts.sort((a,b) => Number(b.focus) - Number(a.focus) ||
@@ -237,6 +242,14 @@ export function paintTactical(canvas, game, framed) {
   const ctx = canvas.getContext('2d')
   ctx.save()
   ctx.resetTransform()
+  if (game.classic || game.view==='longRange' || game.view==='strategic') {
+    ctx.fillStyle='#050c17'
+    ctx.fillRect(0,0,width,height)
+    ctx.setTransform(unit,0,0,unit,cx,cy)
+    classicChart(ctx,game,radius,framed,1/unit)
+    ctx.restore()
+    return
+  }
   ctx.drawImage(backdrop(canvas, framed, radius, cx, cy, unit), 0, 0)
   ctx.setTransform(unit, 0, 0, unit, cx, cy)
   ctx.lineJoin = 'round'
@@ -309,4 +322,175 @@ export function paintTactical(canvas, game, framed) {
   if (p.shieldsUp) circle(ctx, 0, 0, 22, colors.scope, 1.7)
   symbol(ctx, {x:0, y:0, kind:'player', heading:p.heading, color:colors.white})
   ctx.restore()
+}
+
+function terrain(ctx,contacts,p,scale,pixel) {
+  for (const o of contacts) {
+    const x=(o.x-p.x)*scale,y=(p.y-o.y)*scale
+    if (o.classicType==='Zone' && o.points?.length) {
+      ctx.beginPath()
+      for (const v of o.points) ctx.lineTo((v.x-p.x)*scale,(p.y-v.y)*scale)
+      ctx.closePath()
+      ctx.fillStyle='#91befc1a'
+      ctx.strokeStyle='#91befc99'
+      ctx.lineWidth=1
+      ctx.fill();ctx.stroke()
+    }
+    const feature=radarTerrain(o)
+    if(feature) {
+      const d=traceDiameter(o,scale,Math.min(2048*pixel,feature.radius*scale*2),pixel)
+      if(!d)continue
+      if(feature.image) {
+        trace(ctx,{terrainImage:feature.image,heading:o.heading,additive:feature.additive},x,y,d)
+      } else {
+        ctx.globalAlpha=.5
+        ctx.fillStyle=feature.color
+        ctx.beginPath()
+        ctx.arc(x,y,d*.5,0,tau)
+        ctx.fill()
+        ctx.globalAlpha=1
+      }
+      continue
+    }
+    const size=o.warpJammerRadius
+    if (!(size>0)) continue
+    const tint=o.warpJammerRadius ? '#ff9469' : '#a08ee4'
+    ctx.fillStyle=tint+'3f'
+    circle(ctx,x,y,size*scale,tint+'66',1.4)
+    ctx.fill()
+  }
+}
+
+function tacticalWeapons(ctx,game,chart,scale) {
+  const {p,projectiles,visible}=chart
+  const local=o=>[(o.x-p.x)*scale,(p.y-o.y)*scale]
+  if (chart.tactical) for (const m of p.classicBeamWeapons||[]) {
+    if (!m?.range || !m.arc) continue
+    const [x,y]=local(muzzle(p,m))
+    const a=(p.heading+(m.direction||0)-90)*rad
+    const span=Math.min(360,m.arc)*rad/2
+    ctx.beginPath()
+    ctx.moveTo(x,y)
+    ctx.arc(x,y,m.range*scale/100,a-span,a+span)
+    ctx.closePath()
+    ctx.fillStyle=m.cooldown>0 ? '#f0807152' : '#ff806322'
+    ctx.strokeStyle='#ff996877'
+    ctx.lineWidth=1.2
+    ctx.fill();ctx.stroke()
+  }
+  for (const e of [...game.events||[], ...missionEffects(game)]) {
+    const age=game.time-e.time
+    if (age<0 || age>(e.duration || 2) || e.radar===false) continue
+    if (e.type==='fire' && e.weapon==='beam' && visible(e.from) && visible(e.to)) {
+      const f=age/(e.duration || .5)
+      if (f>=1) continue
+      ctx.globalAlpha=1-f
+      line(ctx,'#ffe184',2,local(e.from),local(e.to))
+      circle(ctx,...local(e.to),Math.max(2,.15*scale),'#ffb475',2)
+    } else if ((e.type==='explosion'||e.type==='destroy') && visible(e.to)) {
+      ctx.globalAlpha=.25*(1-age/(e.duration || 2))
+      ctx.fillStyle=e.electrical ? '#386cff' : '#ff260c'
+      ctx.beginPath()
+      ctx.arc(...local(e.to),Math.max(1,(e.size||e.radius||1)*scale),0,tau)
+      ctx.fill()
+    }
+    ctx.globalAlpha=1
+  }
+  for (const o of projectiles) {
+    const [x,y]=local(o)
+    const color=({homing:'#ffc800',nuke:'#ff6420',hvli:'#ddd',emp:'#ae83ff'})[o.type] || colors.white
+    if (!trace(ctx,{radarTrace:'radar/missile.png',heading:o.heading},x,y,11,color))
+      circle(ctx,x,y,3,color,2)
+  }
+}
+
+function classicChart(ctx,game,radius,framed,pixel) {
+  const chart=chartData(game)
+  const {p,range,contacts,interval,strategic}=chart
+  const scale=radius/range
+  const edge=framed ? 505 : 602
+  const yTitle=framed ? -199 : -295
+  const width=strategic ? 640 : radius
+  ctx.save()
+  ctx.beginPath()
+  if (strategic) ctx.rect(-640,-400,1280,800)
+  else ctx.arc(0,0,radius,0,tau)
+  ctx.clip()
+  if (!strategic) {
+    ctx.fillStyle='#11263a'
+    ctx.fill()
+  }
+  fog(ctx,chart,scale)
+  sectors(ctx,p.x,p.y,width,390,scale)
+  if (!strategic) for (let r=interval; r<range; r+=interval) {
+    circle(ctx,0,0,r*scale,'#8eb2d361',1.25)
+    label(ctx,game.classic ? r/10+' U' : r+' KM',0,-r*scale-10,15,'#acbdcd')
+  }
+  terrain(ctx,contacts,p,scale,pixel)
+  if (!strategic) {
+    ctx.setLineDash([5,6])
+    line(ctx,colors.course+'ae',1.5,[0,0],polar(radius,p.course ?? p.heading))
+    ctx.setLineDash([])
+  }
+  tacticalWeapons(ctx,game,chart,scale)
+  const labels=[], occupied=[]
+  for (const o of contacts) {
+    const x=(o.x-p.x)*scale,y=(p.y-o.y)*scale
+    if ((!strategic && x*x+y*y>radius*radius) || Math.abs(x)>width || Math.abs(y)>380 || o.classicType==='Zone' || o.classicType==='Nebula') continue
+    const color=contactColor(o)
+    if (o.kind==='asteroid') {
+      ctx.fillStyle=color
+      const d=traceDiameter(o,scale,Math.max(4*pixel,(o.radius||1)*scale*2),pixel)
+      ctx.beginPath();ctx.arc(x,y,d*.5,0,tau);ctx.fill()
+      continue
+    }
+    const focus=o.id===game.target || o.id===p.destination
+    const diameter=traceDiameter(o,scale,chart.tactical ? Math.min(46,Math.max(21,(o.radius||0)*scale*2)) : 17,pixel)
+    if (focus) circle(ctx,x,y,diameter*.72,colors.white,1.9)
+    if (diameter && !radarTerrain(o) && !trace(ctx,o,x,y,diameter,color)) symbol(ctx,{...o,x,y,color})
+    if (!o.name || !focus && !['station','ship','waypoint','planet'].includes(o.kind)) continue
+    const detail=[bearing(Math.atan2(x,-y)/rad),game.classic ? (Math.hypot(x,y)/scale/10).toFixed(2)+' U' : (Math.hypot(x,y)/scale).toFixed(1)+' KM',
+      o.id===game.target ? 'LOCK' : o.id===p.destination ? 'NAV' : ''].filter(Boolean).join('  ·  ')
+    labels.push({name:String(o.name),x,y,focus,color,detail,distance:Math.hypot(x,y),relation:o.relation})
+  }
+  if (p.shieldsUp) circle(ctx,0,0,22,colors.scope,1.7)
+  if (!trace(ctx,p,0,0,32,colors.white)) symbol(ctx,{x:0,y:0,kind:'player',heading:p.heading,color:colors.white})
+  ctx.restore()
+  if (strategic) {
+    labels.sort((a,b)=>Number(b.focus)-Number(a.focus)||a.distance-b.distance)
+    for (const c of labels) {
+      if (Math.abs(c.x)>edge || Math.abs(c.y)>radius) continue
+      const x=c.x+(c.x>0?-1:1)*12
+      if (occupied.some(v=>Math.abs(v.x-x)<84 && Math.abs(v.y-c.y)<20)) continue
+      label(ctx,c.name,x,c.y,17,c.color,c.x>0?'right':'left',86)
+      occupied.push(c)
+      if (occupied.length>=50) break
+    }
+  } else {
+    circle(ctx,0,0,radius,'#a0c7e9',2)
+    for (let a=0;a<360;a+=5) {
+      const major=a%30===0
+      line(ctx,major ? colors.white : colors.scope+'a5',major ? 2 : 1,
+        polar(radius-(major ? 12 : 5),a),polar(radius,a))
+      if (major) label(ctx,bearing(a),...polar(radius+23,a),18,colors.white)
+    }
+    const left=[],right=[]
+    for (const c of labels) (c.x===0 ? left.length<=right.length ? left : right : c.x<0 ? left : right).push(c)
+    // Keep the header and sector line outside the contact list.
+    ctx.save()
+    ctx.translate(0,23)
+    for (const c of labels) c.y-=23
+    legend(ctx,left,-1,radius,framed,framed ? 151 : 240)
+    legend(ctx,right,1,radius,framed,framed ? 151 : 240)
+    ctx.restore()
+  }
+  if (strategic) {
+    ctx.fillStyle='#050e1bf2'
+    ctx.fillRect(-edge-10,yTitle-16,154,57)
+    ctx.fillRect(edge-134,yTitle-16,144,57)
+  }
+  label(ctx,screenNames[game.view].toUpperCase(),-edge,yTitle,25,colors.white,'left')
+  label(ctx,(game.classic ? range/10+' U' : range+' KM')+'  /  NORTH UP',-edge,yTitle+24,16,colors.scope,'left')
+  label(ctx,game.classic ? 'SECTOR '+sectorAt(p.x,p.y) : 'COURSE '+bearing(p.course),edge,yTitle,23,colors.white,'right')
+  label(ctx,'HEADING '+bearing(p.heading),edge,yTitle+24,16,colors.course,'right')
 }

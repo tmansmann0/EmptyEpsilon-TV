@@ -1,0 +1,388 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Engine } from '../server/engine.js';
+import { classicAllowedRoles, classicBridge, classicCrewRoles, classicNativePositionAllowed, classicObserverAnchor, classicObserverView, classicPlayerShips } from '../server/sim/classic-crews.js';
+import { configureClassicSystems } from '../server/sim/classic-systems.js';
+import { classicScanState, classicVisibility } from '../server/sim/classic-science.js';
+import { stationViews, streamId, syncCrews } from '../server/sim/observations.js';
+
+const template = { reactor: {}, impulse_engine: {}, maneuvering_thrusters: {}, coolant: {}, science_scanner: {}, hacking_device: {}, scan_probe_launcher: {} };
+
+function player(engine, shipId, faction, x, heading) {
+  const fields = { ...engine.classicPlayerDefaults(), id: shipId, name: faction + ' ship', kind: 'ship', classicType: 'PlayerSpaceship',
+    relation: 'neutral', faction, x, y: 0, heading, course: heading, shields: 0, collisionRadius: 1, impulseMaxSpeed: 2,
+    reverseMaxSpeed: 2, acceleration: 2, rotationRate: 45, shortRadarRange: 50, longRadarRange: 100,
+    classicEnergyMax: 1000, classicProperties: {canScan: true, canHack: true, canLaunchProbe: true} };
+  const ship = shipId === 'player' ? Object.assign(engine.state.player, fields) : engine.addObject(fields);
+  configureClassicSystems(ship, template);
+  return ship;
+}
+
+function testWorld(callbacks = {}, setup) {
+  return new Engine({legacy:true, factionRelation: (a,b) => a === b ? 'ally' : 'hostile', ...callbacks,
+    setup(e) {
+      player(e, 'player', 'Red', 0, 0);
+      player(e, 'blue', 'Blue', 500, 180);
+      setup?.(e);
+    }
+  }, { multiCrew: true });
+}
+
+const seat = (id, role, shipId) => ({id,role,shipId});
+const bridge = (engine, shipId) => classicBridge(engine, shipId);
+const act = (engine, shipId, role, action) => {
+  const result = engine.act(role, action, {shipId});
+  assert.ok(result.ok, result.error);
+};
+
+test('classic player ships have independent helm, engineering requests and station state', () => {
+  const actions = [];
+  const e = testWorld({onAction: (_e, role, action, ship) => actions.push([role, action.type, ship])});
+  assert.equal(e.state.classicMulticrew, true);
+  assert.deepEqual(classicPlayerShips(e).map(ship => ship.id), ['player','blue']);
+  e.setClassicCrews([seat('r-helm','helm','player'),seat('b-helm','helm','blue'),seat('b-engineer','engineering','blue')]);
+  assert.deepEqual(classicCrewRoles(e,e.getObject('blue')), ['helm','engineering']);
+
+  act(e, 'player', 'helm', {type:'throttle',value:100});
+  act(e, 'blue', 'helm', {type:'throttle',value:50});
+  act(e, 'blue', 'engineering', {type:'power',system:'impulse',value:300});
+  act(e, 'player', 'captain', {type:'alert',level:'red'});
+  act(e, 'blue', 'captain', {type:'view',view:'rear'});
+  act(e, 'player', 'comms', {type:'waypoint',x:12,y:40});
+  act(e, 'blue', 'comms', {type:'waypoint',x:510,y:-20});
+  e.tick(2);
+  assert.ok(e.state.player.y > 2);
+  assert.ok(e.getObject('blue').y < -1);
+  assert.equal(e.state.player.classicSystems.impulse.powerRequest,100);
+  assert.equal(e.getObject('blue').classicSystems.impulse.powerRequest,300);
+  assert.equal(bridge(e,'blue').alert,'green');
+  assert.equal(bridge(e,'player').view,'front');
+  assert.equal(bridge(e,'player').alert,'red');
+  assert.equal(bridge(e,'blue').view,'rear');
+  assert.deepEqual(bridge(e,'player').waypoints.map(({x,y})=>[x,y]), [[12,40]]);
+  assert.deepEqual(bridge(e,'blue').waypoints.map(({x,y})=>[x,y]), [[510,-20]]);
+  assert.deepEqual(actions.slice(0,3), [['helm','throttle','player'],['helm','throttle','blue'],['engineering','power','blue']]);
+});
+
+test('classic crews independently see, target, hail and scan contacts and link faction probes', () => {
+  const scans = [], hails = [];
+  const e = testWorld({
+    onScan: (_e,id,_o,source,ship)=>scans.push([id,source,ship]),
+    onHail: (engine,id,ship)=>{
+      hails.push([id,ship]);
+      engine.addLine(id,'Control',`Welcome ${ship}.`,ship);
+    }
+  }, engine => {
+    for (const [id,x] of [['r-contact',0],['b-contact',500]]) engine.addObject({id,kind:'ship',faction:'Neutral',x,y:20,order:'hold',classicProperties:{scanningParameters:[0,1]}});
+  });
+  const red = e.state.player, blue = e.getObject('blue');
+  assert.equal(classicVisibility(e,red)(e.getObject('b-contact')), false);
+  assert.equal(classicVisibility(e,blue)(e.getObject('r-contact')), false);
+  assert.equal(e.act('weapons',{type:'target',id:'b-contact'},{shipId:'player'}).ok,false);
+  assert.equal(e.act('comms',{type:'hail',id:'b-contact'},{shipId:'player'}).ok,false);
+  act(e,'player','weapons',{type:'target',id:'r-contact'});
+  act(e,'blue','weapons',{type:'target',id:'b-contact'});
+  act(e,'player','comms',{type:'hail',id:'r-contact'});
+  act(e,'blue','comms',{type:'hail',id:'b-contact'});
+  assert.deepEqual(hails,[['r-contact','player'],['b-contact','blue']]);
+  assert.equal(bridge(e,'player').hail.lines.at(-1).text,'Welcome player.');
+  assert.equal(bridge(e,'blue').hail.lines.at(-1).text,'Welcome blue.');
+  assert.equal(bridge(e,'player').target,'r-contact');
+  assert.equal(bridge(e,'blue').target,'b-contact');
+
+  act(e,'player','science',{type:'scan',id:'r-contact'});
+  act(e,'blue','science',{type:'scan',id:'b-contact'});
+  assert.equal(bridge(e,'player').scan.source,'player');
+  assert.equal(bridge(e,'blue').scan.source,'blue');
+  act(e,'player','comms',{type:'probe',x:0,y:100});
+  act(e,'blue','comms',{type:'probe',x:500,y:100});
+  const [redProbe,blueProbe] = e.state.objects.filter(o=>o.classicType==='ScanProbe');
+  assert.equal(redProbe.classicProbeOwner,'player');
+  assert.equal(blueProbe.classicProbeOwner,'blue');
+  assert.equal(e.act('comms',{type:'linkProbe',id:redProbe.id},{shipId:'blue'}).ok,false);
+  act(e,'blue','comms',{type:'linkProbe',id:blueProbe.id});
+  assert.equal(red.classicRadarLink,undefined);
+  assert.equal(blue.classicRadarLink,blueProbe.id);
+  e.tick(6.2);
+  assert.deepEqual(scans,[['r-contact','player','player'],['b-contact','blue','blue']]);
+  assert.equal(classicScanState(e.getObject('r-contact'),'Red'),'full');
+  assert.equal(classicScanState(e.getObject('r-contact'),'Blue'),'none');
+  assert.equal(classicScanState(e.getObject('b-contact'),'Blue'),'full');
+  assert.equal(classicScanState(e.getObject('b-contact'),'Red'),'none');
+  assert.deepEqual(bridge(e,'player').probes.map(o=>o.id),[redProbe.id]);
+  assert.deepEqual(bridge(e,'blue').probes.map(o=>o.id),[blueProbe.id]);
+  act(e,'blue','comms',{type:'hangup'});
+  assert.equal(bridge(e,'blue').hail,null);
+  assert.equal(bridge(e,'player').hail.id,'r-contact');
+});
+
+test('classic role transfers preserve physical IDs and independent station state', () => {
+  const e = testWorld();
+  const red = e.state.player, blue = e.getObject('blue');
+  e.setClassicCrews([seat('h','helm','player'),seat('w','weapons','player'),seat('s','science','blue')]);
+  act(e,'player','captain',{type:'alert',level:'red'});
+  act(e,'blue','captain',{type:'alert',level:'yellow'});
+  assert.equal(e.transferClassicCrew('player','blue','helm'),true);
+  assert.equal(e.classicCrewShip('h'),'blue');
+  assert.equal(e.classicCrewShip('w'),'player');
+  assert.equal(e.primaryClassicShip(),red);
+  assert.equal(e.transferClassicPlayer('blue'),true);
+  assert.equal(e.classicCrewShip('w'),'blue');
+  assert.equal(e.primaryClassicShip(),blue);
+  assert.equal(e.state.player,red);
+  assert.equal(e.getObject('player'),red);
+  assert.equal(e.getObject('blue'),blue);
+  assert.equal(bridge(e,'player').alert,'red');
+  assert.equal(bridge(e,'blue').alert,'yellow');
+});
+
+test('native allowed positions constrain boarding, roster reconciliation and station actions', () => {
+  const e = testWorld();
+  const blue=e.getObject('blue');
+  assert.deepEqual(classicAllowedRoles({classicAllowedPositions:['SinglePilot']}),['helm','weapons','comms','captain']);
+  blue.classicAllowedPositions=['Operations','engineeringadvanced'];
+  assert.deepEqual(classicAllowedRoles(blue),['engineering','science','comms','captain']);
+  assert.equal(classicNativePositionAllowed(blue,'OperationsOfficer'),true);
+  assert.equal(classicNativePositionAllowed(blue,'Science'),false);
+  e.setClassicCrews([seat('red-helm','helm','player'),seat('blue-science','science','blue'),
+    {id:'blue-waiting',role:'helm',faction:'Blue'}]);
+  assert.equal(e.classicCrewShip('blue-waiting'),null);
+  assert.equal(e.selectClassicCrewShip('red-helm','blue'),false);
+  assert.equal(e.classicCrewShip('red-helm'),'player');
+  assert.equal(e.selectClassicCrewRole('blue-science','helm'),false);
+  assert.equal(e.classicCrewSeat('blue-science').role,'science');
+  assert.equal(e.act('helm',{type:'throttle',value:100},{shipId:'blue'}).ok,false);
+  // The connection cannot use another bridge, role, or controller identity.
+  assert.equal(e.act('engineering',{type:'power',system:'impulse',value:120},{shipId:'blue',seatId:'blue-science'}).ok,false);
+  assert.equal(e.act('helm',{type:'throttle',value:100},{shipId:'blue',seatId:'red-helm'}).ok,false);
+  assert.equal(e.act('helm',{type:'throttle',value:20},{seatId:'unknown'}).ok,false);
+  assert.equal(e.act('helm',{type:'throttle',value:25},{seatId:'red-helm'}).ok,true);
+  assert.equal(e.state.player.throttle,25);
+  assert.equal(blue.throttle,0);
+  e.state.classicControls=[
+    {entity:'blue',id:'operations-only',position:'Operations',type:'button'},
+    {entity:'blue',id:'science-only',position:'Science',type:'button'},
+  ];
+  assert.equal(e.act('science',{type:'classicCustom',id:'operations-only'},{seatId:'blue-science'}).ok,true);
+  assert.equal(e.act('science',{type:'classicCustom',id:'science-only'},{seatId:'blue-science'}).ok,false);
+
+  assert.equal(e.selectClassicCrewShip('red-helm','blue','comms'),true);
+  assert.equal(e.classicCrewSeat('red-helm').role,'comms');
+  assert.equal(e.classicCrewShip('red-helm'),'blue');
+  assert.equal(e.act('comms',{type:'waypoint',x:500,y:50},{seatId:'red-helm'}).ok,true);
+  assert.equal(bridge(e,'blue').waypoints.length,1);
+  assert.equal(bridge(e,'player').waypoints.length,0);
+
+  blue.classicAllowedPositions=['helm'];
+  // A Lua mask change rejects stale seat authority even before the next tick.
+  assert.equal(e.classicCrewShip('red-helm'),null);
+  assert.deepEqual(classicCrewRoles(e,blue),[]);
+  assert.equal(e.act('comms',{type:'waypoint',x:510,y:55},{seatId:'red-helm'}).ok,false);
+  e.tick(.2);
+  assert.equal(e.classicCrewShip('blue-waiting'),'blue');
+  assert.equal(e.classicCrewShip('blue-science'),null);
+  assert.equal(e.classicCrewShip('red-helm'),null);
+  assert.deepEqual(classicCrewRoles(e,blue),['helm']);
+
+  blue.classicAllowedPositions=[];
+  assert.equal(e.transferClassicCrew('player','blue'),false);
+  assert.equal(e.selectClassicCrewShip('blue-waiting','blue','helm'),false);
+  assert.equal(e.act('captain',{type:'alert',level:'red'},{shipId:'blue'}).ok,false);
+  assert.equal(e.act('captain',{type:'view',view:'rear'},{shipId:'blue'}).ok,true);
+});
+
+test('native transfer remaps prohibited crew roles and retains them across roster synchronization', () => {
+  const e=testWorld();
+  const blue=e.getObject('blue');
+  blue.classicAllowedPositions=['operations','weapons'];
+  const crew=[seat('helm','helm','player'),seat('engineering','engineering','player'),
+    seat('science','science','player'),seat('captain','captain','player')];
+  e.setClassicCrews(crew);
+  assert.equal(e.transferClassicCrew('player','blue'),true);
+  assert.deepEqual(crew.map(({id})=>e.classicCrewSeat(id).role),['weapons','weapons','science','captain']);
+  const staleRoster=crew.map(({id,role})=>({id,role,connected:true}));
+  e.setClassicCrews(staleRoster);
+  assert.deepEqual(crew.map(({id})=>e.classicCrewSeat(id).role),['weapons','weapons','science','captain']);
+  assert.ok(crew.every(({id})=>e.classicCrewShip(id)==='blue'));
+  assert.equal(e.act('helm',{type:'course',heading:90},{seatId:'helm'}).ok,false);
+  assert.equal(e.act('weapons',{type:'target',id:null},{seatId:'helm'}).ok,true);
+  assert.equal(e.selectClassicCrewRole('helm','science'),true);
+  assert.equal(e.classicCrewSeat('helm').role,'science');
+  assert.equal(e.selectClassicCrewRole('helm','helm'),false);
+  assert.equal(e.classicCrewSeat('helm').role,'science');
+  e.classicCrewSeat('helm').connected=false;
+  assert.equal(e.act('science',{type:'scanCancel'},{seatId:'helm'}).ok,false);
+  assert.ok(!classicCrewRoles(e,blue).includes('helm'));
+});
+
+test('crew assignments wait for a same-faction respawn and respect locked ships', () => {
+  const e = testWorld();
+  const red=e.state.player, blue=e.getObject('blue');
+  blue.classicProperties.controlCode='secret';
+  e.setClassicCrews([{id:'waiting',role:'helm',faction:'Blue'},seat('respawn','science','player')]);
+  assert.equal(e.classicCrewShip('waiting'),null);
+  assert.equal(e.act('helm',{type:'throttle',value:100},{shipId:null}).ok,false);
+  assert.equal(e.selectClassicCrewShip('waiting','blue'),true); // the host has validated the control code
+  assert.equal(e.classicCrewShip('waiting'),'blue');
+  red.classicDestroyed=true;
+  red.hull=0;
+  e.tick(.2);
+  assert.equal(e.classicCrewShip('respawn'),null);
+  assert.equal(e.state.classicCrews.find(c=>c.id==='respawn').faction,'Red');
+  player(e,'red2','Red',0,90);
+  e.tick(.2);
+  assert.equal(e.classicCrewShip('respawn'),'red2');
+  assert.equal(e.getObject('player'),red);
+  assert.equal(e.getObject('blue'),blue);
+  assert.deepEqual(classicPlayerShips(e).map(s=>s.id),['blue','red2']);
+});
+
+test('classic comms retains previously discovered stations outside current radar range', () => {
+  const e = testWorld({}, engine => {
+    engine.addObject({id:'station',kind:'station',faction:'Neutral',x:0,y:50});
+  });
+  e.tick(.2);
+  e.state.player.x=-500;
+  assert.equal(classicVisibility(e,e.state.player)(e.getObject('station')),false);
+  act(e,'player','comms',{type:'hail',id:'station'});
+  assert.equal(bridge(e,'player').hail.id,'station');
+  assert.equal(e.act('comms',{type:'hail',id:'station'},{shipId:'blue'}).ok,false);
+});
+
+test('classic disconnected seats are absent from native role checks until reconnecting', () => {
+  const e=testWorld();
+  e.setClassicCrews([{...seat('active','helm','player'),connected:true},{...seat('absent','science','player'),connected:false}]);
+  assert.deepEqual(classicCrewRoles(e,e.state.player),['helm']);
+  e.setClassicCrews([{id:'active',role:'helm',connected:true},{id:'absent',role:'science',connected:true}]);
+  assert.deepEqual(classicCrewRoles(e,e.state.player),['helm','science']);
+  assert.equal(e.classicCrewShip('absent'),'player');
+});
+
+test('classic station views isolate the destroyed crew while a rival continues, then follow its respawn', () => {
+  const e=testWorld();
+  const crew=[{id:'red',role:'helm',connected:true},{id:'blue',role:'science',connected:true}];
+  e.setClassicCrews([seat('red','helm','player'),seat('blue','science','blue')]);
+  const secret='Enemy bridge information';
+  e.log(secret,'blue');
+  syncCrews(e,crew);
+  const first=stationViews(e,crew,e.snapshot());
+  assert.equal(first[streamId(crew[0])].player.id,'player');
+  assert.equal(first[streamId(crew[1])].player.id,'blue');
+  assert.ok(!JSON.stringify(first[streamId(crew[0])]).includes(secret));
+  assert.ok(JSON.stringify(first[streamId(crew[1])]).includes(secret));
+
+  e.damage('player',100000,'blue','hazard');
+  assert.equal(e.state.outcome,null);
+  syncCrews(e,crew);
+  assert.equal(crew[0].shipId,null);
+  const waiting=stationViews(e,crew,e.snapshot());
+  const redWaiting=waiting[streamId(crew[0])];
+  assert.equal(redWaiting.classicWaiting,true);
+  assert.equal(redWaiting.player.id,null);
+  assert.ok(!JSON.stringify(redWaiting).includes(secret));
+  assert.equal(waiting[streamId(crew[1])].player.id,'blue');
+  player(e,'red-respawn','Red',20,90);
+  e.tick(.2);
+  syncCrews(e,crew);
+  assert.equal(crew[0].shipId,'red-respawn');
+  const respawn=stationViews(e,crew,e.snapshot());
+  assert.equal(respawn[streamId(crew[0])].player.id,'red-respawn');
+  assert.ok(!JSON.stringify(respawn[streamId(crew[0])]).includes(secret));
+  assert.equal(respawn[streamId(crew[1])].player.id,'blue');
+});
+
+test('a crewless classic world does not contain the empty compatibility player in flight physics', () => {
+  const e=new Engine({legacy:true,factionRelation:(a,b)=>a===b?'ally':'hostile',setup(engine){
+    engine.addObject({id:'npc',kind:'ship',classicType:'CpuShip',faction:'Kraylor',x:0,y:0,heading:90,legacyOrder:'idle',
+      collisionRadius:1,classicBeamWeapons:[{range:1000,arc:90,direction:0,damage:20,cycle_time:1}]});
+  }},{multiCrew:true,crew:[{id:'late',role:'helm'}]});
+  assert.deepEqual(classicPlayerShips(e),[]);
+  assert.equal(e.classicCrewShip('late'),null);
+  assert.equal(e.act('helm',{type:'throttle',value:100},{shipId:null}).ok,false);
+  e.tick(.2);
+  assert.equal(e.getObject('npc').x,0);
+  assert.equal(e.getObject('npc').y,0);
+  assert.equal(e.state.events.length,0);
+  player(e,'late-ship','Red',40,90);
+  e.tick(.2);
+  assert.equal(e.classicCrewShip('late'),'late-ship');
+  act(e,'late-ship','helm',{type:'throttle',value:100});
+  e.tick(1);
+  assert.ok(e.getObject('late-ship').x>40);
+});
+
+test('destroying a primary carrier destroys internally docked ships and leaves external ships free', () => {
+  const e=testWorld({},engine=>{
+    const carrier=engine.state.player;
+    const fighter=engine.getObject('blue');
+    Object.assign(fighter,{x:2,y:0,docked:carrier.id,internalDocked:true,dockOffset:{x:2,y:0,heading:0}});
+    const escort=player(engine,'escort','Neutral',-3,270);
+    Object.assign(escort,{docked:carrier.id,internalDocked:false,dockOffset:{x:-3,y:0,heading:0}});
+  });
+  e.damage('player',100000,'environment','hazard');
+  e.tick(.2);
+  assert.equal(e.state.outcome,null);
+  assert.equal(e.getObject('blue'),undefined);
+  assert.equal(e.getObject('escort').docked,null);
+  assert.equal(e.getObject('escort').hull,100);
+});
+
+test('friendly shared radar tracks an allied ship probe without granting its science link', () => {
+  const e=testWorld();
+  const blue=e.getObject('blue');
+  blue.faction=e.state.player.faction;
+  act(e,'player','comms',{type:'probe',x:50,y:0});
+  const probe=e.state.objects.find(o=>o.classicType==='ScanProbe');
+  e.tick(.2);
+  assert.equal(bridge(e,'player').probes.find(o=>o.id===probe.id).canLink,true);
+  assert.equal(bridge(e,'blue').probes.find(o=>o.id===probe.id).canLink,false);
+  assert.equal(e.act('comms',{type:'linkProbe',id:probe.id},{shipId:'blue'}).ok,false);
+});
+
+test('black hole direct destruction respects invulnerable hulls and destroys kinetic-immune ships', () => {
+  const e=testWorld({},engine=>{
+    engine.state.player.x=1000;
+    const blue=engine.getObject('blue');
+    Object.assign(blue,{x:0,y:0,classicHullDestruction:false,canBeDestroyed:false});
+    engine.addObject({id:'hole',kind:'beacon',classicType:'BlackHole',x:0,y:0,collidable:false,gravityRadius:50,gravityDamage:true});
+  });
+  const blue=e.getObject('blue');
+  e.tick(.2);
+  assert.equal(e.getObject('blue'),blue);
+  assert.ok(blue.hull>0);
+  blue.classicHullDestruction=true;
+  blue.canBeDestroyed=true;
+  blue.classicHullKinetic=false;
+  e.tick(.2);
+  assert.equal(e.getObject('blue'),undefined);
+  assert.equal(e.state.outcome,null);
+});
+
+test('the last replacement ship leaves a camera anchor until another live bridge is selected',()=>{
+  const e=testWorld();
+  e.state.player.x=-400;
+  const replacement=e.getObject('blue');
+  Object.assign(replacement,{x:420,y:80,heading:135,radius:2,classicModel:'SensorBuoyMKI'});
+  e.destroyClassicEntity('player');
+  assert.equal(e.primaryClassicShip(),replacement);
+  assert.equal(classicObserverAnchor(e),null);
+  e.destroyClassicEntity('blue');
+  assert.equal(e.primaryClassicShip(),null);
+  assert.deepEqual(classicObserverAnchor(e),{id:'blue',x:420,y:80,heading:135,radius:2,classicModel:'SensorBuoyMKI'});
+  const offline=classicObserverView(e);
+  assert.equal(offline.id,'blue');
+  assert.equal(offline.x,420);
+  assert.equal(offline.hull,0);
+  assert.deepEqual(classicPlayerShips(e),[]);
+
+  const restored=new Engine(e.scenario,{restoring:true});
+  restored.state=structuredClone(e.state);
+  assert.deepEqual(classicObserverAnchor(restored),classicObserverAnchor(e));
+  assert.equal(classicObserverView(restored).heading,135);
+
+  const next=player(e,'next','Blue',10,0);
+  e.tick(.2);
+  assert.equal(classicObserverView(e),next);
+  assert.equal(classicObserverAnchor(e),null);
+  assert.equal(e.state.classicObserverAnchor,undefined);
+});

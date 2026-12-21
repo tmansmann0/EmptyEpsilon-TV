@@ -147,6 +147,19 @@ body:has(#sheet[open]) { overflow: hidden }
 }
 .select-label select { max-width: 60%; text-transform: capitalize }
 .settings .slider { margin-top: 16px }
+.render-stats {
+  margin-bottom: 16px; padding: 12px 14px; border-left: 4px solid var(--blue);
+  background: #141f31; color: var(--paper); font-variant-numeric: tabular-nums;
+}
+.render-stats > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.render-stats strong { font: 600 21px/1 var(--display); text-transform: uppercase }
+.render-stats span { color: var(--blue); font-weight: 600; font-size: 14px }
+.render-stats dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; margin: 12px 0 8px }
+.render-stats dt, .render-stats small { color: #bccce1; font: 500 14px/1.25 Barlow,sans-serif }
+.render-stats dd { margin: 2px 0 0; font: 600 20px/1.1 var(--display); white-space: nowrap }
+@media (max-width: 440px) {
+  .render-stats dl { grid-template-columns: 1fr 1fr }
+}
 .switch { background: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 7px 0 }
 .switch small { display: block; font-weight: 500 }
 .switch i { border-radius: 20px; background: #4e5971; width: 48px; padding: 3px; flex: none }

@@ -1,33 +1,49 @@
+import { driveEffects } from './drive-effects.js'
+import { radarView } from '../main-screen.js'
 import * as T from 'three'
 import { createModel } from './models.js'
 import { exterior } from './exterior.js'
+import { changedObserver } from './flight.js'
 import { viewscreen } from './viewscreen.js'
+import { resolutionBudget } from './quality.js'
+import { startRenderStats } from './render-stats.js'
 
 const rad=T.MathUtils.degToRad
 const vec=(...args)=>new T.Vector3(...args)
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)')
 
-async function backend(canvas,scene,camera,mode) {
+async function backend(canvas,scene,camera,mode,antialias) {
   if (mode==='fsr2' && navigator.gpu) {
     const {fsrView}=await import('./fsr2-view.js')
-    return fsrView(canvas,scene,camera)
+    const view=await fsrView(canvas,scene,camera)
+    camera.coordinateSystem=view.renderer.coordinateSystem
+    camera.updateProjectionMatrix()
+    return view
   }
   camera.coordinateSystem=T.WebGLCoordinateSystem
   camera.updateProjectionMatrix()
-  const renderer=new T.WebGLRenderer({canvas,antialias:mode!=='low',alpha:false,powerPreference:'high-performance'})
+  const renderer=new T.WebGLRenderer({canvas,antialias,alpha:false,powerPreference:'high-performance'})
   canvas.dataset.backend='webgl'
-  return {renderer,draw:()=>renderer.render(scene,camera),dispose:()=>renderer.dispose()}
+  const drive=driveEffects(renderer)
+  return {renderer,antialias,drive,draw:()=>renderer.render(scene,camera),dispose:()=>{
+    drive.dispose()
+    renderer.dispose()
+  }}
 }
 
 export async function createView(canvas) {
+  const stats=startRenderStats()
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
   const sector=exterior(scene,camera)
   const surround=viewscreen()
+  const budget=resolutionBudget()
   const hero=createModel('epsilon')
   const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(vec(-1,.6,-1.02),vec(),vec(0,1,0))).invert()
   const tilt=new T.Quaternion()
   scene.add(hero)
+  let needsSync=true,wake=true,next=0,settle=0
+  scene.userData.wake=()=>{wake=true}
   let state,received,prev=0,lastDraw=-Infinity,now=0,backendMode,driver,loading=false,dirty=true
   const warn=message=>{
     console.warn(message)
@@ -40,6 +56,7 @@ export async function createView(canvas) {
   }
   async function prepare(mode) {
     loading=true
+    stats.device(performance.now(),'starting')
     backendMode=mode
     if (driver) {
       driver.dispose()
@@ -47,10 +64,11 @@ export async function createView(canvas) {
       replace()
     }
     try {
-      driver=await backend(canvas,scene,camera,mode)
+      driver=await backend(canvas,scene,camera,mode,mode!=='low' && (mode!=='auto' || budget.width()>960))
       if (mode==='fsr2' && canvas.dataset.backend==='webgl') warn('WebGPU unavailable. Using WebGL.')
     } catch (error) {
       if (mode!=='fsr2') {
+        stats.device(performance.now(),'failed')
         console.warn('Graphics unavailable',error)
         canvas.style.background='url(/assets/nebula.webp) center/cover'
         return
@@ -58,23 +76,37 @@ export async function createView(canvas) {
       console.warn(error)
       warn('FSR 2 unavailable. Using WebGL.')
       replace()
-      driver=await backend(canvas,scene,camera,'auto')
+      try { driver=await backend(canvas,scene,camera,'auto',true) }
+      catch (failure) {
+        stats.device(performance.now(),'failed')
+        console.warn('Graphics unavailable',failure)
+        return
+      }
     }
     driver.renderer.toneMapping=T.ACESFilmicToneMapping
     driver.renderer.toneMappingExposure=1.07
+    budget.reset()
+    lastDraw=-Infinity
     dirty=true
     loading=false
   }
   function resize() {
-    const w=canvas.clientWidth,h=canvas.clientHeight
+    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
-    const cap=backendMode==='low'?960:backendMode==='high'?3840:1920
+    const cap=backendMode==='low'?960:backendMode==='high'?3840:backendMode==='auto'?budget.width():1920
     driver.renderer.setPixelRatio(Math.min(devicePixelRatio,cap/w,cap*.75/h))
     driver.renderer.setSize(w,h,false)
+    stats.device(performance.now(),canvas.dataset.backend,canvas.width,canvas.height)
     dirty=false
   }
   window.addEventListener('resize',()=>{dirty=true})
+  document.addEventListener('visibilitychange',()=>{
+    stats.update(performance.now(),state,document.hidden)
+    wake=true
+    lastDraw=-Infinity
+    budget.reset()
+  })
   const fit=new T.Vector3()
   function lobby() {
     camera.position.set(0,0,0)
@@ -93,46 +125,83 @@ export async function createView(canvas) {
     const {game,settings,status}=state
     if (backendMode!==settings.quality) { void prepare(settings.quality); return }
     if (!driver) return
-    const obscured=game && (game.hail?.onScreen || game.view==='tactical')
+    const obscured=game && (game.hail?.onScreen || radarView(game.view))
     const visible=obscured?'hidden':'visible'
     if (canvas.style.visibility!==visible) canvas.style.visibility=visible
     const cap=settings.quality==='low'||!game||obscured?30:60
-    if (ms-prev<1000/cap-2) return
+    const reduce=reduced.matches||settings.reduced
+    const still=game?status!=='running'||state.replay?.hold:reduce
+    if (!dirty && !wake && (ms<next-2 || (still && ms>settle))) return
+    wake=false
+    next=Math.max(next+1000/cap,ms+500/cap)
+    if (settings.quality==='auto' && game && !obscured && !still && Number.isFinite(lastDraw)) {
+      if (budget.observe(ms-lastDraw)) {
+        // MSAA is a context creation option. Release it once when Auto
+        // reaches the low tier, without oscillating between GL contexts.
+        if (budget.width()<=960 && driver.antialias) { void prepare('auto'); return }
+        dirty=true
+      }
+    }
     const deltaMs=ms-prev
     const dt=Math.min(.1,deltaMs/1000)
     prev=ms
     if (status!=='paused') now+=dt
     if (dirty) resize()
-    const time=game?game.time+(status==='running'&&!state.replay?.hold?Math.min(.125,(ms-received)/1000):0):0
+    const time=game?game.time+(still?0:Math.min(.25,Math.max(0,(ms-received)/1000))):0
     if (obscured) {
       lastDraw=-Infinity
-      surround(canvas,game,settings,ms,time,reduced.matches || settings.reduced)
+      surround(canvas,game,settings,ms,time,reduce,budget.width())
       return
     }
+    if (needsSync) {
+      sector.sync(game)
+      needsSync=false
+    }
     hero.visible=!game
-    const fov=game?(settings.frame?61:57):37
+    const fov=game?(game.classic?60:settings.frame?61:57):37
     if (camera.fov!==fov) { camera.fov=fov; camera.updateProjectionMatrix() }
     if (!game) lobby()
-    sector.draw(game,dt,time,now,settings.frame?-.05:.008,game?.view==='rear'?180:0,
-      reduced.matches || settings.reduced)
+    const chase=settings.camera==='chase'
+    const low=settings.quality==='low'||(settings.quality==='auto' && budget.width()<=960)
+    sector.draw(game,dt,time,now,settings.frame?-.05:game?.classic?0:.008,undefined,reduce,
+      {chase,still,low,hud:settings.flightHud})
     try {
       const elapsed=ms-lastDraw
-      driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.view,fov].join('/'):'lobby')
+      driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.view,fov,chase].join('/'):'lobby')
+      if (game?.classic && !low && !reduce) driver.drive?.draw(game.player,time)
+      if(game && !still)stats.drawn(performance.now())
       lastDraw=ms
-      surround(canvas,game,settings,ms,time,reduced.matches || settings.reduced)
+      surround(canvas,game,settings,ms,time,reduce,budget.width())
     } catch (error) {
       console.warn('Graphics backend failed',error)
       if (canvas.dataset.backend.startsWith('webgpu')) {
         void prepare('auto').then(()=>{backendMode=settings.quality})
-      } else loading=true
+      } else {
+        loading=true
+        stats.device(performance.now(),'failed')
+      }
     }
   }
   requestAnimationFrame(frame)
   return snapshot=>{
-    if(state?.replay?.revision!==snapshot.replay?.revision ||
-      (state?.game && (!snapshot.game || snapshot.game.time<state.game.time)))sector.reset()
+    const switchShip=state?.selected!==snapshot.selected || changedObserver(state?.game,snapshot.game)
+    const reset=switchShip || state?.replay?.revision!==snapshot.replay?.revision ||
+      (state?.game && (!snapshot.game || snapshot.game.time<state.game.time))
+    if(reset)sector.reset()
+    const ms=performance.now()
+    stats.update(ms,snapshot,document.hidden,!!reset)
+    if (snapshot.game?.time!==state?.game?.time || snapshot.status!==state?.status) {
+      received=ms
+      settle=ms+500
+    }
+    if (switchShip || state?.status!==snapshot.status || state?.game?.view!==snapshot.game?.view ||
+        state?.settings.camera!==snapshot.settings.camera || state?.settings.frame!==snapshot.settings.frame ||
+        state?.settings.reduced!==snapshot.settings.reduced || state?.settings.flightHud!==snapshot.settings.flightHud ||
+        state?.replay?.revision!==snapshot.replay?.revision || !!state?.game?.hail?.onScreen!==!!snapshot.game?.hail?.onScreen) {
+      wake=true
+      lastDraw=-Infinity
+    }
     state=snapshot
-    received=performance.now()
-    sector.sync(state.game)
+    needsSync=true
   }
 }

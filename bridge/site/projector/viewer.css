@@ -1,0 +1,5 @@
+#room{display:flex;align-items:center;gap:.55em;max-width:100%;flex-wrap:wrap;justify-content:center}
+#room input{font:600 1.2em Condensed,sans-serif;letter-spacing:.08em;width:9em;text-align:center;text-transform:uppercase;background:#080e18;color:#fff3de;padding:.48em .6em;border:1px solid #647799;border-radius:.4em}
+#room input:focus-visible{outline:.12em solid #ffa065;outline-offset:.07em}
+#room button{background:#ffb363;color:#0c1623;border-color:#ffb363}
+@media(max-height:440px){#pair:has(#room:not([hidden])) img{display:none}}

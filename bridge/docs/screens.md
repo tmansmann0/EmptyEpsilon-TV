@@ -1,5 +1,13 @@
 # Windows, TVs and projectors
 
+## Browser rooms
+
+Open [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) in a second browser and enter the TV’s eight-character room code. Open **Screens & projectors** on the TV or admin phone and match the four letters shown by that display. Choose a layout and select **Pair screen**. The [projector test](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) runs a separate demonstration.
+
+The receiver renders the exterior of the primary ship, including in Lua missions. Pairing a screen does not take a crew seat. During a large battle, a relayed screen prioritizes the direction of its own windows and nearby combat. The simulation continues to track every ship. Keep the TV tab open and visible. Browser pairings belong to the current room.
+
+## Installed hosts
+
 Use one TV for the forward viewscreen and a second output for a wall of windows. Each additional browser renders a view of the same sector, even during a hail, a tactical view or a recording. It has no crew station, microphone, dialogue, game controls or sound.
 
 ![A starboard wall with three projected windows, a rotating alarm and a damaged breaker bay](projector.webp)

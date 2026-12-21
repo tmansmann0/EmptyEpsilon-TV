@@ -1,6 +1,12 @@
+import {sectorController} from './gm-map.js'
+import {filterOriginals,importFiles} from './mission-library.js'
+import {bindSensors} from './classic-sensors.js'
+import {bindManeuvers} from './classic-flight.js'
+import {bindRangeCommit} from './range-commit.js'
 import {connect} from '/connection.js'
 import {previewTime} from './archive.js'
-import {tv} from './tv.js'
+import {tv,bindMainScreen} from './tv.js'
+import {radarView} from '../main-screen.js'
 import {phone} from './phone.js'
 import {panel} from './panels.js'
 import {screenControls} from './screens-ui.js'
@@ -60,6 +66,10 @@ const api = connect({
   onState(snapshot) {
     const previous = state
     state = snapshot
+    if (state.me?.role !== previous?.me?.role || state.status !== 'running' ||
+        !!state.game?.player?.classicSelfDestruct?.active !== !!previous?.game?.player?.classicSelfDestruct?.active) {
+      ui.destructArm = ui.hideCodes = false
+    }
     if ((!state.me?.admin && !state.tv) || !state.game || state.replay || state.status==='ended') closeEditor?.()
     const latest = state.gmChat?.messages.at(-1)
     const prior = previous?.gmChat?.messages.at(-1)
@@ -69,16 +79,24 @@ const api = connect({
     } else if (latest?.sender === 'gm' && (prior?.text !== latest.text || prior?.time !== latest.time)) {
       ui.unread = true
     }
-    const view = [state.tv, state.replay?.id || state.status, state.me?.role, state.me?.admin].join('-')
+    const view = [state.tv, state.replay?.id || state.status, state.me?.role, state.me?.admin, state.me?.shipId].join('-')
     if (!state.tv && !state.me?.admin) ui.library=ui.journal=null
     if (view !== currentView) {
       currentView = view
-      if (!ui.stack.includes('screens') || !(state.tv || state.me?.admin)) ui.stack = []
+      const mapping=ui.stack.at(-1)==='gmMap' && state.game?.classicGM && ['running','paused'].includes(state.status) && !state.replay
+      if (!(ui.stack.includes('screens')||mapping) || !(state.tv || state.me?.admin)) ui.stack = []
       ui.place = ''
       ui.relay = ''
       ui.zoom = 1
-      if (!state.game) ui.focus = {}
+      if (!state.game || state.me?.shipId!==previous?.me?.shipId) {
+        ui.focus={}
+        ui.shieldBand=ui.weaponAmmo=ui.relayCenter=undefined
+        ui.tuneWeapons=false
+      }
       window.scrollTo(0, 0)
+    }
+    if(!previous && state.tv && state.status==='lobby' && new URLSearchParams(location.search).get('library')==='1') {
+      ui.stack=['originals']
     }
     screens.sync(state)
     if (previous?.game?.hail?.id !== state.game?.hail?.id) {
@@ -98,6 +116,11 @@ const api = connect({
   },
 })
 
+bindMainScreen(display,()=>state,api)
+bindRangeCommit(document)
+bindManeuvers(action=>api.send(action))
+bindSensors(ui,()=>state,action=>api.send(action),render)
+const refreshSector = sectorController(sheet,api,notify)
 const screens = screenControls({sheet, ui, send: action => api.send(action), notify, refresh: renderPanel})
 
 // Apply only changed attributes and text on simulation ticks. Retain keyboard
@@ -111,6 +134,7 @@ function reconcile(root, next) {
     else if (child.nodeType === Node.TEXT_NODE) {
       if (old.data !== child.data) old.data = child.data
     } else if (old !== activeSlider) {
+      if (old.hasAttribute('data-sector-map')) continue
       if (old.tagName === 'LABEL' && activeSlider && old.contains(activeSlider)) continue
       for (const attr of Array.from(old.attributes)) {
         // The portrait and radar renderers own their backing-store dimensions.
@@ -124,6 +148,7 @@ function reconcile(root, next) {
       }
       if (old.type === 'range' && old.value !== child.value) old.value = child.value
       if (old.childNodes.length || child.childNodes.length) reconcile(old, child)
+      if (old.tagName === 'SELECT' && old.name==='seat' && old.value)continue
       if (old.tagName === 'SELECT' && old.value !== child.value) old.value = child.value
     }
   }
@@ -146,7 +171,7 @@ let lastDisplayHTML
 function render() {
   if (!state) return
   const mode = state.tv ? 'tv' : 'phone'
-  const scene = state.game?.hail?.onScreen ? 'hail' : state.game?.view === 'tactical' ? 'tactical' : 'space'
+  const scene = state.game?.hail?.onScreen ? 'hail' : radarView(state.game?.view) ? 'tactical' : 'space'
   if (document.body.dataset.mode !== mode) document.body.dataset.mode = mode
   if (document.body.dataset.scene !== scene) document.body.dataset.scene = scene
   const lastLine = display.querySelector('.transcript')?.lastElementChild?.textContent || ''
@@ -193,15 +218,20 @@ function render() {
 function renderPanel() {
   if (ui.stack.length) {
     const changed = sheet.firstElementChild?.dataset.key !== ui.stack.at(-1)
+    const lastRadio = new Map(Array.from(sheet.querySelectorAll('[data-radio-log]'),node=>
+      [node.dataset.radioLog,node.lastElementChild?.textContent || '']))
     const lastGM = sheet.querySelector('.gm-log')?.lastElementChild?.textContent || ''
     if (toast.parentNode === sheet) document.body.append(toast)
     update(sheet, panel(state, ui, api))
+    const search=sheet.querySelector('#original-search')
+    if(search?.value)filterOriginals(search)
     if (toast.textContent) sheet.append(toast)
     if (!sheet.open) sheet.showModal()
     if (changed) {
       sheet.scrollTop = 0
       document.querySelector('#sheet-title').focus({preventScroll: true})
     }
+    for (const log of sheet.querySelectorAll('[data-radio-log]')) showLatest(log,lastRadio.get(log.dataset.radioLog))
     const gmLog = sheet.querySelector('.gm-log')
     if (gmLog) {
       const input = sheet.querySelector('#gm-message')
@@ -213,6 +243,7 @@ function renderPanel() {
     if (toast.parentNode === sheet) document.body.append(toast)
     sheet.replaceChildren()
   }
+  refreshSector(state)
 }
 
 let lastWave = -Infinity
@@ -267,10 +298,35 @@ function waveform(t) {
 document.addEventListener('submit', event => {
   event.preventDefault()
   const data = new FormData(event.target)
+  if (event.target.hasAttribute('data-authorization')) {
+    api.send({type:'selfDestructConfirm',index:Number(event.target.dataset.authorization),code:Number(data.get('authorization'))})
+    return
+  }
   if (event.target.id === 'join') {
     api.send({type: 'join', name: data.get('name').trim(), role: ui.role, code: data.get('code').trim().toUpperCase()})
+  } else if (event.target.hasAttribute('data-gm-radio')) {
+    const {gmRadio:id,session}=event.target.dataset
+    const operation=event.submitter?.value || (session?'send':'hail')
+    const action={type:'classicChannel',id,operation}
+    if (session) action.session=Number(session)
+    if (operation==='hail') action.name=data.get('callsign')?.trim()
+    if (operation==='send') {
+      action.text=data.get('message')?.trim()
+      if(!action.text)return
+    }
+    api.send(action)
+    if (operation==='send') event.target.reset()
+  } else if (event.target.dataset.ship) {
+    api.send({type:'classicBoard',id:event.target.dataset.ship,code:data.get('passcode')||'',...(data.has('seat')?{role:data.get('seat')}:{})})
+    event.target.reset()
+  } else if (event.target.id === 'gm-spawn') {
+    api.send({type:'classicSpawn',id:data.get('template'),x:Number(data.get('x'))/100,y:-Number(data.get('y'))/100})
+  } else if (event.target.id === 'gm-point') {
+    api.send({type:'classicGMClick',x:Number(data.get('x'))/100,y:-Number(data.get('y'))/100})
   } else if (event.target.id === 'say') {
-    api.send({type: 'say', text: data.get('message').trim()})
+    const text=data.get('message').trim()
+    if(!text)return
+    api.send({type:state.game?.hail?.classicChat?'classicSend':'say',text})
     event.target.reset()
   } else if (event.target.id === 'gm-form') {
     const text = data.get('message').trim()
@@ -323,6 +379,22 @@ const set = patch => api.send({type: 'settings', patch})
 
 async function perform({act, value, mode, at}) {
   switch (act) {
+    case 'loadTube': return api.send({type:act,tube:Number(value),ammo:mode})
+    case 'unloadTube': case 'fireTube': return api.send({type:act,tube:Number(value)})
+    case 'aimMode': {
+      const p=state.game.player
+      return api.send({type:'missileAim',heading:Number.isFinite(p.classicMissileAim)?null:p.heading})
+    }
+    case 'tuneWeapons':
+      ui.tuneWeapons=!ui.tuneWeapons
+      ui.shieldBand=undefined
+      break
+    case 'destructArm': ui.destructArm = true; break
+    case 'destructDismiss': ui.destructArm = false; break
+    case 'destructFold': ui.hideCodes = !ui.hideCodes; break
+    case 'selfDestructActivate': case 'selfDestructCancel':
+      ui.destructArm = false
+      return api.send({type:act})
     case 'archive':
       if (ui.stack.at(-1)!=='archive') ui.stack.push('archive')
       ui.library=null
@@ -377,6 +449,27 @@ async function perform({act, value, mode, at}) {
         ui.stack = []
       } else ui.role = value
       break
+    case 'original':
+      api.send({type:'select',id:value,mode:'scripted'})
+      ui.stack.push('originalSetup')
+      break
+    case 'classicLaunch': return api.send({type:'classicSpawn',id:'Atlantis',x:0,y:24})
+    case 'classicObserve': case 'classicTransfer': case 'classicCustom': return api.send({type:act,id:value})
+    case 'classicGM': return api.send({type:act,id:Number(value)})
+    case 'helmPage': case 'engineeringPage': case 'system': case 'crew':
+      ui[act]=value
+      break
+    case 'warpLevel': return api.send({type:'warp',enabled:Number(value)>0,level:Number(value)||1})
+    case 'jumpDrive': return api.send({type:'jump',distance:Number(value)})
+    case 'abortJump': return api.send({type:act})
+    case 'autoCoolant':case 'autoRepair':
+      return api.send({type:act,enabled:!state.game.player.classicProperties?.[act]})
+    case 'assignCrew':case 'moveRepair': {
+      const crew=state.game.player.classicRepairCrew?.find(c=>String(c.id)===value)?.id
+      if(act==='assignCrew') return api.send({type:'repair',crew,system:mode||null})
+      const [x,y]=mode.split(',').map(Number)
+      return api.send({type:'moveRepair',crew,x,y})
+    }
     case 'select':
       api.send({type: 'select', id: value, mode})
       ui.stack.pop()
@@ -396,7 +489,9 @@ async function perform({act, value, mode, at}) {
     case 'view': return api.send({type: act, view: value})
     case 'navigate': case 'target': case 'choose': case 'scan': case 'hail': case 'reply': case 'dock': case 'removeWaypoint':
       return api.send({type: act, id: value})
-    case 'stop': return api.send({type: 'throttle', value: 0})
+    case 'stop':
+      if (state.game.classic && (state.game.player.warp || state.game.player.warpRequest)) api.send({type:'warp',enabled:false})
+      return api.send({type: 'throttle', value: 0})
     case 'warp': return api.send({type: act, enabled: !state.game.player.warp})
     case 'shields': return api.send({type: act, enabled: !state.game.player.shieldsUp})
     case 'answer': return api.send({type:'screen', enabled:value==='screen'})
@@ -421,6 +516,7 @@ document.addEventListener('click', event => {
 })
 
 document.addEventListener('input', ({target}) => {
+  if (target.id === 'original-search') return filterOriginals(target)
   if (target.id === 'gm-message') ui.gmDraft = target.value
   if (target.hasAttribute('data-playhead')) {activeSlider=target;previewTime(target);return}
   if (!target.dataset.slider) return
@@ -430,10 +526,29 @@ document.addEventListener('input', ({target}) => {
 })
 
 document.addEventListener('change', ({target}) => {
+  if (target.dataset.classicRule) {
+    if (!target.checkValidity()) return target.reportValidity()
+    return api.send({type:'classicOption',id:target.dataset.mission,key:target.dataset.classicRule,
+      value:target.value===''?null:Number(target.value)})
+  }
+  if (target.dataset.classicOption!==undefined) return api.send({
+    type:'classicOption',id:target.dataset.mission,key:Number(target.dataset.classicOption),value:Number(target.value),
+  })
+  if (target.dataset.scripts && state.tv && state.status==='lobby') {
+    importFiles(target,api).then(()=>{
+      if(!state.tv||state.status!=='lobby')return
+      if(ui.stack.at(-1)!=='originalSetup')ui.stack.push('originalSetup')
+      renderPanel()
+    }).catch(error=>notify(error.message))
+    return
+  }
   switch (target.dataset.select) {
     case 'focus': return perform({act: 'focus', value: target.value})
     case 'target': return api.send({type: 'target', id: target.value || null})
     case 'load': return api.send({type: 'load', ammo: target.value})
+    case 'weaponAmmo': ui.weaponAmmo=target.value; render(); return
+    case 'shieldBand': ui.shieldBand=Number(target.value); render(); return
+    case 'beamBand': return perform({act:'beam',value:target.value})
     case 'subsystem': return api.send({type: 'subsystem', value: target.value})
     case 'alert': return perform({act: 'alert', value: target.value})
   }
@@ -444,6 +559,7 @@ document.addEventListener('change', ({target}) => {
   const type = target.dataset.slider
   const value = Number(target.value)
   if (target.hasAttribute('data-playhead')) return api.send({type:'seek',at:value})
+  if (type === 'jumpDistance') {ui.jumpDistance=value;render();return}
   if (type === 'volume') set({volume: value})
   if (type === 'power' || type === 'coolant') api.send({type, system: target.dataset.value, value})
   if (type === 'course') api.send({type, heading: value})
@@ -453,6 +569,10 @@ document.addEventListener('change', ({target}) => {
 document.addEventListener('pointercancel', () => { activeSlider = null })
 document.addEventListener('fullscreenchange', render)
 document.addEventListener('keydown', event => {
+  if (['Enter',' '].includes(event.key) && event.target.matches?.('label[role="button"]')) {
+    event.preventDefault()
+    event.target.querySelector('input[type="file"]')?.click()
+  }
   if (event.key === 'Escape' && state?.tv && (state.status === 'running' || state.replay) && !sheet.open) {
     event.preventDefault()
     perform({act: 'open', value: 'admin'})

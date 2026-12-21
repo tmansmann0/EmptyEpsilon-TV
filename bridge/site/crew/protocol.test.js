@@ -3,6 +3,31 @@ import assert from 'node:assert/strict'
 import {BrowserRoom} from './room.js'
 import {codeOf, expand, Frames, invite, isCode, newCode, nonce, pretty, reader, write} from './protocol.js'
 
+test('large station views stay within relay limits and preserve Unicode deltas',()=>{
+  const frames=new Frames()
+  const state={game:{player:{name:'Café',heading:5},objects:Array.from({length:220},(_,i)=>({
+    id:String(i),name:'巡洋舰 № '+i,x:i,y:10,description:'Long range orbital defence platform. '.repeat(37),
+  }))}}
+  frames.update(state)
+  assert.ok(frames.wire(0).length>256000)
+  const packet=frames.wire(0,true)
+  assert.ok(packet.length<24000)
+  const read=reader(data=>{
+    const first=expand(null,data)
+    assert.deepEqual(first.state,state)
+    assert.equal(expand(null,{...data,size:10000000}),null)
+    assert.equal(expand(null,{...data,size:data.size-1}),null)
+    assert.equal(expand(null,{...data,body:'!'}),null)
+    const next=structuredClone(state)
+    for (const o of next.game.objects)o.x+=.25
+    frames.update(next)
+    const delta=JSON.parse(frames.wire(first.revision,true))
+    assert.equal(delta.kind,'packed')
+    assert.deepEqual(expand(first,delta).state,next)
+  },()=>assert.fail('unexpected frame rejection'))
+  assert.ok(write({open:true,send:read},packet))
+})
+
 test('TV codes survive keyboard entry, and a pairing requires both fresh challenges', async () => {
   for (let i=0;i<32;i++) {
     const code = newCode()

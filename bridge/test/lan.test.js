@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import WebSocket from 'ws'
+import {readFile} from 'node:fs/promises'
+import {lanProtocol,lanDecoder} from '../client/game-delta.js'
 import {host} from '../server/main.js'
 import {configuration,invitation} from '../server/lan.js'
 
@@ -43,9 +45,12 @@ class Peer {
   constructor(site,path='/crew',options={}) {
     this.packets=[]
     this.listeners=new Set()
-    this.socket=new WebSocket(site.ws+path,{origin:site.http,...options})
+    const {deltas,...socketOptions}=options
+    const decode=lanDecoder()
+    this.socket=new WebSocket(site.ws+path,deltas?[lanProtocol]:[],{origin:site.http,...socketOptions})
     this.socket.on('message',data=>{
-      const packet=JSON.parse(data.toString())
+      const packet=decode(JSON.parse(data.toString()))
+      assert.ok(packet,'Invalid frame stream')
       this.packets.push(packet)
       for (const listener of [...this.listeners]) listener()
     })
@@ -61,7 +66,7 @@ class Peer {
     return this.packets.findLast(packet=>packet.type==='state')?.state
   }
   mark() { return this.packets.length }
-  wait(predicate,from=0) {
+  wait(predicate,from=0,label='state change') {
     return new Promise((resolve,reject)=>{
       const cleanup=()=>{
         clearTimeout(timer)
@@ -73,7 +78,8 @@ class Peer {
       }
       const timer=setTimeout(()=>{
         cleanup()
-        reject(Error('Timed out waiting for a matching bridge packet'))
+        reject(Error('Timed out waiting for '+label+' ('+this.latest?.status+', t='+this.latest?.game?.time+', '+
+          (this.packets.slice(from).find(p=>p.type==='error')?.message??'no server error')+')'))
       },TIMEOUT)
       this.listeners.add(check)
       check()
@@ -89,7 +95,7 @@ class Peer {
   async command(action,predicate) {
     const from=this.mark()
     this.send(action)
-    return this.wait(predicate,from)
+    return this.wait(predicate,from,action.type)
   }
   async disconnect() {
     this.socket.close()
@@ -340,4 +346,39 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   const livePeers=[tv,restoredHelm,visitor,movedAdmin]
   await site.close()
   await Promise.all(livePeers.map(peer=>peer.closed))
+})
+
+test('imported Huge Battlefield runs over the LAN with both full and delta clients',async t=>{
+  const site=await localHost(t)
+  if(!site)return
+  const tv=new Peer(site,'/display',{deltas:true}),admin=new Peer(site,'/crew',{deltas:true}),other=new Peer(site)
+  await Promise.all([tv.ready(),admin.ready(),other.ready()])
+  assert.equal(tv.socket.protocol,lanProtocol)
+  const code=tv.latest.room.code
+  await join(admin,'Anna','helm',code)
+  await join(other,'Ben','science',code)
+  const name='scenario_99_battlefield.lua'
+  const source=await readFile(new URL('../../scripts/'+name,import.meta.url),'utf8')
+  const response=await fetch(site.http+'/import-lua',{method:'POST',body:JSON.stringify({scripts:[{name,source}]}),
+    headers:{origin:site.http,'content-type':'application/json'}})
+  assert.equal(response.status,201)
+  const {id}=await response.json()
+  assert.match(id,/^import-/)
+  await tv.wait(isState(state=>state.selected===id),0,'Lua upload')
+  const option=tv.latest.classicOptions.settings[0].options.findIndex(e=>e.value==='Huge')
+  await tv.command({type:'classicOption',id,key:0,value:option},isState(s=>s.classicOptions?.values.Enemies==='Huge'))
+  await tv.command({type:'classicOption',id,key:'seed',value:19023},isState(s=>s.classicOptions?.seed===19023))
+  await tv.command({type:'start'},isState(s=>s.game?.classicWaiting))
+  assert.equal(tv.latest.game.objects.filter(o=>o.classicType==='CpuShip').length,1066)
+  await admin.command({type:'classicSpawn',id:'Atlantis',x:0,y:24},isState(s=>s.game?.player.classicTemplate==='Atlantis'))
+  await admin.command({type:'throttle',value:100},isState(s=>s.game?.player.speed>0))
+  await other.wait(isState(s=>s.game?.player.speed>0),0,'uncompressed science frame')
+  assert.ok(other.latest.game.classicMarks.length>500)
+  assert.equal(other.latest.game.classicGM,undefined)
+  assert.equal(other.packets.some(p=>p.frame),false)
+  for(const p of [tv,admin])assert.ok(p.packets.some(m=>m.frame?.kind==='delta'))
+  await admin.command({type:'classicMap',op:'watch',enabled:true},isState(s=>s.game?.classicMap?.length>1000))
+  await other.command({type:'classicMap',op:'watch',enabled:true},isError('Admin access required'))
+  assert.ok(other.packets.every(p=>!p.state?.game?.classicMap))
+  await tv.command({type:'lobby'},isState(s=>s.status==='lobby'))
 })

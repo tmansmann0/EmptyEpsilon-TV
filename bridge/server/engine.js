@@ -1,8 +1,19 @@
+import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
+import { missionControls } from '../client/classic-roles.js';
+import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
+import { applyClassicDamage, destroyedReputation } from './sim/classic-damage.js';
+import { flightState } from './sim/observations.js';
 import { markHull, mendHull, standardGlassRepair } from '../client/damage-zones.js';
 import { listenerCue } from '../client/acting.js';
 import { auxTick, bandOf, stationFields } from './sim/stations.js';
 import { performCrewAction } from './sim/actions.js';
 import { tickPlayer, tickScan, tickNPCs } from './sim/flight.js';
+import { captureFlight, resolveFlight, tickClassicMines } from './sim/collisions.js';
+import { tickClassicCombat, tickClassicJumps, tickClassicMovement, tickGravity } from './sim/classic-flight.js';
+import { tickClassicEnergy, tickClassicSystems } from './sim/classic-systems.js';
+import { tickClassicHack, tickClassicProbes } from './sim/classic-science.js';
+import { tickClassicSelfDestruct } from './sim/classic-selfdestruct.js';
+import { classicAllowedRoles, classicBridge, classicLog, classicMultiCrew, classicPlayerShips, classicRoleAllowed, enableClassicCrews, primaryClassicShip, reconcileClassicCrews, rememberClassicObserver, selectClassicCrewRole, selectClassicCrewShip, selectClassicPrimaryShip, setClassicCrews, transferClassicCrew } from './sim/classic-crews.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, RELATIONS, ORDERS, KINDS, MODELS, clamp,
   distance, finite, inRange, plain, string, objectId, success, failure, normalizeHeading, updateShieldStrain,
@@ -16,10 +27,11 @@ const EVENT_LIFETIME = 5;
 const MAX_LINES = 50;
 
 const ACTION_FIELDS = {
-  ...stationFields,
+  ...stationFields, ...classicWeaponFields,
+  classicCustom: ['id'], classicSend: ['text'], classicTrack:['id'],
   alert: ['level'], view: ['view'], choose: ['id'], course: ['heading'], throttle: ['value'],
-  warp: ['enabled'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
-  power: ['system', 'value'], repair: ['system'], scan: ['id'], hail: ['id'],
+  warp: ['enabled', 'level'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
+  power: ['system', 'value'], repair: ['system', 'crew'], scan: ['id', 'source'], hail: ['id'],
   reply: ['id'], screen: ['enabled'], hangup: [],
 };
 
@@ -50,7 +62,7 @@ function endpoint(id, object) {
 }
 
 export class Engine {
-  constructor(scenario) {
+  constructor(scenario, { restoring = false, crew, multiCrew = false } = {}) {
     this.scenario = scenario ?? {};
     this.story = {};
     this.history = [];
@@ -62,27 +74,37 @@ export class Engine {
     this.markId = 0;
     this.lastPlayerHit = -Infinity;
     this.state = {
-      time: 0, phase: 'Departure', objective: '', guidance: {}, outcome: null, alert: 'green', view: 'front',
+      time: 0, classic: Boolean(this.scenario.legacy), phase: 'Departure', objective: '', guidance: {}, outcome: null, alert: 'green', view: 'front',
       player: playerDefaults(), objects: [], target: null, scan: null, hail: null, choices: [],
       probes: [], waypoints: [], coolantBudget: 20,
       log: [], events: [], damageZones: {}, ranges: { ...RANGES }, powerBudget: POWER_BUDGET,
     };
+    if (this.scenario.classicRules) {
+      const rules = this.state.classicRules = {...this.scenario.classicRules};
+      this.state.classicFrequencies = rules.frequencies;
+      this.state.classicSystemDamage = this.state.player.classicSystemDamage = rules.systemDamage;
+    }
     this.state.player.glassRepair = finite(this.scenario.glassRepair) ? clamp(this.scenario.glassRepair, 0, 1) : standardGlassRepair;
     if (this.scenario.playerFaction) this.state.player.faction = this.scenario.playerFaction;
-    this.scenario.setup?.(this);
+    if (crew && this.state.classic) this.state.classicCrew = [...crew];
+    if (multiCrew && this.state.classic) enableClassicCrews(this, Array.isArray(crew) ? crew.filter(seat => typeof seat === 'object') : []);
+    if (!restoring) this.scenario.setup?.(this);
+    reconcileClassicCrews(this);
   }
 
   // Scenarios and ship agents use the complete objects. Client snapshots omit
   // instructions, hidden behavior and scan results until they are discovered.
-  snapshot() {
-    const state = structuredClone(this.state);
+  snapshot(shipId,stationOnly=false,display=false) {
+    const state = structuredClone(this.state.classic ? flightState(this,shipId,stationOnly,display) : this.state);
+    if (state.scan) delete state.scan.secrets;
+    if (state.hack) delete state.hack.bombs;
     state.objects = state.objects.map(object => {
       delete object.agent;
       delete object.greeting;
       delete object.portrait;
       delete object.npc;
       if (!object.scanned) {
-        object.description = 'Unscanned contact.';
+        if (!display || object.classicType!=='CpuShip') object.description = 'Unscanned contact.';
         delete object.beamFrequency;
         delete object.shieldFrequency;
       }
@@ -123,7 +145,12 @@ export class Engine {
     if (this.history.length > MAX_HISTORY) this.history.splice(0, this.history.length - MAX_HISTORY);
   }
 
-  log(text) {
+  log(text, shipId) {
+    if (classicMultiCrew(this) && shipId != null) {
+      const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId;
+      if (ship) classicLog(this, ship, text);
+      return;
+    }
     if (!string(text, 4000)) return;
     this.state.log.push({ time: this.state.time, text: text.trim() });
     if (this.state.log.length > MAX_LOG) this.state.log.shift();
@@ -141,12 +168,14 @@ export class Engine {
   setOutcome(outcome) {
     if (this.state.outcome) return;
     this.state.outcome = { title: outcome.title, text: outcome.text, success: Boolean(outcome.success) };
-    this.state.player.throttle = 0;
-    this.state.player.speed = 0;
-    this.state.player.destination = null;
-    this.state.player.warp = false;
-    this.state.choices = [];
-    this.closeHail();
+    for (const ship of classicMultiCrew(this) ? classicPlayerShips(this,{destroyed:true}) : [this.state.player]) {
+      ship.throttle = 0;
+      ship.speed = 0;
+      ship.destination = null;
+      ship.warp = false;
+      classicBridge(this,ship).choices = [];
+      this.closeHail(ship);
+    }
     this.record('outcome', this.state.outcome);
     this.log(outcome.title);
   }
@@ -156,7 +185,7 @@ export class Engine {
       throw new Error('A space object must have a valid, unique ID.');
     }
     if (this.getObject(specification.id)) throw new Error(`Duplicate object ID: ${specification.id}`);
-    if (this.state.objects.length >= MAX_OBJECTS) throw new Error('The space sector is full.');
+    if (this.state.objects.length >= (this.state.classic ? 8192 : MAX_OBJECTS)) throw new Error('The space sector is full.');
     if (!finite(specification.x) || !finite(specification.y)) throw new Error('Object position must be finite.');
     const object = {
       name: specification.id,
@@ -172,10 +201,15 @@ export class Engine {
       description: 'Unidentified contact.',
       ...structuredClone(specification),
     };
+    if (this.state.classicRules && object.kind==='ship') object.classicSystemDamage = this.state.classicRules.systemDamage;
     object.heading = normalizeHeading(object.heading);
     object.hull = clamp(object.hull);
     object.shields = clamp(object.shields);
     this.state.objects.push(object);
+    if (this.state.classic && this.objectIndexState === this.state.objects) {
+      this.objectIndex.set(object.id, object);
+      this.objectIndexSize = this.state.objects.length;
+    }
     this.npcs.set(object.id, { cooldown: 1.5, lastHit: -Infinity, maxShields: object.shields });
     this.record('spawn', { id: object.id, name: object.name, faction: object.faction });
     return object;
@@ -187,7 +221,97 @@ export class Engine {
 
   getObject(id) {
     if (id === 'player') return this.state.player;
-    return this.state.objects.find(object => object.id === id);
+    if (!this.state.classic) return this.state.objects.find(object => object.id === id);
+    // Restoring an authoritative recording can replace the entire contact
+    // array. Rebuild the index on that boundary or after an external edit.
+    if (this.objectIndexState !== this.state.objects || this.objectIndexSize !== this.state.objects.length) {
+      this.objectIndexState = this.state.objects;
+      this.objectIndex = new Map(this.state.objects.map(object => [object.id, object]));
+      this.objectIndexSize = this.state.objects.length;
+    }
+    return this.objectIndex.get(id);
+  }
+
+  classicPlayerDefaults() {
+    return playerDefaults();
+  }
+
+  enableClassicCrews(assignments = []) { return enableClassicCrews(this, assignments); }
+  setClassicCrews(assignments) { return setClassicCrews(this, assignments); }
+  selectClassicCrewShip(seatId, shipId, role) { return selectClassicCrewShip(this, seatId, shipId, role); }
+  selectClassicCrewRole(seatId, role) { return selectClassicCrewRole(this, seatId, role); }
+  selectClassicPrimaryShip(shipId) { return selectClassicPrimaryShip(this, shipId); }
+  transferClassicCrew(fromId, toId, role = null) { return transferClassicCrew(this, fromId, toId, role); }
+  classicCrewSeat(seatId) { return this.state.classicCrews?.find(seat => seat.id === seatId) ?? null; }
+  classicCrewShip(seatId) {
+    const seat = this.classicCrewSeat(seatId);
+    const ship = seat?.shipId && this.getObject(seat.shipId);
+    return ship?.classicType==='PlayerSpaceship' && !ship.classicDestroyed && ship.hull>0 && classicRoleAllowed(ship,seat.role) ? ship.id : null;
+  }
+  primaryClassicShip() { return primaryClassicShip(this); }
+
+  transferClassicPlayer(targetId) {
+    if (classicMultiCrew(this)) {
+      const previous = primaryClassicShip(this);
+      return previous ? previous.id === targetId || transferClassicCrew(this, previous.id, targetId) : selectClassicPrimaryShip(this, targetId);
+    }
+    if (!this.state.classic || targetId === 'player') return false;
+    const target = this.getObject(targetId);
+    if (!target || target.classicType !== 'PlayerSpaceship' || target.classicDestroyed || target.hull <= 0) return false;
+    const allowedRoles = classicAllowedRoles(target);
+    if (!allowedRoles.length) return false;
+    const old = this.state.player;
+    const index = this.state.objects.indexOf(target);
+    if (index < 0) return false;
+    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view'];
+    old.classicStationState = Object.fromEntries(stationFields.map(key => [key, this.state[key]]));
+    const incoming = target.classicStationState ?? {
+      target: null, scan: null, hail: null, waypoints: [], probes: [], alert: 'green', view: 'front',
+    };
+    for (const key of stationFields) this.state[key] = incoming[key];
+    delete target.classicStationState;
+    const runtime = this.npcs.get(targetId);
+    this.npcs.set(targetId, { cooldown: 0, lastHit: this.lastPlayerHit, maxShields: 100 });
+    this.lastPlayerHit = runtime?.lastHit ?? -Infinity;
+    old.id = targetId;
+    target.id = 'player';
+    this.state.player = target;
+    this.state.objects[index] = old;
+    if (Array.isArray(this.state.classicCrew)) {
+      const fallback = allowedRoles.find(role=>role!=='captain') ?? allowedRoles[0];
+      this.state.classicCrew = this.state.classicCrew.map(role=>classicRoleAllowed(target,role)?role:fallback);
+    }
+
+    const swap = value => value === 'player' ? targetId : value === targetId ? 'player' : value;
+    const swapFields = (object, fields) => {
+      if (object) for (const field of fields) if (typeof object[field] === 'string') object[field] = swap(object[field]);
+    };
+    // Object identities stay stable in Lua, while the physical 'player' slot
+    // follows the crew. Repair every live reference across that boundary.
+    for (const object of [target, ...this.state.objects]) {
+      swapFields(object, ['target','destination','docked','docking','legacyTarget','owner','classicProbeOwner','classicRadarLink','classicMineOwner','classicTarget']);
+      swapFields(object.classicOrbit, ['target']);
+      if (object.classicStationState) {
+        swapFields(object.classicStationState, ['target']);
+        swapFields(object.classicStationState.scan, ['id','source']);
+        swapFields(object.classicStationState.hail, ['id']);
+      }
+    }
+    swapFields(this.state,['target']);
+    swapFields(this.state.scan,['id','source']);
+    swapFields(this.state.hail,['id']);
+    for (const control of this.state.classicControls ?? []) swapFields(control,['entity']);
+    for (const runtime of this.npcs.values()) swapFields(runtime,['combatTarget']);
+    for (const projectile of this.projectiles) {
+      swapFields(projectile,['fromId','toId','from','to']);
+      swapFields(projectile.attacker,['id']);
+      swapFields(projectile.origin,['id']);
+      swapFields(projectile.origin?.attacker,['id']);
+    }
+    this.objectIndexState = null; // contact array was replaced in place
+    this.record('crewTransfer', { from: old.classicEntityId, to: target.classicEntityId });
+    this.log(`Crew transferred to ${target.name}.`);
+    return true;
   }
 
   distance(id, otherId = 'player') {
@@ -197,28 +321,49 @@ export class Engine {
   }
 
   removeObject(id) {
-    const object = this.state.objects.find(object => object.id === id);
+    const object = id === 'player' ? null : this.getObject(id);
     if (!object) return;
+    rememberClassicObserver(this,object);
     this.state.objects = this.state.objects.filter(candidate => candidate.id !== id);
-    this.npcs.delete(id);
-    if (this.state.target === id) this.state.target = null;
-    if (this.state.scan?.id === id) this.state.scan = null;
-    if (this.state.hail?.id === id) this.closeHail();
-    if (this.state.player.destination === id) {
-      this.state.player.destination = null;
-      this.state.player.throttle = 0;
-      this.state.player.warp = false;
+    if (this.state.classic) {
+      this.objectIndex.delete(id);
+      this.objectIndexState = this.state.objects;
+      this.objectIndexSize = this.state.objects.length;
     }
+    this.npcs.delete(id);
+    this.clearReferences(id);
     this.record('remove', { id, name: object.name });
+    this.scenario.onRemove?.(this, id, object);
     return object;
   }
 
-  setHail(id, dialogue = {}) {
+  clearReferences(id) {
+    for (const player of classicMultiCrew(this) ? classicPlayerShips(this, { destroyed: true }) : [this.state.player]) {
+      const bridge = classicBridge(this, player);
+      if (bridge.target === id) bridge.target = null;
+      if (bridge.scan?.id === id) bridge.scan = null;
+      if (bridge.hack?.id === id) bridge.hack = null;
+      if (bridge.classicTracks) for (const [role,target] of Object.entries(bridge.classicTracks)) {
+        if (target===id) delete bridge.classicTracks[role];
+      }
+      if (player.classicRadarLink === id) player.classicRadarLink = null;
+      if (bridge.hail?.id === id) this.closeHail(player);
+      if (player.destination === id) {
+        player.destination = null;
+        player.throttle = 0;
+        player.warp = false;
+      }
+    }
+  }
+
+  setHail(id, dialogue = {}, shipId) {
+    const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId ?? primaryClassicShip(this);
+    const bridge = classicBridge(this, ship);
     const object = this.getObject(id);
-    const previous = this.state.hail?.id === id ? this.state.hail : null;
+    const previous = bridge.hail?.id === id ? bridge.hail : null;
     const name = dialogue.name ?? object?.npc?.name ?? object?.name ?? id;
     const ringing = dialogue.ringing ?? previous?.ringing ?? false;
-    this.state.hail = {
+    bridge.hail = {
       // Scripted dialogue can replace the channel's contents mid-call. Only
       // changing contacts or hanging up should invalidate the open session.
       session: previous?.session ?? ++this.hailId,
@@ -234,29 +379,34 @@ export class Engine {
       ringing, onScreen: !ringing && (dialogue.onScreen ?? previous?.onScreen ?? false),
       generic: dialogue.generic === true,
     };
-    this.record('hail', { id, name, session: this.state.hail.session, lines: this.state.hail.lines });
-    return this.state.hail;
+    this.record('hail', { id, name, session: bridge.hail.session, lines: bridge.hail.lines, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
+    return bridge.hail;
   }
 
-  hail(id, dialogue) {
-    return this.setHail(id, dialogue);
+  hail(id, dialogue, shipId) {
+    return this.setHail(id, dialogue, shipId);
   }
 
-  addLine(id, speaker, text) {
-    const hail = this.state.hail;
+  addLine(id, speaker, text, shipId) {
+    const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId ?? primaryClassicShip(this);
+    const hail = classicBridge(this, ship).hail;
     if (!hail || hail.id !== id || !string(speaker, 120) || !string(text, 2500)) return false;
     const line = { speaker: speaker.trim(), text: text.trim() };
-    if (speaker === this.state.player.name) hail.listening = listenerCue(line.text, this.state.time);
+    if (speaker === ship?.name) hail.listening = listenerCue(line.text, this.state.time);
     hail.lines.push(line);
     if (hail.lines.length > MAX_LINES) hail.lines.shift();
-    this.record('line', { id, ...line });
+    this.record('line', { id, ...line, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
     return true;
   }
 
-  closeHail() {
-    if (!this.state.hail) return;
-    this.record('hangup', { id: this.state.hail.id });
-    this.state.hail = null;
+  closeHail(shipId) {
+    const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId ?? primaryClassicShip(this);
+    const bridge = classicBridge(this, ship);
+    if (!bridge.hail) return;
+    this.record('hangup', { id: bridge.hail.id, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
+    const channel = bridge.hail;
+    bridge.hail = null;
+    if (channel.classicChat) endClassicChat(this, ship, channel);
   }
 
   setOrder(id, order, target) {
@@ -284,11 +434,11 @@ export class Engine {
   // arrive after the firing ship has defected to another faction.
   attacker(id) {
     const source = this.getObject(id);
-    const player = this.state.player;
+    const player = primaryClassicShip(this) ?? this.state.player;
     return {
       id, name: source?.name ?? null, faction: source?.faction ?? null,
       relation: id === player.id ? 'self' : source?.relation ?? null,
-      player: id === player.id,
+      player: id === player.id || source?.classicType==='PlayerSpaceship',
       sameFaction: !!source?.faction && source.faction === player.faction,
     };
   }
@@ -310,59 +460,112 @@ export class Engine {
     }
   }
 
+  // Called by the original collision/area damage systems. All amounts native.
+  damageClassic(...args) { return this.damage(...args); }
+
   damage(id, amount, fromId = 'environment', weapon = 'hazard', origin) {
     const target = this.getObject(id);
     if (!target || this.state.outcome || !finite(amount) || amount <= 0) return 0;
-    const playerHit = id === 'player';
-    const shielded = !playerHit || target.shieldsUp;
-    if (playerHit && shielded && weapon === 'beam' && this.getObject(fromId)?.beamFrequency === target.shieldFrequency) amount *= .7;
-    const absorbed = shielded ? Math.min(target.shields, amount) : 0;
-    target.shields -= absorbed;
-    const hullDamage = Math.min(target.hull, amount - absorbed);
-    target.hull = Math.max(0, target.hull - hullDamage);
-
+    const playerHit = id === 'player' || classicMultiCrew(this) && target.classicType === 'PlayerSpaceship';
+    const victimBridge = playerHit ? classicBridge(this,target) : null;
+    const source = origin ?? endpoint(fromId, this.getObject(fromId) ?? target);
+    let totals;
+    if (this.state.classic) {
+      if (target.classicDestroyed || target.hull <= 0) return 0;
+      totals = applyClassicDamage(this,target,amount,fromId,weapon,source);
+    } else {
+      const shielded = !playerHit || target.shieldsUp;
+      if (playerHit && shielded && weapon === 'beam' && this.getObject(fromId)?.beamFrequency === target.shieldFrequency) amount *= .7;
+      const absorbed = shielded ? Math.min(target.shields, amount) : 0;
+      target.shields -= absorbed;
+      const hullDamage = Math.min(target.hull, amount - absorbed);
+      target.hull = Math.max(0, target.hull - hullDamage);
+      totals = { absorbed, hullDamage };
+    }
+    const { absorbed, hullDamage } = totals;
     if (playerHit) {
-      this.lastPlayerHit = this.state.time;
-      if (hullDamage > 0) {
+      if (id === 'player') this.lastPlayerHit = this.state.time;
+      if (classicMultiCrew(this)) victimBridge.lastHit = this.state.time;
+      if (hullDamage > 0 && !this.state.classic) {
         const system = SYSTEMS[this.eventId % SYSTEMS.length];
         target.systems[system].health = Math.max(0, target.systems[system].health - hullDamage * 0.7);
       }
-    } else {
-      this.npcs.get(id).lastHit = this.state.time;
-    }
+    } else if (this.npcs.has(id)) this.npcs.get(id).lastHit = this.state.time;
 
-    const source = origin ?? endpoint(fromId, this.getObject(fromId) ?? target);
     const destination = endpoint(id, target);
     const attacker = source.attacker ?? this.attacker(fromId);
     const impact = this.emit('impact', source, destination, {
-      weapon, damage: amount, absorbed, hullDamage, heading: target.heading, attacker,
+      weapon, damage: amount, ...totals, heading: target.heading, attacker,
       hull: target.hull, shields: target.shields,
     });
     if (playerHit) {
-      markHull(this.state, impact);
-      updateShieldStrain(this);
+      markHull(victimBridge, this.state.classic ? { ...impact, hullDamage: hullDamage * 100 / Math.max(.001,target.classicHullMax ?? 100) } : impact, undefined, target.id);
+      updateShieldStrain(this,target);
     }
     this.record('damage', { id, fromId, weapon, amount, absorbed, hullDamage, attacker });
-    if (this.state.hail?.id === id && !this.state.hail.ringing) {
-      delete this.state.hail.delivery;
-      this.state.hail.impact = impact;
-      // Deliver combat telemetry before a scenario can replace this hail.
+    const hails = classicMultiCrew(this) ? classicPlayerShips(this).map(ship=>classicBridge(this,ship).hail) : [this.state.hail];
+    for (const hail of hails) {
+      if (hail?.id !== id || hail.ringing) continue;
+      delete hail.delivery;
+      hail.impact = impact;
       for (const listener of this.impactListeners) listener(impact);
     }
 
-    this.scenario.onDamage?.(this, id, amount, fromId, weapon);
-    if (target.hull > 0) return hullDamage;
+    this.scenario.onDamage?.(this, id, amount, fromId, weapon, totals);
+    if (target.hull > 0 || this.getObject(id) !== target) return hullDamage;
+    this.finishDestruction(target,source,destination,fromId,weapon,playerHit);
+    return hullDamage;
+  }
+
+  // Singularities destroy susceptible entities directly. Shield charge and
+  // immunity to kinetic damage have no bearing on an event horizon crossing.
+  destroyClassicEntity(id,fromId='environment',weapon='gravity',origin,{force=false}={}) {
+    if (!this.state.classic || this.state.outcome) return false;
+    const target=this.getObject(id);
+    if (!target || target.classicDestroyed || !force && (target.classicHullDestruction===false || target.canBeDestroyed===false)) return false;
+    const source=origin ?? endpoint(fromId,this.getObject(fromId) ?? target);
+    const playerHit=id==='player' || classicMultiCrew(this) && target.classicType==='PlayerSpaceship';
+    target.hull=0;
+    this.finishDestruction(target,source,endpoint(id,target),fromId,weapon,playerHit);
+    return true;
+  }
+
+  finishDestruction(target,source,destination,fromId,weapon,playerHit) {
+    const {id}=target;
+    if(playerHit)rememberClassicObserver(this,target);
+    if (this.state.classic) destroyedReputation(this,target,fromId);
     this.emit('destroy', source, destination, { weapon });
     if (playerHit) {
-      this.scenario.onDestroy?.(this, id, target);
-      this.setOutcome({ title: 'Ship lost', text: 'The Epsilon has lost hull integrity. All stations are offline.', success: false });
+      this.scenario.onDestroy?.(this, id, target, fromId);
+      if (classicMultiCrew(this)) {
+        // A script can spawn a replacement immediately or on a later update.
+        // Losing one player ship does not end the other captains' missions.
+        target.classicDestroyed = true;
+        target.throttle = target.speed = 0;
+        if (target.id!=='player') this.removeObject(target.id);
+        else {
+          // This slot survives while the crew waits for a replacement ship.
+          // It must disappear from other ships' sensors and radio at once.
+          this.clearReferences(id);
+          this.closeHail(target);
+          this.scenario.onRemove?.(this, id, target);
+        }
+        reconcileClassicCrews(this);
+      } else if (this.state.classic && this.state.player !== target && this.state.player.hull > 0) {
+        // The dying player ship may invoke an original respawn or transfer
+        // callback. Only end the session if the crew is still aboard it.
+        this.removeObject(target.id);
+      } else {
+        if (this.state.classic) target.classicDestroyed = true;
+        this.setOutcome({ title: 'Ship lost', text: (this.state.classic ? target.name : 'The Epsilon') + ' has lost hull integrity. All stations are offline.', success: false });
+      }
     } else if (this.getObject(id) === target) {
-      this.removeObject(id);
+      if (this.state.classic) this.scenario.onDestroy?.(this, id, target, fromId);
+      if (this.getObject(id) === target) this.removeObject(id);
       this.log(`${target.name} was destroyed.`);
-      this.scenario.onDestroy?.(this, id, target);
+      if (!this.state.classic) this.scenario.onDestroy?.(this, id, target, fromId);
     }
     this.record('destroy', { id, fromId, weapon });
-    return hullDamage;
   }
 
   tick(dtSeconds) {
@@ -371,22 +574,76 @@ export class Engine {
     // when the host is briefly delayed or a simulation is advanced deliberately.
     let remaining = dtSeconds;
     while (remaining > 1e-8 && !this.state.outcome) {
+      // Change scripts only after returning from Lua. A paused simulation
+      // still delivers update(0), which permits a GM to release the pause.
+      if (this.state.classicNextScenario || this.state.classicScriptShutdown) break;
+      if (this.state.classicScriptPaused) {
+        this.scenario.tick?.(this,0);
+        reconcileClassicCrews(this);
+        break;
+      }
       const dt = Math.min(remaining, 0.2);
       remaining -= dt;
       this.state.time += dt;
-      tickPlayer(this, dt);
-      auxTick(this, dt);
-      if (this.state.player.docked) mendHull(this.state);
-      tickScan(this, dt);
-      this.tickProjectiles(dt);
+      const starts = captureFlight(this);
+      if (this.state.classic) {
+        tickClassicEnergy(this, dt);
+        if (!this.state.outcome) tickClassicJumps(this, dt, starts);
+      }
+      if (this.state.outcome) break;
+      const players = this.state.classic ? classicPlayerShips(this) : [this.state.player];
+      for (const player of players) {
+        if (this.state.classicMulticrew) tickClassicRadio(this, player);
+        tickPlayer(this, dt, player);
+        auxTick(this, dt, player);
+        if (player.docked) {
+          const bridge = classicBridge(this, player);
+          mendHull(bridge === this.state ? this.state : {...bridge,player,time:this.state.time});
+        }
+      }
       if (!this.state.outcome) tickNPCs(this, dt);
-      if (!this.state.outcome) this.scenario.tick?.(this, dt);
+      if (!this.state.outcome && this.state.classic) {
+        tickClassicCombat(this, dt);
+        tickClassicProbes(this, dt);
+        tickClassicMines(this, dt);
+        tickClassicMovement(this, dt);
+        tickGravity(this, dt, starts);
+      }
+      resolveFlight(this, dt, starts);
+      const active = player => !player.classicDestroyed && player.hull > 0 && this.getObject(player.id) === player;
+      if (!this.state.outcome) for (const player of players) if (active(player)) tickScan(this, dt, player);
+      if (!this.state.outcome && this.state.classic) {
+        tickClassicWeapons(this, dt);
+        tickClassicProjectiles(this, dt, starts);
+      } else if (!this.state.outcome) this.tickProjectiles(dt);
+      if (!this.state.outcome && this.state.classic) {
+        for (const player of players) if (active(player)) tickClassicHack(this, player);
+        tickClassicSystems(this, dt);
+        tickClassicSelfDestruct(this, dt);
+      }
+      if (!this.state.outcome && this.scenario.tick) {
+        const beforeScript = captureFlight(this);
+        this.scenario.tick(this, dt);
+        let moved = false;
+        for (const object of [this.state.player, ...this.state.objects]) {
+          const previous = beforeScript.get(object.id);
+          if (!previous || previous.x === object.x && previous.y === object.y) continue;
+          moved = true;
+          // A native Transform assignment is a relocation. Resolve contacts
+          // at the new position, without imparting a velocity to the old
+          // position, or to ships and newly created objects along the path.
+          if (this.state.classic) beforeScript.set(object.id,{object,x:object.x,y:object.y});
+        }
+        if (moved) resolveFlight(this, dt, beforeScript, { updateSpeed: false });
+      }
+      reconcileClassicCrews(this);
     }
     this.state.events = this.state.events.filter(event => this.state.time - event.time <= EVENT_LIFETIME);
-    const hail = this.state.hail;
-    if (hail?.impact && this.state.time - hail.impact.time > 22) delete hail.impact;
-    if (hail?.delivery && this.state.time-hail.delivery.at>hail.delivery.marks.at(-1)[0]+7)
-      delete hail.delivery;
+    for (const player of this.state.classic ? classicPlayerShips(this) : [this.state.player]) {
+      const hail = classicBridge(this, player).hail;
+      if (hail?.impact && this.state.time - hail.impact.time > 22) delete hail.impact;
+      if (hail?.delivery && this.state.time-hail.delivery.at>hail.delivery.marks.at(-1)[0]+7) delete hail.delivery;
+    }
   }
 
   tickProjectiles(dt) {
@@ -407,20 +664,40 @@ export class Engine {
     this.projectiles = remaining;
   }
 
-  act(role, action) {
+  act(role, action, { shipId, seatId } = {}) {
     if (this.state.outcome) return failure('This mission has ended.');
+    if (classicMultiCrew(this) && seatId !== undefined) {
+      const seat = this.classicCrewSeat(seatId);
+      const boardedShip = this.classicCrewShip(seatId);
+      if (!seat || seat.connected===false || !boardedShip || seat.role!==role || (shipId!==undefined && shipId!==boardedShip))
+        return failure('This station is no longer assigned to your ship.');
+      shipId = boardedShip;
+    }
+    const ship = classicMultiCrew(this) ? (shipId === undefined ? primaryClassicShip(this) : classicPlayerShips(this).find(candidate => candidate.id === shipId)) : this.state.player;
+    if (!ship) return failure('Select an available player ship.');
+    const bridge = classicBridge(this, ship);
     const clean = cleanCrewAction(action);
-    const result = performCrewAction(this, role, clean);
+    const hostView = seatId===undefined && role==='captain' && clean?.type==='view';
+    if (this.state.classic && !hostView && !classicRoleAllowed(ship,role))
+      return failure('This crew position is disabled on this ship.');
+    let result;
+    if (clean?.type === 'classicCustom') {
+      const controls = this.state.classicControls?.filter(control => control.entity === ship.id).map(control => ({...control,entity:'player'})) ?? [];
+      const control = this.state.classic && missionControls({...this.state,player:ship,classicControls:controls},role).find(c => c.id === clean.id);
+      if (!control || control.type === 'info') return failure('This control is no longer available at your station.');
+      if (control.type === 'message') this.state.classicControls = this.state.classicControls.filter(c => !(c.entity === ship.id && c.id === control.id));
+      result = success();
+    } else result = performCrewAction(this, role, clean, ship);
     if (!result.ok) return result;
-    this.record('action', { role, action: clean, ...(this.operator && { operator:this.operator }) });
-    const activeHail = this.state.hail;
+    this.record('action', { role, action: clean, ...(this.operator && { operator:this.operator }), ...(classicMultiCrew(this) && { shipId: ship.id }) });
+    const activeHail = bridge.hail;
     const lastLine = activeHail?.lines.at(-1);
-    if (!this.state.outcome) this.scenario.onAction?.(this, role, clean);
-    if (clean.type === 'reply' && activeHail?.generic && this.state.hail === activeHail && lastLine === activeHail.lines.at(-1)) {
+    if (!this.state.outcome) this.scenario.onAction?.(this, role, clean, ship.id);
+    if (clean.type === 'reply' && activeHail?.generic && bridge.hail === activeHail && lastLine === activeHail.lines.at(-1)) {
       const object = this.getObject(activeHail.id);
       if (object) {
         const text = clean.id === 'identity' ? object.description : `Our hull is at ${Math.round(object.hull)}%.`;
-        this.addLine(activeHail.id, object.name, text);
+        this.addLine(activeHail.id, object.name, text, ship);
       }
     }
     return result;

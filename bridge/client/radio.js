@@ -1,5 +1,6 @@
 import {AlertSound} from './klaxon.js'
 import {RemoteFX} from './impact-sound.js'
+import {FlightSound} from './flight-sound.js'
 
 function requireMic() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
@@ -62,27 +63,45 @@ export class Radio {
   }
   unlock() {
     if (!this.ctx) {
-      this.ctx=new AudioContext()
-      this.gain=this.ctx.createGain()
-      this.meter=this.ctx.createAnalyser()
-      this.meter.fftSize=2048
-      this.meter.smoothingTimeConstant=.22
-      this.master=this.ctx.createGain()
-      this.gain.connect(this.meter).connect(this.master).connect(this.ctx.destination)
-      this.effects=new RemoteFX(this.ctx,this.master)
-      if (this.tv) this.alert=new AlertSound(this.ctx,this.master)
-      this.setVolume(this.volume)
+      // Station controls call unlock on a user gesture. A missing output
+      // device or a browser without Web Audio must never cancel the input.
+      const Driver=globalThis.AudioContext??globalThis.webkitAudioContext
+      if (typeof Driver!=='function' || this.noAudio) return false
+      let ctx
+      try {
+        ctx=new Driver()
+        const gain=ctx.createGain(),meter=ctx.createAnalyser(),master=ctx.createGain()
+        meter.fftSize=2048
+        meter.smoothingTimeConstant=.22
+        gain.connect(meter).connect(master).connect(ctx.destination)
+        const effects=new RemoteFX(ctx,master)
+        const alert=this.tv ? new AlertSound(ctx,master) : null
+        const flight=this.tv ? new FlightSound(ctx,master) : null
+        Object.assign(this,{ctx,gain,meter,master,effects,alert,flight})
+        this.setVolume(this.volume)
+      } catch {
+        this.noAudio=true
+        ctx?.close?.()?.catch?.(()=>{})
+        return false
+      }
     }
-    if (this.ctx.state!=='running') this.ctx.resume().catch(()=>{})
+    if (this.ctx.state==='closed') return false
+    if (this.ctx.state!=='running') {
+      try { this.ctx.resume().catch(()=>{}) } catch { return false }
+    }
+    return true
   }
   setVolume(level) {
     this.volume=level
     if (this.master) this.master.gain.value=this.muted?0:level
+    if (this.muted || !level) this.flight?.stop()
   }
   updateTV(state) {
     const game=state.status==='running' && state.settings.klaxon ? state.game : null
     if (game?.alert==='red' && !this.ctx) this.unlock()
-    this.alert?.update(game,this.playing.size>0 || !!game?.hail?.onScreen)
+    const speaking=this.playing.size>0 || !!state.game?.hail?.onScreen
+    this.alert?.update(game,speaking)
+    if (!this.muted && this.volume) this.flight?.update(state,speaking)
   }
   updateSignal(state) {
     const hail=state.game?.hail, hit=hail?.impact
@@ -123,10 +142,11 @@ export class Radio {
     this.roomPlaying.clear()
     this.mixTimes.clear()
     this.effects?.stop()
+    this.flight?.stop()
   }
   playRecorded(packet) {
     // Player and room audio bypass the NPC's mouth and waveform analyser.
-    this.unlock()
+    if (!this.unlock()) return
     const bytes=Uint8Array.from(atob(packet.data),c=>c.charCodeAt(0))
     const pcm=new Int16Array(bytes.buffer)
     const {ctx}=this
@@ -144,7 +164,10 @@ export class Radio {
     src.onended=()=>this.roomPlaying.delete(src)
   }
   async play(packet) {
-    this.unlock()
+    if (!this.unlock()) {
+      if (packet.playId) this.send({type:'clipEnd',playId:packet.playId})
+      return
+    }
     const ctx=this.ctx
     if (ctx.state!=='running' && !this.warned) {
       this.warned=true
@@ -196,16 +219,20 @@ export class Radio {
     draw()
   }
   setMic(value) { this.micId=value; localStorage.setItem('epsilon-mic',value) }
-  async devices() {
+  prepareInput() {
     requireMic()
+    if (!this.unlock() || !this.ctx.audioWorklet?.addModule || typeof AudioWorkletNode!=='function')
+      throw Error('Microphone input is unavailable in this browser. Use text on this connection.')
+  }
+  async devices() {
+    this.prepareInput()
     const stream=await navigator.mediaDevices.getUserMedia({audio:true})
     stream.getTracks().forEach(t=>t.stop())
     return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')
   }
   async capture(consume,input=this.micId) {
-    requireMic()
+    this.prepareInput()
     if (this.stream || this.acquiring) throw Error('The microphone is already in use.')
-    this.unlock()
     this.acquiring=true
     const generation=this.captureEpoch || 0
     try {
@@ -291,7 +318,7 @@ export class Radio {
     if (!this.tv) return
     const epoch=++this.roomEpoch
     if (enabled) {
-      requireMic()
+      this.prepareInput()
       const stream=await navigator.mediaDevices.getUserMedia({audio:this.micId?{deviceId:{exact:this.micId}}:true})
       stream.getTracks().forEach(t=>t.stop())
       if (epoch!==this.roomEpoch || this.latestState?.replay || this.latestState?.status==='ended')return

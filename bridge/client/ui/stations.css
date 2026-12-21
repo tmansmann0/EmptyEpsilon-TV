@@ -294,7 +294,7 @@
   content: ''; position: absolute; inset: 0; z-index: -1;
   background: radial-gradient(ellipse, #0a244252, transparent 67%), radial-gradient(#5b698245 .9px, transparent 1.25px) 50% / 32px 32px;
 }
-.scope { position: relative; min-height: 0; min-width: 0 }
+.scope { position: relative; min-height: 0; min-width: 0; container-type: size }
 .scope .radar {
   width: 100%; height: 100%; display: block;
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
@@ -314,6 +314,11 @@
 }
 .zoom button:first-child { border-radius: 0 0 18px 18px }
 .zoom button:last-child { border-radius: 18px 18px 0 0 }
+/* On a narrow display, flank the circle so neither key hides a bearing. */
+@container (max-aspect-ratio: 6/5) {
+  .scope .zoom { top: 0; justify-content: space-between; pointer-events: none }
+  .scope .zoom button { width: 36px; min-height: 36px; border-radius: 50%; pointer-events: auto }
+}
 .scale { position: absolute; bottom: .16em; left: .36em; color: var(--muted); font: 600 calc(var(--word) * .88) var(--display); pointer-events: none }
 .bank {
   display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--gap) + 2px);
@@ -636,4 +641,66 @@
   .weapons .bank.right .btn, .weapons .bank.right select { min-height: 34px }
   .weapons .frequency button { min-height: 32px }
   .weapons .bank.right .btn[data-act=fire] { min-height: 40px }
+}
+
+/* Keep all bearings, radars and alert colors within one reach. */
+.command { grid-template-columns: minmax(0,1.12fr) minmax(0,1.56fr) minmax(0,1fr) }
+.command .segments { flex: none; margin: 0 }
+
+.command .segments button { font-size: clamp(14px, min(1.91vw, 3.7vh), 24px) }
+.command .segments button[aria-pressed=true] { box-shadow: inset 0 -4px #fff9 }
+.command .segments [data-value=yellow] { --tint: var(--gold) }
+.command .left > h3:nth-of-type(2) { margin-top: var(--space) }
+.command .right { gap: var(--space) }
+.command .right section { display: grid; gap: var(--gap); min-width: 0; overflow-wrap: anywhere }
+.command .right h3 { color: var(--accent) }
+.command .right .stat { font-size: calc(var(--word)*.9); margin: 0 }
+.command .right p { font-size: .95em; line-height: 1.26 }
+.command .right .choices { grid-column: 1/-1 }
+.command .radar { cursor: crosshair }
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .command .left { gap: 4px; justify-content: safe center }
+  .command .left h3:nth-of-type(2) { margin-top: .25em }
+  .command .left h3 { font-size: 16px }
+  .command .segments button { min-height: clamp(33px,10vh,44px) }
+}
+@media (orientation: landscape) and (max-width: 619px) {
+  .captain.command { grid-template-rows: minmax(0,1fr); grid-template-columns: 1.23fr 1fr 1fr }
+  .captain.command .right { grid-column: auto; display: flex }
+  .captain.command .left { justify-content: safe center }
+  .captain.command .left h3 { display: none }
+  .captain.command .segments button { min-height: 36px; font-size: clamp(13px,2.4vw,15px) }
+  .captain.command .right h3 { font-size: 16px }
+  .captain.command .right .stat { font-size: 14px }
+}
+@media (orientation: portrait) {
+  .captain.command {
+    grid-template-columns: minmax(0,1.05fr) minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr) minmax(237px,46%);
+  }
+  .captain.command .scope { grid-area: 1 / 1 / 2 / 3 }
+  .captain.command .zoom { display: flex }
+  .captain.command .left { grid-area: 2 / 1 / 3 / 2; justify-content: flex-start }
+  .captain.command .right { grid-area: 2 / 2 / 3 / 3; display: flex }
+  .captain.command .segments button { font-size: clamp(13px,3.5vw,22px); min-height: clamp(35px,5.3vh,58px) }
+  .captain.command .segments:nth-of-type(3) { display: grid; grid-template-columns: 1fr 1fr }
+  .captain.command .segments:nth-of-type(3) button:last-child { grid-column: 1/-1 }
+  .captain.command .left > h3:nth-of-type(2) { margin-top: .2em }
+  .captain.command .right .stat { font-size: clamp(14px,4.1vw,20px) }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .captain.command h3 { font-size: 15px }
+  .captain.command .left { gap: 3px }
+}
+@media (orientation: portrait) and (min-width: 530px) {
+  .captain.command .segments:nth-of-type(3) { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .captain.command .segments:nth-of-type(3) button:last-child { grid-column: auto }
+  .captain.command .segments button { font-size: clamp(16px,2.5vw,22px) }
+}
+@media (orientation: landscape) and (min-width: 550px) and (max-width: 619px) {
+  .console:has(.command,[class*="classic-"]) > header { display: flex }
+  .console:has(.command,[class*="classic-"]) .role-select { font-size: 20px }
+  .console:has(.command,[class*="classic-"]) .admin-btn .icon { display: none }
+  .console:has(.command,[class*="classic-"]) .vitals { border: 0; padding: 0; margin-inline: 4px; gap: 6px }
+  .console:has(.command,[class*="classic-"]) .vitals .meter { font-size: 14px }
 }

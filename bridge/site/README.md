@@ -6,11 +6,15 @@
 2. Each player scans the TV’s QR code, or opens [Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/) and enters the eight-character code. Choose a name and station. Phones work best in landscape. Tap your station name to change roles.
 3. The first phone gets **Admin**. Choose **Bridge Certification** for training or **The Borrowed Dawn** for the full episode. Start the mission from the admin phone or the TV. Use **Admin → Invite crew** to bring someone in later.
 
-Both missions include their scripted events and dialogue. The TV runs the simulation for up to 12 players across six stations. Several people can share one station. Use the same Wi-Fi when possible. Everyone needs internet access to load the game and join the room.
+The TV runs the simulation for up to 12 players across six stations. Several people can share one station. Use the same Wi-Fi when possible. Everyone needs internet access to load the game and join the room.
+
+Open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) to select a bundled scenario or [import a Lua mission](../docs/lua-reference.md) from the TV. Try [Huge Battlefield](../docs/battlefield.md) for a live fight between two fleets. The TV runs Lua in a worker. Source files remain on the host.
+
+To add a projector, open [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) on the secondary device and enter the eight-character room code. In **Screens & projectors**, match the four letters and select a layout. See [display setup](../docs/screens.md).
 
 If a phone loses its connection, return to the same tab within 30 seconds to reclaim the seat. If the admin leaves, control passes to the next connected player after the reservation expires. An explicit departure releases the seat immediately. If the last phone disconnects or the TV tab is hidden, the mission pauses. Reconnect, then resume the game.
 
-With session storage enabled, reloading the same TV tab restores the room paused. This checkpoint is temporary. For campaign saves, recorded sessions, microphones, AI hails and GM tools, WLED, paired displays or offline LAN games, install the [Windows or Mac host](../docs/desktop.md) or [Linux host](../docs/linux.md). Use the installed host’s own QR code for those sessions. The public site also includes a [projector test](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) and a [cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/).
+With browser storage enabled, reloading the same TV tab restores the room paused. This checkpoint is temporary. For campaign saves, recorded sessions, microphones, AI hails, the AI game master, WLED or offline LAN games, install the [Windows or Mac host](../docs/desktop.md) or [Linux host](../docs/linux.md). Use the installed host’s own QR code for those sessions. The public site also includes a [projector test](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) and a [cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/).
 
 ## How connections work
 

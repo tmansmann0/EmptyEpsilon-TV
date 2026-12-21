@@ -10,11 +10,19 @@ Fly a starship together. One browser runs the mission and fills the TV with a vi
 2. Scan the TV’s QR code on each phone, or open [Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/) and enter the eight-character code. Choose a name and station. Turn the phone sideways.
 3. The first player has admin controls on their phone. Start [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=tutorial) to learn the six stations, or choose [The Borrowed Dawn](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=dawn) for a longer mission. Tap your station name to change roles.
 
-Both scripted missions work without installing anything or signing in. Use an internet connection and a modern browser with WebGL 2 on the TV. The crew connects directly where possible, with an encrypted relay for networks that block direct connections. The TV can restore a paused checkpoint on a same-tab reload with session storage enabled. [Browser guide and relay setup](bridge/site/README.md).
+Use an internet connection and a modern browser with WebGL 2 on the TV. The crew connects directly where possible, with an encrypted relay for networks that block direct connections. The TV can restore a paused checkpoint on a same-tab reload when browser storage is available. [Browser guide and relay setup](bridge/site/README.md).
+
+## Fly an EmptyEpsilon mission
+
+Open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) on the TV. Pick one of the 40 bundled scenarios or import a Lua file or folder. Set the scenario options before starting. If the script leaves ship creation to the GM, the first player can launch an Atlantis or use the GM controls to set up other ships. See [Lua support and known limitations](bridge/docs/lua-reference.md).
+
+**[Huge Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=legacy-99_battlefield&Enemies=Huge&seed=19023)** starts with 1,066 CPU ships, two stations and 30 mines. Scan the QR code, start the mission and choose **Launch Atlantis** on the admin phone. Steer toward 180° to enter the battle. [Flight, GM controls and repeatable performance tests](bridge/docs/battlefield.md).
+
+![Chase view approaching the Human Navy and Exuari fleets](bridge/site/media/battlefield.jpg)
 
 ## Install a local host
 
-[Download version 0.2.0 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.2.0) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.0 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.0) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
@@ -47,7 +55,7 @@ Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsi
 
 ## Add windows to the room
 
-Open **Settings → Screens & projectors** on the TV or **Admin → Screens & projectors** on the first crew device. Pair a second browser at [epsilon.local:8080/screen](http://epsilon.local:8080/screen). Project three portholes or one long window on a side wall, mount two aft TVs or give each porthole its own screen. [Set up the room and test the lights, glass and repairs](bridge/docs/screens.md).
+Open **Settings → Screens & projectors** on the TV or **Admin → Screens & projectors** on the first crew device. Use [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) for a browser room or [epsilon.local:8080/screen](http://epsilon.local:8080/screen) for a local host. Project three portholes or one long window on a side wall, mount two aft TVs or give each porthole its own screen. [Set up the room and test the lights, glass and repairs](bridge/docs/screens.md).
 
 ![Three right-side portholes and an alarm projected on black](bridge/docs/projector.webp)
 
@@ -84,7 +92,7 @@ Use **Admin → NPC editor** during a mission to design a supporting officer, au
 
 Run `npm test` in `bridge` for the simulation, server, LAN, provider adapters and mission checks. Run `./bridge/linux/build.sh` at the repository root to build a Linux installation archive.
 
-This fork retains [daid/EmptyEpsilon](https://github.com/daid/EmptyEpsilon) and its native C++ program. The TV edition uses a separate JavaScript simulation and web clients under [bridge](bridge/). The two editions use independent protocols and scenarios. Original C++ clients and Lua missions remain available with the native game.
+This fork retains [daid/EmptyEpsilon](https://github.com/daid/EmptyEpsilon) and its native C++ program. The [TV edition](bridge/) runs its own JavaScript simulation and a Lua 5.4 interpreter with templates, models, helpers and scenario files from this checkout. It uses a separate network protocol. Native C++ clients and binary mods require the original program. Script compatibility depends on the engine features each mission uses.
 
 ---
 

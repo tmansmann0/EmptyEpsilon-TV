@@ -95,7 +95,12 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir "$stage/app"
-cp -R -- "$source_app/client" "$source_app/server" "$source_app/scenarios" "$stage/app/"
+cp -R -- "$source_app/client" "$source_app/server" "$source_app/scenarios" "$source_app/legacy" "$stage/app/"
+if [[ -d "$source_app/classic" ]]; then
+    cp -R -- "$source_app/classic" "$stage/app/"
+else
+    "$node_bin" "$source_app/tools/stage-classic.mjs" "$stage/app/classic"
+fi
 cp -- "$source_app/package.json" "$source_app/package-lock.json" "$stage/app/"
 cp -- "$here/launch.mjs" "$here/uninstall.sh" "$icon" "$license" "$stage/app/"
 cd -- "$stage/app"

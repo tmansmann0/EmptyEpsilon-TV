@@ -1,16 +1,18 @@
+import { radarView } from '../main-screen.js'
 import * as T from 'three'
 import {impactBearing} from '../damage-zones.js'
+import {viewYaw} from './flight.js'
 
 const {smoothstep:s,clamp}=T.MathUtils
 const bell=(t,x,w)=>Math.exp(-(((t-x)/w)**2))
 
 // Cue IDs also select the motion of the optical exposure in the shader.
 const HIT=0,UP=1,DOWN=2,POWER=3,WEAK=4
-export function shieldCue(game,time,reduced=false,yaw=game?.view==='rear'?180:0) {
-  if (!game || game.hail?.onScreen || game.view==='tactical' || reduced) return null
+export function shieldCue(game,time,reduced=false,yaw=viewYaw(game)) {
+  if (!game || game.hail?.onScreen || radarView(game.view) || reduced) return null
   const p=game.player
   const changed=p.shieldChangedAt??-Infinity
-  const event=game.events.findLast(e=>e.type==='impact' && e.to.id==='player' && e.time<=time)
+  const event=game.events.findLast(e=>e.type==='impact' && e.to.id===(p.id??'player') && e.time<=time)
   const charge=clamp(p.shields/100,0,1)
   const system=p.systems.shields
   const power=clamp(system.power*system.health/10000,0,1)

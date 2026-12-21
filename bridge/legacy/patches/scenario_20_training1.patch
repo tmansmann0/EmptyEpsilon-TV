@@ -1,0 +1,11 @@
+--- a/scripts/scenario_20_training1.lua
++++ b/scripts/scenario_20_training1.lua
+@@ -99,7 +99,7 @@
+             bonusString = _("msgMainscreen-bonusTarget", "destroyed.")
+         end
+         globalMessage(string.format(_("msgMainscreen", [[Mission Complete.
+-Your Time: %d
++Your Time: %s
+ Bonus target %s
+ 
+ If you feel ready for combat, play scenario 'Basic Battle'.

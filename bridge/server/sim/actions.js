@@ -1,62 +1,77 @@
+import { screenAllowed } from '../../client/classic-rules.js';
+import { acceptClassicChat, callPlayer, sendClassicChat } from './classic-comms.js';
+import { classicBridge, classicMultiCrew } from './classic-crews.js';
+import { classicWeaponAction } from './classic-weapons.js';
 import { bandOf, inSensorRange, stations } from './stations.js';
+import { classicEffectiveness, classicPower, classicRepair } from './classic-systems.js';
+import { classicVisible, startClassicScan } from './classic-science.js';
+import { setClassicCourse, warpJammed } from './classic-flight.js';
+import { activateClassicSelfDestruct, cancelClassicSelfDestruct, confirmClassicSelfDestruct } from './classic-selfdestruct.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, finite, inRange, distance, normalizeHeading,
   success, failure, efficiency, plain, string, updateShieldStrain,
 } from './rules.js';
 
-function selectObject(engine, id) {
-  return typeof id === 'string' && id !== 'player' ? engine.getObject(id) : null;
+function selectObject(engine, id, player) {
+  const object = typeof id === 'string' && id !== player.id ? engine.getObject(id) : null;
+  if (!object || object.classicDestroyed || classicMultiCrew(engine) && !classicVisible(engine, object, player)) return null;
+  return object;
 }
 
-function changeCourse(engine, action) {
+function changeCourse(engine, action, { player, bridge }) {
   if (!finite(action.heading)) return failure('Enter a valid heading.');
-  const player = engine.state.player;
-  player.course = normalizeHeading(action.heading);
+  if (engine.state.classic) setClassicCourse(player,action.heading);
+  else player.course = normalizeHeading(action.heading);
   player.destination = null;
   return success();
 }
 
-function changeThrottle(engine, action) {
+function changeThrottle(engine, action, { player, bridge }) {
   if (!inRange(action.value, -100, 100)) return failure('Throttle must be between -100 and 100.');
-  const player = engine.state.player;
   player.throttle = action.value;
   player.destination = null;
   return success();
 }
 
-function changeWarp(engine, action) {
+function changeWarp(engine, action, { player, bridge }) {
   if (typeof action.enabled !== 'boolean') return failure('Select whether warp is enabled.');
-  const player = engine.state.player;
-  if (action.enabled && (player.energy < 10 || efficiency(player.systems.engines) < 0.15)) {
+  const maxLevel = player.warpMaxLevel ?? 4;
+  const level = action.level ?? (player.warpRequest || 1);
+  if (action.enabled && (!Number.isInteger(level) || level < 1 || level > maxLevel || player.warpSpeed === 0))
+    return failure('Select a supported warp level.');
+  const available = engine.scenario.legacy ? classicEffectiveness(player, 'warpdrive') > 0 : player.energy >= 10 && efficiency(player.systems.engines) >= .15;
+  if (action.enabled && !available) {
     return failure('Warp requires engine power and at least 10% energy.');
   }
+  if (action.enabled && warpJammed(engine,player))
+    return failure('Warp is jammed in this area.');
   player.warp = action.enabled;
+  player.warpRequest = action.enabled ? level : 0;
   return success();
 }
 
-function navigate(engine, action) {
-  const object = selectObject(engine, action.id) ?? engine.state.waypoints.find(w => w.id === action.id);
+function navigate(engine, action, { player, bridge }) {
+  const object = selectObject(engine, action.id, player) ?? bridge.waypoints.find(w => w.id === action.id);
   if (!object) return failure('Select a valid navigation destination.');
-  const player = engine.state.player;
+  if (engine.state.classic) setClassicCourse(player,player.course);
   player.destination = object.id;
   return success();
 }
 
-function target(engine, action) {
+function target(engine, action, { player, bridge }) {
   if (action.id === null) {
-    engine.state.target = null;
+    bridge.target = null;
     return success();
   }
-  const object = selectObject(engine, action.id);
+  const object = selectObject(engine, action.id, player);
   if (!object) return failure('Select a valid tactical target.');
-  engine.state.target = object.id;
+  bridge.target = object.id;
   return success();
 }
 
-function fire(engine, action) {
+function fire(engine, action, { player, bridge }) {
   if (!['beam', 'torpedo'].includes(action.weapon)) return failure('Select a valid weapon.');
-  const player = engine.state.player;
-  const object = selectObject(engine, engine.state.target);
+  const object = selectObject(engine, bridge.target, player);
   if (!object) return failure('Select a target before firing.');
   if (object.kind === 'planet') return failure('This target is too large for ship weapons.');
   if (distance(player, object) > RANGES[action.weapon]) return failure('Target is out of weapon range.');
@@ -88,13 +103,12 @@ function fire(engine, action) {
     damage *= .45;
     engine.log(object.name + ' ' + player.subsystem + ' disrupted.');
   }
-  engine.launch('player', object.id, action.weapon, damage);
+  engine.launch(player.id, object.id, action.weapon, damage);
   return success();
 }
 
-function shields(engine, action) {
+function shields(engine, action, { player, bridge }) {
   if (typeof action.enabled !== 'boolean') return failure('Select whether shields are enabled.');
-  const player = engine.state.player;
   if (action.enabled && (efficiency(player.systems.shields) < 0.1 || player.energy < 2)) {
     return failure('Shields are offline. Check engineering.');
   }
@@ -104,10 +118,11 @@ function shields(engine, action) {
   return success();
 }
 
-function changePower(engine, action) {
+function changePower(engine, action, { player, bridge }) {
+  if (engine.scenario.legacy) return classicPower(player, action);
   if (!SYSTEMS.includes(action.system)) return failure('Select a valid ship system.');
   if (!inRange(action.value, 0, 200)) return failure('Power must be between 0 and 200%.');
-  const systems = engine.state.player.systems;
+  const systems = player.systems;
   const otherPower = SYSTEMS.filter(system => system !== action.system)
     .reduce((sum, system) => sum + systems[system].power, 0);
   if (otherPower + action.value > POWER_BUDGET + 1e-8) {
@@ -118,8 +133,8 @@ function changePower(engine, action) {
   return success();
 }
 
-function repair(engine, action) {
-  const player = engine.state.player;
+function repair(engine, action, { player, bridge }) {
+  if (engine.scenario.legacy) return classicRepair(player, action);
   if (action.system === null) {
     player.repairing = null;
     return success();
@@ -130,64 +145,75 @@ function repair(engine, action) {
   return success();
 }
 
-function startScan(engine, action) {
-  const object = selectObject(engine, action.id);
+function startScan(engine, action, { player, bridge }) {
+  if (engine.scenario.legacy) return startClassicScan(engine, {...action,ship:player});
+  const object = selectObject(engine, action.id, player);
   if (!object) return failure('Select a valid scan target.');
   if (object.scanned) return failure('This object has already been scanned.');
-  const player = engine.state.player;
   if (!inSensorRange(engine.state, object)) return failure('Object is outside scan range.');
   if (efficiency(player.systems.sensors) < 0.1) return failure('Sensors are offline. Check engineering.');
-  if (engine.state.scan?.id === object.id) return failure('Scan is already in progress.');
-  engine.state.scan = { id: object.id, progress: 0, band: bandOf(object.id, 1) };
+  if (bridge.scan?.id === object.id) return failure('Scan is already in progress.');
+  bridge.scan = { id: object.id, progress: 0, band: bandOf(object.id, 1) };
   return success();
 }
 
-function hail(engine, action) {
-  const object = selectObject(engine, action.id);
+function hail(engine, action, { player, bridge }) {
+  if (bridge.hail && bridge.hail.id === action.id) {
+    if (bridge.hail.classicChat) return acceptClassicChat(engine,player,bridge.hail);
+    bridge.hail.ringing = false;
+    return success();
+  }
+  if (bridge.hail?.classicChat) return failure('End the current hail before calling another ship.');
+  const knownStation = bridge.knownStations?.includes(action.id) ? engine.getObject(action.id) : null;
+  const object = selectObject(engine, action.id, player) ?? (knownStation?.kind === 'station' && !knownStation.classicDestroyed ? knownStation : null);
   if (!object) return failure('Select a valid comms contact.');
+  if (engine.state.classicMulticrew && object.classicType === 'PlayerSpaceship') return callPlayer(engine, player, object);
   if (object.kind === 'asteroid' || object.kind === 'planet') return failure('No communications channel detected.');
-  if (engine.distance(object.id) > RANGES.hail) return failure('Contact is outside communications range.');
-  if (engine.state.hail?.id === object.id) {
-    engine.state.hail.ringing = false;
+  if (!engine.state.classic && distance(player, object) > RANGES.hail) return failure('Contact is outside communications range.');
+  if (engine.state.classicRules?.interceptAllComms) {
+    const channel=engine.setHail(object.id,{name:object.name},player);
+    channel.classicChat='gm';
+    engine.log('Opened comms with '+object.name+'.',player);
     return success();
   }
   engine.setHail(object.id, {
     generic: true,
     lines: [{ speaker: object.npc?.name ?? object.name, text: object.greeting ?? 'We receive you. What is your intention?' }],
     options: [{ id: 'identity', label: 'Identify yourself' }, { id: 'status', label: 'Request your status' }],
-  });
-  engine.scenario.onHail?.(engine, object.id);
+  }, player);
+  engine.scenario.onHail?.(engine, object.id, player.id);
   return success();
 }
 
-function reply(engine, action) {
-  const hailState = engine.state.hail;
+function reply(engine, action, { player, bridge }) {
+  const hailState = bridge.hail;
   if (!hailState) return failure('Open a communications channel first.');
   const option = hailState.options.find(option => option.id === action.id);
   if (!option) return failure('That response is no longer available.');
   hailState.ringing = false;
-  engine.addLine(hailState.id, engine.state.player.name, option.label);
+  engine.addLine(hailState.id, player.name, option.label, player);
   return success();
 }
 
 const handlers = {
   captain: {
-    alert: (engine, action) => {
+    alert: (engine, action, {player,bridge}) => {
       if (!['green', 'yellow', 'red'].includes(action.level)) return failure('Select a valid alert level.');
-      if (engine.state.alert !== action.level) engine.state.alertSince = engine.state.time;
-      engine.state.alert = action.level;
-      engine.log(`Bridge set ${action.level} alert.`);
+      if (bridge.alert !== action.level) bridge.alertSince = engine.state.time;
+      bridge.alert = action.level;
+      engine.log(`Bridge set ${action.level} alert.`, player);
       return success();
     },
-    view: (engine, action) => {
-      if (!['front', 'rear', 'tactical'].includes(action.view)) return failure('Select a valid display view.');
-      engine.state.view = action.view;
+    view: (engine, action, {bridge}) => {
+      if (!['front', 'rear', 'left', 'right', 'target', 'tactical', 'longRange', 'strategic'].includes(action.view)) return failure('Select a valid display view.');
+      if (!screenAllowed(engine.state,action.view)) return failure('The host disabled this display view.');
+      bridge.view = action.view;
       return success();
     },
-    choose: (engine, action) => {
-      const option = engine.state.choices.find(option => option.id === action.id);
+    choose: (engine, action, {player,bridge}) => {
+      const option = bridge.choices.find(option => option.id === action.id);
       if (!option) return failure('This decision is no longer available.');
-      engine.log(`Captain decided: ${option.label}.`);
+      engine.log(`Captain decided: ${option.label}.`, player);
       return success();
     },
   },
@@ -196,17 +222,21 @@ const handlers = {
   engineering: { power: changePower, repair },
   science: { scan: startScan },
   comms: {
-    hail, reply,
-    screen: (engine, action) => {
-      if (!engine.state.hail) return failure('No active communications channel.');
+    hail, reply, classicSend:sendClassicChat,
+    screen: (engine, action, {player,bridge}) => {
+      if (!bridge.hail) return failure('No active communications channel.');
       if (typeof action.enabled !== 'boolean') return failure('Select whether the channel is on screen.');
-      engine.state.hail.ringing = false;
-      engine.state.hail.onScreen = action.enabled;
+      if (bridge.hail.classicChat) {
+        const result = acceptClassicChat(engine,player,bridge.hail);
+        if (!result.ok) return result;
+      }
+      bridge.hail.ringing = false;
+      bridge.hail.onScreen = action.enabled;
       return success();
     },
-    hangup: engine => {
-      if (!engine.state.hail) return failure('No active communications channel.');
-      engine.closeHail();
+    hangup: (engine, action, {player,bridge}) => {
+      if (!bridge.hail) return failure('No active communications channel.');
+      engine.closeHail(player);
       return success();
     },
   },
@@ -214,11 +244,27 @@ const handlers = {
 
 for (const [role, actions] of Object.entries(stations)) Object.assign(handlers[role], actions);
 handlers.comms.alert = handlers.captain.alert;
+handlers.engineering.selfDestructActivate = (engine,action,{player}) => engine.scenario.legacy && activateClassicSelfDestruct(engine, player) ? success() : failure('Self-destruct is unavailable.');
+handlers.engineering.selfDestructCancel = (engine,action,{player}) => engine.scenario.legacy && cancelClassicSelfDestruct(player) ? success() : failure('Self-destruct cannot be canceled.');
+for (const role of Object.keys(handlers)) handlers[role].selfDestructConfirm = (engine, action, {player}) =>
+  engine.scenario.legacy && confirmClassicSelfDestruct(player, action.index, action.code, role) ? success() : failure('Incorrect authorization code or station.');
 
-export function performCrewAction(engine, role, action) {
+export function performCrewAction(engine, role, action, player = engine.state.player) {
   if (!string(role) || !Object.hasOwn(handlers, role)) return failure('Select a valid crew role.');
   if (!plain(action) || typeof action.type !== 'string') return failure('Invalid action.');
+  const bridge = classicBridge(engine, player);
+  if (action.type==='classicTrack' && engine.state.classic) {
+    const object=selectObject(engine,action.id,player);
+    if(!object || object.internalDocked || !classicVisible(engine,object,player)) return failure('Radar contact lost.');
+    bridge.classicTracks??={};
+    bridge.classicTracks[role]=object.id;
+    return success();
+  }
+  if (role==='weapons' && engine.state.classic) {
+    const result = classicWeaponAction(engine,action,player,bridge);
+    if (result) return result;
+  }
   if (!Object.hasOwn(handlers[role], action.type)) return failure('This station cannot perform that action.');
-  if (role === 'helm' && engine.state.player.docked && action.type !== 'undock') return failure('Undock before moving.');
-  return handlers[role][action.type](engine, action);
+  if (role === 'helm' && (player.docked || player.docking) && !['undock', 'selfDestructConfirm'].includes(action.type)) return failure('Undock before moving.');
+  return handlers[role][action.type](engine, action, {player,bridge});
 }

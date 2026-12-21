@@ -37,7 +37,7 @@ export function reception(state,impact) {
 
 export function signalState(game,time,reduced=false) {
   const p=game.player
-  const e=game.events.findLast(e=>e.type==='impact' && e.to.id==='player')
+  const e=game.events.findLast(e=>e.type==='impact' && e.to.id===(p.id??'player'))
   const age=e?Math.max(0,time-e.time):Infinity
   let hit=0, kick=0, dip=0, side=0
   if (age<1.4 && !reduced) {

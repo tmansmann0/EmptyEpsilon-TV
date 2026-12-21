@@ -1,3 +1,4 @@
+import {frameChanges,applyFrameChanges} from './frame-delta.js'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -58,19 +59,23 @@ export function applyDifferences(base,edits) {
 
 const engineFields=['state','story','projectiles','eventId','hailId','markId','lastPlayerHit','burst','dockOffset','resupply']
 const directorFields=['remaining','cursor','nextGM','nextShip','cooldown','distress']
-const choices=['ai','gm','ships','duplex','voice','rigged','frame','quality','klaxon','reduced']
+const choices=['ai','gm','ships','duplex','voice','rigged','frame','quality','klaxon','reduced','camera','flightHud']
 const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>own(o,k)).map(k=>[k,o[k]]))
 
-function checkpoint(room) {
+function checkpoint(room,copy=true) {
   const {engine,director}=room
   const voice=room.vocalPose
-  return structuredClone({
+  const tape=engine.scenario?.journal?.(engine)
+  const frame={
+    ...(tape && { legacy:{ settings:engine.scenario.legacySettings, seed:engine.scenario.legacySeed,rules:engine.state.classicRules,corrected:engine.scenario.corrected,
+      size:tape.length, tail:tape.at(-1)?.count??0 } }),
     ...pick(engine,engineFields),npcs:[...engine.npcs],
     vocalPose:voice?.session===engine.state.hail?.session && voice && engine.state.time-voice.time<.18 ? voice : null,
     director:{...pick(director,directorFields),declined:[...director.declined]},speechCount:room.speechCount,
     settings:pick(room.settings,choices),status:room.status,
     crew:[...room.sessions.values()].map(({name,role,client})=>({name,role,connected:!!client}))
-  })
+  }
+  return copy?structuredClone(frame):frame
 }
 
 export function restore(engine,frame) {
@@ -112,6 +117,10 @@ export class Archive {
       );
       CREATE INDEX IF NOT EXISTS steps ON frames(session,at,seq);
       CREATE INDEX IF NOT EXISTS keys ON frames(session,at,seq) WHERE base=1;
+      CREATE TABLE IF NOT EXISTS mission_inputs(
+        seq INTEGER PRIMARY KEY,session TEXT REFERENCES sessions(id),start INTEGER,data BLOB
+      );
+      CREATE INDEX IF NOT EXISTS lua_input ON mission_inputs(session,seq);
       CREATE TABLE IF NOT EXISTS events(
         seq INTEGER PRIMARY KEY,session TEXT REFERENCES sessions(id),at REAL,sim REAL,kind TEXT,detail TEXT
       );
@@ -201,12 +210,13 @@ export class Archive {
     this.follow(id)
     this.active=id
     this.engine=engine
+    this.inputs=0
     this.lastKey=-Infinity
     this.lastFrame=null
     this.savedAssets=new Map()
     engine.campaign=this
     engine.onRecord=event=>this.event(event)
-    this.event({type:'crew',crew:checkpoint(room).crew,time:engine.state.time})
+    this.event({type:'crew',crew:checkpoint(room,false).crew,time:engine.state.time})
     for (const entry of engine.history) this.event(entry,!!parent)
     for (const object of engine.state.objects) if (object.npc) this.remember(object.npc,{ship:object.id,vessel:object.name,faction:object.faction,relation:object.relation})
     this.capture(room,true)
@@ -225,15 +235,38 @@ export class Archive {
       )`).run(event.type==='destroy'?'lost':'departed',at,this.lastEvent,this.active,event.id)
     }
   }
+  // Only newly appended Lua input records are stored. The last record of a
+  // run may extend in place, so its final count accompanies the next chunk.
+  // A frame's own tail count makes a cut in the middle of a run unambiguous.
+  appendInputs(engine) {
+    const tape=engine.scenario?.journal?.(engine)
+    if(!tape || tape.length===this.inputs)return
+    const start=Math.max(0,this.inputs-1)
+    this.query('INSERT INTO mission_inputs(session,start,data) VALUES (?,?,?)')
+      .run(this.active,start,pack(tape.slice(start)))
+    this.inputs=tape.length
+  }
+  missionInputs(session,{size,tail}) {
+    const tape=[]
+    for (const row of this.query('SELECT start,data FROM mission_inputs WHERE session=? AND start<? ORDER BY seq').iterate(session,size)) {
+      const chunk=unpack(row.data)
+      for(let i=0;i<chunk.length && row.start+i<size;i++)tape[row.start+i]=chunk[i]
+    }
+    if(tape.length!==size)throw Error('Incomplete Lua event history.')
+    if(size)tape.at(-1).count=tail
+    return {version:tape.at(-1)?.format===3?3:2,tape}
+  }
   capture(room,force=false) {
     if (!this.active) return
     const at=this.clock()
-    const frame=checkpoint(room)
     const base=force || at-this.lastKey>=keyInterval
-    const payload=base?frame:differences(this.lastFrame,frame)
-    if (!base && !payload.length && !this.pending) return
+    const sparse=!base && !!room.engine.state.classic
+    const frame=checkpoint(room,!sparse)
+    const payload=base?frame:sparse?{tree:frameChanges(this.lastFrame,frame)}:differences(this.lastFrame,frame)
+    if (!base && !(sparse?payload.tree:payload.length) && !this.pending) return
     const summary=JSON.stringify(report(room.engine))
     this.write(()=>{
+      this.appendInputs(room.engine)
       const previous=this.lastFrame
       if (previous && (frame.crew.length!==previous.crew.length || frame.crew.some((member,i)=>{
         const was=previous.crew[i]
@@ -244,7 +277,7 @@ export class Archive {
       this.query('INSERT INTO frames(session,at,base,data) VALUES(?,?,?,?)').run(this.active,this.lastFrame?at:0,Number(base),pack(payload))
       this.query('UPDATE sessions SET duration=?,sim=?,report=? WHERE id=?').run(at,frame.state.time,summary,this.active)
       if (base) this.lastKey=at
-      this.lastFrame=frame
+      this.lastFrame=sparse?applyFrameChanges(this.lastFrame,payload.tree,true):frame
     },true)
   }
   end(room,status='suspended') {
@@ -284,7 +317,8 @@ export class Archive {
       cursor={id,frame:unpack(base.data),seq:base.seq}
     }
     for (const step of this.query('SELECT seq,base,data FROM frames WHERE session=? AND seq>? AND at<=? ORDER BY seq').iterate(id,cursor.seq,at)) {
-      cursor.frame=step.base?unpack(step.data):applyDifferences(cursor.frame,unpack(step.data))
+      const data=unpack(step.data)
+      cursor.frame=step.base?data:Array.isArray(data)?applyDifferences(cursor.frame,data):applyFrameChanges(cursor.frame,data.tree)
       cursor.seq=step.seq
     }
     cursor.at=at

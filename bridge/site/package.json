@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test *.test.js crew/*.test.js"
+    "test": "node --test *.test.js crew/*.test.js",
+    "stress": "node stress.mjs"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
   }
 }

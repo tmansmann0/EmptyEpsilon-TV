@@ -1,0 +1,242 @@
+/* Classic flight stations reuse the phone console's frame and faders. */
+.classic-helm, .classic-engineering {
+  --key-height: clamp(42px, 8vmin, 58px);
+  --label: clamp(16px, 3.9vmin, 23px);
+}
+:is(.classic-helm, .classic-engineering) :is(.segments, .btn, select, h3, .slider, .stat) {
+  flex: none; min-width: 0;
+}
+:is(.classic-helm, .classic-engineering) :is(.segments button, .btn, select) {
+  min-height: var(--key-height);
+  font-size: var(--word);
+}
+:is(.classic-helm, .classic-engineering) .segments { margin: 0; flex-wrap: wrap }
+:is(.classic-helm, .classic-engineering) .segments button { flex-basis: 34px }
+:is(.classic-helm, .classic-engineering) :focus-visible { outline-offset: -3px }
+:is(.classic-helm, .classic-engineering) .bank { scrollbar-width: thin; min-width: 0 }
+:is(.classic-helm, .classic-engineering) .bank .btn { padding: .2em; gap: .25em }
+:is(.classic-helm, .classic-engineering) :disabled { opacity: .62 }
+:is(.classic-helm, .classic-engineering) .slider output { white-space: nowrap }
+
+/* Helm */
+.classic-helm .radar, .classic-helm [data-thrust] { touch-action: none; -webkit-touch-callout: none }
+.classic-helm .drive .slider { flex: 1 }
+.classic-helm [data-act=stop], .classic-helm [data-act=abortJump] { background: var(--rose) }
+.classic-helm .nav-options, .classic-helm .drive-options { flex: 1 }
+.classic-helm .nav-actions { display: flex; gap: var(--gap) }
+.classic-helm .nav-actions .btn { flex: auto; padding-inline: .12em }
+.classic-helm .nav-actions [data-act=dock], .classic-helm [data-act=undock] { background: var(--green) }
+.classic-helm .nav-actions .btn:disabled { background: #222938; color: var(--muted); opacity: 1 }
+.classic-helm [data-thrust] { background: var(--lavender); font-family: system-ui }
+.classic-helm [data-thrust=boost] { background: var(--blue); flex: 1.5 }
+.classic-helm [data-thrust][aria-pressed=true] { background: var(--gold) }
+.classic-helm .drive-options { --tint: var(--lavender) }
+.classic-helm .drive-options .slider { margin-top: auto }
+.classic-helm .drive-options .meter { margin-top: 0 }
+.classic-helm .right > .segments button { flex-basis: 40% }
+.classic-helm .segments:has([data-act=warpLevel]) button { min-width: 28px; flex-basis: 28px }
+.classic-helm .segments:has([data-act=warpLevel]) button:first-child { min-width: 36px }
+.classic-helm .right > .segments button:last-child[aria-pressed=true] { background: var(--lavender) }
+@media (orientation: landscape) and (max-height: 510px) {
+  .classic-helm { grid-template-columns: minmax(0, .88fr) minmax(0, 1.32fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
+  .classic-helm .scope { grid-area: auto }
+  .classic-helm .nav-options .meter { margin-bottom: 0 }
+  .classic-helm .nav-options .nav-actions .btn { font-size: 17px }
+  .classic-helm .drive-options .slider input { min-height: 36px }
+}
+@media (orientation: portrait) and (max-width: 620px) {
+  .classic-helm { grid-template-rows: minmax(0, 1fr) minmax(246px, 43%) }
+  .classic-helm .nav-actions .btn, .classic-helm .thrusters .btn { font-size: 16px }
+}
+@media (max-width: 375px), (max-height: 370px) {
+  .classic-helm { --key-height: 36px }
+  .classic-helm .stat, .classic-helm .slider, .classic-helm .segments button { font-size: 16px }
+  .classic-helm .drive-options .segments button { min-width: 22px; flex-basis: 22px }
+  .classic-helm .drive-options .segments button:first-child { min-width: 30px }
+  .classic-helm .nav-actions .btn { font-size: 15px }
+  .classic-helm .nav-options .meter { margin-bottom: 0 }
+}
+
+/* Engineering uses one ledger for the actual readings, with a separate
+   pair of controls for the requests. Only the ledger scrolls on small phones. */
+.classic-engineering {
+  display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr); gap: var(--space);
+  font: 600 var(--word)/1.05 var(--display); text-transform: uppercase;
+}
+.engineering-tabs {
+  grid-column: 1/-1; display: flex; gap: calc(var(--space) * 1.5); align-items: center;
+}
+.engineering-tabs .segments { flex: 0 1 44%; margin-right: auto }
+.engineering-tabs .stat { gap: .65em }
+.system-list {
+  --key-height: 42px;
+  --columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  min-height: 0; display: grid; grid-auto-rows: minmax(var(--key-height), 1fr);
+  grid-template-rows: auto; gap: var(--gap); overflow: auto; scrollbar-width: thin;
+  scroll-padding-top: 1.9em; scrollbar-color: #8089aa #151c2e;
+}
+.system-list.cooled { --columns: minmax(0, 2.15fr) repeat(4, minmax(0, 1fr)) }
+.system-list > * {
+  display: grid; grid-template-columns: var(--columns); align-items: stretch;
+  gap: var(--gap); text-align: center; border-radius: 0; text-transform: uppercase;
+  font: 600 var(--label)/1 var(--display);
+}
+.system-list > button { min-height: var(--key-height); background: transparent }
+.system-titles {
+  color: var(--muted); position: sticky; top: 0; z-index: 1;
+  background: #030407; padding: .1em 0 .34em;
+}
+.system-list span { display: flex; align-items: center; justify-content: center }
+.system-list span:first-child { justify-content: flex-start; padding-left: .55em }
+.system-list button span:first-child {
+  gap: .4em; background: #252c3e; color: #e9e5ed; text-align: left; border-radius: 1.5em 0 0 1.5em;
+}
+.system-list button[aria-pressed=true] span:first-child { background: var(--tint); color: var(--ink) }
+.system-list button[aria-pressed=true] img { filter: brightness(0) }
+.system-list img, .allocations img { width: 1.35em; height: 1.35em; flex: none; object-fit: contain }
+.system-list .reading {
+  align-items: center; padding-bottom: .23em;
+  background: linear-gradient(to right, var(--fill) var(--level), #383e4d var(--level)) left bottom / 100% 13% no-repeat, #171d2a;
+}
+.system-list button[aria-pressed=true] .reading { background-color: #34394c }
+.classic-engineering .bank { gap: var(--space); text-transform: none }
+.classic-engineering .bank h3 { display: flex; align-items: center; gap: .4em }
+.classic-engineering .slider:has(:disabled) { opacity: .65 }
+.classic-engineering .slider:has([data-slider=coolant]) { --tint: var(--blue) }
+.classic-engineering .slider:has([data-slider=power]) { --tint: var(--lavender) }
+.classic-engineering .bank [aria-pressed].btn {
+  background: #272d3e; color: var(--paper); justify-content: space-between; padding-inline: .65em;
+}
+.classic-engineering .bank [aria-pressed=true].btn { background: var(--green); color: var(--ink) }
+.classic-engineering .bank [aria-pressed].btn b { white-space: nowrap }
+.classic-engineering .bank [aria-pressed=false].btn b { color: var(--muted) }
+.classic-engineering .bank [data-act=autoCoolant] { margin-top: auto }
+.classic-engineering .bank [data-act=assignCrew] { border-radius: 0 var(--round) var(--round) 0 }
+.classic-engineering .bank [data-act=assignCrew]:disabled { border-radius: 0 }
+.classic-engineering .crew-controls .segments { --tint: var(--gold) }
+.classic-engineering .crew-controls p { color: var(--muted); font: 500 var(--reading)/1.2 Barlow, sans-serif }
+
+/* The native deck is a non-rectangular collection of rooms. Fit it in both
+   dimensions when possible, preserving square tiles and a touchable minimum. */
+.deck-view {
+  min-height: 0; overflow: auto; display: flex; container-type: size;
+  background: radial-gradient(#5e6b8044 1px, transparent 1.3px) center / 20px 20px;
+}
+.deck-plan {
+  --tile: clamp(26px, min(100cqw / var(--cols), 100cqh / var(--rows)), 84px);
+  position: relative; flex: none; margin: auto;
+  width: calc(var(--tile) * var(--cols)); height: calc(var(--tile) * var(--rows));
+}
+.deck-plan > * { position: absolute }
+.deck-plan > svg { inset: 0; width: 100%; height: 100%; pointer-events: none }
+.deck-plan polyline { stroke: var(--gold); stroke-width: .1; stroke-dasharray: .15 .1; fill: none }
+.deck-plan i { background: var(--green); pointer-events: none }
+.deck-room {
+  background: #273b54; border: 1.5px solid #080a13; display: grid;
+  grid-auto-rows: 1fr; place-items: stretch;
+}
+.deck-room.passage { background: #1c2537 }
+.deck-room.damaged { background: #815728 }
+.deck-room.critical { background: #983a42 }
+.deck-room img {
+  width: calc(var(--tile) * .72); height: calc(var(--tile) * .72);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+}
+.deck-room button {
+  min-height: 0; background: transparent; border-radius: 0; box-shadow: inset 0 0 0 .5px #09101c73;
+}
+.deck-room button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--gold) }
+.deck-plan > button {
+  min-height: 0; border-radius: 50%; background: var(--blue); color: var(--ink);
+  font: 700 calc(var(--tile) * .54) var(--display); border: 2px solid #060913; transform: scale(.86);
+}
+.deck-plan > button[aria-pressed=true] { background: var(--gold); z-index: 1 }
+@media (max-aspect-ratio: 1/1) {
+  .classic-engineering { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto }
+  .engineering-tabs { gap: var(--space) }
+  .engineering-tabs .stat { flex-direction: column; gap: .1em }
+  .engineering-tabs .segments { flex: 1 }
+  .engineering-tabs .segments button { flex-basis: 40% }
+  .classic-engineering .bank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center }
+  .classic-engineering .bank .btn { font-size: var(--label) }
+  .classic-engineering .bank .slider { grid-row: 2 }
+  .classic-engineering .bank .meter { margin: 0 }
+  .classic-engineering .crew-controls p { grid-column: 1/-1; font-size: .95em }
+  .classic-engineering .crew-controls .meter { grid-area: 2 / 2 }
+  .classic-engineering .crew-controls .stat { grid-area: 2 / 1 }
+  .classic-engineering .crew-controls .segments { max-height: calc(var(--key-height) * 2 + var(--gap)); overflow: auto }
+}
+@media (max-width: 660px), (max-height: 510px) {
+  .classic-engineering { --key-height: 40px }
+  .classic-engineering .bank { gap: calc(var(--gap) + 2px) }
+  .classic-engineering .bank h3 { font-size: var(--word) }
+  .classic-engineering .bank .slider input { min-height: 36px }
+  .classic-engineering .bank .slider, .classic-engineering .bank .btn { font-size: 16px }
+  .system-list .system-titles { font-size: 15px }
+  .system-list span:first-child { padding-left: .42em }
+  .system-list button span:first-child { gap: .24em }
+  .system-list img { width: 1.1em; height: 1.1em }
+}
+@media (max-width: 450px), (orientation: landscape) and (max-width: 660px) {
+  .system-list img { display: none }
+  .system-list.cooled { --columns: minmax(0, 1.84fr) repeat(4, minmax(0, 1fr)) }
+  .system-list .system-titles { font-size: 14px }
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  .classic-engineering { grid-template-columns: minmax(0, 1.64fr) minmax(0, 1fr); gap: 6px var(--space) }
+  .classic-engineering .bank { display: grid; grid-template-columns: 1fr 1fr; align-content: start; align-items: center }
+  .classic-engineering .bank h3 { font-size: 17px }
+  .classic-engineering .bank .slider, .classic-engineering .crew-controls p { grid-column: 1/-1 }
+  .classic-engineering .bank .stat { font-size: 16px; gap: .23em }
+  .classic-engineering .bank .btn { padding-inline: .25em; font-size: 15px }
+  .classic-engineering .bank .btn .icon { display: none }
+  .classic-engineering .crew-controls p { font-size: 15px }
+  .classic-engineering .bank .slider input { min-height: 32px }
+  .classic-engineering .bank [data-act=autoCoolant] { justify-content: center; gap: .3em }
+  .classic-engineering .crew-controls .segments button { flex-basis: 28px }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .classic-helm .nav-options .meter { display: flex; gap: .4em; align-items: center }
+  .classic-helm .nav-options .meter .track { flex: 1; margin-top: 0 }
+  .classic-engineering { --key-height: 35px; gap: 4px var(--space) }
+  .classic-engineering .bank { gap: 3px }
+  .classic-engineering .bank .slider input { min-height: 28px }
+  .classic-engineering .bank .btn { font-size: 14px }
+  .classic-engineering .crew-controls p { font-size: 14px }
+}
+
+.scuttle {
+  flex: none; background: #37202b; color: var(--coral); border-radius: 0;
+  min-height: var(--key-height); width: var(--key-height); font-size: 1.1em;
+}
+.destruct {
+  --tint: var(--coral);
+  position: absolute; inset: 0; z-index: 4; margin: auto; height: fit-content;
+  width: min(94%, 580px); max-height: 92%; overflow: auto;
+  padding: calc(1.5 * var(--space)); color: var(--paper); background: #181a26;
+  border-top: .45em solid var(--coral); box-shadow: 0 0 0 100vmax #030407b5;
+  display: grid; gap: var(--space); font: 500 var(--reading)/1.25 Barlow,sans-serif;
+}
+.destruct h2 { color: var(--coral); font-size: calc(var(--word) * 1.3) }
+.destruct > div, .destruct form { display: flex; align-items: center; gap: var(--gap) }
+.destruct .btn { flex: 1; padding: .4em; min-height: 42px }
+.destruct .btn[data-act^=destruct] { background: #353c52; color: var(--paper) }
+.destruct .authorization { flex-wrap: wrap }
+.destruct .authorization p { flex: 1; min-width: 130px }
+.destruct .authorization b { color: var(--gold); font-size: 1.2em; letter-spacing: .06em }
+.destruct input { letter-spacing: .1em; max-width: 105px; text-align: center }
+.destruct.brief {
+  inset: 0 0 auto; width: max-content; max-width: 95%; box-shadow: none;
+  background: var(--coral); color: var(--ink); padding: .46em; border: 2px solid #060713;
+  font: 600 var(--word)/1.2 var(--display); text-transform: uppercase;
+}
+.destruct.brief:has(button) { padding: 0 }
+@media (max-width: 410px) {
+  .classic-engineering .engineering-tabs { gap: 5px }
+  .classic-engineering .engineering-tabs .segments button { font-size: 15px }
+  .engineering-tabs .stat { font-size: 16px }
+  .destruct .authorization p { min-width: 0 }
+  .destruct .authorization b { display: block }
+  .destruct input { max-width: 84px; padding-inline: .2em }
+}

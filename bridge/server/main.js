@@ -1,10 +1,14 @@
 import http from 'node:http'
+import {lanProtocol} from '../client/game-delta.js'
+import {lanStreams} from './lan-stream.js'
 import https from 'node:https'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
+import { serveOriginal } from './original-data.js'
+import { acceptUpload } from './mission-library.js'
 import { Room } from './room.js'
 import { configuration, invitation, announce } from './lan.js'
 import { MAX_SCREEN_CONNECTIONS } from './screen-host.js'
@@ -20,13 +24,15 @@ const content={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/ht
 const loopback=ip=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip)
 async function serve(req,res) {
   const path=new URL(req.url,'http://localhost').pathname
+  if (path.startsWith('/classic/')) return serveOriginal(path,req,res)
   if (path==='/health') return res.writeHead(200,{'Content-Type':'text/plain'}).end('Ready')
   if (path==='/tv' && !loopback(req.socket.remoteAddress)) return res.writeHead(302,{Location:'/'}).end()
   if (path==='/favicon.ico') return res.writeHead(204).end()
   const parts=(path==='/screen'?'/screen.html':path.replace(/^\/(tv)?$/,'/index.html')).split('/').slice(1)
   if (parts.some(p=>!p || p.startsWith('.') || /[^A-Za-z0-9_.-]/.test(p))) throw Error('Invalid path')
   let base='client'
-  if (Object.hasOwn(maps,parts[0])) base=maps[parts.shift()]
+  if (['/legacy/catalog-data.js','/legacy/database-data.js','/legacy/metadata.js'].includes(path)) base='.'
+  else if (Object.hasOwn(maps,parts[0])) base=maps[parts.shift()]
   else if (parts[0]==='fonts') {
     parts.shift()
     base='node_modules/@fontsource/'+(parts[0]?.startsWith('barlow-condensed')?'barlow-condensed':'barlow')+'/files'
@@ -35,20 +41,32 @@ async function serve(req,res) {
   const mime=content[extname(file)]
   if (!mime || !(await stat(file)).isFile()) throw Error('Missing resource')
   res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' data: ws: wss:",
+    'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' data: ws: wss:",
     'Cache-Control':path.startsWith('/assets/') || path.startsWith('/fonts/')?'public, max-age=3600':'no-cache'})
   if (req.method==='HEAD') return res.end()
   createReadStream(file).on('error',()=>res.destroy()).pipe(res)
 }
 
 export async function host(config=configuration()) {
-  const listener=(req,res)=>void serve(req,res).catch(()=>res.writeHead(404).end())
+  let room
+  const listener=(req,res)=>{
+    if (req.url==='/import-lua') {
+      if(!room)return res.writeHead(503).end()
+      return void acceptUpload(req,res,room).catch(()=>res.writeHead(500).end())
+    }
+    void serve(req,res).catch(()=>res.writeHead(404).end())
+  }
   const server=config.tls?https.createServer(config.tls,listener):http.createServer(listener)
-  const sockets=new WebSocketServer({noServer:true,maxPayload:840000})
-  const screens=new WebSocketServer({noServer:true,maxPayload:3000})
+  // Crowded bridge and projector frames repeat thousands of model and
+  // subsystem names. Compress each large state independently, off the main
+  // thread. Tokens, microphone packets and control messages stay separate.
+  const perMessageDeflate={threshold:4096,zlibDeflateOptions:{level:1},serverNoContextTakeover:true,clientNoContextTakeover:true}
+  const stationStream=lanStreams()
+  const sockets=new WebSocketServer({noServer:true,maxPayload:840000,perMessageDeflate})
+  const screens=new WebSocketServer({noServer:true,maxPayload:3000,perMessageDeflate})
   await new Promise((ok,no)=>server.once('error',no).listen(config.port,config.bind,ok))
   config.port=server.address().port
-  const room=new Room(config,await invitation(config))
+  room=new Room(config,await invitation(config))
   const withdraw=config.mdns?announce(config):null
   const allowed=new Set(['127.0.0.1','localhost','[::1]',config.ip,config.hostname,config.joinHost])
   const failures=new Map()
@@ -64,6 +82,7 @@ export async function host(config=configuration()) {
         (req.url==='/display' && !loopback(addr)) || channel.clients.size>=(displayOnly?MAX_SCREEN_CONNECTIONS:64)) return socket.destroy()
     channel.handleUpgrade(req,socket,head,ws=>{
       let last=Date.now(),budget=60,qrSent=false
+      const encode=!displayOnly&&ws.protocol===lanProtocol?stationStream():JSON.stringify
       const client={
         tv:req.url==='/display', close:()=>ws.close(4000,'Session moved'),
         send:packet=>{
@@ -74,7 +93,7 @@ export async function host(config=configuration()) {
           if (room?.qr && qrSent) {
             packet={...packet,state:{...packet.state,room:{...room,qr:undefined}}}
           } else if (room) qrSent=!!room.qr
-          ws.send(JSON.stringify(packet))
+          ws.send(encode(packet),{compress:packet.type==='state'||packet.type==='screenState'})
         },
         error:message=>client.send({type:'error',message})
       }

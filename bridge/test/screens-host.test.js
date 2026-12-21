@@ -9,6 +9,7 @@ import { configuration } from '../server/lan.js'
 import { Room } from '../server/room.js'
 import { Engine } from '../server/engine.js'
 import { screenConfig } from '../client/screens.js'
+import { classicBridge } from '../server/sim/classic-crews.js'
 
 const config=configuration({BIND:'127.0.0.1',LAN_IP:'127.0.0.1',JOIN_HOST:'127.0.0.1',
   LAN_NAME:'epsilon-screens-test',MDNS:'0',SAVE_DIR:':memory:',OPENAI_API_KEY:'private-test-provider-key'})
@@ -92,6 +93,11 @@ test('a LAN screen pairs independently of crew sessions and receives only saniti
   const site=await localHost(t)
   if (!site) return
   assert.equal((await fetch(site.http+'/screen')).status,200)
+  assert.equal((await fetch(site.http+'/classic-model.js')).status,200)
+  assert.equal((await fetch(site.http+'/legacy/catalog-data.js')).status,200)
+  const resource=await fetch(site.http+'/classic/packs/Angryfly.pack',{headers:{Range:'bytes=0-127'}})
+  assert.equal(resource.status,206)
+  assert.equal((await resource.arrayBuffer()).byteLength,128)
   const wrong=new SocketPeer(site,'/screens','http://wrong-origin.invalid')
   await assert.rejects(wrong.opened)
   const tv=new SocketPeer(site,'/display')
@@ -198,6 +204,81 @@ test('a LAN screen pairs independently of crew sessions and receives only saniti
   assert.notEqual(fresh,unpaired)
   assert.equal((await stale.wait(token)).token,'')
   assert.ok(!stale.packets.some(packet=>packet.type==='screenState'))
+})
+
+test('classic auxiliary displays follow the TV primary ship and receive only native visual fields', async t=>{
+  const room=new Room({...config},invite)
+  t.after(()=>room.close())
+  const tv=fake(true)
+  room.attach(tv)
+  const screen=connect(room)
+  await room.receive(tv,{type:'screenPair',code:screen.pendingCode,name:'Native window'})
+  const secret='private-classic-screen-marker'
+  room.engine=new Engine({legacy:true,setup(engine){
+    const first=Object.assign(engine.state.player,{kind:'ship',classicType:'PlayerSpaceship',
+      classicModel:'battleship_destroyer_1_upgraded',classicProperties:{controlCode:secret},radius:3,heading:30})
+    const second=engine.addObject({...engine.classicPlayerDefaults(),id:'rival',kind:'ship',classicType:'PlayerSpaceship',
+      classicModel:'SensorBuoyMKI',faction:'Kraylor',x:55,y:34,heading:95,speed:12,impulseActual:.8,warpLevel:2,
+      radius:1.2,classicShieldMax:[30,30],classicShieldLevels:[18,20],classicProperties:{controlCode:secret}})
+    classicBridge(engine,first).alert='green'
+    Object.assign(classicBridge(engine,second),{alert:'red',log:[{text:secret}],damageZones:{port1:{damage:15,at:0,id:4,bearing:290,private:secret}}})
+    engine.addObject({id:'world',kind:'planet',classicType:'Planet',x:80,y:70,z:-20,radius:30,surfaceTexture:'planets/planet-1.png',
+      atmosphereColor:[.5,.6,1],cloudRadius:32,axialRotationTime:30,description:secret})
+    engine.addObject({id:'zone',kind:'beacon',classicType:'Zone',x:12,y:0,localSkybox:'purple',skyboxFadeDistance:15,
+      points:[{x:0,y:0,private:secret},{x:15,y:0},{x:0,y:15}],classicProperties:{private:secret}})
+    engine.addObject({id:'internal',kind:'ship',x:80,y:75,internalDocked:true})
+    engine.state.legacyScenery=[{id:'scenery',classicType:'VisualAsteroid',kind:'asteroid',x:48,y:40,z:5,radius:.5,private:secret},
+      {id:'flash',classicType:'BeamEffect',x:0,y:0,lifetimeAt:10,lifetimeDuration:3,classicEffectSource:'player',classicEffectTarget:'rival',
+        classicEffectSourceOffset:[40,70,16,77],classicEffectRing:false,classicEffectTexture:'texture/beam_blue.png',classicEffectSound:secret}]
+    engine.projectiles.push({id:'missile-1',type:'homing',x:55,y:35,heading:0,speed:12,scale:1,attacker:{name:secret}})
+    engine.emit('fire',{id:first.id,x:0,y:0,attacker:{name:secret}},{id:second.id,x:55,y:34},
+      {weapon:'beam',offset:[10,20,5],targetOffset:[2,1,0],texture:'beam_green',duration:.5,private:secret})
+    engine.emit('explosion',{id:'missile-1',x:50,y:30},{id:second.id,x:50,y:30},{weapon:'emp',electrical:true,size:9})
+  }},{multiCrew:true})
+  room.status='running'
+  assert.equal(room.engine.selectClassicPrimaryShip('rival'),true)
+  room.sync()
+  const game=screen.visual.game
+  assert.equal(tv.state.game.player.id,'rival')
+  assert.equal(game.player.id,tv.state.game.player.id)
+  assert.equal(game.classic,true)
+  assert.equal(game.player.classicModel,'SensorBuoyMKI')
+  assert.equal(game.player.warpLevel,2)
+  assert.equal(game.player.impulseActual,.8)
+  assert.deepEqual(game.player.classicShieldLevels,[18,20])
+  assert.equal(game.alert,'red')
+  assert.equal(game.damageZones.port1.damage,15)
+  assert.equal(game.objects.some(o=>o.id==='rival'||o.id==='internal'),false)
+  assert.equal(game.objects.find(o=>o.id==='player').classicModel,'battleship_destroyer_1_upgraded')
+  assert.equal(game.objects.find(o=>o.id==='world').surfaceTexture,'planets/planet-1.png')
+  assert.equal(game.objects.find(o=>o.id==='world').axialRotationTime,30)
+  assert.equal(game.objects.find(o=>o.id==='zone').skyboxFadeDistance,15)
+  assert.deepEqual(game.objects.find(o=>o.id==='zone').points[0],{x:0,y:0})
+  assert.deepEqual(game.legacyScenery,[{id:'scenery',kind:'asteroid',classicType:'VisualAsteroid',x:48,y:40,z:5,radius:.5},
+    {id:'flash',classicType:'BeamEffect',x:0,y:0,lifetimeAt:10,lifetimeDuration:3,classicEffectSource:'player',classicEffectTarget:'rival',
+      classicEffectSourceOffset:[40,70,16],classicEffectRing:false,classicEffectTexture:'texture/beam_blue.png'}])
+  assert.deepEqual(game.projectiles,[{id:'missile-1',type:'homing',x:55,y:35,heading:0,speed:12,scale:1}])
+  assert.deepEqual(game.events[0].offset,[10,20,5])
+  assert.equal(game.events[1].electrical,true)
+  assert.equal(game.events[1].size,9)
+  assert.ok(!JSON.stringify(screen.packets).includes(secret))
+  for(const key of ['classicCrew','classicCrews','classicPrimaryShip','target','scan','hail','log','story','objective'])assert.equal(game[key],undefined)
+  assert.equal(room.engine.selectClassicPrimaryShip('player'),true)
+  room.sync()
+  assert.equal(screen.visual.game.player.id,'player')
+  assert.equal(screen.visual.game.alert,'green')
+  assert.deepEqual(screen.visual.game.damageZones,{})
+  room.engine.destroyClassicEntity('player')
+  room.sync()
+  assert.equal(screen.visual.game.player.id,'rival')
+  room.engine.destroyClassicEntity('rival')
+  room.sync()
+  assert.equal(screen.visual.game.player.id,'rival')
+  assert.equal(screen.visual.game.player.x,55)
+  assert.equal(screen.visual.game.player.y,34)
+  assert.equal(screen.visual.game.player.heading,95)
+  assert.equal(screen.visual.game.player.hull,0)
+  assert.ok(screen.visual.game.events.some(event=>event.type==='destroy'&&event.to.id==='rival'))
 })
 
 test('saved screen names, calibration and revoked credentials survive a fresh room; display tests expire',async t=>{

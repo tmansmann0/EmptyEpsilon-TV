@@ -1,17 +1,20 @@
+import { mapSelection } from '../../server/sim/classic-gm.js'
+import { boardShip } from '../../server/sim/mission-commands.js'
+import { stationViews, syncCrews } from '../../server/sim/observations.js'
 import { ScriptedSession } from '../scripted-session.js'
 import { roles } from '../../client/ui/shared.js'
 
 const maxCrew = 12
 const reconnectGrace = 30000
 const checkpointVersion = 1
-const adminActions = new Set(['select', 'start', 'pause', 'resume', 'lobby', 'settings', 'removeCrew'])
+const adminActions = new Set(['select', 'start', 'pause', 'resume', 'lobby', 'settings', 'removeCrew', 'classicOption', 'classicMap', 'classicGM', 'classicChannel', 'classicGMClick', 'classicSpawn', 'classicObserve', 'classicTransfer'])
 const record = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(value)
 const validName = value => typeof value === 'string' && !!value.trim() && !/[\u0000-\u001f\u007f]/.test(value.trim())
 
 const isBoolean = value => typeof value === 'boolean'
 const settingValidators = {
-  voice: isBoolean, frame: isBoolean, reduced: isBoolean, rigged: isBoolean, klaxon: isBoolean,
+  voice: isBoolean, frame: isBoolean, camera: value => ['bridge', 'chase'].includes(value), flightHud: isBoolean, reduced: isBoolean, rigged: isBoolean, klaxon: isBoolean,
   quality: value => ['auto', 'high', 'low', 'fsr2'].includes(value),
   volume: value => Number.isFinite(value) && value >= 0 && value <= 100,
 }
@@ -36,6 +39,8 @@ function validAction(action) {
   if (!record(action) || !Object.hasOwn(action, 'type') || typeof action.type !== 'string' ||
       action.type.length > 32 || Object.keys(action).length > 12) return false
   return Object.entries(action).every(([key, value]) => {
+    if (key==='ids' && action.type==='classicMap')return mapSelection(value)
+    if (key==='text' && ['classicSend','classicChannel'].includes(action.type)) return typeof value==='string' && value.length<=500
     if (key === 'patch' && action.type === 'settings') return validSettings(value)
     if (key === 'shape' && action.type === 'envelope') {
       return Array.isArray(value) && value.length === 4 && value.every(Number.isFinite)
@@ -50,7 +55,8 @@ export class BrowserRoom {
   constructor({ room = {}, emit = () => {}, error = () => {}, welcome = () => {},
     clip = () => {}, silence = () => {}, now = () => Date.now(),
     token = () => globalThis.crypto.randomUUID(), reconnectGraceMs = reconnectGrace,
-    scenario, settings } = {}) {
+    scenario, settings, library } = {}) {
+    this.library = library
     this.emit = emit
     this.error = error
     this.welcome = welcome
@@ -65,7 +71,7 @@ export class BrowserRoom {
     }
     this.seats = new Map()
     this.peers = new Map()
-    this.attach(new ScriptedSession({ scenario, settings }))
+    this.attach(new ScriptedSession({ scenario, settings, library }))
   }
 
   attach(session) {
@@ -83,11 +89,17 @@ export class BrowserRoom {
     const crew = [...this.seats.values()].map(({ id, name, role, peer }, index) => ({
       id, name, role, admin: index === 0, connected: peer !== null,
     }))
+    syncCrews(this.session.engine,crew)
+    if(this.session.engine?.state.classicMulticrew) {
+      let i=0
+      for(const seat of this.seats.values())seat.role=crew[i++].role
+    }
     return { ...state, browserCrew: true, me: null, tv: false, crew, room: { ...this.room } }
   }
 
   publish(state) {
-    this.emit(this.snapshot(state))
+    const snapshot=this.snapshot(state)
+    this.emit(snapshot,stationViews(this.session.engine,snapshot.crew,snapshot.game))
   }
 
   reject(peer, message) {
@@ -208,7 +220,8 @@ export class BrowserRoom {
     }
     if (action.type === 'settings' && !validSettings(action.patch)) return this.reject(peer, 'Invalid browser settings.')
     if (action.type === 'pause' && this.session.status !== 'running') return this.reject(peer, 'Mission is not running.')
-    if (action.type === 'resume' && this.session.status !== 'paused') return this.reject(peer, 'Mission is not paused.')
+    if (action.type === 'resume' && this.session.status !== 'paused' && !this.session.engine?.state.classicScriptPaused) return this.reject(peer, 'Mission is not paused.')
+    this.session.activeSeats=[...this.peers.values()].map(({id,role})=>({id,role}))
     return this.report(peer, this.session.dispatch(action))
   }
 
@@ -223,6 +236,7 @@ export class BrowserRoom {
     if (!validAction(action)) return this.reject(peer, 'Invalid browser action or settings.')
     if (adminActions.has(action.type)) return this.manage(peer, action)
     if (peer === 'tv') {
+      if (action.type==='view') return this.report(peer,this.session.command(action,{role:'captain',name:'TV'}))
       if (['clipEnd', 'envelope'].includes(action.type)) return this.session.dispatch(action)
       return this.reject(peer, 'This action must be sent from a crew station.')
     }
@@ -231,8 +245,17 @@ export class BrowserRoom {
     const seat = this.peers.get(peer)
     if (!seat) return this.reject(peer, 'Join the bridge first.')
     if (action.type === 'leave') return this.remove(seat)
+    if (action.type === 'classicBoard') {
+      const message=boardShip(this.session.engine,seat.id,action)
+      if (message) return this.reject(peer,message)
+      seat.role=this.session.engine.classicCrewSeat(seat.id).role
+      this.publish()
+      return {ok:true}
+    }
     if (action.type === 'role') {
       if (!roles.includes(action.role)) return this.reject(peer, 'Select a valid crew role.')
+      if (this.session.engine?.state.classicMulticrew && !this.session.engine.selectClassicCrewRole(seat.id,action.role))
+        return this.reject(peer,'That station is disabled on your ship.')
       seat.role = action.role
       this.publish()
       return { ok: true }
@@ -250,6 +273,8 @@ export class BrowserRoom {
   checkpoint() {
     return {
       version: checkpointVersion, code: this.room.code, selected: this.session.selected,
+      ...(this.library?.get(this.session.selected) && { options:this.library.options.get(this.session.selected),
+        rules:this.library.rules.get(this.session.selected),corrected:this.library.corrected(this.session.selected),seed:this.library.seeds.get(this.session.selected) }),
       settings: savedSettings(this.session.settings),
       seats: [...this.seats.values()].map(({ id, token, name, role, expiresAt }) => ({ id, token, name, role, expiresAt })),
       mission: this.session.checkpoint({ allowEnded: true }),
@@ -259,11 +284,12 @@ export class BrowserRoom {
   restore(data) {
     if (this.session.started || this.seats.size || !record(data) || data.version !== checkpointVersion ||
         data.code !== this.room.code || !validSettings(data.settings) ||
-        Object.keys(data.settings).length !== Object.keys(settingValidators).length ||
+        Object.keys(settingValidators).some(key => !['camera', 'flightHud'].includes(key) && !Object.hasOwn(data.settings,key)) ||
         !Array.isArray(data.seats) || data.seats.length > maxCrew) return false
     // Check mission and roster before committing either. Restored peers will
     // authenticate on new connections, never inherit a prior transport ID.
-    const session = new ScriptedSession({ scenario: data.selected, settings: data.settings })
+    if (this.library?.get(data.selected)) this.library.select(data.selected,data.options,data.rules,Number.isInteger(data.seed)&&data.seed>0&&data.seed<=2147483646?data.seed:undefined,data.corrected)
+    const session = new ScriptedSession({ scenario: data.selected, settings: data.settings, library:this.library })
     if (session.selected !== data.selected) return false
     if (data.mission !== null && !session.restore(data.mission, { allowEnded: true })) return false
     if (Object.entries(data.settings).some(([key, value]) => session.settings[key] !== value)) return false

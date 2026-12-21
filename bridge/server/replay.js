@@ -3,10 +3,11 @@ import { restore } from './archive.js'
 
 function locate(room,missions,id,at) {
   const record=room.archive.session(id)
-  const scenario=missions.find(m=>m.id===record?.scenario)
-  if (!record || !scenario) throw Error('Recording or scenario unavailable.')
+  if(!record)throw Error('Recording unavailable.')
   const position=Number.isFinite(at)?Math.max(0,Math.min(at,record.duration)):0
   const cursor=room.archive.read(id,position)
+  const scenario=missions.find(m=>m.id===record.scenario)??(cursor.frame.legacy && room.library?.build(record.scenario,cursor.frame.legacy))
+  if(!scenario)throw Error('Recording or scenario unavailable.')
   return {record,scenario,cursor}
 }
 
@@ -23,8 +24,12 @@ function resumeDirector(room,frame) {
 export function continueFrom(room,missions,id,at) {
   const {record,scenario,cursor}=locate(room,missions,id,at)
   if (cursor.frame.state.outcome) throw Error('Select an earlier point before the ending.')
-  const engine=new Engine(scenario)
+  const engine=new Engine(scenario,{restoring:!!scenario.legacy})
   restore(engine,cursor.frame)
+  if (scenario.legacy) {
+    try {scenario.restore(engine,room.archive.missionInputs(id,cursor.frame.legacy))}
+    catch(error) {scenario.dispose?.(engine);throw error}
+  }
   engine.history=room.archive.history(id,cursor.at)
   room.stopAudio()
   room.replay?.leave()
@@ -51,7 +56,7 @@ export class Replay {
     room.stopAudio()
     room.gmChat.clear()
     room.selected=record.scenario
-    room.engine=new Engine(scenario)
+    room.engine=new Engine(scenario,{restoring:!!scenario.legacy})
     room.director=null
     room.replay=this
     room.status='running'
@@ -75,8 +80,8 @@ export class Replay {
     const {room,cursor}=this
     restore(room.engine,cursor.frame)
     // Replay never opens a live microphone, runs AI, or controls room lights.
-    const {rigged,frame}=cursor.frame.settings
-    Object.assign(room.settings,{ai:false,gm:false,gmChat:false,ships:false,duplex:false,wled:false,frame,rigged})
+    const {rigged,frame,camera='bridge',flightHud=false}=cursor.frame.settings
+    Object.assign(room.settings,{ai:false,gm:false,gmChat:false,ships:false,duplex:false,wled:false,frame,rigged,camera,flightHud})
     room.sync()
   }
   resumeSound() {
