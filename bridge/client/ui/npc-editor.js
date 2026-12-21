@@ -11,12 +11,14 @@ import {races, raceBy, characters, characterBy, factions, ships, backgrounds as 
 const named = list => list.map(({id, name})=>({id, label:name}))
 const entries = obj => Object.entries(obj).map(([id,label])=>({id,label}))
 const kits = {
+  wrap:['Stage lead','Courier','Performer','Mechanic'],
   uniform:['Command','Flight','Civilian','Engineering'],
   projection:['Envoy','Transit','Study','Refraction'],
   carapace:['Vanguard','Scout','Worker','Keeper'],
   interface:['Command','Pilot','Beacon','Maintenance']
 }
 const attachments = {
+  wrap:['None','Four diamonds','Wide lapel','Work guard'],
   uniform:['None','Rank pin','Sash','Pauldron'],
   projection:['None','Ray','Twin rays','Corona'],
   carapace:['None','Front bands','Leg bands','Full bands'],
@@ -42,7 +44,7 @@ function controls(tab, npc) {
   const kit=(!fixed && race.form!=='uniform')
   const presets=looksFor(npc.species,npc.faction)
   const current=matchingLook(npc,presets)
-  const labels=kit ? {skin:'Base',hairColor:'Accent',eyes:race.id==='ghost'?'Lens':'Eyes',cloth:'Shell',trim:'Trim'} :
+  const labels=race.form==='wrap' ? {...colors,hairColor:'Crest'} : kit ? {skin:'Base',hairColor:'Accent',eyes:race.id==='ghost'?'Lens':'Eyes',cloth:'Shell',trim:'Trim'} :
     human || osari ? colors : {...colors,hairColor:race.id==='kraylor'?'Horn':'Accent'}
   const select = (key, label, list = npcChoices[key]) => `<label>${label}
     <select name="${key}">${options(list, npc[key])}</select></label>`
@@ -67,7 +69,7 @@ function controls(tab, npc) {
       ${fixed ? '' : race.sexes.length>1 ? select('sex','Sex',race.sexes) : ''}
       ${human&&!fixed ? select('ancestry', 'Heritage', humanPresets):''}
       ${select('voice', 'Voice', [...bases,...other])}
-      ${fixed ? '' : slider('age',kit?'Wear':'Age')+slider('weight',kit?'Width':'Weight')}
+      ${fixed ? '' : slider('age',kit && race.form!=='wrap'?'Wear':'Age')+slider('weight',kit?'Width':'Weight')}
     `
     case 'face': return fixed ? '<p class="npc-wide">This character has a dedicated 3D model. Select Generated officer under Identity to edit facial features.</p>' : `
       <h3>Structure</h3>
@@ -82,7 +84,7 @@ function controls(tab, npc) {
       ${select('accessory',kit?'Detail':'Accessory',labeled(npcChoices.accessory,attachments[race.form]))}
       ${select('hair',osari?'Crest':human?'Hair':'Ornament',race.ornaments?labeled(npcChoices.hair,race.ornaments):npcChoices.hair)}
       ${human||osari?select('beard', osari ? 'Tendrils' : 'Beard'):''}
-      ${select('scar', kit?'Damage':'Scar')}${segments('scarSide','Side',[{id:-1,label:'Left'},{id:1,label:'Right'}])}
+      ${select('scar', kit && race.form!=='wrap'?'Damage':'Scar')}${segments('scarSide','Side',[{id:-1,label:'Left'},{id:1,label:'Right'}])}
       <div class="npc-colors npc-wide">${Object.entries(labels).map(([key, label]) =>
         `<label>${osari && key === 'hairColor' ? 'Crest' : label}
           <input type="color" name="${key}" value="${esc(npc[key])}"></label>`).join('')}</div>

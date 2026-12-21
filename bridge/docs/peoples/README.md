@@ -2,7 +2,7 @@
 
 ![The six default peoples in the 3D hailing viewer](roster.webp)
 
-Open the [NPC editor](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/) in a WebGL 2 browser. On the [local host](http://localhost:8080/peoples.html) or in the kit’s **Archive.html**, choose a faction and select **Edit NPC**. The **Style** tab offers three presets for each faction. You can replace each piece, recolor it and save the result with **Export JSON**. Load that file in **Admin → NPC editor** to give the character a new vessel or assign an existing contact.
+Open the [NPC editor](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/) in a WebGL 2 browser. On the [local host](http://localhost:8080/peoples.html) or in the kit’s **Archive.html**, choose a faction and select **Edit NPC**. The **Style** tab offers outfit presets for the selected species and faction. You can replace each piece, recolor it and save the result with **Export JSON**. Load that file in **Admin → NPC editor** to give the character a new vessel or assign an existing contact.
 
 ### Directing a 3D performance
 
@@ -24,6 +24,23 @@ The Kraylor’s upper teeth stay fixed as the lips move. The Exuari’s green ho
 
 Keep the vertex order, named keys, pigment and gain attributes intact. Save your edits, then run `blender -b --python tools/kraylor.py -- --export-only` from the package root to update [the game mesh](../../client/space/cast/aliens/kraylor-model.js). Use `tools/exuari.py` for [the Exuari mesh](../../client/space/cast/aliens/exuari-model.js). Running either script without `--export-only` rebuilds and overwrites the Blender file from its original control points. The game reads the exported mesh directly and requires no Blender installation.
 
+### Posing the four-armed Skandar
+
+![S2 from the front and back with each pair of bound armholes](skandar-wrap.png)
+
+Open [Tavi Kel in the editor](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#skandar) for the S2 preset. In **Style**, choose Juggler, Workshop, Troupe lead or Courier. The small eyes track movement while the main pair watches the caller. Try **Wary** to see them split their attention. Tavi and Loren are two synthetic Qwen voice designs in one unisex casting group. Independent is the default posting. The editor also supports an Arlenian posting. The four arms and the travelling jugglers come from the scenarios. The eyes, ears, costume, personal names and casting choices belong to this adaptation.
+
+Open [skandar.blend](skandar.blend) in Blender 4.5 or later. Press Space to play **Four-hand greeting**. Frame 61 shows all four arms. In the NLA editor, enable one track at a time to switch to **At ease**, or mute both to pose the character. Select **S2**, enable viewport overlays and enter Pose Mode. Bone collections separate the high and low pairs of arms and hands. Each of the four digits per hand has three joints. A solid strip of fabric joins the two separately bound armholes on each side.
+
+For optional inverse kinematics, show **Optional IK targets**. Place a `Reach` bone at the wrist or ankle. Raise the corresponding Forearm or Shin constraint influence to 1. Key the influence and the target to blend between reaching and free rotation. Rotate Hand or Foot to set orientation. Select **Skandar • Face** to edit speech, lids and the two pairs of gaze controls, and **Skandar • Ear folds and crest** for the other facial controls.
+
+Hails use only the cropped upper body and 32 shape keys. The editable full body and [animated GLB](skandar.glb) stay out of the runtime. A race can optionally supply a `fullBody` record with the packaged Blender source, GLB and character preset. The kit lists these under `index.fullBodies`. From the package root, the first command checks the four openings, skin weights and reach controls. The second updates the hailing mesh and exports a complete GLB with both animation clips. **Omitting `--export-only` rebuilds and overwrites the Blender source.** Save a copy before rebuilding.
+
+```sh
+blender -b --python-exit-code 1 -P tools/skandar_check.py
+blender -b --python-exit-code 1 -P tools/skandar.py -- --export-only --glb docs/peoples/skandar.glb
+```
+
 ### Catalog
 
 The [catalog](../../client/peoples/catalog.js) joins three independent things. A species supplies a body and voice pool. A faction supplies a posting, insignia, colors and ship choices. A character can override those defaults. For example, [Vekkar](../../client/peoples/characters/envoy.js) is a Kraylor in USN plum. [Swarm Command](../../client/peoples/characters/swarm.js) is a Ghost on a Ktlitan Queen.
@@ -42,6 +59,7 @@ The Osari and Tide Guard come from *The Borrowed Dawn*. The archive also interpr
 | Exuari | Broad amphibian cheeks, pointed nose and a persistent grin above asymmetric racing stripes | Caper, Vespa |
 | Ktlitan | Four pairs of limbs, hinged mandibles and eight eyes. Duty changes mineral bands and thorax plates | Flintwing, Chitin |
 | Ghost | The intelligence inhabits a system. A gimballed receiver, aperture and speech meter give it a visible interface | Parity, Cache |
+| Skandar | Four independently articulated arms, a bound wrap tunic, two pairs of eyes and long folded ears | Tavi, Loren |
 | Osari | Cheek fins, swept dorsal crest, copper flight webbing and indigo dress uniforms | Shoal, Brine |
 
 ## File contract · version 1
@@ -53,7 +71,7 @@ Edit the small ES modules under [client/peoples](../../client/peoples). They are
 | [Race](../../client/peoples/races/kraylor.js) | `id`, `name`, `home`, `lore`, `design`, optional `form`, name pools, base colors, feature labels and voices. The catalog adds the model, sheet, home banner, icon, palette, standings, sets, ships and character IDs. |
 | [Faction](../../client/peoples/factions/usn.js) | `primary` selects an initial species. `colors` holds two base colors followed by two accents. `gmColor` preserves the game’s map color. `looks` selects a role, attachment and palette indices. `sets` and `ships` list allowed starting choices. Declare each friendly or enemy pair once. Unlisted pairs are neutral. |
 | [Character](../../client/peoples/characters/queen.js) | Import the race and store `race.id`. Set `id`, `name`, `faction`, `seed` and `source`. Override `sex`, `appearance`, `persona`, `goal`, `ship`, `background`, `banner` or `voice` independently. [Voss](../../client/peoples/characters/voss.js) shows a dedicated `model` and an embedded voice record. |
-| [Voice](../../client/peoples/voices.js) | Pick a stable ID. Store the sample URL, exact transcript in `greeting`, label and design direction. The twelve new profiles also store their generation seeds. A character can supply a unique private voice ID, sample, label and greeting. |
+| [Voice](../../client/peoples/voices.js) | Pick a stable ID. Store the sample URL, exact transcript in `greeting`, label and design direction. The fourteen new profiles also store their generation seeds. A character can supply a unique private voice ID, sample, label and greeting. |
 | [Officer save](tio-uppoxo.json) | An editor-ready, fully resolved NPC. The example is an Exuari pilot with the USN insignia, a Frontier ship, a CUF survey backdrop and the Vespa voice. |
 
 A race can define any number of groups with arbitrary string IDs in `sexes`. Each group may supply a display label, a nonempty list of voice IDs, names, a width multiplier and starting offsets in `shape`. Keep a race-level list of voices for groups that share it. For a species with no sex field in its source, omit `sexes` and provide `voices`, `names` and `families`. Saves then use `sex: null`. A single `unisex` group is a casting convention. It makes no claim about reproduction. The editor allows deliberate voice overrides.
@@ -74,7 +92,7 @@ const saved = normalizeNPC({...guest, background:'navy'})
 
 ## 2D and 3D hailing
 
-Each race record exposes a 3D `model`, its source `sheet` and a `sprites` list. Each sprite selects a faction, species and optional sex group. Each character file resolves its own `sprite`. The 38 transparent WebP sheets under [callers](../../client/assets/callers/) include 23 general crew portraits and all 15 individual roles. Use the room from `background` as the layer underneath. In a 1664 × 932 sheet, read the four 832 × 466 cells in row order. The poses are rest, rounded vowel, open jaw and narrow consonant.
+Each race record exposes a 3D `model`, its source `sheet` and a `sprites` list. Each sprite selects a faction, species and optional sex group. Each character file resolves its own `sprite`. The 41 transparent WebP sheets under [callers](../../client/assets/callers/) include 25 general crew portraits and all 16 individual roles. Use the room from `background` as the layer underneath. In a 1664 × 932 sheet, read the four 832 × 466 cells in row order. The poses are rest, rounded vowel, open jaw and narrow consonant.
 
 **Show 2D** in the archive and the game's **3D characters** switch use these images with a Canvas 2D speech player. A named actor retains their individual likeness. Randomized callers use a representative portrait for their species, posting and group, with a home portrait when a posting has no local design. The selected background, officer name and voice still apply. Custom face, anatomy and outfit edits appear in 3D. The three leads also retain their original 2D GIFs.
 
@@ -97,7 +115,7 @@ python3 tools/voice_line.py docs/peoples/tio-uppoxo.json "Captain, you missed th
 python3 tools/voice_line.py parity "I remember every ship that passed this way." /tmp/parity.wav
 ```
 
-Compare the [original greeting](../../client/assets/voice/vespa-hail.mp3) with the [new line](vespa.wav). To redesign a voice, run `python3 tools/voices.py /tmp/epsilon-auditions --peoples --only vespa`. This writes the new MP3 into the game assets. Leave out `--only vespa` to rebuild the twelve new voices. The live conversation provider still uses the host’s own voice configuration. This local tool makes no change to that setting.
+Compare the [original greeting](../../client/assets/voice/vespa-hail.mp3) with the [new line](vespa.wav). To redesign a voice, run `python3 tools/voices.py /tmp/epsilon-auditions --peoples --only vespa`. This writes the new MP3 into the game assets. Leave out `--only vespa` to rebuild the fourteen new voices. The live conversation provider still uses the host’s own voice configuration. This local tool makes no change to that setting.
 
 ## Build or exchange a kit
 

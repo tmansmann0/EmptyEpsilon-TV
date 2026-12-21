@@ -11,6 +11,7 @@ import { exampleOfficer } from '../client/peoples/examples.js'
 import { characterNPC } from '../client/npc.js'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
+const species=process.argv[2]
 const types={'.gif':'image/gif','.webp':'image/webp','.svg':'image/svg+xml'}
 const files={}
 for(const url of sources) {
@@ -60,6 +61,7 @@ try{
   for(const sprite of sprites){
     const npc=sprite.character?characterNPC(sprite.character):
       exampleOfficer(factionBy(sprite.faction),sprite.species,sprite.sex)
+    if(species && npc.species!==species)continue
     const data=await page.evaluate(n=>window.bake(n),npc)
     await writeFile(join(root,'client',sprite.path),Buffer.from(data,'base64'))
     console.log(sprite.path)

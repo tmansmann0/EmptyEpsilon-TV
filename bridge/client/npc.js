@@ -52,6 +52,7 @@ export function voicesFor(race,sex) {
 
 export function looksFor(species,faction) {
   const post=factionBy(faction), race=raceBy(species)
+  if (race.looks) return race.looks
   return (raceBy(post?.primary)?.form===race.form ? post : factionBy(race.home)).looks
 }
 

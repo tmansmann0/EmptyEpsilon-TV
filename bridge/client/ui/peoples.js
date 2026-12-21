@@ -107,7 +107,8 @@ function show(next){
   region(f,file)
   $('brief').hidden=!file
   $('brief').textContent=file?npc.name+' · '+npc.goal:''
-  if (location.hash!=='#'+f.id) history.replaceState(null,'','#'+f.id)
+  const key=npc.character==='juggler'?'skandar':f.id
+  if (location.hash!=='#'+key) history.replaceState(null,'','#'+key)
   $('people').textContent=race.name
   artLink('sprite',spriteFor(npc))
   $('source').textContent=race.origin||'Species file'
@@ -137,6 +138,10 @@ function browse(){
   editor?.()
   editor=null
   const directLink=document.body.hasAttribute('data-editor')
+  if(location.hash==='#skandar'){
+    const juggler=characterNPC('juggler')
+    return directLink?edit(juggler,true):show(juggler)
+  }
   const f=factionBy(location.hash.slice(1))||factionBy(directLink?'ktlitans':'kraylor')
   if (directLink) edit(exampleOfficer(f),true)
   else show(exampleOfficer(f))
@@ -156,7 +161,7 @@ $('empty').onclick=()=>showSet(!empty)
 $('random').onclick=()=>show(generateNPC({species:npc.species,sex:npc.sex,faction:npc.faction}))
 $('sex').onchange=e=>show(generateNPC({species:npc.species,sex:e.target.value,faction:npc.faction,seed:npc.seed}))
 $('voices').onchange=e=>show(normalizeNPC({...npc,voice:e.target.value}))
-$('actors').onchange=e=>show(e.target.value==='generated'?generateNPC({faction:npc.faction}):characterNPC(e.target.value))
+$('actors').onchange=e=>show(e.target.value==='generated'?generateNPC({faction:npc.faction,species:npc.species}):characterNPC(e.target.value))
 function edit(initialNPC,directLink=false){
   stop()
   // An editor deep link starts without constructing a second actor or a

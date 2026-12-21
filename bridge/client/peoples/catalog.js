@@ -6,6 +6,7 @@ import race_exuari from './races/exuari.js'
 import race_ktlitan from './races/ktlitan.js'
 import race_arlenian from './races/arlenian.js'
 import race_ghost from './races/ghost.js'
+import race_skandar from './races/skandar.js'
 import f_navy from './factions/navy.js'
 import f_kraylor from './factions/kraylor.js'
 import f_arlenians from './factions/arlenians.js'
@@ -32,6 +33,7 @@ import c_thultris from './characters/thultris.js'
 import c_queen from './characters/queen.js'
 import c_processor from './characters/processor.js'
 import c_envoy from './characters/envoy.js'
+import c_juggler from './characters/juggler.js'
 
 export const schemaVersion = 1
 export const backgrounds = {
@@ -47,7 +49,7 @@ export const ships = {
 }
 export const characters = [
   c_voss, c_nera, c_sela, c_koshenz, c_swarm, c_lightbringer, c_gestalt, c_purdue, c_thultris,
-  c_crusader, c_zin, c_queen, c_processor, c_promoter, c_envoy
+  c_crusader, c_zin, c_queen, c_processor, c_promoter, c_envoy, c_juggler
 ].map(c=>({...c,sprite:'/assets/callers/cast-'+c.id+'.webp'}))
 const all = [
   f_navy, f_kraylor, f_arlenians, f_exuari, f_ktlitans, f_ghosts, f_tsn, f_usn, f_cuf, f_independent, f_tide
@@ -68,7 +70,7 @@ export const factions = all.map(f=>({
 }))
 export const factionBy = id=>factions.find(f=>f.id===id || f.name===id)
 export const races = [
-  race_human, race_osari, race_kraylor, race_exuari, race_ktlitan, race_arlenian, race_ghost
+  race_human, race_osari, race_kraylor, race_exuari, race_ktlitan, race_arlenian, race_ghost, race_skandar
 ].map(r=>{
   const home=factionBy(r.home)
   const postings=factions.filter(f=>f.primary===r.id || f.members?.includes(r.id))

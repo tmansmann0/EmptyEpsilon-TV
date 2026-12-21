@@ -2,13 +2,14 @@ import { T, joint, finish, enamel } from './mesh.js'
 import { speaker } from './speaker.js'
 import { exuari } from './exuari.js'
 import { kraylor } from './kraylor.js'
+import { skandar } from './skandar.js'
 import { hive } from './nonhuman.js'
 import { machine } from './ghost.js'
 import { wardrobe } from './wardrobe.js'
 import { media } from '../../../peoples/media.js'
 import { raceBy } from '../../../peoples/catalog.js'
 
-const builders={kraylor, exuari, arlenian:speaker, ghost:machine, ktlitan:hive}
+const builders={kraylor, exuari, skandar, arlenian:speaker, ghost:machine, ktlitan:hive}
 const materials={kraylor:'cloth',exuari:'cloth',ktlitan:'chitin',arlenian:'crystal'}
 export async function createAlien({appearance:a,background}) {
   const race=raceBy(a.species)
@@ -23,8 +24,8 @@ export async function createAlien({appearance:a,background}) {
   set.position.z=-420
   root.add(set,actor)
   const neck=joint(actor,'Atlas',0,a.species==='ghost'?222:171,0)
-  const r={a,actor,group:race.sexes.find(s=>s.id===a.sex),head:neck.body,skin:finish(texture,a),moves:[],
-    paint:enamel()}
+  const r={a,actor,group:race.sexes.find(s=>s.id===a.sex),head:neck.body,texture,moves:[]}
+  if (race.form!=='wrap') Object.assign(r,{skin:finish(texture,a),paint:enamel()})
   if (materials[a.species]) r.detail=enamel(materials[a.species])
   builders[a.species](r)
   if (race.form==='uniform') wardrobe(r)

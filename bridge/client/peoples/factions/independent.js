@@ -3,7 +3,7 @@ export default {
   name: 'Independent',
   title: 'Independent',
   primary: 'human',
-  members: ['osari'],
+  members: ['osari','skandar'],
   gmColor: '#808080',
   colors: ['#392b2c','#814728','#ea8d45','#f5d5a5'],
   sets: ['sela','nera'],

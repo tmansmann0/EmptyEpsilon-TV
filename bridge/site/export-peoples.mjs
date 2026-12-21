@@ -30,6 +30,14 @@ for (const [folder,items] of Object.entries({races,factions,characters,voices:[.
     await json(file,item)
   }
 }
+index.fullBodies={}
+for(const race of races){
+  if (!race.fullBody) continue
+  const {source,model}=race.fullBody
+  await copy(source)
+  await copy(model)
+  index.fullBodies[race.id]=race.fullBody
+}
 index.ships={}
 index.backgrounds=Object.fromEntries(Object.entries(backgrounds).map(([id,label])=>[id,{label,path:setsFor(id)}]))
 index.officers={}
@@ -42,6 +50,8 @@ for(const file of ['client/assets/title.svg','client/assets/logo.svg','client/pe
   'client/ui/npc-editor.css','tools/voices.py','tools/voice_line.py','site/pack-peoples.mjs','site/export-peoples.mjs','site/bake-peoples.mjs',
   'client/peoples/library.js','tools/kraylor.py','tools/exuari.py','tools/cast_mesh.py','tools/cast_mouth.py',
   'docs/peoples/kraylor.blend','docs/peoples/exuari.blend',
+  'docs/peoples/skandar-wrap.png',
+  'tools/skandar.py','tools/skandar_mesh.py','tools/skandar_face.py','tools/skandar_body.py','tools/skandar_check.py',
   'site/package.json','docs/peoples/prompts.md','docs/peoples/README.md','docs/peoples/roster.webp',
   'docs/peoples/tio-uppoxo.json','docs/peoples/vespa.wav']) await copy(file)
 await copy('LICENSE').catch(error=>{

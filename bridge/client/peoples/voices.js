@@ -36,5 +36,11 @@ export const voices = [
     'A mature male navigator with a warm resonant baritone and an easy lilting Welsh English cadence. Quiet, capable and practical.'],
   ['brine','Brine · clear','female',9157,
     'I can guide you through the squall. Stay close to my beacon.',
-    'Young adult woman, clear agile lower mezzo voice, Irish English, bright and assured. A pilot radioing a careful offer of help during a storm.']
+    'Young adult woman, clear agile lower mezzo voice, Irish English, bright and assured. A pilot radioing a careful offer of help during a storm.'],
+  ['tavi','Tavi · lilt','unisex',20719,
+    'Welcome aboard, Captain. Two hands for the repairs, two for the show.',
+    'Young adult androgynous alto. Warm, nimble, slightly husky voice with a lively rising lilt. An experienced traveling performer welcoming one guest on a quiet ship. Clear English, gently amused. A beat after repairs and a smile on show, no shouting.'],
+  ['loren','Loren · mellow','unisex',20822,
+    'Dock on the far side, Captain. We can fix that in time for the evening show.',
+    'Mature androgynous voice, low and mellow with a textured edge. A calm mechanic with a dry sense of humor and an easy stage presence, speaking conversational English up close. Measured, then light and playful on evening show.']
 ].map(([id,label,sex,seed,greeting,direction])=>({id,label,sex,seed,greeting,direction,sample:'/assets/voice/'+id+'-hail.mp3'}))

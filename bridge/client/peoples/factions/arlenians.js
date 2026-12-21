@@ -3,6 +3,7 @@ export default {
   name: 'Arlenians',
   title: 'Arlenians',
   primary: 'arlenian',
+  members: ['skandar'],
   gmColor: '#ff8000',
   colors: ['#3e2633','#995023','#ffc354','#fff1b1'],
   sets: ['arlenian'],
