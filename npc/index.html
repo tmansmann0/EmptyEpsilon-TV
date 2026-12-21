@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090c14">
+  <title>NPC editor · EmptyEpsilon TV</title>
+  <script>// Inlined before any critical downloads. A failed dependency also triggers
+// an error on its importing module. A reload gives the whole graph a fresh
+// module map, including imports the browser has remembered as failures.
+(() => {
+  const key = 'epsilon-tv:retry:' + location.pathname + (new URLSearchParams(location.search).has('tv') ? ':tv' : '')
+  let failed = false
+  const clear = () => { try { sessionStorage.removeItem(key) } catch {} }
+  function fallback() {
+    const banner = document.createElement('div')
+    banner.setAttribute('role','alert')
+    banner.style.cssText = 'position:fixed;z-index:2147483647;inset:0;background:#080b13;color:#fff5e4;display:flex;flex-direction:column;gap:18px;justify-content:center;align-items:center;text-align:center;padding:24px;font:500 18px/1.4 system-ui,sans-serif'
+    banner.textContent = 'A file couldn’t load. Check your connection and reload the page.'
+    const retry = document.createElement('button')
+    retry.type = 'button'
+    retry.textContent = 'Reload'
+    retry.style.cssText = 'font:600 17px system-ui;background:#ffba76;color:#080b13;border:none;border-radius:24px;padding:12px 28px;cursor:pointer'
+    retry.onclick = () => { clear(); location.reload() }
+    banner.append(retry)
+    document.body.append(banner)
+    retry.focus()
+  }
+  window.addEventListener('error', event => {
+    if (failed || !event.target?.matches?.('script[src],link[rel="stylesheet"]')) return
+    failed = true
+    try {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key,'1')
+        setTimeout(() => location.reload(),700)
+        return
+      }
+    } catch { /* With no session storage, offer a manual retry immediately. */ }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',fallback,{once:true})
+    else fallback()
+  },true)
+  window.addEventListener('load', () => { if (!failed) clear() }, {once:true})
+})()
+</script>
+  <link rel="icon" type="image/svg+xml" href="../client/assets/logo.svg">
+  <link rel="stylesheet" href="../peoples/peoples.css?v=0988eb62cb72">
+  <script type="module" src="../client/ui/peoples.js?v=a387c1753b21"></script>
+</head>
+<body data-editor>
+  <header class="mast">
+    <img src="../client/assets/title.svg" width="208" alt="EmptyEpsilon TV">
+    <h1>Faction archive</h1>
+    <a href="../cast/">Character studio ↗</a>
+  </header>
+  <main>
+    <nav id="factions" aria-label="Faction"></nav>
+    <div class="record">
+      <section class="banner">
+        <img id="scene" alt="">
+        <div>
+          <img id="crest" width="50" alt="">
+          <small id="number"></small>
+          <h2 id="name"></h2>
+          <div id="palette"></div>
+        </div>
+      </section>
+      <div class="columns">
+        <section class="cast">
+          <div class="bar"><h3>Hailing channel</h3><button id="mode" aria-pressed="false">Show 2D</button><button id="empty">Empty set</button></div>
+          <figure class="link">
+            <canvas width="832" height="466" id="caller" aria-label="Character preview"></canvas>
+            <figcaption><strong id="officer"></strong><span id="role"></span></figcaption>
+          </figure>
+          <p id="flat-note" hidden>2D uses a fixed portrait for each character or crew type. Choose 3D to see custom features and outfits.</p>
+          <div class="actions">
+            <button id="listen">▶ Play voice</button>
+            <button id="random">Randomize</button>
+            <button id="edit">Edit NPC ↗</button>
+          </div>
+          <div class="selectors">
+            <label>Character<select id="actors"></select></label>
+            <label>Voice<select id="voices"></select></label>
+          </div>
+          <div class="selectors">
+            <label>Body<select id="sex"></select></label>
+            <label>Head turn<input id="turn" type="range" min="-100" max="100" value="0"></label>
+          </div>
+          <div class="selectors" id="direction">
+            <label>Expression<select id="mood"></select></label>
+            <label>Intensity<input id="strength" type="range" min="0" max="100" value="100"></label>
+          </div>
+          <p id="take" role="status"></p>
+        </section>
+        <div class="info">
+          <section>
+            <div class="bar"><h3 id="people">Species</h3><small id="source"></small></div>
+            <p id="lore"></p>
+            <p id="story"></p>
+            <p id="brief" hidden></p>
+          </section>
+          <section><h3>Default relations</h3><div id="ties"></div></section>
+        </div>
+      </div>
+      <div class="columns lower">
+        <section class="hangar">
+          <div class="bar"><h3>Ship model</h3><select id="ship" aria-label="Ship model"></select></div>
+          <canvas width="800" height="400" id="vessel" aria-label="Drag to rotate the ship"></canvas>
+          <label>Rotate ship<input id="rotation" type="range" min="-180" max="180" value="45"></label>
+        </section>
+        <section class="notes">
+          <h3>Art direction</h3>
+          <p id="design"></p><p id="uniform"></p>
+          <div class="files"><a id="sprite">2D poses ↗</a><a id="sheet">Source sheet ↗</a><a id="set">Hailing set ↗</a><a id="flag">Banner ↗</a><a id="icon">Icon ↗</a></div>
+        </section>
+      </div>
+      <footer class="origin">TV edition artwork and casting · Missions can change local alliances.</footer>
+    </div>
+  </main>
+</body>
+</html>

@@ -43,8 +43,8 @@
 })()
 </script>
   <link rel="icon" type="image/svg+xml" href="../client/assets/logo.svg">
-  <link rel="stylesheet" href="./peoples.css?v=1eb7f4275c4a">
-  <script type="module" src="../client/ui/peoples.js?v=cf5fab99aee1"></script>
+  <link rel="stylesheet" href="./peoples.css?v=0988eb62cb72">
+  <script type="module" src="../client/ui/peoples.js?v=a387c1753b21"></script>
 </head>
 <body>
   <header class="mast">
@@ -84,6 +84,10 @@
           <div class="selectors">
             <label>Body<select id="sex"></select></label>
             <label>Head turn<input id="turn" type="range" min="-100" max="100" value="0"></label>
+          </div>
+          <div class="selectors" id="direction">
+            <label>Expression<select id="mood"></select></label>
+            <label>Intensity<input id="strength" type="range" min="0" max="100" value="100"></label>
           </div>
           <p id="take" role="status"></p>
         </section>
