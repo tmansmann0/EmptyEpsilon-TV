@@ -9,7 +9,7 @@ export function powerState(game,time,reduced) {
   if(shipDestroyed(game)) {
     const age=Math.max(0,time-game.shipLoss.at)
     const charge=reduced?0:Math.exp(-age*3.2)
-    return {...signal,alarm:.08+.73*charge,warp:false,bus:charge,alertColor:0xff3116,
+    return {...signal,hit:0,alarm:.08+.73*charge,warp:false,bus:charge,alertColor:0xff3116,
       lamps:{port:.33*charge,starboard:.39*charge,power:.53*charge,radio:0,alert:.42+charge}}
   }
   const {bus,dip,side,flicker}=signal

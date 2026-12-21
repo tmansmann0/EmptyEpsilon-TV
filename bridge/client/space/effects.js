@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {onboardBlast} from '../ship-loss.js'
 const point=({x,y},v=0)=>new T.Vector3(x,v,-y)
 
 export function effects(scene,glow) {
@@ -30,7 +31,7 @@ export function effects(scene,glow) {
   return (game,time)=>{
     if (!game) lastId=0
     for (const e of game?.events || []) {
-      if (e.id>lastId && game.time-e.time<1.7) spawn(e,game.player?.id??'player')
+      if (e.id>lastId && game.time-e.time<1.7 && !onboardBlast(game,e)) spawn(e,game.player?.id??'player')
       lastId=Math.max(lastId,e.id)
     }
     for (const [key,{event,mesh,life,from,to,travel,isBeam}] of active) {

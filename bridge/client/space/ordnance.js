@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {sample, track} from './flight.js'
 import {batch} from './batch.js'
+import {onboardBlast} from '../ship-loss.js'
 import {missionEffects} from '../mission-effects.js'
 import {patternFor} from '../damage-zones.js'
 
@@ -285,6 +286,7 @@ export function ordnance(scene,camera,glow) {
     for (const [key,shot] of shots) if (shot.stamp !== stamp) shots.delete(key)
   }
   function fire(e,g,low,reduced) {
+    if (onboardBlast(g,e)) return
     const group = new T.Group()
     let key = e.id
     let update, duration

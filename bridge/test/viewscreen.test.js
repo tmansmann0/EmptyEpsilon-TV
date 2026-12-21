@@ -116,3 +116,14 @@ test('one alarm plays on the TV, ducks for a hail and fades on pause or stand do
   assert.equal(events[4][0],'stop')
   assert.equal(events.length,5)
 })
+
+test('the last hit leaves the glass clear of amber impact light while bridge lamps lose power',()=>{
+  const engine=new Engine()
+  const game=engine.state
+  game.player.shieldsUp=false
+  engine.damage('player',99999,'attacker','beam',{id:'attacker',x:-9,y:0})
+  assert.ok(game.shipLoss)
+  const loss=powerState(game,game.time+.08)
+  assert.equal(loss.hit,0)
+  assert.ok(loss.lamps.power>powerState(game,game.time+2).lamps.power)
+})

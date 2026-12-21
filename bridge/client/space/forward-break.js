@@ -9,7 +9,7 @@ import {shipDestroyed} from '../ship-loss.js'
 const fragment=`
 varying vec3 vBary, vWidths, vSlopes;
 varying float distanceFromBreak;
-uniform float edge, heat, thickness;
+uniform float edge, thickness;
 void main(){
   vec3 d=vBary/max(fwidth(vBary),vec3(.00001));
   vec3 w=abs(vWidths)*thickness;
@@ -23,7 +23,7 @@ void main(){
   float sugar=(1.-smoothstep(.01,.13,r))*(.24+.36*vSlopes.z+glint);
   float tint=clamp(.31+.42*vSlopes.z+.37*glint,.28,1.);
   float face=(1.-smoothstep(.06,.79,r))*(.019+.08*vSlopes.z+.16*glint);
-  vec3 sheen=mix(vec3(.59,.8,1.),vec3(1.,.5,.26),heat);
+  vec3 sheen=vec3(.59,.8,1.);
   vec3 color=mix(sheen*tint,vec3(.015,.025,.04),clamp(ridge-rim,0.,1.));
   gl_FragColor=vec4(color,a*clamp(face+ridge*.81+sugar,0.,1.));
 }`
@@ -56,7 +56,7 @@ export function forwardBreak(scene) {
       seed=pattern
       const side=seed%2?1:-1
       for(const [x,y,r,s] of [[5.45,2.35,3.44,17],[-5,-1.88,2.73,29]]) {
-        const uniforms={run:{value:0},edge:{value:0},heat:{value:0},thickness:{value:1}}
+        const uniforms={run:{value:0},edge:{value:0},thickness:{value:1}}
         const material=new T.ShaderMaterial({
           uniforms,defines:{FRACTURE:1},vertexShader:surfaceVertex,fragmentShader:fragment,
           toneMapped:false,transparent:true,depthWrite:false,side:T.DoubleSide
@@ -73,7 +73,6 @@ export function forwardBreak(scene) {
       const u=pane.material.uniforms
       u.thickness.value=Math.max(.95,height/910)
       u.edge.value=1.39*(1-Math.exp(-age*9))
-      u.heat.value=reduced?0:Math.exp(-age*2.65)
     }
   }
   return {update,clear}

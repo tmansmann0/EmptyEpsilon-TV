@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { beamTransform, explosionScale, ordnance } from '../client/space/ordnance.js'
 import { track } from '../client/space/flight.js'
+import { effects as storyEffects } from '../client/space/effects.js'
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-5,`${a} != ${b}`)
 const vec = (...xyz) => new T.Vector3(...xyz)
@@ -108,4 +109,43 @@ test('switching ships treats the first player as a contact, including shield fac
   near(starboard.rotation.y,0)
   near(hull.position.x,9)
   near(hull.position.z,-10)
+})
+
+test('loss keeps the internal camera clear while another ship sees the ring, globe and fragments',t=>{
+  t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture())
+  const player={id:'legacy-2',x:1,y:2,radius:.4,heading:90,hull:0}
+  const other={id:'legacy-3',x:8,y:2}
+  const events=[
+    {type:'impact',id:1,time:1,from:other,to:player,absorbed:3},
+    {type:'destroy',id:2,time:1,from:other,to:player},
+    {type:'explosion',weapon:'homing',id:3,time:1,from:other,to:{id:'missile',x:1.4,y:2},size:1},
+    {type:'explosion',weapon:'reactor',id:4,time:1,from:player,to:player,size:10},
+    {type:'destroy',id:5,time:1,from:player,to:other}
+  ]
+  function visible(p,events,shipLoss) {
+    const scene=new T.Scene(),fx=ordnance(scene,camera(),null)
+    const g={classic:true,time:1,player:p,shipLoss,events,objects:[],projectiles:[]}
+    fx.sync(g)
+    fx.draw(g,1.4,p,new Map(),null,false,false)
+    return scene.children.filter(o=>o.isGroup)
+  }
+  const groups=visible(player,events,{id:2,at:1})
+  assert.equal(groups.length,1)
+  assert.equal(groups[0].position.x,other.x)
+  const observer=visible(other,[events[1]])
+  assert.equal(observer.length,1)
+  assert.equal(observer[0].position.x,player.x)
+  assert.equal(observer[0].children.filter(m=>m.isMesh).length,2)
+  assert.ok(observer[0].children.some(m=>m.isPoints))
+})
+
+test('story missions suppress just the onboard lethal flash, preserving other ships’ effects',()=>{
+  const scene=new T.Scene(),render=storyEffects(scene,null)
+  const player={x:1,y:2,id:'player'}, target={x:5,y:6,id:'target'}
+  const events=['impact','destroy','destroy'].map((type,i)=>({
+    type,id:i+1,time:1,from:target,to:i===2?target:player
+  }))
+  render({player,events,time:1,shipLoss:{id:2,at:1}},1.2)
+  assert.equal(scene.children.length,1)
+  assert.equal(scene.children[0].position.x,target.x)
 })
