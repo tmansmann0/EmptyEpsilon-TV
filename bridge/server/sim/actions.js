@@ -1,11 +1,12 @@
 import { screenAllowed } from '../../client/classic-rules.js';
+import { radarView, screenNames } from '../../client/main-screen.js';
 import { acceptClassicChat, callPlayer, sendClassicChat } from './classic-comms.js';
 import { classicBridge, classicMultiCrew } from './classic-crews.js';
 import { classicWeaponAction } from './classic-weapons.js';
 import { bandOf, inSensorRange, stations } from './stations.js';
-import { classicEffectiveness, classicPower, classicRepair } from './classic-systems.js';
+import { classicPower, classicRepair } from './classic-systems.js';
 import { classicVisible, startClassicScan } from './classic-science.js';
-import { setClassicCourse, warpJammed } from './classic-flight.js';
+import { driveBlockReason, setClassicCourse } from './classic-flight.js';
 import { activateClassicSelfDestruct, cancelClassicSelfDestruct, confirmClassicSelfDestruct } from './classic-selfdestruct.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, finite, inRange, distance, normalizeHeading,
@@ -37,14 +38,10 @@ function changeWarp(engine, action, { player, bridge }) {
   if (typeof action.enabled !== 'boolean') return failure('Select whether warp is enabled.');
   const maxLevel = player.warpMaxLevel ?? 4;
   const level = action.level ?? (player.warpRequest || 1);
-  if (action.enabled && (!Number.isInteger(level) || level < 1 || level > maxLevel || player.warpSpeed === 0))
+  const reason = action.enabled && driveBlockReason(engine, player, 'warp');
+  if (reason) return failure(reason + '.');
+  if (action.enabled && (!Number.isInteger(level) || level < 1 || level > maxLevel))
     return failure('Select a supported warp level.');
-  const available = engine.scenario.legacy ? classicEffectiveness(player, 'warpdrive') > 0 : player.energy >= 10 && efficiency(player.systems.engines) >= .15;
-  if (action.enabled && !available) {
-    return failure('Warp requires engine power and at least 10% energy.');
-  }
-  if (action.enabled && warpJammed(engine,player))
-    return failure('Warp is jammed in this area.');
   player.warp = action.enabled;
   player.warpRequest = action.enabled ? level : 0;
   return success();
@@ -55,6 +52,7 @@ function navigate(engine, action, { player, bridge }) {
   if (!object) return failure('Select a valid navigation destination.');
   if (engine.state.classic) setClassicCourse(player,player.course);
   player.destination = object.id;
+  delete player.navigationWarpHold;
   return success();
 }
 
@@ -160,7 +158,7 @@ function startScan(engine, action, { player, bridge }) {
 function hail(engine, action, { player, bridge }) {
   if (bridge.hail && bridge.hail.id === action.id) {
     if (bridge.hail.classicChat) return acceptClassicChat(engine,player,bridge.hail);
-    bridge.hail.ringing = false;
+    engine.answerHail(player);
     return success();
   }
   if (bridge.hail?.classicChat) return failure('End the current hail before calling another ship.');
@@ -176,12 +174,14 @@ function hail(engine, action, { player, bridge }) {
     engine.log('Opened comms with '+object.name+'.',player);
     return success();
   }
-  engine.setHail(object.id, {
+  const fallback = engine.setHail(object.id, {
     generic: true,
     lines: [{ speaker: object.npc?.name ?? object.name, text: object.greeting ?? 'We receive you. What is your intention?' }],
     options: [{ id: 'identity', label: 'Identify yourself' }, { id: 'status', label: 'Request your status' }],
   }, player);
   engine.scenario.onHail?.(engine, object.id, player.id);
+  // A scenario can replace the generic greeting before anyone sees it.
+  if (bridge.hail === fallback) engine.logHailLines(player,fallback,fallback.lines);
   return success();
 }
 
@@ -190,7 +190,7 @@ function reply(engine, action, { player, bridge }) {
   if (!hailState) return failure('Open a communications channel first.');
   const option = hailState.options.find(option => option.id === action.id);
   if (!option) return failure('That response is no longer available.');
-  hailState.ringing = false;
+  engine.answerHail(player);
   engine.addLine(hailState.id, player.name, option.label, player);
   return success();
 }
@@ -205,9 +205,16 @@ const handlers = {
       return success();
     },
     view: (engine, action, {bridge}) => {
-      if (!['front', 'rear', 'left', 'right', 'target', 'tactical', 'longRange', 'strategic'].includes(action.view)) return failure('Select a valid display view.');
-      if (!screenAllowed(engine.state,action.view)) return failure('The host disabled this display view.');
-      bridge.view = action.view;
+      const {camera,view} = action;
+      if (camera !== undefined && camera !== 'bridge' && camera !== 'chase') return failure('Select a valid flight camera.');
+      if (view !== undefined || camera === undefined) {
+        if (typeof view !== 'string' || !Object.hasOwn(screenNames,view)) return failure('Select a valid display view.');
+        if (!screenAllowed(engine.state,view)) return failure('The host disabled this display view.');
+      }
+      // Selecting a perspective means returning to space. Preserve any
+      // current exterior bearing, including a live target lock.
+      if (camera !== undefined) bridge.camera = camera;
+      bridge.view = view ?? (radarView(bridge.view) ? 'front' : bridge.view);
       return success();
     },
     choose: (engine, action, {player,bridge}) => {
@@ -230,7 +237,7 @@ const handlers = {
         const result = acceptClassicChat(engine,player,bridge.hail);
         if (!result.ok) return result;
       }
-      bridge.hail.ringing = false;
+      engine.answerHail(player);
       bridge.hail.onScreen = action.enabled;
       return success();
     },

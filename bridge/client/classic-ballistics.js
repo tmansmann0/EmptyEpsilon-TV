@@ -1,6 +1,13 @@
 // Shared by the Tactical display and the host. Speeds and ranges in the
 // simulator use 100 metres per coordinate, headings clockwise from north.
 const rad = Math.PI/180;
+// Native beam/shield frequency curve, shared by damage and Science reports.
+// The cubic envelope is asymmetric because shield frequency sets the period.
+export function frequencyDamage(beam, shield) {
+  if (!(beam >= 0 && shield >= 0)) return 1;
+  const d = Math.abs(beam - shield) / 20;
+  return 1 - .5 * Math.cos(Math.PI * (1.2 + shield * .05) * d) * (1 - .9 * d ** 3);
+}
 export const ORDNANCE = Object.freeze({
   homing: { label:'Homing', speed:2, rate:10, lifetime:27, seeker:12, blast:.3, damage:35 },
   nuke:   { label:'Nuke', speed:2, rate:10, lifetime:27, seeker:5, blast:10, damage:160, area:true },

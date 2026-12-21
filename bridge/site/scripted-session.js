@@ -60,6 +60,9 @@ function shape(value, example) {
 }
 
 const matches = example => value => shape(value, example)
+const logEntry = matches({time:number, text, id:optional(integer), category:optional(oneOf(['ship','comms','ai'])),
+  direction:optional(oneOf(['in','out'])), speaker:optional(text), channel:optional(text), source:optional(text)})
+const logBooks = optional(list(matches({shipId:id, pages:list(list(logEntry,64),512), chars:integer}),128))
 const optionShape = matches({ id, label: text })
 const position = { x: number, y: number }
 const endpoint = matches({ id, ...position })
@@ -125,11 +128,11 @@ function stateShape(state, initial, allowEnded) {
   if (!shape(state, {
     ...initial, time: value => number(value) && value >= 0, player,
     outcome: allowEnded ? nullable(matches({ title: text, text, success: boolean })) : null,
-    objects: list(objectShape), target: nullable(id),
+    objects: list(objectShape), target: nullable(id), camera: optional(nullable(oneOf(['bridge','chase']))),
     scan: nullable(matches({ id, progress: number, band: number })), hail: nullable(hailShape),
     choices: list(optionShape), probes: list(matches({ id, ...position, remaining: number })),
     waypoints: list(matches({ id, name: text, ...position }), 9),
-    log: list(matches({ time: number, text }), 80), events: list(event, 90),
+    log: list(logEntry,80), logBefore:optional(boolean), events: list(event, 90),
     damageZones: recordOf(zoneShape),
   })) return false
   if (state.panelBanks !== undefined && !recordOf(bankShape)(state.panelBanks)) return false
@@ -287,6 +290,7 @@ export class ScriptedSession {
         lua:this.engine.scenario.checkpoint(this.engine),
       }}),
       frame: {
+        ...(this.engine.logBooks && {logBooks:this.engine.logBooks}),
         state, story, projectiles, eventId, hailId, markId, lastPlayerHit: number(lastPlayerHit) ? lastPlayerHit : null,
         burst: burst ?? null, dockOffset: dockOffset ?? null, resupply: resupply ?? null,
         npcs: [...npcs].map(([objectId, runtime]) => [
@@ -313,8 +317,10 @@ export class ScriptedSession {
         engine = new Engine(missions.find(mission => mission.id === this.selected))
         if (!frameShape(data.frame, engine, allowEnded)) return false
       }
+      if (!logBooks(data.frame.logBooks)) return false
       saved = structuredClone(data)
       const { frame } = saved
+      if (frame.logBooks) engine.logBooks = frame.logBooks
       for (const key of ['state', 'story', 'projectiles', 'eventId', 'hailId', 'markId']) engine[key] = frame[key]
       engine.lastPlayerHit = frame.lastPlayerHit ?? -Infinity
       engine.npcs = new Map(frame.npcs.map(([objectId, runtime]) => [
@@ -399,6 +405,7 @@ export class ScriptedSession {
         return this.start()
       case 'settings':
         this.configure(action.patch)
+        if (['bridge','chase'].includes(action.patch?.camera)) this.engine?.useCameraPreference()
         break
       case 'role':
         if (!roles.includes(action.role)) return this.reject('Select a valid crew role.')

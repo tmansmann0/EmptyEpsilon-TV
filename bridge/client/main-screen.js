@@ -3,14 +3,13 @@ export const screenNames = {
   front:'Front', right:'Right', rear:'Rear', left:'Left', target:'Target',
   tactical:'Tactical', longRange:'Long range', strategic:'Strategic'
 }
-const views = ['front','right','rear','left']
 const charts = ['tactical','longRange','strategic']
 export const radarView = view => charts.includes(view)
 
-export function pointerView(view,button) {
-  if (button === 1) return charts[(charts.indexOf(view)+1)%3]
-  const i = views.indexOf(view)
-  return i < 0 ? 'front' : views[(i+(button===2 ? 1 : 3))%4]
+// The room's preference is the initial perspective. A Captain's changes
+// stay with their ship, like its bearing, target lock and radar selection.
+export function flightCameraMode(game,settings) {
+  return (game?.camera ?? settings?.camera)==='chase' ? 'chase' : 'bridge'
 }
 
 const keys = {

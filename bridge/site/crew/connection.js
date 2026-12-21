@@ -4,7 +4,7 @@ import {codeOf, isCode} from './protocol.js'
 
 // Keep WebRTC and the public site separate from the installed host. The TV
 // alone imports the mission engine and the exterior renderer.
-export function connect({onState,onError,onAudio}) {
+export function connect({onState,onError,onAudio,onShipLog}) {
   const tv = document.body.dataset.client === 'tv'
   let radio, controller, last, audioReady = false, muted = false, warned = false
   function refreshSound() {
@@ -41,7 +41,7 @@ export function connect({onState,onError,onAudio}) {
     mute(value) { muted = value; radio?.mute(value) },
     send(action) { controller?.send(action) },
     importScripts(scripts) { return controller?.importScripts?.(scripts) },
-    audio:onAudio, error:onError, playback, silence:() => radio?.silence(),
+    audio:onAudio, error:onError, shipLog:onShipLog, playback, silence:() => radio?.silence(),
     publish(state) {
       last = state
       if (state.settings && radio) {
@@ -83,7 +83,7 @@ export function connect({onState,onError,onAudio}) {
       controller?.[command]?.()
     }
   })
-  window.addEventListener('pageshow',event => { if (event.persisted) location.reload() })
+  if (tv) window.addEventListener('pageshow',event => { if (event.persisted) location.reload() })
   const module = tv ? import('./host.js') : import('./device.js')
   module.then(async m => {
     controller = await m.start(api)

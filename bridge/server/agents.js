@@ -336,7 +336,7 @@ export class Director {
       this.engine.record('hailDecision',{id:shipId,accept,...(!accept && {reason})})
       if (!accept) {
         this.declined.add(shipId)
-        this.engine.log(this.engine.getObject(shipId).name+' declines the hail. '+reason)
+        this.engine.transmission(this.engine.state.player,contact.name,'Declined the hail. '+reason,'ai',contact.name,'in')
       }
       return accept
     } catch { return true }
@@ -411,13 +411,13 @@ export class Director {
     const epoch=this.epoch
     this.pending=true
     try {
-      if (!live) this.engine.addLine(channel.id,'USS Epsilon',text)
+      if (!live) this.engine.addLine(channel.id,this.engine.state.player.name,text,undefined,'ai','out')
       const answer=await this.turn(live
         ? 'You support the speaking captain. Read the latest crew utterance and reply to it alone. Resolve explicit negotiations or action requests with your tools. Briefly report the actual result privately for the voice actor. Use any scripted reply returned by acceptOffer and never contradict it.'
         : 'Respond to the latest radio message in character in at most two sentences. Use tools for real commitments. Honor any scripted reply returned by acceptOffer. Do not include a speaker label.',
       channel.id,channel,{signal,guard})
       if (!live && answer.text && sameHail(channel,this.engine.state.hail) && guard())
-        this.engine.addLine(channel.id,channel.name,answer.text)
+        this.engine.addLine(channel.id,channel.name,answer.text,undefined,'ai','in')
       return answer
     } catch {
       if (epoch===this.epoch && !signal?.aborted && guard() && sameHail(channel,this.engine.state.hail))

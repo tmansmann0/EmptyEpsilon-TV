@@ -19,7 +19,10 @@ export function stopWarp(player) {
 }
 
 function navigatePlayer(engine, player, dt) {
-  if (!player.destination) return;
+  if (!player.destination) {
+    if (player.navigationWarpHold) delete player.navigationWarpHold;
+    return;
+  }
   const waypoint = classicBridge(engine, player).waypoints.find(o => o.id === player.destination);
   const destination = waypoint ?? engine.getObject(player.destination);
   if (!destination) {
@@ -46,8 +49,13 @@ function navigatePlayer(engine, player, dt) {
   const warpSpeed = player.warpSpeed ?? WARP_SPEED;
   const dechargeTime = player.warpDechargeTime ?? (engine.scenario.legacy ? 2 : .5);
   const stoppingDistance = (warpSpeed * warpLevel * warpLevel * dechargeTime / 2) * (engine.state.classic ? classicEffectiveness(player, 'warpdrive') : efficiency(player.systems.engines));
-  if (remaining < Math.max(12, stoppingDistance + 8) || alignment < .6 ||
-      (navigation.obstructed && navigation.distance < Math.max(5, stoppingDistance + 4))) stopWarp(player);
+  const hold = remaining < Math.max(12, stoppingDistance + 8) ? 'Near destination'
+    : alignment < .6 ? 'Aligning course'
+    : navigation.obstructed && navigation.distance < Math.max(5, stoppingDistance + 4) ? 'Route obstructed' : '';
+  if (hold) {
+    stopWarp(player);
+    player.navigationWarpHold = hold;
+  } else if (player.navigationWarpHold) delete player.navigationWarpHold;
   const brakingSpeed = Math.sqrt(2 * Math.max(.01, player.reverseAcceleration ?? player.acceleration ?? 4.5) * remaining);
   const topSpeed = player.impulseMaxSpeed ?? IMPULSE_SPEED;
   player.throttle = clamp(Math.min(remaining * 30, brakingSpeed / Math.max(.01, topSpeed) * 100) * Math.max(0, alignment));

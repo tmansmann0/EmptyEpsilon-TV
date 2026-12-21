@@ -1,22 +1,13 @@
 import {damageLocation,impactBearing,markHull,patternFor,mendHull,panelLevels,panelRepairTime,remainingGlass} from '../../damage-zones.js'
 import {wallYaw} from '../../screens.js'
 
-// The side windows always look out into the sector, even when the main TV
-// has been switched to a conversation or a chart. Before launch every
-// receiver sees the same small anchorage for alignment.
+// A paired screen at rest shows the same sky as a clean sector. Keep the
+// normal viewing angle, glass and lighting while awaiting the first packet.
 const berth={
   time:0,alert:'green',events:[],damageZones:{},
   player:{id:'player',x:0,y:0,heading:0,speed:0,hull:100,energy:100,shields:100,shieldsUp:false,
     systems:{shields:{power:100,health:100},sensors:{power:100,health:100}}},
-  objects:[
-    {id:'planet',kind:'planet',model:'veyra',x:41,y:29},
-    {id:'visitor',kind:'ship',model:'crown',x:19,y:0,heading:246},
-    {id:'traffic',kind:'ship',model:'hearthline',x:26,y:-19,heading:44},
-    {id:'escort',kind:'ship',model:'lantern',x:-17,y:0,heading:40},
-    {id:'guard',kind:'ship',model:'patrol',x:-18,y:-12,heading:164},
-    {id:'tender',kind:'ship',model:'hearthline',x:9,y:-19,heading:223},
-    {id:'buoy',kind:'ship',model:'collector',x:-8,y:-16,heading:115}
-  ]
+  objects:[]
 }
 
 export function sceneTest(test) {

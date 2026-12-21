@@ -256,6 +256,22 @@ export function classicCoolant(ship, { system, value }) {
   return success();
 }
 
+// Native Engineering drains the active requests proportionally. Returning
+// reserve to the ship shares it evenly, leaving any capped excess unused.
+export function classicCoolantReserve(ship, value) {
+  const max = ship.classicProperties?.maxCoolant ?? 10;
+  const systems = Object.values(ship.classicSystems ?? {});
+  if (!ship.classicHasCoolant || !systems.length || !inRange(value, 0, max)) return failure('Invalid coolant reserve.');
+  if (ship.classicProperties?.autoCoolant) return failure('Switch to manual coolant control first.');
+  const requested = systems.reduce((sum, system) => sum + system.coolantRequest, 0);
+  const target = max - value;
+  for (const system of systems) {
+    system.coolantRequest = target < requested ? system.coolantRequest * target / requested
+      : Math.min(10, system.coolantRequest + (target - requested) / systems.length);
+  }
+  return success();
+}
+
 export function classicAutomatic(ship, { type, enabled }) {
   if (typeof enabled !== 'boolean') return failure('Choose whether automatic control is enabled.');
   const key = type === 'autoCoolant' ? 'autoCoolant' : 'autoRepair';

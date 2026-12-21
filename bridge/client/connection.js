@@ -1,16 +1,39 @@
 import {lanDecoder,lanProtocol} from './game-delta.js'
 import {Radio} from './radio.js'
 import {speechLevel,articulation} from './performance.js'
+import {seatMemory,seatToken} from './seat-memory.js'
 
-export function connect({onState,onError,onAudio,onCast,onArchive}) {
+export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
   const tv=location.pathname==='/tv'
-  const code=(new URLSearchParams(location.search).get('room')||'').toUpperCase()
-  const store='epsilon-seat'
-  let socket, retry=400, render, last
+  const read=key=>{try{return sessionStorage.getItem(key)}catch{return null}}
+  const write=(key,value)=>{try{value==null?sessionStorage.removeItem(key):sessionStorage.setItem(key,value)}catch{}}
+  let code=(new URLSearchParams(location.search).get('room')||read('epsilon-seat:room')||'').toUpperCase()
+  const memory=()=>seatMemory('epsilon-seat:2:'+code)
+  let reservation=memory(), saved=reservation.load(), token=saved.token, name=saved.name, fallback=saved.fallback
+  if(!token && seatToken(read('epsilon-seat')))token=read('epsilon-seat')
+  let socket, retry=400, render, last, reconnect, lastSeen=Date.now(), awaiting=false, busyUntil=Date.now()+(fallback?3000:25000)
+  function rememberRoom(value) {
+    if(!value || value===code)return
+    code=value
+    radio.code=code
+    reservation=memory()
+    write('epsilon-seat:room',code)
+  }
+  const transmit=action=>socket.send(action instanceof ArrayBuffer?action:JSON.stringify(action))
   const send=action=>{
-    if (socket.readyState!==WebSocket.OPEN) return onError('Reconnecting to the host…')
-    if (action.type==='join' && !action.code) action.code=code
-    socket.send(action instanceof ArrayBuffer?action:JSON.stringify(action))
+    if (socket?.readyState!==WebSocket.OPEN || awaiting) return onError('Reconnecting to the host…')
+    if (action.type==='join') {
+      if(!action.code)action.code=code
+      rememberRoom(action.code)
+      name=action.name
+    }
+    if(action.type==='leave' && !tv) {
+      reservation.forget(token)
+      token=null
+      name=''
+      write('epsilon-seat',null)
+    }
+    transmit(action)
   }
   let speaking=false,reported=-Infinity,session
   const radio=new Radio(send,onError,(samples,bins,rate)=>{
@@ -19,7 +42,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
     const shape=level && last?.settings.rigged ? articulation(bins,rate) : null
     onAudio(level ? samples : null,level,shape)
     // The other monitor needs a mouth level, never a second audio stream.
-    if (socket.readyState===WebSocket.OPEN && session &&
+    if (socket?.readyState===WebSocket.OPEN && session &&
         ((time-reported>=64 && (speaking || level)) || (speaking && !samples))) {
       speaking=!!level
       reported=time
@@ -30,34 +53,101 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
     render=await createView(document.querySelector('#space'))
     if (last) render(last)
   }).catch(err=>console.error('Viewscreen unavailable',err))
+  function stopMedia() {
+    session=null
+    onAudio(null,0)
+    radio.alert?.stop()
+    radio.revokeSharing()
+    radio.stopMix()
+    radio.silence()
+  }
+  function suspend() {
+    clearTimeout(reconnect)
+    const old=socket
+    socket=null
+    old?.close()
+    stopMedia()
+  }
+  function wake() {
+    if(!tv && document.hidden)return
+    if(socket && Date.now()-lastSeen<20000 && socket.readyState<=WebSocket.OPEN)return
+    suspend()
+    retry=400
+    busyUntil=Date.now()+(fallback?3000:25000)
+    open()
+  }
   function open() {
+    if(!tv && document.hidden)return
+    clearTimeout(reconnect)
     let inviteQR=''
     const scheme=location.protocol==='https:'?'wss':'ws'
     const decode=lanDecoder()
-    socket=new WebSocket(scheme+'://'+location.host+(tv?'/display':'/crew'),lanProtocol)
-    socket.onopen=()=>{
+    const ws=socket=new WebSocket(scheme+'://'+location.host+(tv?'/display':'/crew'),lanProtocol)
+    lastSeen=Date.now()
+    awaiting=!tv && !!token
+    ws.onopen=()=>{
+      if(socket!==ws)return
+      lastSeen=Date.now()
       retry=400
-      if (!tv && sessionStorage.getItem(store)) send({type:'restore',token:sessionStorage.getItem(store)})
+      if(!tv)transmit({type:'heartbeat'})
+      if (awaiting) transmit({type:'restore',token,offlineOnly:true})
     }
-    socket.onclose=event=>{
-      session=null
-      onAudio(null,0)
-      radio.alert?.stop()
-      radio.revokeSharing()
-      radio.stopMix()
-      radio.silence()
-      if (event.code===4000) return onError('This station is now open in another window.')
+    ws.onclose=event=>{
+      if(socket!==ws)return
+      socket=null
+      stopMedia()
+      if (event.code===4000) {
+        reservation.forget(token,{sharedToken:false})
+        token=null
+        name=''
+        write('epsilon-seat',null)
+        onError('This station is now open in another window.')
+      }
+      if(!tv && document.hidden)return
       onError('Host disconnected. Reconnecting…')
-      setTimeout(open,retry)
+      reconnect=setTimeout(open,retry)
       retry=Math.min(5000,retry*1.8)
     }
-    socket.onmessage=({data})=>{
+    ws.onmessage=({data})=>{
+      if(socket!==ws)return
+      lastSeen=Date.now()
       const message=decode(JSON.parse(data))
-      if(!message)return socket.close(4001,'Refresh state')
+      if(!message)return ws.close(4001,'Refresh state')
       switch (message.type) {
-        case 'token': sessionStorage.setItem(store,message.token); break
+        case 'heartbeat': if(!tv)transmit({type:'heartbeat'}); break
+        case 'token': {
+          if(tv)break
+          if(seatToken(message.token)) {
+            token=message.token
+            fallback=false
+            awaiting=false
+            reservation.remember(token,name)
+            write('epsilon-seat',null)
+          } else {
+            if(message.reason==='occupied' && Date.now()<busyUntil) {
+              ws.close(4001,'Retry station')
+              return
+            }
+            if(message.reason!=='expired' && !(message.reason==='occupied' && !fallback))name=''
+            reservation.forget(token,{name,sharedToken:message.reason!=='occupied'})
+            token=null
+            fallback=false
+            awaiting=false
+            write('epsilon-seat',null)
+          }
+          break
+        }
         case 'state': {
           const state=message.state
+          if(awaiting && !state.me)return
+          awaiting=false
+          if(!tv && state.me) {
+            rememberRoom(state.room.code)
+            name=state.me.name
+            if(token)reservation.remember(token,name)
+            write('epsilon-seat:room',code)
+          }
+          if(!state.me && !tv)state.joinName=name
           if (state.room.qr===undefined) state.room.qr=inviteQR
           else inviteQR=state.room.qr
           radio.hostAvailable=state.settings.tvMic
@@ -75,6 +165,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
         }
         case 'cast':onCast?.(message); break
         case 'archive':onArchive?.(message); break
+        case 'shipLog':onShipLog?.(message); break
         case 'notice':onError(message.message); break
         case 'error':
           if (radio.live && !radio.confirmed) radio.stop()
@@ -120,8 +211,13 @@ export function connect({onState,onError,onAudio,onCast,onArchive}) {
       }
     }
   }
-  window.addEventListener('pagehide',()=>{ radio.revokeSharing();socket.close() })
-  window.addEventListener('pageshow',e=>{ if (e.persisted) location.reload() })
+  window.addEventListener('pagehide',suspend)
+  window.addEventListener('pageshow',e=>{ if(tv && e.persisted)location.reload();else if(!tv)wake() })
+  if(!tv) {
+    document.addEventListener('visibilitychange',()=>document.hidden?suspend():wake())
+    window.addEventListener('focus',wake)
+    window.addEventListener('online',wake)
+  }
   open()
   async function importScripts(scripts) {
     if(!tv)throw Error('Import files at the TV.')

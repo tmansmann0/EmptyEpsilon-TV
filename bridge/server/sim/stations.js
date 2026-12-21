@@ -2,16 +2,16 @@ import { classicBridge } from './classic-crews.js'
 import { relation } from './classic-ai.js'
 import { clamp, distance, efficiency, failure, inRange, RANGES, success, SYSTEMS } from './rules.js'
 import { collisionRadius, dockOffset, dockingStyle, followDocked } from './collisions.js'
-import { abortClassicDock, abortClassicJump, requestClassicDock, serviceClassicDock, setClassicManeuver, startClassicJump, undockClassic, warpJammed } from './classic-flight.js'
-import { classicAutomatic, classicCoolant, classicRepair } from './classic-systems.js'
+import { abortClassicDock, abortClassicJump, driveBlockReason, requestClassicDock, serviceClassicDock, setClassicManeuver, startClassicJump, undockClassic } from './classic-flight.js'
+import { classicAutomatic, classicCoolant, classicCoolantReserve, classicRepair } from './classic-systems.js'
 import { cancelClassicScan, clickClassicHack, closeClassicHack, launchClassicProbe, linkClassicProbe, resetClassicHack, startClassicHack, tuneClassicScan } from './classic-science.js'
-import { addClassicWaypoint, removeWaypointAt } from './classic-waypoints.js'
+import { addClassicWaypoint, moveClassicWaypoint, classicWaypointLabel, removeWaypointAt } from './classic-waypoints.js'
 
 export const stationFields={
-  waypoint:['x','y'],removeWaypoint:['id'],probe:['x','y'],
+  waypoint:['x','y'],moveWaypoint:['id','x','y'],removeWaypoint:['id'],probe:['x','y'],
   frequency:['system','value'],subsystem:['value'],load:['ammo'],tune:['value'],
   strafe:['direction'],boost:[],maneuver:['boost','strafe'],dock:['id'],undock:[],jump:['distance'],abortJump:[],coolant:['system','value'],
-  autoCoolant:['enabled'],autoRepair:['enabled'],moveRepair:['crew','x','y'],
+  coolantReserve:['value'],autoCoolant:['enabled'],autoRepair:['enabled'],moveRepair:['crew','x','y'],
   scanTune:['index','value'],scanCancel:[],linkProbe:['id'],hack:['id','system','game'],hackCell:['x','y','flag'],hackReset:[],hackClose:[],
   selfDestructActivate:[],selfDestructCancel:[],selfDestructConfirm:['index','code']
 }
@@ -28,7 +28,13 @@ function place(engine,a,{player,bridge}) {
   if (a.type==='probe'&&engine.scenario.legacy) return launchClassicProbe(engine,a.x,a.y,player)
   const limit=engine.state.classic?1000000:5000
   if (!inRange(a.x,-limit,limit) || !inRange(a.y,-limit,limit)) return failure('Invalid map position.')
-  if (a.type==='probe') {
+  if (a.type==='moveWaypoint') {
+    const waypoint=waypoints.find(w=>w.id===a.id)
+    if (!waypoint) return failure('Unknown waypoint.')
+    if (engine.state.classic) moveClassicWaypoint(bridge,classicWaypointLabel(waypoint),a.x,a.y)
+    else Object.assign(waypoint,{x:a.x,y:a.y})
+    engine.log('Relay moved '+waypoint.name+'.',player)
+  } else if (a.type==='probe') {
     if (!player.probes) return failure('No probes left. Dock to resupply.')
     if (distance(player,a)>200) return failure('Probe range is 200 km.')
     player.probes--
@@ -95,11 +101,11 @@ function dock(engine,a,{player:p}) {
   }
   const o=engine.getObject(a.id)
   const affiliation=o&&(engine.state.classic?relation(engine,p,o):o.relation)
-  if (!o || o===p || (o.kind!=='station' && !(o.kind==='ship' && affiliation==='ally')) || affiliation==='hostile')
-    return failure('Select a friendly ship or non-hostile station.')
+  if (!o || o===p || (o.kind!=='station' && !(o.kind==='ship' && (engine.state.classic || affiliation==='ally'))) || affiliation==='hostile')
+    return failure('Choose a compatible, non-hostile docking bay.')
   if (engine.scenario.legacy && !dockingStyle(p,o)) return failure('This docking bay does not accept your ship class.')
   if (engine.scenario.legacy) return requestClassicDock(engine,p,o)?success():failure('Approach within docking range on impulse.')
-  const range=engine.scenario.legacy?10+collisionRadius(o):Math.max(10,collisionRadius(o)+collisionRadius(p)+1)
+  const range=Math.max(10,collisionRadius(o)+collisionRadius(p)+1)
   if (distance(o,p)>range || p.warp || p.warpLevel>0 || p.jumpDelay>0) return failure('Approach within docking range on impulse.')
   engine.dockOffset=dockOffset(p,o)
   engine.burst=null
@@ -123,7 +129,9 @@ function coolant(engine,{system,value},{player,bridge}) {
 function jump(engine,a,{player:p}) {
   if (!engine.scenario.legacy || !p.classicJumpDrive) return failure('This ship has no jump drive.')
   if (a.type==='abortJump') return abortClassicJump(p)?success():failure('No jump is in progress.')
-  if (!inRange(a.distance,0,100000) || warpJammed(engine,p)) return failure('Select a valid jump distance outside jamming range.')
+  const reason=driveBlockReason(engine,p,'jump')
+  if (reason) return failure(reason+'.')
+  if (!inRange(a.distance,0,100000)) return failure('Select a valid jump distance.')
   if (!startClassicJump(engine,p,a.distance*100)) return failure('Jump drive is not fully charged or already in use.')
   p.destination=null
   return success()
@@ -154,13 +162,14 @@ function subsystem(engine,{value},{player}) {
 }
 
 export const stations={
-  comms:{waypoint:place,probe:place,removeWaypoint,
+  comms:{waypoint:place,moveWaypoint:place,probe:place,removeWaypoint,
     linkProbe:(engine,a,{player})=>engine.scenario.legacy?linkClassicProbe(engine,a.id,{ship:player}):failure('Radar links require original scan probes.'),
     hack:(engine,a,{player})=>engine.scenario.legacy?startClassicHack(engine,a,player):failure('Hacking requires an original ship template.'),
     hackCell:(engine,a,{player})=>clickClassicHack(engine,a,player),hackReset:(engine,a,{player})=>resetClassicHack(engine,player),hackClose:(engine,a,{player})=>closeClassicHack(engine,player)},
   helm:{boost:maneuver,strafe:maneuver,maneuver,dock,undock:dock,jump,abortJump:jump},
   science:{tune:frequency,scanTune:(engine,a,{player})=>tuneClassicScan(engine,a,player),scanCancel:(engine,a,{player})=>cancelClassicScan(engine,player),
     linkProbe:(engine,a,{player})=>engine.scenario.legacy?linkClassicProbe(engine,a.id,{ship:player}):failure('Radar links require original scan probes.')},engineering:{coolant,
+    coolantReserve:(engine,a,{player})=>engine.scenario.legacy?classicCoolantReserve(player,a.value):failure('Reserve control requires an original ship template.'),
     autoCoolant:(engine,a,{player})=>engine.scenario.legacy?classicAutomatic(player,a):failure('Automatic coolant requires an original ship template.'),
     autoRepair:(engine,a,{player})=>engine.scenario.legacy?classicAutomatic(player,a):failure('Automatic repair requires an original ship template.'),
     moveRepair:(engine,a,{player})=>engine.scenario.legacy?classicRepair(player,a):failure('Repair crew movement requires an original ship template.')},weapons:{frequency,subsystem,load}

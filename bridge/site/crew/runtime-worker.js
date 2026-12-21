@@ -95,6 +95,7 @@ async function start({info,scenario,initial,saved}) {
     room:info,library,scenario:saved?.selected??scenario,
     emit(snapshot,views) { dirty=true;send('emit',snapshot,views) },
     welcome:(...args)=>send('welcome',...args),
+    shipLog:(...args)=>send('shipLog',...args),
     error:(...args)=>send('error',...args),
     clip:packet=>send('clip',packet),
     silence:()=>send('silence'),

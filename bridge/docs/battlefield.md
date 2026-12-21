@@ -11,8 +11,9 @@ Battlefield is an open-ended stress scenario. The Human Navy and the Exuari figh
 1. Open the link above, or use **EmptyEpsilon missions → Battlefield** on the TV and select **Huge**. The link sets the opening seed to `19023`. The same setting is available under **Host rules → Mission seed**.
 2. Scan the QR code with a phone. The first phone to join gets admin controls. Choose **Helm** for the first flight. Start the mission. The public site requires a connected crew member.
 3. Tap **Launch Atlantis** on the admin phone. If a station offers a choice of ships, select the Atlantis. Head toward 180° and increase impulse. Watch the speed rise at Helm as the fleets close. Turn on shields at Weapons before entering the battle.
-4. For a view from behind the ship, choose **Settings → Flight camera → Third person · Chase**. The default view is through the forward window.
-5. For a live side wall, follow [display setup](screens.md). A paired display follows the primary player ship. Switching the main TV to a radar or conversation keeps the windows looking outside.
+4. The Atlantis carries a jump drive. For warp, choose the Maverick under **Mission GM controls → Add a player ship** and board it, or choose **Host rules → Player ship drives → Warp and jump** before starting.
+5. The TV starts on the forward bridge view. Choose **Admin → Main screen → Third person · Chase** on the phone to see the hull. You can also use **Captain → Main screen** or press **Escape** on the TV and open **Main screen**. Tapping or scrolling the picture leaves the view unchanged.
+6. For a live side wall, follow [display setup](screens.md). A paired display follows the primary player ship. Switching the main TV to a radar or conversation keeps the windows looking outside.
 
 The admin can open **Mission GM controls → Sector map** to select contacts, move the map, zoom, issue orders and add ships. Drag a box in **Group** mode or choose a faction and tap **Select fleet**. You can order all 1,066 CPU ships at once. **Locate** centers the current selection. Use the player ship controls to launch a replacement, assign crews or choose what the TV follows. For an opposing team, add a player ship of another faction and have the second crew select that ship. The GM map reveals hidden contacts, so ordinary station play uses the station’s radar instead.
 

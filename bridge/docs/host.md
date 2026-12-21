@@ -4,18 +4,40 @@
 
 1. Start the installed TV app or run `npm start` from the repository's `bridge` directory after `npm ci`. For development, open [the local TV display](http://localhost:8080/tv) on the host. Click once to enable browser sound if needed.
 2. Use the same trusted Wi-Fi or wired LAN on all devices. Scan the join code with a phone camera, or open [epsilon.local](http://epsilon.local:8080/) and enter the four letters. If local names fail, use the numeric URL in Settings. Only the host can open the TV page.
-3. Pick any of the six stations. The first person to join gets **Admin** and can pick a scenario, start, pause, resume and return to the lobby from the phone. Join order determines succession. A dropped connection reserves its place for 15 seconds. Use the station selector to change roles during play. A single person can work through the training mission this way.
+3. Pick any of the six stations. The first person to join gets **Admin** and can pick a scenario, start, pause, resume and return to the lobby from the phone. A sleeping phone or dropped connection reserves its seat and assigned ship for 15 minutes, and automatically reconnects when its tab returns. Reloading or reopening the room QR code in the same browser also reclaims an unambiguous offline seat. Admin passes to the next connected player after 30 seconds away, or immediately on an explicit departure. Use the station selector to change roles during play. A single person can work through the training mission this way.
 4. Begin with **Bridge Certification**. It runs locally with scripted guidance. **The Borrowed Dawn** is a 45-minute story. The clock runs while the crew deliberates. Pause the mission for breaks.
 
 For Linux installation, startup, network changes, HTTPS and troubleshooting see [the TV box guide](linux.md). The room code is for local play. Do not expose the server to the internet. Anyone with the code on this network can join. Start a fresh host session for a new code.
 
+## Flying the ship
+
+Tap the station name to see the current ship and its drive type in a Lua mission. The ship list and **Mission GM controls → Add a player ship** also show the installed drives. Helm hides controls for absent drives. An installed drive stays visible if it needs power, repairs or a clear route.
+
+| Helm readout | How to travel |
+| --- | --- |
+| **Jump drive** | Set a heading, let the ship turn, choose **Distance** and tap **Jump**. Watch the countdown. **Abort** cancels the jump and uses some charge. After jumping, the button shows the recharge percentage until the drive is ready. |
+| **Warp** | Tap a factor. The ship slows to zero impulse before charging. The large number is the actual factor and the arrow points to the requested one. Tap **Off** to return to your throttle setting. |
+| **Impulse only** | Use the throttle and steer with the course slider or by tapping the radar. |
+
+**All stop** clears automatic navigation, throttle and warp. Cancel a running jump using **Abort**. During automatic navigation the ship can hold warp while it turns, avoids an obstruction or arrives near its destination. Set the course or throttle manually to take over.
+
+In *Ghost from the Past*, the Atlantis has jump only. The Maverick carries warp. For a different loadout in a Lua mission, open **Host rules → Player ship drives** before launch. **Ship default** respects each template. An override applies to player templates, including later spawns, and can change the timing or difficulty of a mission. A subsequent scripted refit still applies.
+
 ## Screens and projectors
+
+The TV starts with a forward view from the bridge. During flight, use **Captain → Main screen**, open **Admin → Main screen** on the same ship, or press **Escape** on the TV and choose **Main screen**. Clicking, tapping or scrolling the picture leaves the camera alone.
+
+- Choose **First person** for the view from the bridge or **Third person** to see the ship from outside. Select **Front**, **Left**, **Right** or **Rear** in either camera. **Target** follows the contact selected at Weapons.
+- Choose **Tactical**, **Long range** or **Strategic** for a radar view if the mission allows it. Select a camera or a direction to return to space. Comms can temporarily cover the selected view with a call.
+- Each ship keeps its own selection. The TV follows the ship chosen by the host. **Settings → Flight camera** sets the default and applies it to the ship on TV. Enable **Reduce motion and flicker** for immediate camera changes.
+
+With the TV menus closed, use the arrow keys for direction, **F** to switch camera, **T** for target, **Tab** for tactical radar, **Q** for long range and **W** for the strategic map.
 
 Open **Settings → Screens & projectors** on the TV or **Admin → Screens & projectors** on the first crew device. The new display shows a pairing code when it opens the listed `/screen` address. Follow the [projection and alignment guide](screens.md) to choose a wall, set up a 1080p projector or try the isolated damage and repair tests.
 
 ## Settings and sound
 
-The window, graphics quality, volume, alarm, reduced motion, optional providers and lighting controller are in Settings. The initial view looks forward from the ship. Use the Captain's screen controls or have Comms put a hail on screen. The TV stays clear of crew controls while flying. The window surround is optional.
+The optional window surround, graphics quality, volume, alarm, reduced motion, providers and lighting controller are in Settings. The TV stays clear of crew controls while flying.
 
 - **Auto** caps the scene at 1920 pixels wide. **Low** cuts it to 960 and lowers the update rate. **High** can reach 3840. **FSR 2** reconstructs up to 1920 pixels wide from a smaller image, using depth, motion vectors and history on WebGPU. It falls back to WebGL if unavailable. This uses the unofficial [sp-fidelity port](https://crates.io/crates/sp-fidelity/0.3.5) of AMD FSR 2.3.3. Software GPU adapters can be slow.
 - The CRT affects radio and tactical transmissions. Power diverted from Sensors, low reserves and hull damage degrade the image and console lights. Hits can briefly knock the feed out of sync. **Reduce motion and flicker** suppresses shaking, flashing and moving interference. It also selects steady WLED scenes.
@@ -23,6 +45,8 @@ The window, graphics quality, volume, alarm, reduced motion, optional providers 
 - **3D characters** enables the lead performances. Choose GIFs to show the four-pose originals, which hold still during silence. The 3D actors continue breathing, blinking and responding to the situation after a line. Generated officers need WebGL to show their custom faces. Check [the character studio](http://localhost:8080/cast.html) before play.
 
 ## Answering a hail
+
+Comms shows the ship's faction reputation and elapsed mission clock, including during a call. An unattended incoming hail offers a shortcut to Comms on eligible stations. Switching stations leaves the decision to answer with the player. Open **Relay** during a call to manage alerts, place or move waypoints and launch or link probes. Science can switch back to the ship's own scanner without dropping the linked probe.
 
 Comms can answer with just audio or put a call on the main screen. Only an active on-screen call displays a character on either device. Switch the screen off to keep talking privately at Comms. End the call to stop audio and remove the image. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
 
@@ -36,6 +60,14 @@ You can switch screens during a recorded line or a Live response. The receiving 
 - At Comms, choose **Comms microphone → Host** or a named host input. This works with a phone connected over ordinary LAN HTTP. To use **This device**, open the phone page with [trusted HTTPS](linux.md#enable-phone-microphones-with-https), then select a local input. End a call or finish dictation before switching. Headphones can reduce echo.
 - Sharing permits Comms to use a host input for an active call or dictation. Recording the whole room is a separate choice. Enable **Record bridge conversation** on the TV to capture the selected host microphone during play. Let everyone in the room know before turning this on. The room track stays on the host. A microphone used for a call or dictation also goes to its selected voice provider.
 - **Active microphone audio is saved.** This includes both halves of a Live call, player dictation and any enabled room track. Guests can hear the recordings during a bridge replay. Leave capture off and use the text controls when the crew wants to avoid recording their voices.
+
+## Reading the ship’s log
+
+On any crew phone, tap the log icon beside **Orders**, or choose **Ship’s log** on the pause or mission results screen. Newest entries appear first. Scroll down and choose **Earlier entries** for older pages. While you read, a count of new entries appears at the top. Tap it or **Latest** to return to the newest entry.
+
+Search by message, speaker or channel, including entries on earlier pages. **Ship events** shows mission updates. **Comms** includes broadcasts and both sides of conversations. **AI & Live** narrows those to AI exchanges and available Live transcripts. Each ship has its own log. In a replay, crew phones show the main ship’s log up to the playback position.
+
+The mission clock stops while paused. **Orders** keeps the latest bulletin after it leaves the screen. The live log keeps up to 80 recent entries and a searchable backlog on the host, bounded to 512 pages of 64 entries or about 8 million characters per ship. Private GM chat, agent instructions and unspoken decisions stay out of the crew log. AI call transcripts depend on the provider supplying text.
 
 ## Saved sessions and returning characters
 

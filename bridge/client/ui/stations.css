@@ -67,12 +67,24 @@
   mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
 }
 .orders { grid-column: 1/-1; display: flex; gap: var(--gap) }
-.orders button:first-child { flex: 1; gap: 0; justify-content: flex-start; background: transparent; padding: 0; text-align: left }
-.orders b, .orders strong { display: flex; align-items: center; align-self: stretch; flex: none }
+.orders > button:first-child { flex: 1; gap: 0; justify-content: flex-start; background: transparent; padding: 0; text-align: left }
+.orders b, .orders strong { display: flex; align-items: center; align-self: stretch; flex: none; white-space: nowrap }
 .orders b { padding: 0 .9em 0 calc(var(--side) + .34em); border-radius: 0 0 0 var(--round); background: var(--alert) }
-.orders span { margin-inline: .86em; color: #e7e2d8; font: 500 var(--reading)/1.2 Barlow, sans-serif; text-transform: none; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.orders .guidance { margin-inline: .86em; color: #e7e2d8; font: 500 var(--reading)/1.2 Barlow, sans-serif; text-transform: none; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .orders strong { color: var(--ink); background: var(--tint); padding-inline: .8em .44em; gap: .15em }
 .orders strong .icon { width: .97em; stroke-width: 2.5 }
+.orders strong small { padding: .14em .32em; background: var(--ink); color: var(--paper); font: 700 .76em/1 var(--display) }
+.orders .hail-slot { display: flex; flex: none }
+.orders .hail-slot:empty { display: none }
+.orders .hail-shortcut { padding-inline: .75em; background: var(--gold); white-space: nowrap; line-height: 1.06 }
+.orders:has(.hail-shortcut):has(.station-action) { --word: clamp(16px, min(4.5vmin, 3vw), 24px) }
+.orders .station-action small { color: inherit; font: inherit }
+.orders:has(.hail-shortcut) .station-action { padding-inline: .4em }
+.hail-shortcut small { display: flex; align-items: center; justify-content: center; color: inherit; font: 700 .9em/1.1 var(--display) }
+.hail-shortcut small .icon { width: 1em; height: 1em; stroke-width: 3 }
+.bulletin { padding: .8em 1em; border-left: 5px solid var(--gold); background: var(--surface) }
+.bulletin h3 { margin: 0; font-size: 21px }
+.sheet-body .bulletin p { margin: .4em 0 0; white-space: pre-wrap; color: var(--paper) }
 
 /* The transmission monitor and its command bank share the same baseline. */
 .comms {
@@ -84,7 +96,21 @@
 .monitor .camera { flex: 1; min-height: 70px; border-radius: calc(var(--side) * 1.2) 0 0 0 }
 .monitor .camera :is(img,.actor) { object-fit: cover }
 .monitor .screen-label { left: 0; bottom: 0; padding: .34em .8em; font-size: var(--word); letter-spacing: .045em; border-radius: 0 var(--round) 0 0; padding-right: 1.3em }
-.monitor #signal { height: clamp(24px, 7.5vmin, 50px); width: 100%; margin: 0; display: block; flex: none }
+.relay-readouts {
+  display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--gap);
+  container-type: inline-size; min-height: clamp(24px, 7.5vmin, 50px);
+}
+.relay-readouts .stat { font-size: clamp(16px, 5.4cqw, 26px); white-space: nowrap }
+.incoming .stat, .relay-readouts .stat { line-height: 1.18 }
+.relay-readouts .stat b { color: var(--gold) }
+.relay-readouts time { color: var(--paper); min-width: 3.38em; text-align: right }
+.relay-readouts #signal { flex: 1; min-width: 0; height: clamp(24px, 7.5vmin, 50px) }
+.relay .relay-readouts { flex-direction: column; align-items: stretch }
+.relay .relay-readouts .stat { flex-wrap: wrap; font-size: var(--word) }
+.puzzle-controls .relay-readouts { grid-column: 1/-1; min-height: 0; position: sticky; top: 0; background: #030407 }
+.incoming .relay-readouts { margin-top: var(--gap) }
+.incoming .relay-readouts::before { content: ''; order: 1; flex: 1; border-top: 2px solid #393950 }
+.incoming .relay-readouts .stat:last-child { order: 2 }
 .radio-contact {
   --channel: var(--green);
   display: flex; flex: 1; flex-direction: column; justify-content: space-between;
@@ -155,6 +181,8 @@
 .exchange:has(button:nth-child(5)) .transcript { min-height: min(5lh + 1px, 50%) }
 .transcript b { color: var(--tint); font: 600 1.07em/1 var(--display); letter-spacing: .025em; text-transform: uppercase; margin-right: .3em }
 .transcript p + p { margin-top: .6em }
+.transcript span { white-space: pre-line }
+.transcript span + span { display: block; margin-top: .3em }
 .replies small { color: #393447; font-size: .76em; margin-left: .08em }
 .choices { display: grid; gap: var(--gap) }
 .choices button {
@@ -203,11 +231,31 @@
     grid-column: 1/-1; grid-row: 2; margin: 0; padding: 12px 0 0 var(--space); border-left: var(--side) solid var(--tint);
   }
   .console .spine::before { display: none }
-  .orders span { display: none }
+  .orders .guidance { display: none }
   .orders strong { flex: 1; justify-content: space-between; margin-left: var(--gap) }
   .choices button { text-transform: none; font: 600 var(--reading)/1.12 Barlow, sans-serif }
   .choices span { padding-inline: .68em }
   .choices b { font: 700 var(--word) var(--display) }
+}
+@media (max-aspect-ratio: 4/3), (max-width: 680px) {
+  .orders .hail-shortcut { padding-inline: .4em; font-size: clamp(16px, 3vw, 24px) }
+  .orders .hail-shortcut > .icon { display: none }
+  .orders:has(.hail-shortcut) .station-action small { display: block }
+  .orders strong:has(small) { flex-direction: column; justify-content: center; padding-inline: .4em; font-size: min(1em, 24px) }
+  .orders strong:has(small) .icon { display: none }
+}
+@media (max-width: 520px) {
+  .orders:has(.hail-shortcut) b { padding-right: .45em; font-size: 16px }
+  .orders:has(.hail-shortcut) strong { padding-inline: .4em }
+  .orders:has(.hail-shortcut) strong .icon { display: none }
+  .orders:has(.hail-shortcut):has(.station-action) > button:first-child { flex-direction: column; min-width: 94px }
+  .orders:has(.hail-shortcut):has(.station-action) b { flex: 1; justify-content: center; border-radius: 0 }
+  .orders:has(.hail-shortcut):has(.station-action) strong { flex-direction: row; margin: 0; border-radius: 0 0 0 var(--round); padding-left: var(--side); font-size: 16px }
+}
+@media (max-width: 345px) {
+  .orders:has(.hail-shortcut) > button:first-child { font-size: 15px }
+  .orders:has(.hail-shortcut) b { font-size: 14px }
+  .orders:has(.hail-shortcut) .station-action { padding: 0; font-size: 14px }
 }
 @media (max-aspect-ratio: 1/1), (max-width: 549px) {
   .comms { grid-template-columns: 100%; grid-template-rows: minmax(0, .96fr) minmax(0, 1.12fr); gap: 12px }
@@ -273,9 +321,6 @@
 @media (max-height: 425px) and (orientation: landscape) {
   .choices button { min-height: 40px }
 }
-.log { padding: 0; list-style: none; font-size: 16px }
-.log li { display: flex; gap: 10px; margin-top: 12px }
-.log time { color: var(--muted) }
 
 
 /* Crew6-style working surfaces: a central instrument between two control banks. */
@@ -450,7 +495,7 @@
   .segments button { font-size: 16px }
   .captain { grid-template-rows: minmax(0, 1fr) minmax(258px, 46%) }
   .captain .right { grid-column: 1/-1; display: grid; grid-template-columns: 42% 1fr; align-content: start; gap: var(--space) }
-  .captain .left { grid-area: 1 / 1 / 2 / 2; z-index: 1; justify-content: center }
+  .captain .left { grid-area: 1 / 1 / 2 / 2; z-index: 1; justify-content: safe center }
   .captain .scope { grid-area: 1 / 2 / 2 / 3 }
   .captain .right h3 { grid-column: 1/-1 }
   .captain .left .stat:nth-last-child(2) { margin-top: .2em }
@@ -553,6 +598,13 @@
 .waiting .roster { max-height: 62dvh; overflow-y: auto }
 .waiting .roster > div { padding-block: clamp(6px, 1.8vmin, 12px) }
 .dock .outcome { align-self: center; width: min(100%, 580px); justify-self: center; margin: 0 }
+.dock .outcome h2 { font-size: min(10.5vw, 2.4em); text-wrap: balance }
+@media (max-height: 500px) and (min-width: 550px) {
+  .dock .outcome { grid-template-columns: 1.2fr 1fr; gap: 10px; align-items: center }
+  .dock .outcome > :nth-last-child(n+3) { grid-column: 1/-1 }
+  .dock .outcome h2 { font-size: 30px }
+  .dock .outcome .btn { min-height: 46px; font-size: 20px }
+}
 #sheet .tile { min-height: 86px }
 #sheet .tile div { font-size: 20px }
 #sheet .tile small { font-size: 14px }
@@ -666,25 +718,26 @@
 }
 @media (orientation: landscape) and (max-width: 619px) {
   .captain.command { grid-template-rows: minmax(0,1fr); grid-template-columns: 1.23fr 1fr 1fr }
-  .captain.command .right { grid-column: auto; display: flex }
+  .captain.command .right { grid-column: auto; display: flex; gap: 5px }
   .captain.command .left { justify-content: safe center }
   .captain.command .left h3 { display: none }
   .captain.command .segments button { min-height: 36px; font-size: clamp(13px,2.4vw,15px) }
   .captain.command .right h3 { font-size: 16px }
   .captain.command .right .stat { font-size: 14px }
+  .captain.command .right p { font-size: 14px }
 }
 @media (orientation: portrait) {
   .captain.command {
     grid-template-columns: minmax(0,1.05fr) minmax(0,1fr);
-    grid-template-rows: minmax(0,1fr) minmax(237px,46%);
+    grid-template-rows: minmax(0,1fr) minmax(270px,52%);
   }
   .captain.command .scope { grid-area: 1 / 1 / 2 / 3 }
   .captain.command .zoom { display: flex }
   .captain.command .left { grid-area: 2 / 1 / 3 / 2; justify-content: flex-start }
   .captain.command .right { grid-area: 2 / 2 / 3 / 3; display: flex }
   .captain.command .segments button { font-size: clamp(13px,3.5vw,22px); min-height: clamp(35px,5.3vh,58px) }
-  .captain.command .segments:nth-of-type(3) { display: grid; grid-template-columns: 1fr 1fr }
-  .captain.command .segments:nth-of-type(3) button:last-child { grid-column: 1/-1 }
+  .captain.command .display-radar { display: grid; grid-template-columns: 1fr 1fr }
+  .captain.command .display-radar button:last-child:nth-child(odd) { grid-column: 1/-1 }
   .captain.command .left > h3:nth-of-type(2) { margin-top: .2em }
   .captain.command .right .stat { font-size: clamp(14px,4.1vw,20px) }
 }
@@ -693,13 +746,16 @@
   .captain.command .left { gap: 3px }
 }
 @media (orientation: portrait) and (min-width: 530px) {
-  .captain.command .segments:nth-of-type(3) { grid-template-columns: repeat(3,minmax(0,1fr)) }
-  .captain.command .segments:nth-of-type(3) button:last-child { grid-column: auto }
+  .captain.command .display-radar { display: flex }
   .captain.command .segments button { font-size: clamp(16px,2.5vw,22px) }
 }
 @media (orientation: landscape) and (min-width: 550px) and (max-width: 619px) {
   .console:has(.command,[class*="classic-"]) > header { display: flex }
-  .console:has(.command,[class*="classic-"]) .role-select { font-size: 20px }
+  .console:has(.command,[class*="classic-"]) .role-select {
+    font-size: 20px;
+    gap: .24em;
+    padding-inline: 13px 7px;
+  }
   .console:has(.command,[class*="classic-"]) .admin-btn .icon { display: none }
   .console:has(.command,[class*="classic-"]) .vitals { border: 0; padding: 0; margin-inline: 4px; gap: 6px }
   .console:has(.command,[class*="classic-"]) .vitals .meter { font-size: 14px }

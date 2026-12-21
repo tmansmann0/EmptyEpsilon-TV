@@ -1,7 +1,8 @@
 import {roles} from '../../client/ui/shared.js'
 import {joinLink, supported} from './link.js'
 import {codeOf, expand, isCode, validNonce} from './protocol.js'
-import {incompatible, info, memory, withQR} from './room-info.js'
+import {incompatible, info, withQR} from './room-info.js'
+import {seatMemory} from '../../client/seat-memory.js'
 
 const lost = 'Couldn’t reach the TV. Check the code and make sure both devices are online.'
 const expired = 'The TV closed this room. Enter a new room code to join another crew.'
@@ -9,9 +10,10 @@ const key = code => 'epsilon-tv:web-seat:1:'+code
 
 // The phone never controls its own permissions. The TV acknowledges each
 // join privately before the first public state is delivered.
-export async function start(api) {
+export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   let screens, speaking, lastMouth = -Infinity
   let seat, token, link, current, timer, pending, connected = false, joining = false
+  let reservation, name = '', fallback = false, busyUntil = 0, suspended = false
   let room = info(api.code), pairing = supported() ? 'idle' : 'unsupported'
   let problem = supported() ? '' : incompatible, occupancy = [], tries = 0, epoch = 0
   const shield = document.createElement('dialog')
@@ -24,13 +26,13 @@ export async function start(api) {
     const state = current?.state
     const me = state?.crew.find(c => c.id === seat)
     if (me && pairing !== 'open') {
-      shield.querySelector('p').textContent = problem || 'Keep the TV on this page. Your station is reserved for 30 seconds.'
+      shield.querySelector('p').textContent = problem || 'Keep the TV on this page. Your station is reserved for 15 minutes.'
       if (!shield.open) shield.showModal()
       return
     }
     if (shield.open) shield.close()
     const base = me ? state : {status:'lobby',game:null,settings:{volume:75},crew:occupancy,scenarios:[]}
-    api.publish({...base,room,pairing,problem,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
+    api.publish({...base,room,pairing,problem,joinName:name,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
   }
   function disconnect() {
     ++epoch
@@ -48,6 +50,8 @@ export async function start(api) {
     api.code = ''
     room = info('')
     seat = token = current = pending = null
+    reservation = null
+    name = ''
     occupancy = []
     pairing = supported() ? 'idle' : 'unsupported'
     problem = supported() ? message : incompatible
@@ -56,13 +60,16 @@ export async function start(api) {
     document.querySelector('#sheet [data-act=close]')?.click()
   }
   function retry() {
-    if (!isCode(api.code) || !supported()) return
+    if (document.hidden || !isCode(api.code) || !supported()) return
+    suspended = false
     tries = 0
+    busyUntil = Date.now()+(fallback?3000:25000)
     void connect()
   }
   function failed(reason) {
     disconnect()
-    if (++tries <= (token ? 7 : 1) && reason !== 'protocol') {
+    if (document.hidden) { suspended = true; pairing = 'retrying'; show(); return }
+    if (++tries <= (token ? 60 : 1) && reason !== 'protocol') {
       pairing = 'retrying'
       problem = token ? 'Looking for your bridge. Keep the TV tab open.' : 'Looking for the TV…'
       timer = setTimeout(connect,Math.min(5000,700 * 2 ** (tries - 1)))
@@ -81,7 +88,7 @@ export async function start(api) {
   }
   function claim() {
     if (joining || !connected || !link) return
-    const action = token ? {type:'restore',token} : pending
+    const action = token ? {type:'restore',token,offlineOnly:true} : pending
     if (action) {
       joining = true
       transmit(action)
@@ -90,17 +97,33 @@ export async function start(api) {
   function receive(packet) {
     if (packet.kind === 'welcome') {
       if (packet.id !== null && (!validNonce(packet.id) || !validNonce(packet.token))) return failed('protocol')
+      if (!packet.id && packet.reason === 'occupied' && Date.now()<busyUntil) {
+        return failed('busy')
+      }
+      const submitted = pending?.name
       pending = null
       joining = false
       current = null
       seat = packet.id
-      token = seat && packet.token
-      memory.save(key(api.code),token)
+      if (seat) {
+        token = packet.token
+        name = submitted || name
+        fallback = false
+        reservation?.remember(token,name)
+      } else {
+        const keepName = packet.reason === 'expired' || packet.reason === 'occupied' && !fallback
+        name = keepName ? name : ''
+        reservation?.forget(token,{name,sharedToken:!['occupied','moved'].includes(packet.reason)})
+        token = null
+        fallback = false
+      }
       if (!seat) {
         api.silence()
         pairing = 'open'
         show()
       }
+    } else if (packet.kind==='shipLog' && seat && packet.page?.type==='shipLog') {
+      api.shipLog?.(packet.page)
     } else if (packet.kind==='screenAdmin' && seat) {
       screens=packet.screens
       if(current)show()
@@ -114,7 +137,7 @@ export async function start(api) {
       if (current) api.error(message)
       else { problem = message; pairing = 'open'; show() }
     } else if (packet.kind === 'closed') {
-      memory.save(key(api.code),null)
+      reservation?.forget(token)
       change(expired)
     } else if (seat && (packet.kind === 'frame' || packet.kind === 'delta' || packet.kind === 'packed')) {
       const next = expand(current,packet)
@@ -128,6 +151,8 @@ export async function start(api) {
       if (state.crew.find(c => c.id === seat)?.role !== 'comms' &&
           current?.state.crew.find(c => c.id === seat)?.role === 'comms') api.silence()
       current = next
+      name = state.crew.find(c => c.id === seat).name
+      reservation?.remember(token,name)
       pairing = 'open'
       problem = ''
       tries = 0
@@ -146,13 +171,14 @@ export async function start(api) {
     }
   }
   async function connect() {
+    if (document.hidden) return
     disconnect()
     const attempt = epoch
     pairing = token || tries ? 'retrying' : 'opening'
     problem = token ? 'Reclaiming your bridge station…' : ''
     show()
     try {
-      const next = await joinLink(api.code,{
+      const next = await openLink(api.code,{
         connected(path) {
           if (attempt !== epoch) return
           connected = true
@@ -176,9 +202,12 @@ export async function start(api) {
     api.code = code
     room = info(code)
     history.replaceState(null,'',location.pathname+'#'+code)
-    token = memory.load(key(code))
-    if (!validNonce(token)) token = null
-    withQR(room).then(invite => {
+    reservation = seatMemory(key(code))
+    const saved = reservation.load()
+    token = !pending && saved.token || null
+    name = pending?.name || saved.name
+    fallback = !!token && saved.fallback
+    renderQR(room).then(invite => {
       if (api.code !== code) return
       room = invite
       show()
@@ -197,16 +226,34 @@ export async function start(api) {
       return claim()
     }
     if (!connected || !seat || pairing !== 'open') return api.error('Wait for your TV to reconnect.')
+    if (action.type === 'leave') {
+      reservation?.forget(token)
+      seat = token = current = null
+      name = ''
+      transmit(action)
+      return show()
+    }
     transmit(action)
   }
-  addEventListener('pagehide',disconnect,{once:true})
+  function suspend() {
+    suspended = true
+    disconnect()
+    if (token || pending) pairing = 'retrying'
+  }
+  function wake() {
+    if (!document.hidden && (suspended || !link || Date.now()-link.lastReceived > 18000)) retry()
+  }
+  addEventListener('pagehide',suspend)
+  addEventListener('pageshow',wake)
+  addEventListener('focus',wake)
+  document.addEventListener('visibilitychange',() => document.hidden ? suspend() : wake())
   addEventListener('hashchange',() => {
     const code = codeOf(location.hash.slice(1))
     if (code === api.code) return
     change()
     if (isCode(code)) pair(code)
   })
-  addEventListener('online',() => { if (!connected) retry() })
+  addEventListener('online',wake)
   if (api.code && supported()) pair(api.code)
   else show()
   function envelope(level,shape) {

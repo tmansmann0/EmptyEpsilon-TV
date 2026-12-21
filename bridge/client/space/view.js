@@ -1,5 +1,5 @@
 import { driveEffects } from './drive-effects.js'
-import { radarView } from '../main-screen.js'
+import { flightCameraMode, radarView } from '../main-screen.js'
 import * as T from 'three'
 import { createModel } from './models.js'
 import { exterior } from './exterior.js'
@@ -161,7 +161,7 @@ export async function createView(canvas) {
     const fov=game?(game.classic?60:settings.frame?61:57):37
     if (camera.fov!==fov) { camera.fov=fov; camera.updateProjectionMatrix() }
     if (!game) lobby()
-    const chase=settings.camera==='chase'
+    const chase=flightCameraMode(game,settings)==='chase'
     const low=settings.quality==='low'||(settings.quality==='auto' && budget.width()<=960)
     sector.draw(game,dt,time,now,settings.frame?-.05:game?.classic?0:.008,undefined,reduce,
       {chase,still,low,hud:settings.flightHud})
@@ -195,7 +195,7 @@ export async function createView(canvas) {
       settle=ms+500
     }
     if (switchShip || state?.status!==snapshot.status || state?.game?.view!==snapshot.game?.view ||
-        state?.settings.camera!==snapshot.settings.camera || state?.settings.frame!==snapshot.settings.frame ||
+        state?.game?.camera!==snapshot.game?.camera || state?.settings.camera!==snapshot.settings.camera || state?.settings.frame!==snapshot.settings.frame ||
         state?.settings.reduced!==snapshot.settings.reduced || state?.settings.flightHud!==snapshot.settings.flightHud ||
         state?.replay?.revision!==snapshot.replay?.revision || !!state?.game?.hail?.onScreen!==!!snapshot.game?.hail?.onScreen) {
       wake=true

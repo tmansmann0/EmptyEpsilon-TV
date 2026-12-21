@@ -80,6 +80,7 @@ export function sectorSky(scene,camera,decode=decodedImage) {
     return obj
   }
   return game=>{
+    scene.userData.skyPending=false
     const gpu=camera.coordinateSystem===T.WebGPUCoordinateSystem
     if (backdrop) backdrop.visible=false
     if (!game?.classic || (loaded.size && loaded.values().next().value.colorSpace!==(gpu?T.SRGBColorSpace:T.NoColorSpace))) {
@@ -114,7 +115,10 @@ export function sectorSky(scene,camera,decode=decodedImage) {
     uniforms.globalSky.value=previous||next
     uniforms.localSky.value=overlay.version?overlay:uniforms.globalSky.value
     uniforms.mixAmount.value=base!==local && overlay.version>0 ? fade : 0
-    sky.visible=true
+    // Do not cover a receiver with an uninitialized black cubemap. The
+    // normal star field can stay up until all six skybox faces are decoded.
+    scene.userData.skyPending=!previous
+    sky.visible=!!previous
     return null
   }
 }

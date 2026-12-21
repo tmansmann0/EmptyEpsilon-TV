@@ -147,6 +147,16 @@ body:has(#sheet[open]) { overflow: hidden }
 }
 .select-label select { max-width: 60%; text-transform: capitalize }
 .settings .slider { margin-top: 16px }
+.display-ship { display: flex; align-items: center; gap: 9px; color: var(--blue); overflow-wrap: anywhere }
+.display-controls { --word: 20px; --key: 56px; --tint: var(--blue); --gap: 4px }
+.display-controls h3 { margin: 22px 0 7px }
+.display-controls .segments { gap: 4px }
+.display-controls .segments button { padding: 5px; line-height: 1.1 }
+.display-controls .segments button:first-child { border-radius: 10px 0 0 10px }
+.display-controls .segments button:last-child { border-radius: 0 10px 10px 0 }
+.display-controls .segments button:only-child { border-radius: 10px }
+.display-controls .display-camera { --tint: var(--gold) }
+.display-controls .display-radar { --tint: var(--lavender) }
 .render-stats {
   margin-bottom: 16px; padding: 12px 14px; border-left: 4px solid var(--blue);
   background: #141f31; color: var(--paper); font-variant-numeric: tabular-nums;

@@ -64,14 +64,19 @@ export async function start(api) {
         else if (client.ready && !client.projector) availability(client)
       }
     },
-    welcome(peer,{id,token}) {
+    welcome(peer,{id,token,reason}) {
       const client = links?.clients.get(peer)
       if (!client) return
       client.seat = id
       client.revision = 0
       client.base = client.stream = null
-      client.send({kind:'welcome',id,token})
+      client.send({kind:'welcome',id,token,reason})
       screens.admin(client)
+    },
+    shipLog(peer,seatId,page) {
+      if (peer==='tv') return api.shipLog?.(page)
+      const client=links?.clients.get(peer)
+      if (client?.seat && client.seat===seatId) client.send({kind:'shipLog',page})
     },
     error(peer,message) {
       if (peer === 'tv') api.error(message)

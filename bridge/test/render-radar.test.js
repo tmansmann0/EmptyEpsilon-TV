@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chartRange,keyView,pointerView,radarView,sectorAt} from '../client/main-screen.js'
+import {chartRange,keyView,radarView,sectorAt} from '../client/main-screen.js'
 import {chartData,contactColor} from '../client/ui/radar-chart.js'
 import {traceDiameter,radarTerrain,radarShadow,sensorTerrain} from '../client/ui/radar-terrain.js'
 import {radar} from '../client/ui/scope.js'
@@ -47,15 +47,10 @@ const game={classic:true,time:5,player,objects:[
   ship('close',151),ship('far',180),ship('scope',264)
 ],waypoints:[{id:'nav',x:-25,y:11}],projectiles:[ship('shot',28),ship('hidden',200)]}
 
-test('native keyboard, mouse and touch view cycles keep all three radars distinct',()=>{
+test('native keyboard shortcuts keep all three radars distinct',()=>{
   assert.deepEqual(['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','T','Tab','q','W'].map(keyView),
     ['front','right','rear','left','target','tactical','longRange','strategic'])
   assert.equal(keyView('Escape'),null)
-  assert.equal(pointerView('front',0),'left')
-  assert.equal(pointerView('left',2),'front')
-  assert.equal(pointerView('target',0),'front')
-  assert.equal(pointerView('longRange',1),'strategic')
-  assert.equal(pointerView('strategic',1),'tactical')
   assert.equal(radarView('target'),false)
 })
 

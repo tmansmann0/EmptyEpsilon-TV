@@ -101,6 +101,27 @@ test('Live WS starts exactly once with SDK session protocol, configured voice an
   assert.equal(session.ends.length,1)
 })
 
+test('live log records both sides once through an immediate hangup and ignores late audio transcripts',async t=>{
+  const s=mockLive()
+  t.after(()=>s.hail.close())
+  await started(s)
+  const say=(who,delta)=>s.callbacks.message({type:'session.'+who+'_transcript.delta',delta})
+  say('input','Please ')
+  say('input','stand down.')
+  say('output','Confirmed.')
+  assert.equal(s.engine.state.log.length,0)
+  s.engine.closeHail()
+  s.engine.setHail('beta',{lines:[]})
+  say('output','Unheard after disconnect.')
+  const page=s.engine.readShipLog({requestId:1,category:'ai'})
+  assert.deepEqual(page.entries.map(row=>[row.source,row.direction,row.speaker,row.text]),[
+    ['live','out','USS Epsilon','Please stand down.'],['live','in','Captain Alpha','Confirmed.']
+  ])
+  assert.ok(page.entries.every(row=>row.channel==='Captain Alpha'))
+  assert.equal(s.engine.state.hail.lines.length,0)
+  assert.equal(s.engine.beforeHailEnd,undefined)
+})
+
 test('Live on an open channel receives each new scene, authored cue and written exchange once',async t=>{
   const s=mockLive()
   t.after(()=>s.hail.close())

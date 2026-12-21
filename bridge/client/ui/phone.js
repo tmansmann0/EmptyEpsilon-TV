@@ -1,7 +1,7 @@
-import {playerShips} from './mission-library.js'
-import {missionControls} from '../classic-roles.js'
+import {playerShips, stationActions} from './mission-library.js'
+import {classicRoleAllowed} from '../classic-roles.js'
 import {brand, icon} from './icons.js'
-import {control, esc, launchMenu, meter, mission, outcome, roster, stationPicker, stations} from './shared.js'
+import {activeBulletin, control, esc, launchMenu, meter, mission, outcome, roster, stationPicker, stations} from './shared.js'
 import {station} from './stations.js'
 import {selfDestruct} from './classic-flight.js'
 
@@ -10,7 +10,7 @@ function join(s, ui, api) {
     <section class="identify">
       <h1>Join the crew</h1>
       <div class="form-row">
-        <label>Call sign<input id="name" required name="name" placeholder="Your name" maxlength="20" autocapitalize="words" enterkeyhint="next"></label>
+        <label>Call sign<input id="name" required name="name" value="${esc(s.joinName||'')}" placeholder="Your name" maxlength="20" autocapitalize="words" enterkeyhint="next"></label>
         <label class="code-field">Room code<input id="code" name="code" required placeholder="ABCD" value="${esc(api.code)}" maxlength="4" minlength="4" autocapitalize="characters" spellcheck="false"></label>
       </div>
     </section>
@@ -57,18 +57,34 @@ function header(s, ui, playing) {
   </header>`
 }
 
-function orders(s) {
+function unattendedHail({game,me,crew,replay}) {
+  if (!game.hail?.ringing || replay || game.classicWaiting || game.classicScriptPaused || me.role==='comms') return ''
+  const ship=game.classicPlayerShips?.find(ship=>ship.id===me.shipId)
+  if (ship?.allowedRoles?.includes('comms')===false || !classicRoleAllowed(game.player,'comms')) return ''
+  if (crew.some(c=>c.role==='comms' && c.connected!==false && (!me.shipId || c.shipId===me.shipId))) return ''
+  const from=game.hail.name ? ' from '+esc(game.hail.name) : ''
+  return `<button class="hail-shortcut" data-act="station" data-value="comms"
+    aria-label="Incoming hail${from}. Switch to Comms">${icon('comms')}<span>Incoming hail<small>Comms ${icon('right')}</small></span></button>`
+}
+
+function orders(s, ui) {
   const g = s.game
-  const custom=missionControls(g,s.me.role)
+  const custom=stationActions(s)
   const action=custom.find(c=>c.type==='message')??custom.find(c=>c.type==='button')??custom[0]
+  const hail=unattendedHail(s)
+  const caption=action?.type==='message'?'Message':hail?'Actions':esc(action?.label)
+  const message=g.classicMessage
+  const unread=message?.text && (message.at!==ui.readBulletin?.at || message.text!==ui.readBulletin?.text)
+  const preview=unread && activeBulletin(g)?.text
   return `<footer class="orders">
     <button data-act="open" data-value="orders">
       <b>${esc(g.alert)} alert</b>
-      <span>${esc(g.classicScriptPaused ? 'Mission paused' : g.classicMessage?.text || g.guidance?.[s.me.role] || g.objective)}</span>
-      <strong>Orders ${icon('right')}</strong>
+      <span class="guidance">${esc(g.classicScriptPaused ? 'Mission paused' : preview || g.guidance?.[s.me.role] || g.objective)}</span>
+      <strong aria-live="polite">${unread?'<small aria-label="New mission bulletin">New</small>':''}Orders ${icon('right')}</strong>
     </button>
+    <div role="status" class="hail-slot">${hail}</div>
     ${action?`<button class="station-action" data-act="open" data-value="originalActions">
-       ${action.type==='message'?'Message':esc(action.label)}${custom.length>1?` (+${custom.length-1})`:''}</button>`:''}
+       ${caption}${custom.length>1?` <small>(+${custom.length-1})</small>`:''}</button>`:''}
     ${control('open', 'log', 'Ship’s log', 'log')}
   </footer>`
 }
@@ -81,7 +97,7 @@ export function phone(s, ui, api) {
     ${header(s, ui, playing)}
     <div class="spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     ${!me ? join(s, ui, api) : s.status === 'lobby' ? waiting(s) : playing && s.game.classicWaiting ? playerShips(s) : playing ? station(s, ui, api) : outcome(s)}
-    ${playing ? orders(s) : '<div class="dock-rail"><i></i><i></i><i></i></div>'}
+    ${playing ? orders(s, ui) : '<div class="dock-rail"><i></i><i></i><i></i></div>'}
     ${playing && s.game.classic ? selfDestruct(s.game, ui, role) : ''}
   </div>`
 }

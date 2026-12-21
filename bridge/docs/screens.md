@@ -17,7 +17,7 @@ Use one TV for the forward viewscreen and a second output for a wall of windows.
 1. Extend the Linux desktop to the projector. For an automatic fullscreen window, set up [multiple local displays](linux.md#multiple-local-displays). A separate computer on the bridge LAN can also drive a projector.
 2. On the main TV open **Settings → Screens & projectors**. On the first crew member’s device use **Admin → Screens & projectors**. Open the address shown there on the projector computer, usually [epsilon.local:8080/screen](http://epsilon.local:8080/screen). For a projector connected directly to the TV box, you can use **Open in a new tab here** on the host and move the new window to the projector.
 3. Select the four letters shown by the projector, name the output, choose a starting layout and select **Pair screen**. Use **F** or click the projected scene for fullscreen.
-4. Select **Grid**. Align the projector physically, then use **Device** to fine-tune rotation and keystone. Switch the grid off. Drag a port or the whole arrangement in the preview. **Undo** reverses the last edit.
+4. Select **Grid**. Align the projector physically, then use **Device** to fine-tune rotation and keystone. Switch the grid off. In **Layout**, drag a port or the whole arrangement in the preview. **Undo** reverses the last edit.
 5. Try **Alert** and **Damage**. These tests affect only the selected receiver and run even when the mission is paused. Selecting a running test again stops it. **Blackout** blanks normal playback while leaving alignment tests available.
 
 Up to 16 registered outputs can be saved. The host keeps names and settings in `screens.json` beside the recordings. The browser keeps the pairing credential. Bookmark the full URL, including `?slot=...` if present, and use the same profile, hostname and port next time. For two windows in one browser profile give each a unique slot, such as `/screen?slot=right` and `/screen?slot=rear`. **Remove screen** forgets the pairing. A dropped connection blanks a paired display until it reconnects.
@@ -34,7 +34,15 @@ Up to 16 registered outputs can be saved. The host keeps names and settings in `
 | TV that should show a complete interior | **Observation deck**, **Panoramic window**, **Aft gallery** or **Cabin window** |
 | Physical frames or an unobstructed exterior | **Glass only** or **Open viewport** |
 
-Side windows are numbered from bow to stern. Aft 1 is on the ship’s port side. Facing the back of the ship puts that window on your right. Individual displays crop a shared perspective view, so matching screens and fields of view show continuous scenery. **View** controls facing, left/right angle, pitch and horizontal field of view.
+Side windows are numbered from bow to stern. Aft 1 is on the ship’s port side. Facing the back of the ship puts that window on your right. Individual displays crop a shared perspective view. Use matching mount positions and fields of view for a continuous bank of separate screens.
+
+## Place the camera
+
+Open **Camera** on the paired screen's editor. The ship diagram points right. The amber marker is the camera and the green cone shows its view. Tap a mount or use **Camera mount** to choose the bow, bridge, a side or the stern. Drag for a custom position. The mount sets the facing initially. Change **Facing**, turn, pitch and field of view to aim the lens independently. For a single window, **View segment** can show just its share of the wider view.
+
+Under **Position on hull**, zero is the centre. A setting of 100% reaches the edge of the current ship. **Below / above** changes the height. The camera follows the hull as it turns, including in Lua missions. **Reset camera** restores the preset's view without moving the windows on the wall.
+
+Before launch the paired windows show empty space. Starting a mission ends any calibration test and fades in the live sector behind the glass. **Reduce motion and flicker** makes the switch immediate. For a standalone timing check, use [Projector check](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/). Turn on **Clock** to compare delays or **Test damage** to run a 21-second loop of impacts and repairs.
 
 The [orthographic camera](https://threejs.org/docs/pages/OrthographicCamera.html) keeps the 3D hardware aligned with the wall. The [perspective camera](https://threejs.org/docs/pages/PerspectiveCamera.html) renders the world outside. For the horizontal field of view, start with `2 × atan(image width / (2 × viewing distance))` measured from the center seat. For example, a 3 m image at 2 m gives about 74°. Measure the full image, including the black gaps. This approximation favors the center seat and does not track individual heads.
 

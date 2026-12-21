@@ -1,11 +1,12 @@
 import { classicAllowedRoles, classicRoleAllowed } from '../../client/classic-roles.js';
+import { appendShipLog } from './ship-log.js';
 export { classicAllowedRoles, classicRoleAllowed, classicNativePositionAllowed } from '../../client/classic-roles.js';
 
 // A single native world can contain several independent player ships. The
 // first physical player slot remains stable; every occupied ship has its own
 // station state and the host associates authenticated seats with physical IDs.
 const ROLES = new Set(['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']);
-const SHIP_ONLY_FIELDS = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'alertSince', 'view', 'hack', 'damageZones', 'panelBanks', 'classicMessage', 'coolantBudget', 'log', 'choices', 'knownStations'];
+const SHIP_ONLY_FIELDS = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'alertSince', 'view', 'camera', 'hack', 'damageZones', 'panelBanks', 'classicMessage', 'coolantBudget', 'log', 'choices', 'knownStations'];
 
 export const classicMultiCrew = engine => Boolean(engine.state.classic && engine.state.classicMulticrew);
 export const isClassicPlayer = object => object?.classicType === 'PlayerSpaceship';
@@ -24,7 +25,7 @@ export function classicPlayerShips(engine, { destroyed = false } = {}) {
 function newBridge(engine, ship, primary = false) {
   const state = engine.state;
   const bridge = {
-    target: null, scan: null, hail: null, waypoints: [], probes: [], alert: 'green', view: 'front', hack: null,
+    target: null, scan: null, hail: null, waypoints: [], probes: [], alert: 'green', view: 'front', camera: null, hack: null,
     log: [], damageZones: {}, choices: [], knownStations: [], coolantBudget: ship.classicProperties?.maxCoolant ?? 10,
   };
   if (primary) for (const key of SHIP_ONLY_FIELDS) if (Object.hasOwn(state, key)) bridge[key] = structuredClone(state[key]);
@@ -81,8 +82,7 @@ export function classicLog(engine, ship, message) {
   if (!classicMultiCrew(engine) || !ship) return engine.log(message);
   if (typeof message !== 'string' || !message.trim()) return;
   const bridge = classicBridge(engine, ship);
-  bridge.log.push({ time: engine.state.time, text: message.trim() });
-  if (bridge.log.length > 80) bridge.log.shift();
+  appendShipLog(engine,bridge,ship.id,message);
   engine.record('log', { shipId: ship.id, text: message.trim() });
 }
 

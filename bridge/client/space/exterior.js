@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cameraPoint } from '../screen-eye.js'
 import { createModel } from './models.js'
 import { classicModel } from '../classic-model.js'
 import { sky } from './sky.js'
@@ -34,8 +35,10 @@ function engines(mesh,speed) {
 function playerShip(o,glow) {
   const mesh=vessel(o,'epsilon')
   let length=o.radius>0?2*o.radius:sizes.epsilon
+  let ready=!mesh.userData.ready
   // A ship's collision radius need not include the wing tips or nacelles.
   mesh.userData.ready?.then(model=>{
+    ready=true
     if (!model) return
     const {radius,center}=model.geometry.boundingSphere
     length=Math.max(length,1.9*mesh.scale.x*(radius+center.length()))
@@ -53,7 +56,7 @@ function playerShip(o,glow) {
     }
     mesh.userData.dispose=()=>material.dispose()
   }
-  return {mesh,get length(){ return length },key:o.classicModel,update(speed){
+  return {mesh,get ready(){return ready},get length(){ return length },key:o.classicModel,update(speed){
     engines(mesh,speed)
     const thrust=clamp(Math.abs(speed)*.4,0,1.45)
     for (const {lens,r} of lenses) {
@@ -82,7 +85,7 @@ export function exterior(scene,camera,{porthole=false}={}) {
   const field=scenery(scene,camera)
   const ships=fleet(scene,camera)
   const contacts=new Map()
-  const player={},pose={}
+  const player={},pose={},eyePosition={}
   const location=new T.Vector3()
   let pilot,own,hud,stamp=0
   function spawn(o) {
@@ -144,7 +147,7 @@ export function exterior(scene,camera,{porthole=false}={}) {
       own=null
     }
   }
-  function flight(game,dt,elapsed,pitch,yaw,reduced,{chase,still,low},time,fleetTime) {
+  function flight(game,dt,elapsed,pitch,yaw,reduced,{chase,still,low,eye},time,fleetTime) {
     sample(pilot,time,player)
     const jitter=game.events.findLast(e=>e.to?.id===(game.player.id??'player') && (e.type==='impact'||e.type==='collision'))
     const force=jitter?.type==='collision'?clamp(jitter.speed*.17,.08,.48):1
@@ -155,8 +158,10 @@ export function exterior(scene,camera,{porthole=false}={}) {
       own.mesh.userData.ready?.then(()=>scene.userData.wake?.())
       scene.add(own.mesh)
     }
+    const travel=rig.perspective(chase && own?.ready,dt,reduced||still)
     if (own) {
-      own.mesh.visible=chase && live
+      // The hull is below the bottom edge when the eye passes this point.
+      own.mesh.visible=travel>=.28 && live
       if (own.mesh.visible) own.update(player.speed)
     }
     if (yaw===undefined) {
@@ -165,9 +170,9 @@ export function exterior(scene,camera,{porthole=false}={}) {
     }
     // Keep the camera boom in place for the blast, but never keep drawing
     // a destroyed ship or manufacture a hull in an empty initial sector.
-    const follow=chase && own
+    const follow=travel>0 && own
     rig.update(player,follow?own.mesh:null,own?.length,pitch,yaw,shake,elapsed,dt,reduced||still,
-      game.classic?game.player.radius:0,game.view==='target')
+      game.classic?game.player.radius:0,travel,eye && cameraPoint(game.player,eye,player,eyePosition))
     field.draw(elapsed,follow && live?rig.obstructs:null,low)
     const horizontal=-Math.sin(camera.rotation.y),vertical=-Math.cos(camera.rotation.y)
     for (const c of contacts.values()) {

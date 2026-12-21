@@ -70,7 +70,7 @@ export function acceptClassicChat(engine,player,channel) {
     link.paired.dialing=false
     engine.log('Opened comms with '+player.name+'.',link.peer)
   }
-  channel.ringing=false
+  engine.answerHail(player)
   engine.log('Opened comms with '+channel.name+'.',player)
   return success()
 }
@@ -93,11 +93,9 @@ export function sendClassicChat(engine,{text},{player,bridge}) {
   if(channel.classicChat==='player') {
     const link=partner(engine,player,channel)
     if(!link||link.paired.ringing||link.paired.dialing)return failure('The other ship is unavailable.')
-    if(!engine.addLine(player.id,player.name,text,link.peer))return failure('Unable to transmit.')
-    engine.log(player.name+': '+text.trim(),link.peer)
+    if(!engine.addLine(player.id,player.name,text,link.peer,'comms','in'))return failure('Unable to transmit.')
   }
-  engine.addLine(channel.id,player.name,text,player)
-  engine.log(player.name+': '+text.trim(),player)
+  engine.addLine(channel.id,player.name,text,player,'comms','out')
   return success()
 }
 
@@ -124,7 +122,6 @@ export function classicGMChannel(engine,action) {
   if (action.operation!=='send'||!string(action.text,500))return 'Enter a message of up to 500 characters.'
   if (active.ringing)return 'The crew has not answered yet.'
   engine.addLine(active.id,active.name,action.text,player)
-  engine.log(active.name+': '+action.text.trim(),player)
   return null
 }
 

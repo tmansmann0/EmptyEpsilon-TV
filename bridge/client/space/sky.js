@@ -85,7 +85,7 @@ export function sky(scene,camera) {
       const planet=!game?.classic && game?.objects.find(o=>o.kind==='planet')
       const cube=native(game)
       scene.background=lobby?dust:cube
-      starfield.visible=!game?.classic
+      starfield.visible=!game?.classic || scene.userData.skyPending
       far.visible=!lobby
       starfield.position.copy(camera.position)
       globe.visible=lobby || !!planet

@@ -9,6 +9,7 @@ import {tv,bindMainScreen} from './tv.js'
 import {radarView} from '../main-screen.js'
 import {phone} from './phone.js'
 import {panel} from './panels.js'
+import {bindShipLog} from './log.js'
 import {screenControls} from './screens-ui.js'
 import {paintTactical} from './tactical.js'
 import {signalState,remoteImpact,reception} from '../signal.js'
@@ -36,7 +37,9 @@ function notify(message) {
   timeout = setTimeout(() => { toast.textContent = '' }, 5000)
 }
 
+let shipLog
 const api = connect({
+  onShipLog(packet) { shipLog?.receive(packet) },
   onArchive(packet) {
     if (!(state.me?.admin || state.tv)) return
     if (packet.journal) {
@@ -66,6 +69,7 @@ const api = connect({
   onState(snapshot) {
     const previous = state
     state = snapshot
+    if (!state.game?.classicMessage || state.me?.shipId !== previous?.me?.shipId || state.game.time < previous?.game?.time) ui.readBulletin = null
     if (state.me?.role !== previous?.me?.role || state.status !== 'running' ||
         !!state.game?.player?.classicSelfDestruct?.active !== !!previous?.game?.player?.classicSelfDestruct?.active) {
       ui.destructArm = ui.hideCodes = false
@@ -84,7 +88,10 @@ const api = connect({
     if (view !== currentView) {
       currentView = view
       const mapping=ui.stack.at(-1)==='gmMap' && state.game?.classicGM && ['running','paused'].includes(state.status) && !state.replay
-      if (!(ui.stack.includes('screens')||mapping) || !(state.tv || state.me?.admin)) ui.stack = []
+      const readingLog = ui.stack.at(-1) === 'log' && state.me && state.game &&
+        state.me.id === previous?.me?.id && state.me.shipId === previous?.me?.shipId &&
+        state.replay?.id === previous?.replay?.id && ['running','paused'].includes(state.status)
+      if (!readingLog && !((ui.stack.includes('screens') || mapping) && (state.tv || state.me?.admin))) ui.stack = []
       ui.place = ''
       ui.relay = ''
       ui.zoom = 1
@@ -116,7 +123,7 @@ const api = connect({
   },
 })
 
-bindMainScreen(display,()=>state,api)
+bindMainScreen(()=>state,api)
 bindRangeCommit(document)
 bindManeuvers(action=>api.send(action))
 bindSensors(ui,()=>state,action=>api.send(action),render)
@@ -147,9 +154,12 @@ function reconcile(root, next) {
           old.setAttribute(attr.name, attr.value)
       }
       if (old.type === 'range' && old.value !== child.value) old.value = child.value
+      // Reconciling a changed option list moves nodes out of the template.
+      // Read its selection before that can change the temporary select.
+      const selected = old.tagName === 'SELECT' ? child.value : undefined
       if (old.childNodes.length || child.childNodes.length) reconcile(old, child)
       if (old.tagName === 'SELECT' && old.name==='seat' && old.value)continue
-      if (old.tagName === 'SELECT' && old.value !== child.value) old.value = child.value
+      if (old.tagName === 'SELECT' && old.value !== selected) old.value = selected
     }
   }
   while (root.childNodes.length > i) root.lastChild.remove()
@@ -176,6 +186,7 @@ function render() {
   if (document.body.dataset.scene !== scene) document.body.dataset.scene = scene
   const lastLine = display.querySelector('.transcript')?.lastElementChild?.textContent || ''
   if (ui.stack.at(-1) === 'gmChat') ui.unread = false
+  if (ui.stack.at(-1) === 'orders') ui.readBulletin = state.game?.classicMessage
   const html = state.tv ? tv(state, ui) : phone(state, ui, api)
   // The 3D world and radio run on their own clocks. Identical bridge markup
   // needs no template parsing, DOM traversal or style work on a new tick.
@@ -216,13 +227,23 @@ function render() {
 }
 
 function renderPanel() {
+  const readingLog = ui.stack.at(-1) === 'log'
+  if (shipLog && !readingLog) {
+    shipLog.dispose()
+    shipLog = null
+  }
   if (ui.stack.length) {
     const changed = sheet.firstElementChild?.dataset.key !== ui.stack.at(-1)
     const lastRadio = new Map(Array.from(sheet.querySelectorAll('[data-radio-log]'),node=>
       [node.dataset.radioLog,node.lastElementChild?.textContent || '']))
     const lastGM = sheet.querySelector('.gm-log')?.lastElementChild?.textContent || ''
     if (toast.parentNode === sheet) document.body.append(toast)
-    update(sheet, panel(state, ui, api))
+    // The log owns its scroll position, search field and paged history between ticks.
+    if (!readingLog || changed) update(sheet, panel(state, ui, api))
+    if (readingLog) {
+      shipLog ??= bindShipLog(sheet, action => api.send(action))
+      shipLog.sync(state.game)
+    }
     const search=sheet.querySelector('#original-search')
     if(search?.value)filterOriginals(search)
     if (toast.textContent) sheet.append(toast)
@@ -381,6 +402,9 @@ async function perform({act, value, mode, at}) {
   switch (act) {
     case 'loadTube': return api.send({type:act,tube:Number(value),ammo:mode})
     case 'unloadTube': case 'fireTube': return api.send({type:act,tube:Number(value)})
+    case 'missileAim': case 'course': return api.send({type:act,heading:Number(value)})
+    case 'throttle': return api.send({type:act,value:Number(value)})
+    case 'targetCycle': ui.targetCycle=value; break
     case 'aimMode': {
       const p=state.game.player
       return api.send({type:'missileAim',heading:Number.isFinite(p.classicMissileAim)?null:p.heading})
@@ -456,7 +480,7 @@ async function perform({act, value, mode, at}) {
     case 'classicLaunch': return api.send({type:'classicSpawn',id:'Atlantis',x:0,y:24})
     case 'classicObserve': case 'classicTransfer': case 'classicCustom': return api.send({type:act,id:value})
     case 'classicGM': return api.send({type:act,id:Number(value)})
-    case 'helmPage': case 'engineeringPage': case 'system': case 'crew':
+    case 'engineeringPage': case 'system': case 'crew':
       ui[act]=value
       break
     case 'warpLevel': return api.send({type:'warp',enabled:Number(value)>0,level:Number(value)||1})
@@ -477,6 +501,7 @@ async function perform({act, value, mode, at}) {
     case 'dictate': case 'live': return voice(act)
     case 'focus': ui.focus[state.me.role] = value; break
     case 'place': ui.place = value; break
+    case 'moveWaypoint': ui.place = {type:act, id:value}; break
     case 'relay':
       ui.relay = ui.relay ? '' : state.game.hail?.id
       ui.place = ''
@@ -486,18 +511,24 @@ async function perform({act, value, mode, at}) {
     case 'shield': case 'beam': return api.send({type:'frequency', system: act, value: Number(value)})
     case 'tune': return api.send({type:act, value:Number(value)})
     case 'alert': return api.send({type: act, level: value})
-    case 'view': return api.send({type: act, view: value})
+    case 'view': case 'camera':
+      api.send({type:'view',[act]:value})
+      if (state.tv && ui.stack.at(-1)==='mainScreen') {
+        ui.stack.length=0
+        render()
+      }
+      return
     case 'navigate': case 'target': case 'choose': case 'scan': case 'hail': case 'reply': case 'dock': case 'removeWaypoint':
       return api.send({type: act, id: value})
     case 'stop':
-      if (state.game.classic && (state.game.player.warp || state.game.player.warpRequest)) api.send({type:'warp',enabled:false})
+      if (state.game.player.warp || state.game.player.warpRequest) api.send({type:'warp',enabled:false})
       return api.send({type: 'throttle', value: 0})
     case 'warp': return api.send({type: act, enabled: !state.game.player.warp})
     case 'shields': return api.send({type: act, enabled: !state.game.player.shieldsUp})
     case 'answer': return api.send({type:'screen', enabled:value==='screen'})
     case 'screen': return api.send({type: act, enabled: !state.game.hail?.onScreen})
     case 'fire': return api.send({type: act, weapon: value})
-    case 'repair': return api.send({type: act, system: value})
+    case 'repair': return api.send({type: act, system: value || null})
     case 'start': case 'pause': case 'resume': case 'lobby': case 'leave': case 'hangup': case 'undock': case 'boost':
       return api.send({type: act})
   }
@@ -545,6 +576,12 @@ document.addEventListener('change', ({target}) => {
   switch (target.dataset.select) {
     case 'focus': return perform({act: 'focus', value: target.value})
     case 'target': return api.send({type: 'target', id: target.value || null})
+    case 'dockTarget': {
+      const id=target.value
+      target.value=''
+      if(id)api.send({type:'dock',id})
+      return
+    }
     case 'load': return api.send({type: 'load', ammo: target.value})
     case 'weaponAmmo': ui.weaponAmmo=target.value; render(); return
     case 'shieldBand': ui.shieldBand=Number(target.value); render(); return
@@ -562,6 +599,7 @@ document.addEventListener('change', ({target}) => {
   if (type === 'jumpDistance') {ui.jumpDistance=value;render();return}
   if (type === 'volume') set({volume: value})
   if (type === 'power' || type === 'coolant') api.send({type, system: target.dataset.value, value})
+  if (type === 'coolantReserve') api.send({type,value})
   if (type === 'course') api.send({type, heading: value})
   if (type === 'throttle') api.send({type, value})
 })

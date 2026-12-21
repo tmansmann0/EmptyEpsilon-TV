@@ -6,6 +6,9 @@
 .library-tools{display:flex;align-items:center;gap:8px}
 .custom-station,.bridge-list{display:grid;gap:9px;margin-block:15px}
 .custom-station p,.custom-info{white-space:pre-line}
+.custom-station small{display:block;font:500 15px/1.3 Barlow,sans-serif}
+.custom-station .btn:has(small){flex-direction:column;gap:3px}
+.custom-station .btn small{color:inherit;text-transform:none}
 .custom-station .btn,.bridge-list .btn{height:auto;line-height:1.24;white-space:pre-wrap}
 .orders button.station-action{flex:0 1 auto;min-width:52px;max-width:35vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--lavender);display:block}
 .library-tools input[type=search]{flex:1;min-width:0}
@@ -40,7 +43,8 @@
   .orders:has(.station-action) strong { white-space:nowrap; padding-inline:.4em; justify-content:center }
   .orders:has(.station-action) strong .icon { display:none }
   .orders:has(.station-action) b { font-size:.9em; padding-right:.45em; white-space:nowrap }
-  .orders:has(.station-action) .station-action { max-width:min(34vw,calc(100% - 223px)) }
+  .orders:has(.station-action) .station-action { max-width:min(34vw,calc(100% - 235px)) }
+  .orders .station-action small { display:block }
 }
 .phone .role-select .aboard-name { color:#172843; display:block; text-overflow:ellipsis; overflow:hidden; font-size:.64em; max-width:8em; white-space:nowrap }
 .scenario-setup footer{display:flex;gap:12px;justify-content:flex-end;margin-top:16px;position:sticky;bottom:0;background:#0a101d;padding:12px 0}
@@ -68,6 +72,9 @@
 .gm-radio [role=log] p,.gm-errors p { white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px }
 .gm-radio b { color:var(--lavender) }
 .gm-errors summary { color:var(--gold) }
+.gm-recent,.gm-bulletins p { white-space:pre-wrap;overflow-wrap:anywhere }
+.gm-bulletins div { max-height:min(42dvh,22rem);overflow:auto;overscroll-behavior:contain;touch-action:pan-y }
+.gm-bulletins time { color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:.5em }
 
 .classic-rules { margin-top:12px; border-top:1px solid var(--line) }
 .classic-rules summary { display:flex; gap:10px; align-items:center; justify-content:space-between; font:700 21px var(--display); color:var(--lavender); min-height:48px }

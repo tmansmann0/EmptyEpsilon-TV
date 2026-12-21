@@ -17,8 +17,13 @@ export const esc = str => String(str ?? '').replace(/[&<>"']/g, s => ({
 export const cap = str => esc(str[0].toUpperCase() + str.slice(1))
 export const pct = num => Math.round(num) + '%'
 export const clock = time => [Math.floor(time / 60), Math.floor(time % 60)].map(n => String(n).padStart(2, '0')).join(':')
+export const missionClock = time => String(Math.floor(time / 3600)).padStart(2, '0') + ':' + clock(time % 3600)
 export const degrees = n => String(Math.round(n + 360) % 360).padStart(3, '0') + '°'
 export const disabled = value => value ? ' disabled' : ''
+
+export function activeBulletin({classicMessage, time}) {
+  return classicMessage && time - classicMessage.at < classicMessage.timeout ? classicMessage : null
+}
 
 export function control(action, symbol, label, value = '', cls = '') {
   return `<button class="round ${cls}" data-act="${action}" data-value="${esc(value)}" aria-label="${esc(label)}" title="${esc(label)}">${icon(symbol)}</button>`
@@ -27,6 +32,16 @@ export function control(action, symbol, label, value = '', cls = '') {
 export function meter(label, num, color) {
   return `<div class="meter"><div class="between"><span>${label}</span><b>${pct(num)}</b></div>
     <div class="track"><i style="width:${num}%;background:var(--${color})"></i></div></div>`
+}
+
+export function relayReadouts({player, time}, signal = false) {
+  const reputation = Math.round(player.classicReputation ?? player.reputation ?? 0)
+  const seconds = Math.floor(time || 0)
+  return `<div class="relay-readouts">
+    <div class="stat"><span>Reputation</span><b>${reputation}</b></div>
+    ${signal ? '<canvas id="signal" width="860" height="76" aria-hidden="true"></canvas>' : ''}
+    <div class="stat"><span>Clock</span><time role="timer" aria-label="Mission clock" datetime="PT${seconds}S">${missionClock(seconds)}</time></div>
+  </div>`
 }
 
 export function joinCard(room) {
@@ -67,10 +82,6 @@ export function launchMenu(s) {
   </div>`
 }
 
-export function logEntries(game, count = 8) {
-  return `<ol class="log">${game.log.slice(-count).reverse().map(event => `<li><time>${clock(event.time)}</time>${esc(event.text)}</li>`).join('')}</ol>`
-}
-
 export function camera(hail, label = true) {
   const portrait = hail.npc || /\.gif($|[?#])/i.test(hail.portrait)
     ? `<canvas class="actor" data-key="${hail.npc ? 'npc-'+hail.session : esc(hail.portrait)}" role="img" aria-label="${esc(hail.name)}"></canvas>`
@@ -86,14 +97,17 @@ export function outcome(s) {
   const result = s.game?.outcome
   const ended = s.status === 'ended'
   const admin = s.tv || s.me?.admin
+  const log = s.tv || !s.me ? '' : `<button class="btn soft" data-act="open" data-value="log">${icon('log')} Ship’s log</button>`
   if (s.replay) return `<section class="outcome">
     <small class="overline">Replay · ${clock(s.replay.at/1000)}</small>
     <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>
     ${admin ? '<button class="btn" data-act="open" data-value="admin">Replay controls</button>' : '<p>Waiting for the bridge admin</p>'}
+    ${log}
   </section>`
   return `<section class="outcome">
     <small class="overline">${ended ? (result?.success ? 'Mission complete' : 'Mission ended') : 'Simulation paused'}</small>
     <h2>${esc(result?.title || s.game.phase)}</h2><p>${esc(result?.text || s.game.objective)}</p>
     ${admin ? `<button class="btn" data-act="${ended ? 'lobby' : 'resume'}">${icon(ended ? 'leave' : 'play')} ${ended ? 'Return to lobby' : 'Resume mission'}</button>` : '<p>Waiting for the bridge admin</p>'}
+    ${log}
   </section>`
 }

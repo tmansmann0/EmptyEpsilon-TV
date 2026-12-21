@@ -1,19 +1,21 @@
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
+import {cameraSetting,mainScreenEntry,mainScreenPanel} from './screen-controls.js'
 import {playerShips,libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
 import {screenEntry, screenPanel} from './screens-ui.js'
-import {clock, control, disabled, esc, joinCard, launchMenu, logEntries, mission, roster, stationPicker} from './shared.js'
+import {activeBulletin, clock, control, disabled, esc, joinCard, launchMenu, mission, missionClock, roster, stationPicker} from './shared.js'
+import {shipLogPanel} from './log.js'
 
 const hints = {
-  captain: 'View controls change the TV feed. During a transmission, ask Comms to switch Screen off first.',
+  captain: 'Use Main screen to select the camera, direction or radar. Target follows the Weapons lock. During a transmission, your choice appears when Comms takes the call off screen.',
   helm: 'Tap open radar space to set a course. Tap a contact or pick its name, then select Navigate. Dock within 10 km of a friendly ship or non-hostile station.',
   weapons: 'Tap a radar contact to lock it. Match your beam to its shield frequency and your shields to its beam frequency. Tap a cluster again to cycle targets.',
   engineering: 'Lower one setting before raising another. Sensors power scans and the main screen. Move coolant to hot systems. Only one system can undergo repairs at a time.',
   science: 'Select a contact and scan within 35 km of your ship or a probe. Match the sensor band to speed up scanning. Open Database for the results.',
-  comms: 'Select a contact and tap Hail. Screen shares the call with the TV. To mark a route or send a probe, select the tool in Relay and tap the radar.',
+  comms: 'Select a contact and tap Hail. Screen shares the call with the TV. Relay keeps the call open while you place a probe or waypoint. To change a route, select a waypoint, choose Move waypoint and tap the radar.',
 }
 
 function admin(s, ui) {
@@ -29,6 +31,7 @@ function admin(s, ui) {
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
     ${s.status==='lobby'?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
     ${s.game?.classicGM && !s.replay ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
+    ${mainScreenEntry(s)}
     ${screenEntry(s)}
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
@@ -111,12 +114,7 @@ function settings(s, ui, api) {
     <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Animate faces from incoming speech. Off uses GIFs.</small></span><i></i></button>
-    <label class="select-label">Flight camera
-        <select data-setting="camera">
-          <option value="bridge" ${st.camera !== 'chase' ? 'selected' : ''}>First person · Bridge</option>
-          <option value="chase" ${st.camera === 'chase' ? 'selected' : ''}>Third person · Chase</option>
-        </select>
-      </label>
+    ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
       <label class="select-label">Graphics quality
       <select data-setting="quality">${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${q === st.quality ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}</select>
@@ -179,6 +177,7 @@ function settings(s, ui, api) {
 export function panel(s, ui, api) {
   const id = ui.stack.at(-1)
   if (ui.stack.includes('screens')) return screenPanel(s, ui)
+  if (id === 'log') return shipLogPanel()
   const panels = {
     admin: [s.replay?'Replay controls':'Admin menu', admin],
     archive:['Saved sessions',archive],
@@ -189,13 +188,16 @@ export function panel(s, ui, api) {
         <p>Hull ${Math.round(o.hull)}% · Shields ${Math.round(o.shields)}%</p>
         ${o.beamFrequency ? `<p>Beam frequency ${o.beamFrequency} · Shield frequency ${o.shieldFrequency}</p>` : ''}`
     }],
-    orders: ['Mission orders', () => `<h3>${esc(s.game.phase)}</h3>
+    orders: ['Mission orders', () => `${s.game.classicMessage?.text ? `<section class="bulletin" role="status">
+      <h3>${activeBulletin(s.game) ? 'Mission bulletin' : 'Last bulletin'} · ${missionClock(s.game.classicMessage.at)}</h3>
+      <p>${esc(s.game.classicMessage.text)}</p></section>` : ''}
+      <h3>${esc(s.game.phase)}</h3>
       <p>${esc(s.game.objective)}</p><h3>Your station</h3>
       <p>${esc(s.game.guidance?.[s.me.role])}</p>
       <details><summary>Station controls ${icon('down')}</summary><p>${hints[s.me.role]}</p></details>`],
-    log: ['Ship’s log', () => logEntries(s.game, 30)],
     gmChat: ['GM chat', gmChat],
     settings: ['Settings', settings],
+    mainScreen: ['Main screen', mainScreenPanel],
     invite: ['Invite crew', invite],
     scenario: ['Choose a scenario', scenario],
     originals: ['EmptyEpsilon missions', originals],

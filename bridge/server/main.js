@@ -98,6 +98,16 @@ export async function host(config=configuration()) {
         error:message=>client.send({type:'error',message})
       }
       ws.alive=true
+      // Browser transports may pong automatically while the phone's page is
+      // frozen. New crew clients also acknowledge a lightweight app-level
+      // heartbeat, so an abandoned socket cannot block a station reclaim.
+      let appHeartbeat=null
+      if(req.url==='/crew')ws.crewHeartbeat=()=>{
+        if(appHeartbeat===null)return true
+        if(Date.now()-appHeartbeat>25000)return false
+        client.send({type:'heartbeat'})
+        return true
+      }
       ws.on('pong',()=>{ws.alive=true})
       ws.on('close',()=>displayOnly?room.screens.detach(client):room.detach(client))
       ws.on('error',()=>ws.terminate())
@@ -112,6 +122,7 @@ export async function host(config=configuration()) {
         if (budget<0) return
         let a
         try { a=JSON.parse(data.toString()) } catch { return }
+        if(req.url==='/crew' && a?.type==='heartbeat') {appHeartbeat=now;return}
         if (displayOnly) {
           try {room.screens.receive(client,a)} catch {client.error('Unable to process that screen command.')}
           return
@@ -132,7 +143,7 @@ export async function host(config=configuration()) {
   })
   const heartbeat=setInterval(()=>{
     for (const ws of [...sockets.clients,...screens.clients]) {
-      if (!ws.alive) ws.terminate()
+      if (!ws.alive || ws.crewHeartbeat?.()===false) ws.terminate()
       else { ws.alive=false; ws.ping() }
     }
   },10000)

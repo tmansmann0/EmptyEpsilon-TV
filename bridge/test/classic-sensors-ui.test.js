@@ -77,15 +77,44 @@ test('Scanner presents only public wave error and stage lock information',()=>{
   assert.match(science({...game,scan:{...scan,complexity:0,duration:6}},ui),/Scan time left.*4s/)
 })
 
+test('Simple scan shows integrity and full scan exposes native frequency damage without revealing it early',()=>{
+  const p={...player,classicBeamWeapons:[{}],classicShieldMax:[100],beamFrequency:5,shieldFrequency:10}
+  const o={...tango,hull:75,classicHullMax:100,classicShieldMax:[50,55],classicShieldLevels:[15,30],beamFrequency:10,shieldFrequency:5,classicBeamCount:2}
+  const g={...game,player:p,objects:[o]}
+  assert.doesNotMatch(science(g,ui),/75\/100|Frequencies</)
+  o.classicScanLevel='simple'
+  const simple=science(g,ui)
+  assert.match(simple,/Hull.*75\/100/)
+  assert.match(simple,/Shields.*15\/50 · 30\/55/)
+  assert.doesNotMatch(simple,/Frequencies</)
+  o.classicScanLevel='full'
+  const full=science(g,{...ui,scienceDetails:'frequencies',scienceFrequencies:{'tango-beam':3}})
+  assert.match(full,/Damage from our beams/)
+  assert.match(full,/Damage to our shields/)
+  assert.match(full,/500 THz · 50%/)
+  assert.match(full,/600 THz · 50%/)
+  assert.match(full,/value="3" selected/)
+  assert.doesNotMatch(science({...g,classicFrequencies:false},ui),/Frequencies</)
+})
+
 test('Linked Science and panned Relay map use their own origin without moving Helm',()=>{
   const probe = {id:'p',kind:'beacon',name:'P2',classicType:'ScanProbe',x:80,y:0,relation:'ally'}
   const g = {...game,player:{...player,classicRadarLink:'p'},objects:[tango,probe]}
-  const view = {...ui,relayCenter:{x:50,y:40},relayZoom:.5}
+  const view = {...ui,scienceSource:'probe',relayCenter:{x:50,y:40},relayZoom:.5}
   assert.equal(scopeOrigin(g,'helm',view),g.player)
   assert.equal(scopeOrigin(g,'science',view),probe)
   assert.equal(scopeOrigin(g,'comms',view),view.relayCenter)
   assert.match(science(g,view),/data-scan-source/)
-  assert.match(science(g,view),/Range.*2 u/)
+  assert.match(science(g,view),/From probe.*2 u/)
+  assert.match(radar(g,false,'science',view),/data-range="50"/)
+  assert.equal(scopeOrigin(g,'science',{...view,scienceSource:'ship'}),g.player)
+  assert.match(radar(g,false,'science',{...view,scienceSource:'ship'}),/data-range="300"/)
+  const waypoint={id:'marker',name:'WP 1',x:0,y:90}
+  const waypointGame={...g,waypoints:[waypoint]}
+  const waypointView={...view,scienceSource:'ship',focus:{science:'marker'}}
+  assert.match(radar(waypointGame,false,'science',waypointView),/data-contact="marker"/)
+  assert.match(science(waypointGame,waypointView),/Waypoint.*9 u/)
+  assert.doesNotMatch(science(waypointGame,waypointView),/data-sensor="scan"/)
   assert.match(radar(g,false,'comms',view),/data-range="600"/)
   assert.match(relay(g,{...view,focus:{comms:'p'}}),/Unlink probe/)
   assert.match(relay({...g,hail:{id:'tango'}},view),/Back to hail/)

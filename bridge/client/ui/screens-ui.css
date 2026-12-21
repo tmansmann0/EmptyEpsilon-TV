@@ -119,6 +119,20 @@
   display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0;
 }
 .sc-preview figure { flex: 1; min-height: 0; background: #020409 }
+.sc-preview figure:has(.sc-schematic) { background: #080f1c; box-shadow: inset 0 0 0 1px #27354c }
+.sc-schematic {
+  display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none;
+  cursor: crosshair; touch-action: none;
+}
+.sc-schematic:active { cursor: grabbing }
+.sc-station { fill: #101d31; stroke: #a9c9f6; stroke-width: 2.5; cursor: pointer }
+.sc-station:hover { fill: var(--green) }
+.sc-compass {
+  text-anchor: middle; font: 600 16px var(--display); fill: #c4d7f5; letter-spacing: 1px;
+  paint-order: stroke; stroke: #080f1c; stroke-width: 4px;
+}
+.sc-bearing { fill: var(--green) }
+.sc-controls [data-sc=tab][data-value=camera] { flex: 1.16 }
 .sc-preview small { text-align: center }
 .sc-segments, .sc-row { display: flex; gap: var(--gap) }
 .sc-segments button, .sc-row > * { flex: 1; min-width: 0 }

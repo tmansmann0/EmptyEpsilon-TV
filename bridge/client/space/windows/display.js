@@ -14,6 +14,7 @@ import {windowLight,sceneLights} from './lighting.js'
 import {sceneTest,displayGame,localDamage} from './state.js'
 import {buildFailures} from './failures.js'
 import {alignmentCard} from './alignment.js'
+import {launchBlend} from './launch.js'
 
 function release(...scenes) {
   const resources=new Set()
@@ -118,8 +119,10 @@ export function createWindowRenderer(canvas,wake) {
   field.add(shield.mesh)
   const light=windowLight()
   const testClock=calibrationClock()
+  const launch=launchBlend()
   let stage,retired,signature,view,lastScene,lastGame,lastPlayer,lastTime=-Infinity,lowDetail=false
   function clear() {
+    launch.clear()
     sector.reset()
     lastGame=lastPlayer=lastScene=null
     lastTime=-Infinity
@@ -158,6 +161,10 @@ export function createWindowRenderer(canvas,wake) {
     const time=game.time+(testing?0:extra)
     const clock=testClock(testing,game,dt,reduced)
     const change=sceneKey!==lastScene || time+.25<lastTime || changedObserver(lastGame,state.game)
+    if(change) {
+      if(lastScene && !lastGame && state.game && !testing && !reduced)launch.capture(renderer,scene,camera)
+      else launch.clear()
+    }
     if(change)sector.reset()
     // Delta frames can reuse an unchanged objects array while missiles
     // and effects change. Only camera-only samples can skip the scene.
@@ -168,12 +175,13 @@ export function createWindowRenderer(canvas,wake) {
     lastScene=sceneKey
     lastTime=time
     sector.draw(game,dt,time,time,T.MathUtils.degToRad(view.pitch),view.yaw,reduced,{
-      low:lowDetail,still:!testing && (state.status!=='running' || state.replay?.hold)
+      eye:view.eye,low:lowDetail,still:!testing && (state.status!=='running' || state.replay?.hold)
     })
     renderer.toneMappingExposure=1.07
     renderer.clear()
     renderer.render(scene,camera)
     if(game.classic && !testing && !reduced && !lowDetail)drive.draw(game.player,time,view.crop)
+    const launching=launch.draw(renderer,camera,dt,scene.userData.skyPending)
 
     // Only light that has passed through the ship's shield reaches the
     // observer. The exterior and the field share the same off-axis crop.
@@ -188,7 +196,7 @@ export function createWindowRenderer(canvas,wake) {
       retired.dispose()
       retired=null
     }
-    return clock?.coasting
+    return launching || clock?.coasting
   }
   return {configure,draw,clear}
 }

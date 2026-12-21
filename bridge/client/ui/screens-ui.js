@@ -1,8 +1,9 @@
 import {screenConfig, screenLayout, screenPresets, projectPoint, projectionMatrix} from '../screens.js'
 import {icon} from './icons.js'
 import {control, disabled, esc} from './shared.js'
+import {cameraDiagram, fieldReading, mountAt, mountDrag, mountPatch, mountPicker} from './camera-map.js'
 
-const tabs = {layout: 'Layout', view: 'View', effects: 'Effects', bays: 'Panels', device: 'Device'}
+const tabs = {layout: 'Layout', camera: 'Camera', effects: 'Effects', bays: 'Panels', device: 'Device'}
 const sides = {port: 'Port', forward: 'Forward', starboard: 'Starboard', aft: 'Aft'}
 const modes = {rim: 'Frames on black', recess: 'Recess on black', deep: 'Deep cut on black', glass: 'Glass on black', wall: 'Solid wall', view: 'Full screen'}
 const contents = {junction: 'Sparking wires', pipes: 'Coolant pipes', breaker: 'Power &amp; fire'}
@@ -149,25 +150,33 @@ function controls(c, tab, index, d, bayIndex) {
     ? port[key === 'portScale' ? 'scale' : key] : c[key]
   const range = (key, label, min = -100, max = 100, unit = '%', step = .1) => {
     const value = field(key)
+    const reading = fieldReading(key,value,unit)
     const bump = (sign, name) => `<button data-sc="bump" data-value="${key}" data-step="${sign * step}" aria-label="${name} ${label}">${sign > 0 ? '+' : '−'}</button>`
     return `<div class="sc-range" data-key="${key}">
-      <label for="sc-${key}">${label}</label><output for="sc-${key}">${value}${unit}</output>
-      ${bump(-1, 'Decrease')}<input id="sc-${key}" data-field="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-valuetext="${value}${unit}" style="--amount:${100*(value-min)/(max-min)}%">${bump(1, 'Increase')}
+      <label for="sc-${key}">${label}</label><output for="sc-${key}">${reading}</output>
+      ${bump(-1, 'Decrease')}<input id="sc-${key}" data-field="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" aria-valuetext="${reading}" style="--amount:${100*(value-min)/(max-min)}%">${bump(1, 'Increase')}
     </div>`
   }
   const toggle = (key, label) => `<button class="switch" role="switch" data-sc="toggle" data-value="${key}" aria-checked="${!!c[key]}">${label}<i></i></button>`
   const select = (key, label, options) => `<label>${label}<select data-field="${key}">${Object.entries(options).map(([value, text]) =>
     `<option value="${value}"${String(field(key)) === value ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`
   switch (tab) {
-    case 'view':
-      return `${select('side', 'Facing', sides)}
+    case 'camera':
+      return `${mountPicker(c)}
+        ${select('side', 'Facing', sides)}
         ${c.count === 1 ? select('slot', 'View segment', c.side === 'aft' ?
-          {0: 'Full width', 1: 'Left · 1', 2: 'Right · 2'} :
-          {0: 'Full width', 1: 'First · 1', 2: 'Center · 2', 3: 'Last · 3'}) : ''}
+          {0: 'Full width', 1: 'Port · 1', 2: 'Starboard · 2'} :
+          {0: 'Full width', 1: 'First · 1', 2: 'Centre · 2', 3: 'Last · 3'}) : ''}
+        <h3>Lens</h3>
         ${range('yaw', 'Turn left / right', -180, 180, '°')}
         ${range('pitch', 'Pitch down / up', -80, 80, '°')}
         ${range('fov', 'Field of view', 25, 140, '°')}
-        <button data-sc="reset" data-value="view">Reset view</button>`
+        <h3>Position on hull</h3>
+        <small>Zero is amidships. Move from the centre to the edge of your ship.</small>
+        ${range('eyeFore', 'Aft / bow', -100, 100, '%', 1)}
+        ${range('eyeRight', 'Port / starboard', -100, 100, '%', 1)}
+        ${range('eyeUp', 'Below / above', -100, 100, '%', 1)}
+        <button data-sc="reset" data-value="camera">Reset camera</button>`
     case 'effects':
       return `${toggle('reduced', 'Reduce motion and flicker')}
         ${c.mode === 'view' ? '' : range('glass', 'Glass effect', 0, 150)}
@@ -223,7 +232,7 @@ function controls(c, tab, index, d, bayIndex) {
         <button class="sc-danger" data-sc="remove">Remove screen</button>`
     case 'layout':
       return `${select('mode', 'Projection', modes)}
-        ${c.mode === 'view' ? '<p>Full screen shows space without the wall. Adjust the camera in View.</p>' : `
+        ${c.mode === 'view' ? '<p>Full screen shows space without the wall. Adjust the view in Camera.</p>' : `
           <div class="sc-segments" role="group" aria-label="Move and resize">
             <button data-sc="port" data-value="-1" aria-pressed="${index === -1}">All</button>
             ${screenLayout(c).ports.map(({slot}, i) =>
@@ -248,10 +257,12 @@ function editor(model, d) {
         <button data-sc="undo"${disabled(!model.history.length)}>Undo</button>
         <button data-sc="toggle" data-value="blank" aria-pressed="${c.blank}">Blackout</button>
       </div>
-      <figure>${diagram(c, aspect(d), i, true, 'sc-aperture', model.tab === 'bays' ? bay : -1)}</figure>
+      <figure>${model.tab === 'camera' ? cameraDiagram(c,aspect(d)) :
+        diagram(c, aspect(d), i, true, 'sc-aperture', model.tab === 'bays' ? bay : -1)}</figure>
       <small>${!d.online ? 'Offline · Changes apply on reconnect' :
         testNames[d.test] ? testNames[d.test] + ' test running' :
         c.blank ? 'Blackout on · Tests still visible' :
+        model.tab === 'camera' ? 'Tap a mount or drag the camera on the ship' :
         c.mode === 'view' ? 'Full screen · Changes are live' : model.tab === 'bays' && bay >= 0 ? 'Drag a numbered panel to move it' : 'Drag a window or the background to move'}</small>
       <div class="sc-segments sc-tests" role="group" aria-label="Test this screen">
         ${Object.entries(tests).map(([key, name]) => `<button data-sc="test" data-value="${key}" aria-pressed="${d.test === key}" aria-label="${d.test === key ? 'Stop ' : ''}${name} test"${disabled(!d.online && d.test !== key)}>${d.test === key ? 'Stop' : name}</button>`).join('')}
@@ -314,6 +325,8 @@ export function layoutPosition({x, y}, config, ratio) {
 }
 
 function changeField(config, index, key, value, bay) {
+  if (key === 'eyeMount') return mountPatch(Number(value),config)
+  if (key === 'side') return {side:value,slot:0,yaw:0}
   if (Object.hasOwn(bayFields,key)) {
     return {bays:config.bays.map((b,i)=>i===bay?{...b,[bayFields[key]]:value}:b)}
   }
@@ -416,7 +429,8 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
     const c = config(), defaults = screenConfig({preset: c.preset})
     if (group === 'bay') return apply({bays: c.bays.map((b,i) => i === model.bay ? defaults.bays[i] : b)})
     if (group === 'alignment') return apply({tilt: 0, keystoneX: 0, keystoneY: 0})
-    if (group === 'view') return apply({side: defaults.side, slot: defaults.slot, yaw: 0, pitch: 0, fov: defaults.fov})
+    if (group === 'camera') return apply({side: defaults.side, slot:c.count === 1 ? defaults.slot : 0,
+      yaw:0, pitch:0, fov:defaults.fov, eyeFore:defaults.eyeFore, eyeRight:defaults.eyeRight, eyeUp:0})
     if (model.port < 0) return apply({offsetX: 0, offsetY: 0, scale: 100, spacing: 100, ports: defaults.ports})
     apply({ports: c.ports.map((p, i) => i === model.port ? defaults.ports[i] : p)})
   }
@@ -507,10 +521,18 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
   })
 
   sheet.addEventListener('pointerdown', event => {
-    const svg = event.target.closest('svg[data-drag]')
+    const svg = event.target.closest('svg[data-drag],svg[data-position]')
     if (!svg || !device() || drag || event.button !== 0) return
     const transform = svg.getScreenCTM().inverse()
     const ratio = aspect(device()), c = config()
+    if (svg.dataset.position === 'camera') {
+      const position = e => new DOMPoint(e.clientX,e.clientY).matrixTransform(transform)
+      const start = position(event)
+      if (start.x<0 || start.x>400 || start.y<0 || start.y>220) return
+      drag = {id:event.pointerId, position, start, c, camera:true}
+      svg.setPointerCapture(event.pointerId)
+      return
+    }
     const position = e => layoutPosition(new DOMPoint(e.clientX, e.clientY).matrixTransform(transform), c, ratio)
     const start = position(event)
     if (!start) return
@@ -533,6 +555,13 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
     const point = position(event)
     if (!point) return
     const dx = point.x - start.x, dy = point.y - start.y
+    if (drag.camera) {
+      if (!drag.moved && Math.hypot(dx,dy)<3) return
+      apply(mountDrag(start,point,c),!drag.moved)
+      drag.moved = true
+      refresh()
+      return
+    }
     if (!drag.moved && Math.hypot(dx, dy) < .4) return
     if (index === -1) {
       apply({offsetX: clamp(c.offsetX + dx, -100, 100), offsetY: clamp(c.offsetY + dy, -100, 100)}, !drag.moved)
@@ -543,6 +572,12 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
       apply({[key]: items}, !drag.moved)
     }
     drag.moved = true
+    refresh()
+  })
+  sheet.addEventListener('pointerup', event => {
+    if (!drag?.camera || drag.id!==event.pointerId) return
+    if (!drag.moved) apply(mountAt(drag.start,drag.c))
+    drag=null
     refresh()
   })
   sheet.addEventListener('lostpointercapture', event => {

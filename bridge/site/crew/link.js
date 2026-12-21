@@ -167,5 +167,5 @@ export async function joinLink(code,{connected,message,failed}) {
   function send(packet) {
     return !stopped && write(link,JSON.stringify(packet))
   }
-  return {stop,send}
+  return {stop,send,get lastReceived(){return last}}
 }

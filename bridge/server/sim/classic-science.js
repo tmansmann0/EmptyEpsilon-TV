@@ -90,7 +90,18 @@ export function classicVisibility(engine, ship = engine.state.player) {
   const probe = engine.getObject(player.classicRadarLink);
   const blocked = classicRadarBlocker(engine);
   const sources = sharedRadar(engine, player);
-  return target => radarVisible(blocked, player, target) || relayVisible(sources, target) || Boolean(probe && radarVisible(blocked, probe, target));
+  const visible=target => radarVisible(blocked, player, target) || relayVisible(sources, target) || Boolean(probe && radarVisible(blocked, probe, target));
+  // A contact shared by friendly radar can appear on the map despite being
+  // outside the Science scanner or blocked by a nebula. The station snapshot
+  // needs the two direct scanner bits as well as the usual union visibility.
+  // Reuse this projection's blockers and source list without scanning the world again.
+  visible.scanMask=target=>{
+    const shipVisible=radarVisible(blocked,player,target);
+    const probeVisible=Boolean(probe&&radarVisible(blocked,probe,target));
+    return (shipVisible?1:0)|(probeVisible&&probe.classicType==='ScanProbe'?2:0)|(shipVisible||probeVisible||relayVisible(sources,target)?4:0);
+  };
+  visible.linkedProbe=!!probe;
+  return visible;
 }
 
 export function classicScanState(object, faction) {

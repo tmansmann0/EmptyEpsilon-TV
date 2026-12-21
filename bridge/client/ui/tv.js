@@ -1,6 +1,6 @@
-import {chartRange, keyView, pointerView, radarView, screenNames} from '../main-screen.js'
+import {chartRange, flightCameraMode, keyView, radarView, screenNames} from '../main-screen.js'
 import {brand, icon} from './icons.js'
-import {camera, control, esc, joinCard, mission, outcome, roles, stations} from './shared.js'
+import {activeBulletin, camera, control, esc, joinCard, mission, outcome, roles, stations} from './shared.js'
 
 function crewStrip(s) {
   const slots = roles.map(role => {
@@ -43,14 +43,14 @@ export function tv(s, ui) {
   const g = s.game
   const hail = g.hail?.onScreen && g.hail
   const countdown = g.player?.classicSelfDestruct?.countdown
-  const message = g.classicMessage
+  const message = activeBulletin(g)
   const banner = g.classicBanner
   const lines = (g.classicControls || [])
     .filter(c=>(c.entity==='player' || c.entity===g.player?.id) &&
       (c.positions??[c.position]).some(pos=>String(pos).replaceAll(' ','').toLowerCase()==='mainscreen') && ['info','message'].includes(c.type))
     .sort((a,b)=>a.order-b.order).map(c=>c.label)
   const notice = g.classicScriptPaused ? 'Mission paused' : countdown > 0 ? 'Self-destruct in '+Math.ceil(countdown)+' s' :
-    message && g.time-message.at < message.timeout ? message.text : lines.join('\n')
+    message ? message.text : lines.join('\n')
   const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
   return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}">
     ${hail ? `<section class="channel">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
@@ -86,7 +86,9 @@ function inset(g) {
   </svg>`
 }
 
-export function bindMainScreen(display,getState,api) {
+// The glass, radar and inset are passive displays. Only explicit screen
+// controls and the original TV keyboard shortcuts can request a view.
+export function bindMainScreen(getState,api) {
   const active = () => {
     const s = getState()
     return s?.tv && s.status==='running' && !s.replay && !s.game?.hail?.onScreen &&
@@ -99,26 +101,10 @@ export function bindMainScreen(display,getState,api) {
     const view = keyView(event.key)
     if (view) change(view)
     else if (event.key.toLowerCase()==='f') {
-      const camera = getState().settings.camera==='chase' ? 'bridge' : 'chase'
-      api.send({type:'settings',patch:{camera}})
+      const {game,settings}=getState()
+      const camera = flightCameraMode(game,settings)==='chase' ? 'bridge' : 'chase'
+      api.send({type:'view',camera})
     } else return
     event.preventDefault()
-  })
-  display.addEventListener('pointerdown',event=>{
-    const game = active()
-    if (!game || !event.isPrimary || event.button>2 || !event.target.closest('.tv-game') ||
-        event.target.closest('button,input,a,select,.flight-notice,.flight-banner')) return
-    let button = event.button
-    if (event.target.closest('.flight-radar')) button = 1
-    else if (event.pointerType==='touch') {
-      const x = event.clientX - innerWidth/2, y = event.clientY - innerHeight/2
-      button = radarView(game.view) ? Math.hypot(x,y) < Math.min(innerWidth,innerHeight)*.42 ? 1 : 0 :
-        x < 0 ? 0 : 2
-    }
-    event.preventDefault()
-    change(pointerView(game.view,button))
-  })
-  display.addEventListener('contextmenu',event=>{
-    if (active() && event.target.closest('.tv-game')) event.preventDefault()
   })
 }

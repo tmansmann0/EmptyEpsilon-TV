@@ -3,8 +3,8 @@ import {screenConfig} from '../../client/screens.js'
 const el=id=>document.getElementById(id)
 const stage=el('stage'),canvas=el('sky'),clock=el('clock'),ticker=el('ticks'),panel=el('panel')
 const motion=matchMedia('(prefers-reduced-motion:reduce)')
-const state={settings:{quality:'auto',reduced:motion.matches},screen:{test:'damage'},status:'lobby',game:null}
-let renderer,preset='starboard-long',start,previous=-1000,edge=true,init,show=true,failed=false
+const state={settings:{quality:'auto',reduced:motion.matches},screen:{test:'off'},status:'lobby',game:null}
+let renderer,preset='starboard-long',start,previous=-1000,edge=true,init,show=false,failed=false
 let count=0,fpsAt=0,atFrame=0
 const stamp=now=>String(Math.round(now-init)%1000000).padStart(6,'0')
 function configure(){
@@ -19,6 +19,7 @@ function failure(e){
  el('fps').textContent='No WebGL'
  clock.hidden=true
  el('timer').disabled=true
+ el('damage').disabled=el('restart').disabled=true
 }
 function frame(now){
  if(failed)return
@@ -65,10 +66,22 @@ function choose(shape){
  for(const btn of document.querySelectorAll('[data-shape]'))btn.setAttribute('aria-pressed',String(btn.dataset.shape===shape))
  edge=true
 }
-function restart(){start=performance.now()}
+function setDamage(on){
+ if(failed)return
+ state.screen.test=on?'damage':'off'
+ el('damage').setAttribute('aria-pressed',String(on))
+ el('damage').textContent=on?'Stop test':'Test damage'
+ el('restart').hidden=!on
+ canvas.setAttribute('aria-label',on?'Starboard projection showing simulated impacts and repairs on a 21-second loop':
+   'Starboard windows looking out into empty space')
+ start=performance.now()
+}
+const toggleDamage=()=>setDamage(state.screen.test!=='damage')
+const restart=()=>setDamage(true)
 for(const btn of document.querySelectorAll('[data-shape]'))btn.onclick=()=>choose(btn.dataset.shape)
 el('timer').onclick=setClock
 el('expand').onclick=toggleFull
+el('damage').onclick=toggleDamage
 el('restart').onclick=restart
 stage.onclick=()=>{if(full())toggleFull()}
 document.addEventListener('keydown',event=>{
@@ -76,6 +89,7 @@ document.addEventListener('keydown',event=>{
  const key=event.key.toLowerCase()
  if(key==='f')toggleFull()
  if(key==='t')setClock()
+ if(key==='d')toggleDamage()
  if(key==='1')choose('long')
  if(key==='2')choose('triple')
  if(key==='r')restart()

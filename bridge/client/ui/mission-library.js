@@ -1,8 +1,8 @@
-import { missionRules } from '../classic-rules.js'
+import { driveName, missionRules } from '../classic-rules.js'
 import { missionControls } from '../classic-roles.js'
 import { classicMissions, exampleMissions } from '../classic-missions.js'
 import { battlefieldFleet } from '../battlefield.js'
-import { esc, mission, disabled, stations } from './shared.js'
+import { activeBulletin, esc, mission, missionClock, disabled, stations } from './shared.js'
 import { icon } from './icons.js'
 
 export function libraryButton(s) {
@@ -105,6 +105,7 @@ export function originalSetup(s) {
           ${choices.map(([v,title],n)=>`<option value="${n}" ${(rules?.[name]??defaultValue)===v?'selected':''}>${esc(title)}</option>`).join('')}
         </select>
       </label>`).join('')}
+      ${rules?.playerDrives && rules.playerDrives!=='template'?'<p>Custom drives change travel times and mission balance. Scripts can still refit ships.</p>':''}
       <label class="select-label">Mission seed
         <input type="number" inputmode="numeric" data-classic-rule="seed" data-mission="${esc(m.id)}"
           placeholder="Random" min="1" max="2147483646" step="1" value="${seed??''}">
@@ -140,29 +141,45 @@ export async function importFiles(input,api) {
   return api.importScripts(scripts)
 }
 
+export function stationActions(s) {
+  // The Lua callback is bound to a unique ID on the ship. Several different
+  // operations can have the same caption, even at the same station.
+  return missionControls(s.game,s.me?.role).sort((a,b)=>(a.order??0)-(b.order??0))
+}
+
 export function originalActions(s) {
-  const controls=missionControls(s.game,s.me?.role).filter((c,i,list)=>
-    list.findIndex(d=>d.label===c.label&&d.type===c.type)===i)
-  const message=s.game.classicMessage
+  const controls=stationActions(s)
+  const message=activeBulletin(s.game)
   return `<div class="custom-station">
     ${message?`<p>${esc(message.text)}</p>`:''}
-    ${controls.map(control=>control.type==='info'?`<div class="custom-info">${esc(control.label)}</div>`:
-      control.type==='message'?`<div><p>${esc(control.label)}</p><button class="btn" data-act="classicCustom" data-value="${esc(control.id)}">Acknowledge</button></div>`:
-      `<button class="btn" data-act="classicCustom" data-value="${esc(control.id)}">${esc(control.label)}</button>`).join('')}
+    ${controls.map(control=>{
+      const id=esc(control.id), label=esc(control.label)
+      const sameCaption=controls.some(c=>c.id!==control.id && c.type===control.type && c.label===control.label)
+      const detail=sameCaption?`<small>${id}</small>`:''
+      if(control.type==='info')return `<div class="custom-info" data-key="${id}">${label}${detail}</div>`
+      const acknowledge=control.type==='message'
+      const button=`<button class="btn" data-key="${id}" data-act="classicCustom" data-value="${id}">${acknowledge?'Acknowledge':label}${detail}</button>`
+      return acknowledge?`<div data-key="${id}"><p>${label}</p>${button}</div>`:button
+    }).join('')}
     ${!controls.length?'<p>There are no more mission actions at this station.</p>':''}
   </div>`
 }
+function shipLabel(ship) {
+  return [ship.template||ship.label,driveName(ship.drives)].filter(Boolean).map(esc).join(' · ')
+}
+
 export function playerShips(s) {
   const game=s.game
-  if(!game?.classicMulticrew||s.replay||(!game.classicWaiting&&game.classicPlayerShips.length<=1))return ''
+  if(!game?.classicMulticrew||s.replay)return ''
   const ships=game.classicPlayerShips
-  const launch=!ships.length && s.me?.admin && game.classicSpawnable?.some(ship=>ship.id==='Atlantis')
+  if(!game.classicWaiting && ships.length===1)return `<section class="boarding-list"><h3>${esc(ships[0].name)}</h3><small>${shipLabel(ships[0])}</small></section>`
+  const launch=!ships.length && s.me?.admin && game.classicSpawnable?.find(ship=>ship.id==='Atlantis')
   return `<section class="boarding-list"><h3>${game.classicWaiting?'Choose a ship':'Player ships'}</h3>
     ${ships.map(ship=>{
       const members=s.crew.filter(c=>c.shipId===ship.id&&c.connected!==false).length
       const allowed=ship.allowedRoles
       return `<form class="ship-choice" data-ship="${esc(ship.id)}">
-        <div><b>${esc(ship.name)}</b><small>${esc(ship.faction)} · ${esc(ship.template)} · ${members} aboard</small></div>
+        <div><b>${esc(ship.name)}</b><small>${esc(ship.faction)} · ${shipLabel(ship)} · ${members} aboard</small></div>
         ${allowed && !ship.aboard ? (allowed.length?
           `<select name="seat" aria-label="Station on ${esc(ship.name)}">${allowed.map(role=>
             `<option value="${esc(role)}"${role===s.me?.role?' selected':''}>${esc(stations[role]?.[0])}</option>`).join('')}</select>`:
@@ -170,7 +187,7 @@ export function playerShips(s) {
         ${ship.locked&&!ship.aboard&&allowed?.length!==0?`<input type="password" name="passcode" placeholder="Ship code" aria-label="Control code for ${esc(ship.name)}" maxlength="120" autocomplete="off" required>`:''}
         <button type="submit" class="btn${ship.aboard?' soft':''}"${disabled(ship.aboard||allowed?.length===0)}>${ship.aboard?'Aboard':'Board'}</button>
       </form>`
-    }).join('')||(launch?`<p>There’s no player ship in this sector. Launch a ship for your crew or choose a different template in Mission controls.</p>
+    }).join('')||(launch?`<p>There’s no player ship in this sector. Launch the Atlantis${launch.drives?' ('+driveName(launch.drives)+')':''} or choose another ship in Mission controls.</p>
       <div class="menu"><button class="btn" data-act="classicLaunch">${icon('play')} Launch Atlantis</button>
       <button class="btn soft" data-act="open" data-value="missionGM">Mission controls ${icon('right')}</button></div>`:
       `<p>Waiting for a player ship. ${s.me?.admin?'Open mission controls to check the available ships.':'The admin can check the mission controls.'}</p>`)}
@@ -213,19 +230,22 @@ export function missionGM(s) {
     ${callbackWarnings(s.game)}
     ${s.game.classicMulticrew&&!s.game.outcome?`<button class="btn map-entry" data-act="open" data-value="gmMap">
       Sector map ${icon('right')}</button><p class="library-hint">Select ships, place objects and set orders.</p>`:''}
-    ${gm.message?`<p>${esc(gm.message)}</p>`:''}
+    ${gm.message?`<p class="gm-recent" role="status">${esc(gm.message)}</p>`:''}
+    ${gm.messages?.length>1?`<details class="gm-bulletins"><summary>GM messages · ${gm.messages.length} ${icon('down')}</summary>
+      <div tabindex="0" aria-label="Recent GM messages">${gm.messages.slice().reverse().map(m=>`<p><time>${missionClock(m.time)}</time> ${esc(m.text)}</p>`).join('')}</div>
+    </details>`:''}
     <div class="menu">
       ${gm.buttons.map(button=>`<button class="btn soft" data-act="classicGM" data-value="${esc(button.id)}">${esc(button.label)}</button>`).join('')}
       ${!gm.buttons.length&&!gm.click?'<p>The mission has no active GM actions.</p>':''}
     </div>
     ${s.game.classicPlayerShips?.length?`<section class="bridge-list"><h3>Player ships</h3>
-      ${s.game.classicPlayerShips.map(ship=>`<section data-key="gm-ship-${esc(ship.id)}"><div class="ship-choice"><div><b>${esc(ship.name)}</b><small>${esc(ship.template)}</small></div>
+      ${s.game.classicPlayerShips.map(ship=>`<section data-key="gm-ship-${esc(ship.id)}"><div class="ship-choice"><div><b>${esc(ship.name)}</b><small>${shipLabel(ship)}</small></div>
         ${s.game.classicMulticrew?`<button class="btn soft" data-act="classicObserve" data-value="${esc(ship.id)}"${disabled(ship.controlled)}>${ship.controlled?'On TV':'Show on TV'}</button>`:''}
         ${!ship.controlled&&!ship.locked?`<button class="btn soft" data-act="classicTransfer" data-value="${esc(ship.id)}">Transfer crew</button>`:''}
       </div>${gmChannel(ship,gm.radio)}</section>`).join('')}</section>`:''}
     ${s.game.classicSpawnable?.length?`<details><summary>Add a player ship ${icon('down')}</summary>
       <form id="gm-spawn"><label class="select-label">Template<select name="template">
-        ${s.game.classicSpawnable.map(t=>`<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('')}
+        ${s.game.classicSpawnable.map(t=>`<option value="${esc(t.id)}">${shipLabel(t)}</option>`).join('')}
       </select></label>
       <label>X <input name="x" type="number" step="any" required value="${Math.round((s.game.player.x??0)*100+1500)}"></label>
       <label>Y <input name="y" type="number" step="any" required value="${Math.round(-(s.game.player.y??0)*100)}"></label>

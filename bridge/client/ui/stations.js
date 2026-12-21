@@ -1,11 +1,11 @@
-import {screenAllowed} from '../classic-rules.js'
-import {screenNames,sectorAt} from '../main-screen.js'
+import {sectorAt} from '../main-screen.js'
+import {screenControls} from './screen-controls.js'
 import {weapons as classicWeapons} from './classic-weapons.js'
 import {helm as classicHelm, engineering as classicEngineering, flightSpeed} from './classic-flight.js'
 import {science as classicScience, relay as classicRelay} from './classic-sensors.js'
-import {camera, cap, control, degrees, disabled, esc, meter, pct} from './shared.js'
+import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
-import {bearing, canHail, distance, km, objects, radar, selection} from './scope.js'
+import {bearing, canHail, distance, km, objects, radar, rangeLabel, selection} from './scope.js'
 
 const stat = (name, value) => `<div class="stat"><span>${name}</span><b>${value}</b></div>`
 const button = (act, label, value = '', off = false, style = '') =>
@@ -56,87 +56,48 @@ function contacts(g, role, focus) {
   </div>`
 }
 
-function captain(g, ui) {
-  const p = g.player
-  const group = (action, states) => `<div class="segments">${states.map(state => `<button data-act="${action}" data-value="${state}" aria-pressed="${g[action] === state}">${screenNames[state] || cap(state)}</button>`).join('')}</div>`
-  const alerts = group('alert', ['green','yellow','red'])
-  const radarViews = ['tactical','longRange','strategic'].filter(view=>screenAllowed(g,view))
-  const views = `<h3>Main screen</h3>
-    ${group('view', ['left','front','right'])}
-    ${group('view', ['rear','target'])}
-    ${radarViews.length?group('view', radarViews):''}
-    ${g.hail?.onScreen ? '<small>Comms on screen</small>' : ''}`
-  if (!g.classic) return `<section class="instruments captain">
-    <div class="bank left">
-      <h3>Alert level</h3>${alerts}${views}
-      ${stat('Heading', degrees(p.heading))}${stat('Speed', km(p.speed) + '/s')}
-    </div>
-    ${radar(g, false, 'captain', ui)}
-    <div class="bank right">
-      <h3>${esc(g.phase)}</h3>
-      <p>${esc(g.objective)}</p>
-      ${choices(g.choices, 'choose')}
-    </div>
-  </section>`
-  const locks = g.objects.find(o=>o.id===g.target)
-  const focus = g.objects.find(o=>o.id===ui.focus?.captain) || locks
-  const label = focus?.id===g.target ? 'Target lock' : 'Contact'
-  const time = Math.floor(g.time)
+function captain(s, ui) {
+  const g = s.game
+  const alerts = `<div class="segments">${['green','yellow','red'].map(id =>
+    `<button data-act="alert" data-value="${id}" aria-pressed="${g.alert === id}">${cap(id)}</button>`).join('')}</div>`
   return `<section class="instruments captain command">
     <div class="bank left">
-      ${views}
+      ${screenControls(s,true)}
       <h3>Alert level</h3>${alerts}
     </div>
     ${radar(g, false, 'captain', ui)}
-    <div class="bank right">
-      <section>
-        <h3>${esc(p.name)}</h3>
-        ${stat('Sector', esc(sectorAt(p.x,p.y)))}
-        ${stat('Heading',degrees(p.heading))}
-        ${stat('Speed', flightSpeed(p))}
-        ${stat('Mission time', Math.floor(time/60)+'m '+String(time%60).padStart(2,'0')+'s')}
-      </section>
-      <section>
-        <h3>${focus ? label : 'Mission'}</h3>
-        ${focus ? `${stat('Call sign',esc(focus.name || 'Unknown'))}
-          ${stat('Bearing',bearing(p,focus))}
-          ${stat('Range',(distance(p,focus)/10).toFixed(2)+' u')}
-          ${focus.scanned ? stat('Hull',pct(focus.hull)) : ''}` :
-          `<p>${esc(g.objective || 'Select a contact on the radar.')}</p>`}
-      </section>
-      ${choices(g.choices, 'choose')}
-    </div>
+    <div class="bank right">${captainDetails(g,ui)}</div>
   </section>`
 }
 
-function helm(g, ui) {
+function captainDetails(g,ui) {
   const p = g.player
-  const dest = selection(g, 'helm', ui)
-  const d = dest ? distance(p, dest) : Infinity
-  const approach = dest && p.destination === dest.id
-  const dockable = dest?.kind === 'station' && dest.relation !== 'hostile' || dest?.kind === 'ship' && dest.relation === 'ally'
-  return `<section class="instruments helm">
-    <div class="bank left">
-      ${stat('Heading', degrees(p.heading))}
-      ${stat('Speed', km(p.speed) + '/s')}
-      <div class="drive">
-        ${slider('throttle', '', 'Throttle', p.throttle, -100, 100, 5)}
-        <div>${slider('course', '', 'Course', p.course, 0, 359, 1, '°')}
-          ${toggle('warp', 'Warp', p.warp, 'helm')}
-        </div>
-      </div>
-      ${button('stop', 'All stop', '', false, 'stop')}
-    </div>
-    ${radar(g, false, 'helm', ui)}
-    <div class="bank right">
-      ${picker(g, 'helm', dest)}
-      ${dest ? stat(bearing(p, dest), km(d)) : ''}
-      ${button('navigate', approach ? 'En route' : 'Navigate', dest?.id, !dest || approach || !!p.docked, 'route')}
-      ${p.docked ? button('undock', 'Undock') : button('dock', 'Dock · 10 km', dest?.id, !dockable || d > 10, 'secondary')}
-      ${meter('Maneuver', p.maneuver ?? 100, 'blue')}
-      <div class="thrusters">${button('strafe', '←', -1)}${button('boost', 'Boost')}${button('strafe', '→', 1)}</div>
-    </div>
-  </section>`
+  if (!g.classic) return `<section>
+      <h3>${esc(g.phase)}</h3>
+      <p>${esc(g.objective)}</p>
+      ${choices(g.choices,'choose')}
+    </section>
+    <section>${stat('Heading',degrees(p.heading))}${stat('Speed',km(p.speed)+'/s')}${stat('Mission time',missionClock(g.time??0))}</section>`
+  const locks = g.objects.find(o=>o.id===g.target)
+  const focus = g.objects.find(o=>o.id===ui.focus?.captain) || locks
+  const label = focus?.id===g.target ? 'Target lock' : 'Contact'
+  return `<section>
+      <h3>${esc(p.name)}</h3>
+      ${stat('Sector', esc(sectorAt(p.x,p.y)))}
+      ${stat('Heading',degrees(p.heading))}
+      ${stat('Speed', flightSpeed(p))}
+      ${stat('Reputation',Math.round(p.classicReputation??p.reputation??0))}
+      ${stat('Mission time',missionClock(g.time??0))}
+    </section>
+    <section>
+      <h3>${focus ? label : 'Mission'}</h3>
+      ${focus ? `${stat('Call sign',esc(focus.name || 'Unknown'))}
+        ${stat('Bearing',bearing(p,focus))}
+        ${stat('Range',(distance(p,focus)/10).toFixed(2)+' u')}
+        ${focus.scanned ? stat('Hull',pct(focus.hull)) : ''}` :
+        `<p>${esc(g.objective || 'Select a contact on the radar.')}</p>`}
+    </section>
+    ${choices(g.choices, 'choose')}`
 }
 
 function weapons(g, ui) {
@@ -213,7 +174,7 @@ function engineering(g) {
       ${meter('Heat', system.heat || 0, 'coral')}
       ${slider('power', key, 'Power', system.power, 0, 200, 5)}
       ${slider('coolant', key, 'Coolant', system.coolant ?? 5, 0, 10, 1, '')}
-      ${button('repair', `${icon('repair')} ${p.repairing === key ? 'Repairing' : 'Repair'}`, key, system.health >= 100 || p.repairing === key)}
+      ${button('repair', `${icon('repair')} ${p.repairing === key ? 'Cancel repair' : 'Repair'}`, p.repairing === key ? '' : key, p.repairing !== key && system.health >= 100)}
     </div>`).join('')}
   </section>`
 }
@@ -224,13 +185,14 @@ function relay(g, ui) {
   const out = focus && distance(p, focus) > g.ranges.hail
   return `<section class="instruments relay">
     <div class="bank left">
+      ${relayReadouts(g)}
       ${g.hail ? button('relay', 'Back to hail') : '<h3>Relay contacts</h3>'}
       ${contacts(g, 'comms', focus)}
     </div>
     ${radar(g, false, 'comms', ui)}
     <div class="bank right">
       ${ui.place ? button('place', 'Tap radar · Cancel', '') : `<h3>${esc(focus?.name || 'No contact')}</h3>
-        ${waypoint ? button('removeWaypoint', 'Remove marker', focus.id) :
+        ${waypoint ? button('moveWaypoint', 'Move waypoint', focus.id) + button('removeWaypoint', 'Remove waypoint', focus.id) : g.hail ? '' :
           button('hail', out ? 'Beyond ' + g.ranges.hail + ' km' : 'Hail', focus?.id, !focus || !canHail(focus) || out)}
       `}
       ${button('place', 'Add waypoint', 'waypoint', false, 'secondary')}
@@ -240,9 +202,11 @@ function relay(g, ui) {
   </section>`
 }
 
-function radioContact({hail, objects, player}) {
+function radioContact(g) {
+  const {hail, objects, player} = g
   const contact = objects.find(o => o.id === hail.id)
-  const speaker = contact && contact.name === hail.name ? contact.faction : hail.name
+  const known = !g.classic || !contact?.classicScanLevel || ['simple','full'].includes(contact.classicScanLevel)
+  const speaker = contact && contact.name === hail.name ? known && contact.faction : hail.name
   return `<div class="radio-contact">
     <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.classicChat ? 'Text channel' : 'Audio only'}</div>
     <div class="caller">
@@ -251,10 +215,15 @@ function radioContact({hail, objects, player}) {
     </div>
     ${contact ? `<div class="radio-data" data-relation="${esc(contact.relation)}">
       ${stat('Bearing', bearing(player, contact))}
-      ${stat('Range', km(distance(player, contact)))}
+      ${stat('Range', rangeLabel(g, distance(player, contact)))}
       ${stat('Relation', esc(contact.relation))}
     </div>` : ''}
   </div>`
+}
+
+function transcriptLine({speaker, text}) {
+  const body = esc(text).split(/\r?\n(?:[ \t]*\r?\n)+/).join('</span><span>')
+  return `<p><b>${esc(speaker)}</b> <span>${body}</span></p>`
 }
 
 function comms(s, ui, api) {
@@ -262,11 +231,11 @@ function comms(s, ui, api) {
   const map = g.classic ? classicRelay : relay
   if (!hail) return map(g, ui)
   if (hail.dialing) return `<section class="comms incoming" data-key="outgoing-${esc(hail.session)}">
-    ${radioContact(g)}
+    <div class="monitor">${radioContact(g)}${relayReadouts(g)}</div>
     <div class="answers">${button('hangup',icon('close') + ' Cancel hail')}</div>
   </section>`
   if (hail.ringing) return `<section class="comms incoming" data-key="incoming-${esc(hail.id)}">
-    ${radioContact(g)}
+    <div class="monitor">${radioContact(g)}${relayReadouts(g)}</div>
     <div class="answers">
       ${button('answer', hail.classicChat ? icon('comms') + ' Answer' : icon('volume') + ' Answer audio', 'audio')}
       ${button('answer', icon('tv') + ' On screen', 'screen')}
@@ -281,7 +250,7 @@ function comms(s, ui, api) {
     <div class="monitor">
       ${hail.onScreen ? camera(hail) : radioContact(g)}
       ${button('relay', 'Relay ' + icon('right'))}
-      <canvas id="signal" width="860" height="76" aria-hidden="true"></canvas>
+      ${relayReadouts(g, true)}
       <div class="transport">
         ${toggle('screen', 'Screen', hail.onScreen, 'tv')}
         ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
@@ -290,7 +259,7 @@ function comms(s, ui, api) {
     </div>
     <div class="dialogue">
       <div class="exchange">
-        <div class="transcript" role="log" tabindex="0" aria-label="Hail transcript">${hail.lines.map(line => `<p><b>${esc(line.speaker)}</b> ${esc(line.text)}</p>`).join('')}</div>
+        <div class="transcript" role="log" tabindex="0" aria-label="Hail transcript">${hail.lines.map(transcriptLine).join('')}</div>
         <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply')}</div>
       </div>
       ${text ? `<form id="say">
@@ -305,8 +274,8 @@ function comms(s, ui, api) {
 export function station(s, ui, api) {
   const g = s.game
   switch (s.me.role) {
-    case 'captain': return captain(g, ui)
-    case 'helm': return g.classic?classicHelm(g, ui):helm(g, ui)
+    case 'captain': return captain(s, ui)
+    case 'helm': return classicHelm(g, ui)
     case 'weapons': return g.classic?classicWeapons(g,ui):weapons(g, ui)
     case 'engineering': return g.classic?classicEngineering(g,ui):engineering(g)
     case 'science': return science(g, ui)

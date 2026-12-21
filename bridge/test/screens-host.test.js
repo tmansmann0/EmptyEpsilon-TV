@@ -390,7 +390,10 @@ test('paused mission and replay keep paired visual state, while calibration surv
   await room.receive(tv,{type:'screenPair',code:screen.pendingCode,name:'Window'})
   const screenId=screen.visual.screen.id
   await room.receive(tv,{type:'settings',patch:{voice:false}})
+  await room.receive(tv,{type:'screenTest',id:screenId,test:'grid'})
+  assert.equal(screen.visual.screen.test,'grid')
   await room.receive(tv,{type:'start'})
+  assert.equal(screen.visual.screen.test,'off')
   const recording=room.archive.active
   assert.equal(screen.visual.game.player.shieldChangedAt,undefined)
   assert.ok(room.engine.act('weapons',{type:'shields',enabled:true}).ok)

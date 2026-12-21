@@ -35,6 +35,16 @@
 .classic-science .bank.right .segments .btn {
   flex: 1 1 auto; white-space: nowrap; font-size: clamp(13px,3.8vmin,20px);
 }
+.classic-science .bank.right .segments { flex-wrap:wrap }
+.classic-science .science-frequency { display:grid; gap:.35em; min-width:0; padding:.45em .1em; border-bottom:1px solid var(--line) }
+.classic-science .science-frequency h4 { margin:0; font-size:var(--label); color:var(--blue) }
+.classic-science .science-frequency .stat { gap:.45em }
+.classic-science .science-frequency .stat b { text-align:right; overflow-wrap:anywhere }
+.classic-science .frequency-curve { height:clamp(48px,13vmin,88px); display:grid; grid-template-columns:repeat(21,minmax(0,1fr)); gap:2px; align-items:end; background:#141f30; border-bottom:1px solid #728aac }
+.classic-science .frequency-curve i { height:var(--bar); min-height:3px; background:var(--color) }
+.classic-science .frequency-curve [data-current=true] { outline:1px solid white; outline-offset:-1px }
+.classic-science .frequency-inspect { display:grid; gap:.2em; color:var(--muted); font-size:var(--reading) }
+.classic-science .frequency-inspect select { width:100%; margin:0; font-size:max(16px,var(--reading)) }
 .classic-science [data-sensor=database] { background: var(--blue) }
 .classic-science .signatures { display: grid; gap: .5em }
 .classic-science .signatures i { background: var(--lavender) }

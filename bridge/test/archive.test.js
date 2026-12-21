@@ -570,6 +570,16 @@ test('journals survive bounded runtime history and log eviction over a long reco
   assert.equal(late.frame.state.log.at(-1).text,'Archive event 554')
   assert.notEqual(late.frame.state.time,1)
   assert.equal(archive.read(id,1000,late).frame.state.log.at(-1).text,'Archive event 0')
+  const query={type:'shipLog',requestId:5,category:'ship',query:'Archive event 1'}
+  await next.room.receive(next.admin,{type:'replay',id,at:555000})
+  await next.room.receive(next.admin,{type:'seek',at:555000})
+  await next.room.receive(next.admin,query)
+  const entries=next.admin.packets.findLast(packet=>packet.type==='shipLog')
+  assert.equal(entries.entries.at(-1).text,'Archive event 199')
+  assert.ok(entries.hasMore)
+  await next.room.receive(next.admin,{type:'seek',at:1000})
+  await next.room.receive(next.admin,{...query,requestId:6})
+  assert.deepEqual(next.admin.packets.findLast(packet=>packet.requestId===6).entries,[])
 })
 
 test('a GM-created captain keeps their design and specific recorded consequences across a restart and fresh mission',async t=>{

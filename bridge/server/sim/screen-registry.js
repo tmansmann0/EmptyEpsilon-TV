@@ -162,6 +162,17 @@ export class ScreenRegistry {
     }
     this.changed()
   }
+  endCalibration() {
+    let changed=false
+    for (const device of this.devices.values()) {
+      if (device.test==='off') continue
+      clearTimeout(device.timer)
+      device.test='off'
+      device.started=0
+      changed=true
+    }
+    return changed
+  }
   snapshot() {
     return {url:this.url,pending:[...this.clients].filter(c=>c.code).map(({code,width,height})=>({code,width,height})),
       devices:[...this.devices.values()].map(metadata),warning:this.warning}

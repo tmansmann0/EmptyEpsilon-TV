@@ -1,4 +1,5 @@
 import {screenEntry} from '../../client/ui/screens-ui.js'
+import {cameraSetting,mainScreenEntry} from '../../client/ui/screen-controls.js'
 import {renderReadout} from '../../client/space/render-stats.js'
 import {libraryButton} from '../../client/ui/mission-library.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
@@ -104,7 +105,7 @@ function join(s, ui, api) {
       <section class="identify">
         <h1>Join the crew</h1>
         <div class="form-row">
-          <label>Call sign<input id="name" name="name" required placeholder="Your name" maxlength="20" autocapitalize="words" enterkeyhint="${fixed ? 'go' : 'next'}"></label>
+          <label>Call sign<input id="name" name="name" required value="${esc(s.joinName||'')}" placeholder="Your name" maxlength="20" autocapitalize="words" enterkeyhint="${fixed ? 'go' : 'next'}"></label>
           <label>Room code<input id="code" name="code" required minlength="8" maxlength="12" placeholder="ABCD EFGH"
             data-key="${esc(code)}" value="${code ? esc(pretty(code)) : ''}" autocapitalize="characters" spellcheck="false"${fixed ? ' readonly' : ''}></label>
         </div>
@@ -130,8 +131,8 @@ export function phone(s, ui, api) {
 }
 
 function admin(s) {
-  const playing = s.status === 'running'
-  const active = playing || s.status === 'paused'
+  const playing = s.status === 'running' && !s.game?.classicScriptPaused
+  const active = s.status === 'running' || s.status === 'paused'
   return `<div class="menu">
     ${s.status === 'lobby' ? `<div class="launch-menu">${choose(s)}${start(s)}</div>` : `
       <h3>${esc(mission(s).title)}</h3>
@@ -139,6 +140,7 @@ function admin(s) {
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
     ${s.game?.classicGM ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
+    ${mainScreenEntry(s)}
     ${screenEntry(s)}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
     <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
@@ -163,12 +165,7 @@ function settings(s, ui) {
       ${screenEntry(s)}
       <h3>Main screen</h3>
       ${toggle('frame', 'Ship window frame')}${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters')}
-      <label class="select-label">Flight camera
-        <select data-setting="camera">
-          <option value="bridge" ${st.camera !== 'chase' ? 'selected' : ''}>First person · Bridge</option>
-          <option value="chase" ${st.camera === 'chase' ? 'selected' : ''}>Third person · Chase</option>
-        </select>
-      </label>
+      ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
       <label class="select-label">Graphics quality<select data-setting="quality">
         ${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${st.quality === q ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}

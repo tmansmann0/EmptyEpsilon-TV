@@ -1,3 +1,5 @@
+import {defaultStation} from './screen-eye.js'
+
 // Shared by the receiver, remote editor and host. Distances are percentages
 // of the output rectangle, so a layout survives a change in native resolution.
 const presets = []
@@ -51,6 +53,7 @@ export function screenConfig(input={}) {
   const c=input && typeof input==='object'?input:{}
   const p=presets.find(row=>row.id===c.preset) || presets[0]
   const side=choice(c.side,['starboard','port','aft','forward'],p.side)
+  const station=defaultStation(side)
   const mode=choice(c.mode,['rim','recess','deep','wall','glass','view'],p.mode)
   const projection=mode!=='wall' && mode!=='view'
   const count=integer(c.count,1,3,p.count)
@@ -69,6 +72,8 @@ export function screenConfig(input={}) {
     preset:p.id,side,count,slot,ports,mode,
     shape:choice(c.shape,['round','long','cabin','wide','square'],p.shape||'round'),
     yaw:number(c.yaw,-180,180),pitch:number(c.pitch,-80,80),fov:number(c.fov,25,140,p.fov||96),
+    eyeFore:number(c.eyeFore,-100,100,station.eyeFore),eyeRight:number(c.eyeRight,-100,100,station.eyeRight),
+    eyeUp:number(c.eyeUp,-100,100),
     offsetX:number(c.offsetX,-100,100),offsetY:number(c.offsetY,-100,100),
     scale:number(c.scale,30,200,100),spacing:number(c.spacing,25,200,100),
     tilt:number(c.tilt,-30,30),keystoneX:number(c.keystoneX,-40,40),keystoneY:number(c.keystoneY,-40,40),
@@ -245,6 +250,7 @@ export function screenLayout(config,aspect=16/9) {
 export function screenCamera(config,aspect=16/9) {
   const c=screenConfig(config)
   const camera={yaw:wallYaw[c.side]+c.yaw,pitch:c.pitch,
+    eye:{eyeFore:c.eyeFore,eyeRight:c.eyeRight,eyeUp:c.eyeUp},
     vertical:2*Math.atan(Math.tan(c.fov*rad/2)/aspect)/rad}
   if(c.slot) {
     const count=c.side==='aft'?2:3

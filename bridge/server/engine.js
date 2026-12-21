@@ -3,13 +3,14 @@ import { missionControls } from '../client/classic-roles.js';
 import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
 import { applyClassicDamage, destroyedReputation } from './sim/classic-damage.js';
 import { flightState } from './sim/observations.js';
+import { appendShipLog, newHailLines, shipLogPage, trimLogSnapshot } from './sim/ship-log.js';
 import { markHull, mendHull, standardGlassRepair } from '../client/damage-zones.js';
 import { listenerCue } from '../client/acting.js';
 import { auxTick, bandOf, stationFields } from './sim/stations.js';
 import { performCrewAction } from './sim/actions.js';
 import { tickPlayer, tickScan, tickNPCs } from './sim/flight.js';
 import { captureFlight, resolveFlight, tickClassicMines } from './sim/collisions.js';
-import { tickClassicCombat, tickClassicJumps, tickClassicMovement, tickGravity } from './sim/classic-flight.js';
+import { driveBlockReason, tickClassicCombat, tickClassicJumps, tickClassicMovement, tickGravity, warpJammed } from './sim/classic-flight.js';
 import { tickClassicEnergy, tickClassicSystems } from './sim/classic-systems.js';
 import { tickClassicHack, tickClassicProbes } from './sim/classic-science.js';
 import { tickClassicSelfDestruct } from './sim/classic-selfdestruct.js';
@@ -21,7 +22,6 @@ import {
 
 const MAX_OBJECTS = 128;
 const MAX_HISTORY = 500;
-const MAX_LOG = 80;
 const MAX_EVENTS = 90;
 const EVENT_LIFETIME = 5;
 const MAX_LINES = 50;
@@ -29,7 +29,7 @@ const MAX_LINES = 50;
 const ACTION_FIELDS = {
   ...stationFields, ...classicWeaponFields,
   classicCustom: ['id'], classicSend: ['text'], classicTrack:['id'],
-  alert: ['level'], view: ['view'], choose: ['id'], course: ['heading'], throttle: ['value'],
+  alert: ['level'], view: ['view','camera'], choose: ['id'], course: ['heading'], throttle: ['value'],
   warp: ['enabled', 'level'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
   power: ['system', 'value'], repair: ['system', 'crew'], scan: ['id', 'source'], hail: ['id'],
   reply: ['id'], screen: ['enabled'], hangup: [],
@@ -96,6 +96,17 @@ export class Engine {
   // instructions, hidden behavior and scan results until they are discovered.
   snapshot(shipId,stationOnly=false,display=false) {
     const state = structuredClone(this.state.classic ? flightState(this,shipId,stationOnly,display) : this.state);
+    const p = state.player;
+    if (!state.classicWaiting && !p.classicDestroyed) {
+      const jammed = warpJammed(this, p);
+      const warp = driveBlockReason(this, p, 'warp', jammed);
+      if (warp) p.classicWarpReason = warp;
+      if (p.classicJumpDrive) {
+        const jump = driveBlockReason(this, p, 'jump', jammed);
+        if (jump) p.classicJumpReason = jump;
+      }
+    }
+    trimLogSnapshot(state);
     if (state.scan) delete state.scan.secrets;
     if (state.hack) delete state.hack.bombs;
     state.objects = state.objects.map(object => {
@@ -152,9 +163,43 @@ export class Engine {
       return;
     }
     if (!string(text, 4000)) return;
-    this.state.log.push({ time: this.state.time, text: text.trim() });
-    if (this.state.log.length > MAX_LOG) this.state.log.shift();
+    const world=classicMultiCrew(this) && this.state.player.classicStationState;
+    appendShipLog(this,this.state,world?'@world':this.state.player.id,text);
     this.record('log', { text: text.trim() });
+  }
+
+  // A global Lua bulletin belongs in each active ship's own history. A
+  // regular log entry, such as a distant NPC death, is not a broadcast.
+  announce(text) {
+    const ships=classicMultiCrew(this) && classicPlayerShips(this);
+    if (!ships?.length) return this.log(text);
+    for (const ship of ships) this.log(text,ship);
+  }
+
+  // The caller supplies the authenticated seat, never a requested ship ID.
+  readShipLog(request, seatId) {
+    const ship = classicMultiCrew(this) && seatId != null
+      ? this.getObject(this.classicCrewShip(seatId)) : primaryClassicShip(this);
+    if (!ship) return null;
+    return shipLogPage(this,classicBridge(this,ship),ship.id,request);
+  }
+
+  transmission(ship, speaker, text, source, channel = speaker, direction = 'in') {
+    if (!ship) return;
+    return appendShipLog(this,classicBridge(this,ship),ship.id,text,{speaker,channel,direction,source});
+  }
+
+  logHailLines(ship, hail, lines) {
+    for (const line of lines) this.transmission(ship,line.speaker,line.text,'script',hail.name,
+      line.speaker === ship.name ? 'out' : 'in');
+  }
+
+  answerHail(ship) {
+    const hail = classicBridge(this,ship).hail;
+    if (!hail?.ringing) return;
+    hail.ringing = false;
+    // Lua sendCommsMessage also delivers a written copy immediately.
+    if (!hail.classicIncomingText) this.logHailLines(ship,hail,hail.lines);
   }
 
   setPhase(title, objective, guidance = {}) {
@@ -162,11 +207,12 @@ export class Engine {
     this.state.objective = objective;
     this.state.guidance = { ...guidance };
     this.record('phase', { title, objective });
-    this.log(title);
+    this.announce(title);
   }
 
   setOutcome(outcome) {
     if (this.state.outcome) return;
+    this.beforeHailEnd?.(this.state.hail);
     this.state.outcome = { title: outcome.title, text: outcome.text, success: Boolean(outcome.success) };
     for (const ship of classicMultiCrew(this) ? classicPlayerShips(this,{destroyed:true}) : [this.state.player]) {
       ship.throttle = 0;
@@ -177,7 +223,7 @@ export class Engine {
       this.closeHail(ship);
     }
     this.record('outcome', this.state.outcome);
-    this.log(outcome.title);
+    this.announce(outcome.title);
   }
 
   addObject(specification) {
@@ -250,6 +296,17 @@ export class Engine {
   }
   primaryClassicShip() { return primaryClassicShip(this); }
 
+  // TV admins can also operate the screen from an assigned station on
+  // that bridge. A different ship's Captain retains their own controls.
+  onTVBridge(seatId) {
+    return !classicMultiCrew(this) || this.classicCrewShip(seatId) === primaryClassicShip(this)?.id;
+  }
+
+  useCameraPreference() {
+    const primary = primaryClassicShip(this);
+    if (primary) delete classicBridge(this,primary).camera;
+  }
+
   transferClassicPlayer(targetId) {
     if (classicMultiCrew(this)) {
       const previous = primaryClassicShip(this);
@@ -263,7 +320,7 @@ export class Engine {
     const old = this.state.player;
     const index = this.state.objects.indexOf(target);
     if (index < 0) return false;
-    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view'];
+    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view', 'camera'];
     old.classicStationState = Object.fromEntries(stationFields.map(key => [key, this.state[key]]));
     const incoming = target.classicStationState ?? {
       target: null, scan: null, hail: null, waypoints: [], probes: [], alert: 'green', view: 'front',
@@ -361,6 +418,7 @@ export class Engine {
     const bridge = classicBridge(this, ship);
     const object = this.getObject(id);
     const previous = bridge.hail?.id === id ? bridge.hail : null;
+    if (!previous && bridge.hail) this.beforeHailEnd?.(bridge.hail);
     const name = dialogue.name ?? object?.npc?.name ?? object?.name ?? id;
     const ringing = dialogue.ringing ?? previous?.ringing ?? false;
     bridge.hail = {
@@ -379,6 +437,7 @@ export class Engine {
       ringing, onScreen: !ringing && (dialogue.onScreen ?? previous?.onScreen ?? false),
       generic: dialogue.generic === true,
     };
+    if (!ringing && !bridge.hail.generic) this.logHailLines(ship,bridge.hail,newHailLines(previous,bridge.hail.lines));
     this.record('hail', { id, name, session: bridge.hail.session, lines: bridge.hail.lines, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
     return bridge.hail;
   }
@@ -387,7 +446,7 @@ export class Engine {
     return this.setHail(id, dialogue, shipId);
   }
 
-  addLine(id, speaker, text, shipId) {
+  addLine(id, speaker, text, shipId, source = 'comms', direction) {
     const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId ?? primaryClassicShip(this);
     const hail = classicBridge(this, ship).hail;
     if (!hail || hail.id !== id || !string(speaker, 120) || !string(text, 2500)) return false;
@@ -395,6 +454,8 @@ export class Engine {
     if (speaker === ship?.name) hail.listening = listenerCue(line.text, this.state.time);
     hail.lines.push(line);
     if (hail.lines.length > MAX_LINES) hail.lines.shift();
+    if (!hail.ringing) this.transmission(ship,line.speaker,line.text,source,hail.name,
+      direction ?? (line.speaker === ship.name ? 'out' : 'in'));
     this.record('line', { id, ...line, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
     return true;
   }
@@ -403,6 +464,7 @@ export class Engine {
     const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId ?? primaryClassicShip(this);
     const bridge = classicBridge(this, ship);
     if (!bridge.hail) return;
+    this.beforeHailEnd?.(bridge.hail);
     this.record('hangup', { id: bridge.hail.id, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
     const channel = bridge.hail;
     bridge.hail = null;
@@ -730,10 +792,11 @@ export class Engine {
       }
       case 'message':
         if (!string(action.text, 2000) || !string(action.speaker, 120)) return failure('Invalid message.');
-        this.log(`${action.speaker}: ${action.text}`);
+        this.transmission(primaryClassicShip(this),action.speaker,action.text,'ai');
+        this.record('log', {text:`${action.speaker}: ${action.text}`});
         return success();
       case 'line':
-        if (!this.addLine(action.id, action.speaker, action.text)) return failure('There is no matching communications channel.');
+        if (!this.addLine(action.id, action.speaker, action.text,undefined,'ai','in')) return failure('There is no matching communications channel.');
         return success();
       case 'endHail':
         if (!this.state.hail || this.state.hail.id !== action.id) return failure('There is no matching communications channel.');

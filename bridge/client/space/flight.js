@@ -123,42 +123,57 @@ export function sample(tick,time,out) {
 
 export function flightCamera(camera,porthole=false) {
   const target=new T.Vector3(),arm=new T.Vector3()
-  let trailing,bank=0
+  let trailing,bank=0,travel
   function reset() {
+    travel=undefined
     trailing=undefined
     bank=0
   }
-  function update(p,ship,length,pitch,yaw,shake,elapsed,dt,reduced,classicRadius,tracking) {
+  // Rise above the hull before travelling astern. Reversing the control
+  // retraces the same arc without a snap, including during rapid switches.
+  function perspective(chase,dt,still) {
+    const to=chase?1:0
+    if (travel===undefined || still) travel=to
+    else if (travel!==to) travel=clamp(travel+(to?1:-1)*dt/.68,0,1)
+    return travel
+  }
+  function update(p,ship,length,pitch,yaw,shake,elapsed,dt,reduced,classicRadius,travelAmount=1,eye) {
     target.set(p.x,0,-p.y)
-    let heading=p.heading
+    let heading=p.heading+yaw
     if (ship) {
-      // The boom pivots around Epsilon. Lag the boom heading, never the
-      // world-space position, so warp and sharp turns cannot outrun it.
-      const inertia=reduced?0:Math.exp(-dt*7)
-      const lag=trailing===undefined?0:clamp(difference(heading,trailing),-16,16)
+      // ViewportMainScreen advances 10% of the angle per draw. Scale to
+      // elapsed time and orbit the current ship so warp never outruns it.
+      const {smoothstep}=T.MathUtils
+      const lift=smoothstep(travelAmount,0,.32)
+      const pull=smoothstep(travelAmount,.24,1)
+      const inertia=reduced?0:Math.pow(.9,60*dt)*lift
+      const lag=trailing===undefined?0:difference(heading,trailing)
       trailing=heading+lag*inertia
-      bank=lerp(reduced?0:clamp(p.turn/65,-1,1),bank,inertia)
+      bank=lerp(reduced?0:clamp((p.turn||0)/65,-1,1),bank,inertia)
       ship.position.copy(target)
-      ship.rotation.set(0,-rad(heading),-.145*bank,'YXZ')
-      if (!tracking) heading=trailing
+      ship.rotation.set(0,-rad(p.heading),-.145*bank,'YXZ')
+      heading=trailing
       // Keep the original elevated view on classic hulls while leaving
       // the flight plane clear of the top edge of the TV's window.
       const dist=length*Math.max(classicRadius?2.06:1.78,.85+.9/camera.aspect)
       const elevation=rad(classicRadius?20.5:27)
-      const back=dist*Math.cos(elevation),angle=rad(heading+yaw)
-      arm.set(-Math.sin(angle)*back,dist*Math.sin(elevation),Math.cos(angle)*back)
+      const back=lerp(-(classicRadius||0),dist*Math.cos(elevation),pull),angle=rad(heading)
+      const rise=lerp(classicRadius?classicRadius*.1:.12,length*1.16,lift)
+      arm.set(-Math.sin(angle)*back,lerp(rise,dist*Math.sin(elevation),pull),Math.cos(angle)*back)
       camera.position.copy(target).add(arm)
-      pitch-=rad(classicRadius?7.5:17)
+      pitch-=rad(classicRadius?7.5:17)*pull
     } else {
-      reset()
-      const angle=rad(heading+yaw)
+      trailing=undefined
+      bank=0
+      const angle=rad(heading)
       const bow=classicRadius||0
       // WindowScreen looks level with the hull and offsets one original
       // metre in X. ViewportMainScreen raises the eye by a tenth radius.
       const side=porthole && bow
-      camera.position.set(p.x+Math.sin(angle)*bow+(side?.01:0),side?0:bow?bow*.1:.12,-p.y-Math.cos(angle)*bow)
+      if (porthole && eye) camera.position.set(eye.x,eye.z,-eye.y)
+      else camera.position.set(p.x+Math.sin(angle)*bow+(side?.01:0),side?0:bow?bow*.1:.12,-p.y-Math.cos(angle)*bow)
     }
-    camera.rotation.set(pitch+Math.sin(elapsed*59)*.016*shake,-rad(heading+yaw),
+    camera.rotation.set(pitch+Math.sin(elapsed*59)*.016*shake,-rad(heading),
       Math.sin(elapsed*24)*.01*shake,'YXZ')
     camera.updateMatrixWorld()
   }
@@ -171,5 +186,5 @@ export function flightCamera(camera,porthole=false) {
     if (fraction<=0) return false
     return delta.addScaledVector(arm,-Math.min(1,fraction)).lengthSq()<radius*radius
   }
-  return {update,obstructs,reset}
+  return {update,obstructs,perspective,reset}
 }

@@ -2,7 +2,13 @@ import {attachGMMap} from './classic-gm.js'
 import {gmRadio} from './classic-comms.js'
 import { classicAllowedRoles, classicBridge, classicObserverView, classicMultiCrew, classicPlayerShips, primaryClassicShip } from './classic-crews.js'
 import { classicVisibility, classicScanState } from './classic-science.js'
+import { canClassicDock } from './classic-flight.js'
+import { driveSet } from '../../client/classic-rules.js'
 const missileKinds = new Map([['HomingMissile','homing'],['Nuke','nuke'],['EMPMissile','emp'],['HVLI','hvli']])
+// Scan availability is calculated in the same visibility pass as the radar.
+// Keep it off TV snapshots and sparse fleet pips; the station projection
+// enriches only its bounded full contact records.
+const scannerViews=new WeakMap()
 
 // Original mission scripts and NPC orders are private to the simulation.
 // A TV needs visible meshes. A console only needs tracked sensor contacts.
@@ -77,15 +83,24 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
     player.classicShortRange=(classicProperties.shortRangeRadarRange||5000)/100
     player.classicLongRange=(classicProperties.longRangeRadarRange||30000)/100
   }
-  player.classicReputation=engine.story.legacy?.reputation?.['@'+player.faction]??player.reputation??0
+  // A script can switch the player's faction in the middle of a call. A
+  // faction with no balance starts at zero, regardless of the old account.
+  player.classicReputation=engine.story.legacy ? engine.story.legacy.reputation?.['@'+player.faction]??0 : player.reputation??0
+  player.reputation=player.classicReputation
   const canSee=classicVisibility(engine,ship)
+  const scanMasks=new Map()
   const others=ship===state.player?state.objects:[state.player,...state.objects]
   const relation=faction=>engine.scenario.factionRelation?.(player.faction,faction,engine)
   const objects=[]
   const projectiles=engine.projectiles.map(({id,x,y,heading,type,from,to,speed,age,scale})=>({id,x,y,heading,type,from,to,speed,age,scale}))
   for(const o of others) {
     if(o===ship||o.internalDocked||o.classicDestroyed||o===state.player&&!o.classicType)continue
-    const visible=canSee(o)
+    const scannable=!!observer&&(o.kind==='ship'||!!o.classicProperties?.scanningParameters)
+    const mask=scannable?canSee.scanMask(o):null
+    const visible=mask===null?canSee(o):!!(mask&4)
+    // Ship-only visible contacts already pass the range check on the client.
+    // Record exceptions and, when a probe is linked, each scanner's result.
+    if(visible&&mask!==null&&(canSee.linkedProbe||!(mask&1)))scanMasks.set(o.id,mask&3)
     if(stationOnly&&!visible&&o.id!==bridge.hail?.id&&o.id!==ship.docked)continue
     // Lua can build a missile from components without ever using a tube.
     // It still produces the same trace, exhaust and radar blip.
@@ -98,23 +113,28 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
       if(!o.classicModel)continue
     }
     const item=contact(o,visible,player.faction,multi?relation(o.faction):o.relation,display)
+    if (visible && (o.kind==='ship' || o.kind==='station') && canClassicDock(engine,ship,o)) item.classicDockable=true
     if (o.classicType==='ScanProbe')item.classicCanLinkProbe=o.classicProbeOwner===ship.id || ship.classicRadarLink===o.id
     objects.push(item)
   }
+  if(observer)scannerViews.set(ship,scanMasks)
   const legacyScenery=stationOnly?[]:(state.legacyScenery??[]).map(o=>{
     if(o.classicType!=='VisualAsteroid')return contact(o)
     const {id,x,y,z,radius,heading,classicModel,classicType,spin}=o
     return {id,x,y,z,radius,heading,classicModel,classicType,spin}
   })
   const classicDBChanges=engine.story.legacy?.database??{}
-  const classicSpawnable=engine.scenario.spawnableTemplates?.(engine).map(({id,label})=>({id,label}))??[]
+  const classicSpawnable=engine.scenario.spawnableTemplates?.(engine).map(({id,label,drives})=>({id,label,drives}))??[]
   const {classicCrews,classicCrew,classicObserverAnchor,classicNextScenario,classicScriptShutdown,...common}=state
   const view={...common,...(multi?bridge:{}),player,objects,legacyScenery,classicDBChanges,classicSpawnable,projectiles}
   if(multi) {
+    // Older archives may carry a stale copy in the primary bridge.
+    if(state.classicMessage)view.classicMessage=state.classicMessage
     view.classicGM={...state.classicGM,radio:gmRadio(engine)}
     attachGMMap(engine,view)
     view.classicPlayerShips=classicPlayerShips(engine).map(o=>({
       id:o.id,name:o.name,template:o.classicTemplate,faction:o.faction,locked:!!o.classicProperties?.controlCode,
+      drives:driveSet(o.classicWarpDrive,o.classicJumpDrive),
       controlled:o.id===state.classicPrimaryShip,aboard:o===ship,
       ...(Array.isArray(o.classicAllowedPositions)&&{allowedRoles:classicAllowedRoles(o)}),
     }))
@@ -168,7 +188,7 @@ export function stationState(game,engine,{instrumentsOnly=false}={}) {
   const tracks=[], debris=[], features=[]
   for (const o of objects) {
     if (pinned.has(o.id)||o.outOfRange)continue
-    if (o.classicCanLinkProbe) pinned.add(o.id)
+    if (o.classicCanLinkProbe || o.classicDockable) pinned.add(o.id)
     else if (o.classicType==='Zone'||o.classicType==='Nebula'||o.radarBlockRadius||o.localSkybox) features.push(o)
     else if (o.classicType==='Asteroid')debris.push(o)
     else tracks.push(o)
@@ -191,6 +211,7 @@ export function stationState(game,engine,{instrumentsOnly=false}={}) {
     const o=engine.getObject(item.id)
     if (!o)continue
     const details=contact(o,true,player.faction,item.relation)
+    if(item.classicDockable)details.classicDockable=true
     if(!details.scanned) {
       details.description='Unscanned contact.'
       delete details.beamFrequency
@@ -211,6 +232,11 @@ export function stationState(game,engine,{instrumentsOnly=false}={}) {
       details.classicSystemHealth=systems
     }
     visible[i]=details
+  }
+  const scanMasks=engine&&scannerViews.get(engine.getObject(player.id))
+  if(scanMasks?.size)for(let i=0;i<visible.length;i++) {
+    const item=visible[i], mask=scanMasks.get(item.id)
+    if(mask!==undefined&&item.classicScannable)visible[i]={...item,classicScanSources:mask}
   }
   // Do not spend each browser station's bandwidth on the audiovisual
   // effects of other ships exchanging fire. Keep all local ship events

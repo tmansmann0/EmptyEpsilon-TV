@@ -30,6 +30,10 @@ test('direct Decisions uses a choice question and a private ship view, permits a
   })
   const director=new Director(engine,{...config,decisionTransport:{Client}},{ai:true,ships:true},()=>{},new MockLanguageModelV4())
   assert.equal(await director.accepts('crown'),false)
+  const [entry]=engine.readShipLog({requestId:1,category:'ai'}).entries
+  assert.equal(entry.speaker,engine.getObject('crown').name)
+  assert.match(entry.text,/Declined the hail/)
+  assert.doesNotMatch(JSON.stringify(entry),/Private notes for the director|Enri painted/)
   assert.equal(calls.length,1)
   const {request,options}=calls[0]
   assert.equal(request.model,'gpt-6-luna')

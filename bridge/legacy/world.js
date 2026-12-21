@@ -9,6 +9,7 @@ import { classicScanState, setClassicScanState, startClassicScan, cancelClassicS
 import { classicBridge, classicCrewRoles, classicMultiCrew, primaryClassicShip, rememberClassicObserver, classicRoleAllowed, classicNativePositionAllowed } from '../server/sim/classic-crews.js';
 import { classicTubeAction } from '../server/sim/classic-weapons.js';
 import { firingSolution, tubeBearing } from '../client/classic-ballistics.js';
+import { driveSet } from '../client/classic-rules.js';
 import { addClassicWaypoint, classicWaypointLabel, moveClassicWaypoint, removeWaypointAt } from '../server/sim/classic-waypoints.js';
 import { activateClassicSelfDestruct, cancelClassicSelfDestruct, confirmClassicSelfDestruct } from '../server/sim/classic-selfdestruct.js';
 
@@ -250,8 +251,16 @@ export class LegacyWorld {
       ai:t.ai_controller?.new_name??'default',commsScript:props(o).commsScript??t.comms_receiver?.script??'',typeName:name };
     o.repairsDocked=!!t.docking_bay?.repair; o.sharesEnergyWithDocked=!!t.docking_bay?.share_energy; o.restocksScanProbes=!!t.docking_bay?.restock_probes;
     configureClassicSystems(o,t);
-    if(o.classicType==='PlayerSpaceship'){o.course=o.heading;o.classicRotationTargetActive=false;delete o.classicRotationRequest;}
-    if(o.classicType==='PlayerSpaceship') this.updatePlayers();
+    if(o.classicType==='PlayerSpaceship'){
+      o.course=o.heading;o.classicRotationTargetActive=false;delete o.classicRotationRequest;
+      // Apply the optional host loadout at template time. Preserve all
+      // matching native component settings and any subsequent Lua changes.
+      const drives=this.playerDrives(t);
+      const warp=drives==='both'||drives==='warp', jump=drives==='both'||drives==='jump';
+      if(warp!==o.classicWarpDrive)this.setWarpDrive(o,warp);
+      if(jump!==o.classicJumpDrive)this.setJumpDrive(o,jump);
+      this.updatePlayers();
+    }
     return o;
   }
   spawn(type) {
@@ -531,7 +540,9 @@ export class LegacyWorld {
         const target=this.object(a[0]);
         if(target?.classicType!=='PlayerSpaceship')return [false];
         const targetBridge=classicBridge(e,target);
-        e.log(`${o.name}: ${clipText(a[1])}`,target);
+        const message=clipText(a[1]);
+        e.transmission(target,o.name,message,'script');
+        e.record('log',{shipId:target.id,text:`${o.name}: ${message}`});
         if(targetBridge.hail)return [false];
         const hail=e.setHail(physical,{lines:[{speaker:o.name,text:clipText(a[1],2500)}],options:[],ringing:true},target);
         hail.classicIncomingText=String(a[1]??'');
@@ -618,7 +629,7 @@ export class LegacyWorld {
         if(state.classicCallbackErrors.length>8)state.classicCallbackErrors.shift();return;
       case 'commsToGM':{
         const source=this.object(id),hail=source&&classicBridge(e,source).hail;
-        if(hail){hail.classicChat='gm';hail.ringing=false;hail.dialing=false;hail.options=[];}
+        if(hail){hail.classicChat='gm';e.answerHail(source);hail.dialing=false;hail.options=[];}
         return;
       }
       case 'sound':if(typeof id==='string'&&/^[A-Za-z0-9_./ -]+\.(?:ogg|wav|mp3)$/i.test(id)&&!id.startsWith('/')&&!id.includes('..'))state.classicSound={file:clipText(id,240),at:state.time};return;
@@ -628,7 +639,17 @@ export class LegacyWorld {
         else state.objective=state.classicBanner;
         return;
       case 'print':state.classicScriptLog??=[];state.classicScriptLog.push(clipText(id,800));if(state.classicScriptLog.length>100)state.classicScriptLog.shift();return;
-      case 'gmMessage':state.classicGM.message=clipText(id);return;
+      case 'gmMessage': {
+        const gm=state.classicGM;
+        const messages=gm.messages??=[];
+        gm.message=clipText(id);
+        if(gm.message.trim()) {
+          messages.push({time:state.time,text:gm.message});
+          // A runaway Lua loop must not inflate the GM's live snapshot.
+          while(messages.length>16||messages.reduce((n,m)=>n+m.text.length,0)>8000)messages.shift();
+        }
+        return;
+      }
       case 'gmAdd':
         if(state.classicGM.buttons.length>=100)throw Error('Too many Lua GM buttons.');
         state.classicGM.buttons.push({id,label:clipText(a[0],300)});return;
@@ -694,7 +715,10 @@ export class LegacyWorld {
       case 'setHeading':o.heading=normalize(num(a[0]));delete o.classicRawHeading;if(o.classicType==='PlayerSpaceship'&&o.classicRotationTargetActive!==true)o.course=o.heading;return;
       case 'setRotation':o.heading=normalize(num(a[0])+90);o.classicRawHeading=o.heading;o.classicRawRotation=num(a[0]);if(o.classicType==='PlayerSpaceship'&&o.classicRotationTargetActive!==true)o.course=o.heading;return;
       case 'setCallSign':case 'setName':o.name=clipText(a[0],100);o.classicCallSignSet=true;if(o.classicType==='PlayerSpaceship')this.updatePlayers();return;
-      case 'setFaction':o.classicHasFaction=a[0]!=null;o.faction=a[0]==null?'Independent':clipText(a[0],100);this.setRelation(o);return;
+      case 'setFaction':
+        o.classicHasFaction=a[0]!=null;o.faction=a[0]==null?'Independent':clipText(a[0],100);
+        if(o.classicType==='PlayerSpaceship')o.reputation=this.reputation(o.faction);
+        this.setRelation(o);return;
       case 'setDescription': {
         o.description=clipText(a[0]);o.classicDescriptions={none:o.description,fof:o.description,simple:o.description,full:o.description};return;
       }
@@ -762,19 +786,9 @@ export class LegacyWorld {
       case 'setImpulseMaxSpeed':o.impulseMaxSpeed=range(a[0],0,100000)/SCALE;o.reverseMaxSpeed=range(a[1]??a[0],0,100000)/SCALE;if(physical!=='player')o.speed=o.impulseMaxSpeed;return;
       case 'setRotationMaxSpeed':o.rotationRate=range(a[0],0,3600);return;
       case 'setAcceleration':o.acceleration=range(a[0],0,100000)/SCALE;o.reverseAcceleration=range(a[1]??a[0],0,100000)/SCALE;return;
-      case 'setWarpDrive': {
-        const enabled=!!a[0];o.classicWarpDrive=enabled;o.warpSpeed=enabled?10:0;
-        o.warpRequest=0;o.warpLevel=0;o.warp=false;
-        if(enabled)Object.assign(o,{warpMaxLevel:4,warpChargeTime:4,warpDechargeTime:2,classicWarpEnergy:1.7,classicWarpHeat:.02});
-        this.componentPresence(o,'warp_drive',enabled);this.setDriveSystem(o,'warpdrive',enabled,true);return;
-      }
+      case 'setWarpDrive':this.setWarpDrive(o,!!a[0]);return;
       case 'setWarpSpeed':if(o.classicWarpDrive)o.warpSpeed=range(a[0],0,1000000)/SCALE;return;
-      case 'setJumpDrive': {
-        const enabled=!!a[0];o.classicJumpDrive=enabled;o.jumpDelay=0;o.jumpDistance=0;
-        if(enabled)Object.assign(o,{classicJumpRange:[5000,50000],classicJumpDriveCharge:50000,classicJumpChargeTime:90,classicJumpEnergy:2,classicJumpHeat:.35,classicJumpActivation:10});
-        else o.classicJumpDriveCharge=0;
-        this.componentPresence(o,'jump_drive',enabled);this.setDriveSystem(o,'jumpdrive',enabled,true);return;
-      }
+      case 'setJumpDrive':this.setJumpDrive(o,!!a[0]);return;
       case 'setCombatManeuver':this.configureManeuver(o,a[0],a[1]);return;
       case 'setCanCombatManeuver':if(a[0])this.configureManeuver(o,0,0);else{delete o.classicCombat;o.combatBoostSpeed=0;o.combatStrafeSpeed=0;val.canCombatManeuver=false;}return;
       case 'setCanDock':val.canDock=!!a[0];o.classicDockPort=a[0]?o.classicDockPort??{}:null;this.componentPresence(o,'docking_port',!!a[0]);return;
@@ -950,7 +964,7 @@ export class LegacyWorld {
       case 'commandCloseTextComm':if(o.classicType==='PlayerSpaceship'&&bridge.hail){e.closeHail(o);e.scenario.onAction?.(e,'comms',{type:'hangup'},o.id);}return;
       case 'commandSetScienceLink':linkClassicProbe(e,a[0]?this.physicalId(a[0]):null,{force:true,ship:o});return;
       case 'commandClearScienceLink':linkClassicProbe(e,null,{force:true,ship:o});return;
-      case 'commandAnswerCommHail':if(o.classicType==='PlayerSpaceship'&&bridge.hail){if(a[0]){if(bridge.hail.classicChat)acceptClassicChat(e,o,bridge.hail);else {bridge.hail.ringing=false;e.scenario.onHail?.(e,bridge.hail.id,o.id);}}else e.closeHail(o);}return;
+      case 'commandAnswerCommHail':if(o.classicType==='PlayerSpaceship'&&bridge.hail){if(a[0]){if(bridge.hail.classicChat)acceptClassicChat(e,o,bridge.hail);else {e.answerHail(o);e.scenario.onHail?.(e,bridge.hail.id,o.id);}}else e.closeHail(o);}return;
       case 'commandSendComm':if(o.classicType==='PlayerSpaceship'){const option=bridge.hail?.options?.[a[0]];if(option){e.addLine(bridge.hail.id,o.name,option.label,o);e.scenario.onAction?.(e,'comms',{type:'reply',id:option.id},o.id);}}return;
       case 'commandSendCommPlayer':if(o.classicType==='PlayerSpaceship'&&bridge.hail?.classicChat)sendClassicChat(e,{text:clipText(a[0],500)},{player:o,bridge});return;
       case 'commandMainScreenSetting':case 'commandSetMainScreenSetting':{const value=String(a[0]).toLowerCase(),view=({back:'rear',longrange:'longRange'})[value]??value;if(o.classicType==='PlayerSpaceship'&&['front','rear','left','right','tactical','target','longRange','strategic'].includes(view))bridge.view=view;return;}
@@ -1008,7 +1022,8 @@ export class LegacyWorld {
   message(text,source,timeout=5) {
     const e=this.engine,value=clipText(text);
     if(!value)return;
-    if(e.state.classicMessage?.text!==value)e.log(source?`${source.name}: ${value}`:value);
+    const last=e.state.classicMessage;
+    if(last?.text!==value || e.state.time>last.at+last.timeout)e.announce(source?`${source.name}: ${value}`:value);
     e.state.classicMessage={text:value,at:e.state.time,timeout:range(timeout??5,0,3600)};
     if(e.state.outcome)e.state.outcome.text=value;
     else if(e.state.objective==='')e.state.objective=value;
@@ -1050,6 +1065,22 @@ export class LegacyWorld {
     }
     props(o).repairCrewCount=amount;
   }
+  playerDrives(template) {
+    const rule=this.engine.state.classicRules?.playerDrives;
+    return !rule||rule==='template'?driveSet(template.warp_drive,template.jump_drive):rule;
+  }
+  setWarpDrive(o,enabled) {
+    o.classicWarpDrive=enabled;o.warpSpeed=enabled?10:0;
+    o.warpRequest=0;o.warpLevel=0;o.warp=false;
+    if(enabled)Object.assign(o,{warpMaxLevel:4,warpChargeTime:4,warpDechargeTime:2,classicWarpEnergy:1.7,classicWarpHeat:.02});
+    this.componentPresence(o,'warp_drive',enabled);this.setDriveSystem(o,'warpdrive',enabled,true);
+  }
+  setJumpDrive(o,enabled) {
+    o.classicJumpDrive=enabled;o.jumpDelay=0;o.jumpDistance=0;
+    if(enabled)Object.assign(o,{classicJumpRange:[5000,50000],classicJumpDriveCharge:50000,classicJumpChargeTime:90,classicJumpEnergy:2,classicJumpHeat:.35,classicJumpActivation:10});
+    else o.classicJumpDriveCharge=0;
+    this.componentPresence(o,'jump_drive',enabled);this.setDriveSystem(o,'jumpdrive',enabled,true);
+  }
   setDriveSystem(o,key,enabled,reset=false) {
     o.classicSystems??={};
     if(!enabled)delete o.classicSystems[key];
@@ -1069,7 +1100,7 @@ export class LegacyWorld {
   spawnableTemplates() {
     if(!this.store.allowNew)return [];
     return Object.entries(templates).filter(([,t])=>t.__type==='playership'&&!t.__hidden)
-      .map(([id,t])=>({id,label:t.typename?.localized??id,description:t.__description??''}));
+      .map(([id,t])=>({id,label:t.typename?.localized??id,description:t.__description??'',drives:this.playerDrives(t)}));
   }
   stationRoles(position) {
     const roles={helms:['helm'],helm:['helm'],helmsofficer:['helm'],tactical:['helm','weapons'],tacticalofficer:['helm','weapons'],weapons:['weapons'],weaponsofficer:['weapons'],science:['science'],scienceofficer:['science'],relay:['comms'],relayofficer:['comms'],altrelay:['comms'],commsonly:['comms'],shiplog:['comms'],operations:['science','comms'],operationsofficer:['science','comms'],engineering:['engineering'],engineeringsofficer:['engineering'],'engineering+':['engineering'],engineeringadvanced:['engineering'],damagecontrol:['engineering'],powermanagement:['engineering'],database:['science'],captain:['captain'],single:['helm','weapons','comms'],singlepilot:['helm','weapons','comms'],mainscreen:['captain']};

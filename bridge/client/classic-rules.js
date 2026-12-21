@@ -2,6 +2,8 @@
 // the settings a Lua author declares at the top of a mission.
 const toggle=(name,label,defaultValue=true)=>({name,label,defaultValue,choices:[[true,'On'],[false,'Off']]})
 export const missionRules=[
+  {name:'playerDrives',label:'Player ship drives',defaultValue:'template',choices:[
+    ['template','Ship default'],['warp','Warp only'],['jump','Jump only'],['both','Warp and jump'],['none','Impulse only']]},
   {name:'scanning',label:'Scanning',defaultValue:'normal',choices:[
     ['none','None'],['simple','Simple'],['normal','Normal'],['advanced','Advanced']]},
   {name:'hackingDifficulty',label:'Hacking difficulty',defaultValue:2,choices:[
@@ -15,6 +17,8 @@ export const missionRules=[
   toggle('strategicMap','Strategic map on TV'),
   toggle('interceptAllComms','Route NPC hails to human GM',false),
 ]
+export const driveSet=(warp,jump)=>warp?(jump?'both':'warp'):(jump?'jump':'none')
+export const driveName=drives=>({warp:'Warp',jump:'Jump',both:'Warp + jump',none:'Impulse only'})[drives]??''
 export function normalizedRules(input) {
   return Object.fromEntries(missionRules.map(({name,choices,defaultValue})=>
     [name,choices.some(([v])=>v===input?.[name])?input[name]:defaultValue]))

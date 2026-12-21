@@ -28,31 +28,46 @@ const compass = Array.from({length: 72}, (_, i) => {
   return tick + (major ? label : '')
 }).join('')
 
-export function objects(g, role) {
+export function objects(g, role, ui = {}) {
   const list = g.objects.filter(o => o.hull !== 0 && o.classicType !== 'Zone')
   if (role === 'weapons') return list.filter(o => o.kind !== 'planet')
+  if (role === 'science' && g.classic) {
+    const source=scopeOrigin(g,role,ui)
+    const contacts=list.concat(g.waypoints || [])
+    return source===g.player ? contacts : contacts.filter(o=>distance(source,o)<=scienceRadarRange(g,ui))
+  }
   if (role === 'comms' || role === 'helm') return list.concat(g.waypoints || [])
   return list
 }
 
 export function selection(g, role, ui) {
-  const list = objects(g, role)
+  const list = objects(g, role, ui)
   const selected = role === 'weapons' ? g.target : ui.focus?.[role] || (role === 'helm' ? g.player.destination : g.scan?.id)
   const detail=list.find(o=>o.id===selected)
   if(detail)return detail
   if(selected && (role==='science' || role==='comms')) {
     const mark=g.classicMarks?.find(o=>o.id===selected)
-    if(mark)return {...mark,markOnly:true}
+    if(mark && (role!=='science' || scopeOrigin(g,role,ui)===g.player || distance(scopeOrigin(g,role,ui),mark)<=scienceRadarRange(g,ui)))return {...mark,markOnly:true}
   }
   return role !== 'weapons' ? list.find(o => role !== 'comms' || canHail(o)) : null
 }
 
 export const canHail = o => ['ship', 'station', 'beacon'].includes(o.kind)
 export function scopeOrigin(g, role, ui) {
-  if (g.classic && role === 'science' && g.player.classicRadarLink)
-    return g.objects.find(o => o.id === g.player.classicRadarLink) || g.player
+  if (g.classic && role === 'science' && ui.scienceSource==='probe' && g.player.classicRadarLink)
+    return g.objects.find(o => o.id === g.player.classicRadarLink && o.classicType==='ScanProbe') || g.player
   if (g.classic && role === 'comms' && ui.relayCenter) return ui.relayCenter
   return g.player
+}
+
+export function scienceRadarRange(g,ui={}) {
+  const source=scopeOrigin(g,'science',ui)
+  return source===g.player ? g.player.classicLongRange ?? 300 : (source.shortRangeRadarRange ?? 5000)/100
+}
+
+export function scienceZoomLimit(g,ui={}) {
+  if(scopeOrigin(g,'science',ui)!==g.player)return 1
+  return Math.max(1,scienceRadarRange(g,ui)/Math.max(.1,g.player.classicShortRange??50))
 }
 
 function symbol(o) {
@@ -111,15 +126,17 @@ export function radar(g, wide = false, role = '', ui = {}) {
   const p = scopeOrigin(g, role, ui)
   const focus = role && role !== 'captain' ? selection(g, role, ui)?.id :
     (role==='captain' && ui.focus?.captain) || g.target || p.destination
-  const selectable = new Set(objects(g, role).map(o => o.id))
+  const selectable = new Set(objects(g, role,ui).map(o => o.id))
   const list = [...g.objects, ...(g.waypoints || [])]
   if (!g.classic) list.push(...(g.probes || []).map(o => ({...o, kind:'probe'})))
   const short = role === 'helm' || role === 'weapons'
-  const auto = g.classic && role==='captain' ? chartRange(g,g.view==='strategic'||g.view==='tactical'?g.view:'longRange') : g.classic
+  const science = g.classic && role==='science'
+  const auto = science ? scienceRadarRange(g,ui) : g.classic && role==='captain' ? chartRange(g,g.view==='strategic'||g.view==='tactical'?g.view:'longRange') : g.classic
     ? (short ? p.classicShortRange ?? 50 : p.classicLongRange ?? 300)
     : Math.ceil(Math.max(36, ...list.map(o => distance(p, o))) / 9) * 10
   const relay = g.classic && role === 'comms'
-  const zoom = relay ? ui.relayZoom || 1 : ui.zoom || 1
+  const maxZoom=science ? scienceZoomLimit(g,ui) : 8
+  const zoom = relay ? ui.relayZoom || 1 : Math.min(maxZoom,ui.zoom || 1)
   const radius = Math.max(g.classic ? .1 : 10, auto / zoom)
   const scaleLabel = g.classic ? rangeLabel(g, radius) : radius + ' km'
   const scale = 100 / radius
@@ -157,6 +174,14 @@ export function radar(g, wide = false, role = '', ui = {}) {
     const crowded=active && g.classic && blips
     const labelY=crowded ? (y>36 || (y<0 && y>-36) ? -14 : 18) : 2
     const labelX=labelToLeft ? -11 : 11
+    // Leave room for the outer compass. The full callsign stays in the
+    // native SVG title and the station's destination or target selector.
+    let name=o.name
+    if (label && !wide && (role==='helm'||role==='weapons') && name?.length>10) {
+      const end=Math.min(19,Math.max(10,Math.floor((102+(labelToLeft?x:-x))/5)))
+      const letters=Array.from(name)
+      if(letters.length>end)name=letters.slice(0,end-1).join('').trimEnd()+'…'
+    }
     if (g.classic && o.kind === 'asteroid' && !active) {
       const size=traceDiameter(o,scale,Math.max(4*pixel,(o.radius||1)*scale*2),pixel)
       return `<circle cx="${x}" cy="${y}" r="${size/2}" fill="#a39e96"/>`
@@ -168,7 +193,7 @@ export function radar(g, wide = false, role = '', ui = {}) {
       ${diameter===10 ? glyph : '<g transform="scale('+diameter/10+')">'+glyph+'</g>'}
       ${active ? '<path fill="none" stroke="#fff" stroke-width="1.2" d="M-8 -3v-5h5m6 0h5v5m0 6v5h-5m-6 0h-5v-5"/>' : ''}
       ${crowded && o.name ? `<path d="M${labelX*.6} ${labelY*.45}L${labelX} ${labelY-2}" stroke="white" stroke-width=".65" fill="none"/>` : ''}
-      ${label ? `<text x="${labelX}" y="${labelY}" text-anchor="${labelToLeft ? 'end' : 'start'}" paint-order="stroke" stroke="#081321" stroke-width="1.8">${esc(o.name)}</text>` : ''}
+      ${label ? `<text x="${labelX}" y="${labelY}" text-anchor="${labelToLeft ? 'end' : 'start'}" paint-order="stroke" stroke="#081321" stroke-width="1.8">${esc(name)}</text>` : ''}
       ${select ? '<circle r="10" fill="transparent"/>' : ''}
     </g>`
   }).join('')
@@ -200,8 +225,8 @@ export function radar(g, wide = false, role = '', ui = {}) {
     ${svg}
     <span class="scale">${scaleLabel}</span>
     <div class="zoom">
-      <button ${relay ? 'data-sensor="relayZoom"' : 'data-act="zoom"'} data-value="out" aria-label="Zoom out"${disabled(zoom <= (relay ? .25 : 1))}>−</button>
-      <button ${relay ? 'data-sensor="relayZoom"' : 'data-act="zoom"'} data-value="in" aria-label="Zoom in"${disabled(zoom >= 8)}>+</button>
+      <button ${relay ? 'data-sensor="relayZoom"' : science ? 'data-sensor="scienceZoom"' : 'data-act="zoom"'} data-value="out" aria-label="Zoom out"${disabled(zoom <= (relay ? .25 : 1))}>−</button>
+      <button ${relay ? 'data-sensor="relayZoom"' : science ? 'data-sensor="scienceZoom"' : 'data-act="zoom"'} data-value="in" aria-label="Zoom in"${disabled(zoom >= maxZoom)}>+</button>
     </div>
   </div>`
 }
@@ -219,7 +244,7 @@ export function tapRadarPoint({x,y},role,radius,game,ui,api) {
   const p = scopeOrigin(game, role, ui), k = radius / 100
   const aim = {x: p.x + x * k, y: p.y - y * k}
   const sparse=game.classicMarks??[]
-  const hits = objects(game, role).concat(sparse)
+  const hits = objects(game, role,ui).concat(sparse)
     .filter(o => (role!=='weapons' || o.kind!=='planet') && distance(o, aim) < 13 * k && distance(o, p) <= 100 * k)
     .sort((a,b) => distance(a, aim) - distance(b, aim) || (a.id<b.id?-1:a.id>b.id?1:0))
   const repeated = ui.lastTap && ui.lastTap.role === role && ui.lastTap.time > performance.now() - 1200 &&
@@ -230,7 +255,8 @@ export function tapRadarPoint({x,y},role,radius,game,ui,api) {
   if (role==='weapons' && game.classic && Number.isFinite(p.classicMissileAim)) {
     api.send({type:'missileAim',heading:Math.round(Math.atan2(x,-y)*180/Math.PI+360)%360})
   } else if (role === 'comms' && ui.place && Math.hypot(x, y) <= 100) {
-    api.send({type: ui.place, ...aim})
+    const action = typeof ui.place === 'string' ? {type: ui.place} : ui.place
+    api.send({...action, ...aim})
     ui.place = ''
   } else if (id) {
     if (sparse.length && (sparse.some(o=>o.id===id) || game.objects.some(o=>o.id===id)))

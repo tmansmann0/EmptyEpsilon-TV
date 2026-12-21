@@ -83,6 +83,9 @@ function clearTube(tube) {
 export function classicTubeAction(engine,ship,action) {
   const i = action.tube, tube = ship.classicWeaponTubes?.[i];
   if (!Number.isInteger(i) || !tube) return failure('Select a valid tube.');
+  const launcher=ship.classicSystems?.missilesystem;
+  if (launcher?.health<=0) return failure('Missile system damaged. Repairs required.');
+  if (action.type!=='loadTube' && launcher?.power<=0) return failure('Restore missile system power.');
   const ammo = action.ammo, stocks = ship.classicWeaponStorage;
   if (action.type==='loadTube') {
     if (tube.state && tube.state!=='empty') return failure('The tube is occupied.');

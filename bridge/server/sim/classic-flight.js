@@ -1,9 +1,9 @@
-import { advancePosition, approach, bearing, clamp, distance, finite, normalizeHeading } from './rules.js';
+import { advancePosition, approach, bearing, clamp, distance, efficiency, finite, normalizeHeading } from './rules.js';
 import { collisionRadius, dockingStyle } from './collisions.js';
 import { addClassicHeat, classicEffectiveness, classicSystem, useClassicEnergy } from './classic-systems.js';
 import { classicWorldObjects, classicMultiCrew, isClassicPlayer } from './classic-crews.js';
 import { classicRadarBlocker } from './classic-science.js';
-import { aiMode, attackPlan, classicPathPlanner, evasionDestination, restockTarget, roamDestination, selectCombatTarget, weaponProfile } from './classic-ai.js';
+import { aiMode, attackPlan, classicPathPlanner, evasionDestination, relation, restockTarget, roamDestination, selectCombatTarget, weaponProfile } from './classic-ai.js';
 
 const shortestTurn = (from, to) => normalizeHeading(to - from + 180) - 180;
 
@@ -144,9 +144,16 @@ function formationPoint(leader, offset) {
   return { x: leader.x + x * Math.sin(angle) - y * Math.cos(angle), y: leader.y + x * Math.cos(angle) + y * Math.sin(angle) };
 }
 
+export function canClassicDock(engine, ship, host) {
+  if (!host || ship===host || host.internalDocked || host.classicDestroyed ||
+      ship.classicProperties?.canDock === false || ship.docked || ship.docking || ship.warpLevel > 0 || ship.jumpDelay > 0) return false;
+  const radius = host.collisionBox ? Math.max(...host.collisionBox) : collisionRadius(host);
+  const dx=ship.x-host.x, dy=ship.y-host.y;
+  return dx*dx+dy*dy<=(10+radius)**2 && !!dockingStyle(ship,host) && relation(engine,ship,host)!=='hostile';
+}
+
 export function requestClassicDock(engine, ship, host) {
-  if (ship.classicProperties?.canDock === false || !dockingStyle(ship, host) || ship.docked || ship.docking || ship.warpLevel > 0 || ship.jumpDelay > 0 ||
-      distance(ship, host) > 10 + (host.collisionBox?.[0] ?? collisionRadius(host))) return false;
+  if (!canClassicDock(engine,ship,host)) return false;
   ship.docking = host.id;
   ship.destination = null;
   ship.throttle = 0;
@@ -499,6 +506,35 @@ export function warpJammed(engine, ship) {
     distance(ship,object)<object.warpJammerRadius;
   const player=engine.state.player;
   return (!classicMultiCrew(engine)||isClassicPlayer(player))&&jams(player) || engine.state.objects.some(jams);
+}
+
+// Helm and the command handler must agree even when a jammer is outside the
+// crew's sensor coverage. Send the reason, never the hidden object or location.
+export function driveBlockReason(engine, ship, drive, jammed) {
+  const jump = drive === 'jump';
+  const classic = engine.scenario.legacy;
+  if (jump && (!classic || !ship.classicJumpDrive)) return 'No jump drive';
+  if (!jump && classic && ship.classicWarpDrive === false) return 'No warp drive';
+  if (ship.docked || ship.docking || ship.internalDocked) return 'Undock first';
+  if (!jump && ship.jumpDelay > 0) return 'Jump active';
+  if (!jump && (ship.warpSpeed === 0 || ship.warpMaxLevel === 0)) return 'Drive offline';
+  if (classic) {
+    const name = jump ? 'jumpdrive' : 'warpdrive';
+    const system = classicSystem(ship, name);
+    if (classicEffectiveness(ship, name) <= 0) {
+      if (!system) return 'Drive offline';
+      if (system.health <= 0 && ship.classicSystemDamage !== false) return 'Drive damaged';
+      if (system.heat >= 100 && ship.classicSystemDamage === false) return 'Overheated';
+      return system.power > 0 && system.hacked > 0 ? 'Drive hacked' : 'No power';
+    }
+    if (!jump && ship.energy <= 0 && classicSystem(ship, 'reactor')) return 'Low energy';
+  } else {
+    if (ship.energy < 10) return 'Energy below 10%';
+    if (efficiency(ship.systems.engines) < .15) return 'Engines offline';
+  }
+  if (jammed ?? warpJammed(engine, ship)) return 'Drive jammed';
+  if (!jump && ship.destination && ship.navigationWarpHold) return ship.navigationWarpHold;
+  return '';
 }
 
 export function startClassicJump(engine, ship, nativeDistance) {

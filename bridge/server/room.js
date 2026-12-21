@@ -17,6 +17,7 @@ import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
 import { voiceOptions } from '../client/npc.js'
 import { assignable, createPosting } from './cast.js'
+import { seatGraceMs, adminGraceMs } from '../client/seat-memory.js'
 
 const missions = [tutorial,dawn]
 const roles = ['captain','helm','weapons','engineering','science','comms']
@@ -37,6 +38,8 @@ export class Room {
     this.config=config
     this.invite=invite
     this.sessions=new Map()
+    this.revokedSeats=new Map()
+    this.seatClock=config.seatClock || (()=>Date.now())
     this.clients=new Set()
     const storageFailure=error=>{
       console.error('Recording stopped.',error.code,error.message)
@@ -108,6 +111,26 @@ export class Room {
   adminSession() {
     return this.sessions.values().next().value
   }
+  transferAdmin() {
+    const next=[...this.sessions.values()].find(session=>session.client)
+    if(!next || next===this.adminSession())return false
+    this.sessions=new Map([[next.token,next],...([...this.sessions].filter(([token])=>token!==next.token))])
+    return true
+  }
+  expireSeats(publish=true) {
+    const previous=this.adminSession(), now=this.seatClock()
+    let changed=false
+    for(const [token,expiresAt] of this.revokedSeats)if(now>=expiresAt)this.revokedSeats.delete(token)
+    for(const [token,session] of this.sessions) {
+      if(!session.client && now>=session.expiresAt) {
+        this.sessions.delete(token)
+        changed=true
+      }
+    }
+    if(!this.sessions.has(previous?.token) || !previous.client && now>=previous.expiresAt-seatGraceMs+adminGraceMs)
+      changed=this.transferAdmin() || changed
+    if(changed && publish)this.sync()
+  }
   joinedAdmin(client) {
     return !client.tv && !!client.member && client.member.client===client && client.member===this.adminSession()
   }
@@ -145,13 +168,9 @@ export class Room {
       this.director?.cancelPrivateGM()
     }
     session.client=null
+    client.member=null
+    session.expiresAt=this.seatClock()+seatGraceMs
     this.sync()
-    session.timeout=setTimeout(()=>{
-      if (!session.client) {
-        this.sessions.delete(session.token)
-        this.sync()
-      }
-    },15000).unref()
   }
   armTV(client,enabled,inputs=[]) {
     if (!client.tv || typeof enabled!=='boolean') return
@@ -203,13 +222,17 @@ export class Room {
     if (this.microphone===client) this.stopAudio()
     if (this.pendingDictation?.client===client) this.cancelDictation()
     if (client.member) {
-      if (this.joinedAdmin(client)) {
+      const wasAdmin=this.joinedAdmin(client)
+      if (wasAdmin) {
         this.gmChat.clear()
         this.director?.cancelPrivateGM()
       }
       this.sessions.delete(client.member.token)
+      this.revokedSeats.set(client.member.token,this.seatClock()+seatGraceMs)
+      if(this.revokedSeats.size>128)this.revokedSeats.delete(this.revokedSeats.keys().next().value)
       client.member=null
-      client.send({type:'token',token:''})
+      if(wasAdmin)this.transferAdmin()
+      client.send({type:'token',token:'',reason:'left'})
     }
   }
   sync(only,screenChange=false) {
@@ -256,7 +279,7 @@ export class Room {
     for (const c of this.clients) if (c.tv || c.member) c.error(message)
   }
   admin(client,action) {
-    if (!client.tv && (!client.member || client.member!==this.sessions.values().next().value)) return client.error('Admin access required.')
+    if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
     if (this.replay) {
       if (action.type==='pause' && this.status==='running') return this.replay.pause()
       if (action.type==='resume') {
@@ -274,7 +297,10 @@ export class Room {
       this.replay.leave()
     }
     switch (action.type) {
-      case 'settings': this.configure(action.patch); break
+      case 'settings':
+        this.configure(action.patch)
+        if (['bridge','chase'].includes(action.patch?.camera)) this.engine?.useCameraPreference()
+        break
       case 'classicOption':
         if (this.status!=='lobby' || action.id!==this.selected) return
         try {this.library.configure(this.selected,action.key,action.value)}
@@ -309,6 +335,7 @@ export class Room {
           this.engine=new Engine(scenario,{multiCrew:!!scenario.legacy,crew:[...this.sessions.values()].map(m=>scenario.legacy?{id:m.id,role:m.role}:m.role)})
         } catch(error) {return client.error(String(error.message).slice(0,500))}
         this.director=this.createDirector()
+        this.screens.endCalibration()
         this.status='running'
         this.voiceLine=this.lastStrike=null
         this.speechCount=0
@@ -341,7 +368,13 @@ export class Room {
     this.sync()
   }
   async receive(client,a) {
+    this.expireSeats()
     if (!a || typeof a.type!=='string') return
+    if (a.type==='shipLog') {
+      if (!client.tv && client.member?.client !== client) return client.error('Join the bridge first.')
+      const page=this.engine?.readShipLog(a,client.tv || this.replay ? undefined : client.member.id)
+      return page ? client.send(page) : client.error('That log is unavailable.')
+    }
     if (['screenPair','screenUpdate','screenTest','screenRemove'].includes(a.type)) {
       if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
       return this.screens.manage(client,a)
@@ -413,8 +446,12 @@ export class Room {
     if (a.type==='restore' && !client.tv && !client.member) {
       const session=this.sessions.get(a.token)
       if (session) {
-        clearTimeout(session.timeout)
         if (session.client && session.client!==client) {
+          if(a.offlineOnly===true) {
+            client.send({type:'token',token:'',reason:'occupied'})
+            client.error('That station is already active in another tab.')
+            return this.sync(client)
+          }
           if (session===this.adminSession()) {
             this.gmChat.cancel(this.engine?.state.time)
             this.director?.cancelPrivateGM()
@@ -425,8 +462,14 @@ export class Room {
         }
         client.member=session
         session.client=client
+        session.expiresAt=null
+        this.expireSeats(false)
+        client.send({type:'token',token:session.token})
         return this.sync()
       }
+      const reason=this.revokedSeats.has(a.token)?'left':'expired'
+      client.send({type:'token',token:'',reason})
+      client.error(reason==='left'?'You left this station. Join the crew again.':'Your station reservation expired. Join the crew again.')
       return this.sync(client)
     }
     if (a.type==='join' && !client.tv && !client.member) {
@@ -434,12 +477,14 @@ export class Room {
       if (typeof a.name!=='string' || !a.name.trim() || !roles.includes(a.role)) return client.error('Choose a name and station.')
       if (this.sessions.size>=32) return client.error('Bridge full.')
       const token=randomUUID()
-      client.member={id:randomUUID(),token,name:a.name.trim().slice(0,20),role:a.role,client}
+      client.member={id:randomUUID(),token,name:a.name.trim().slice(0,20),role:a.role,client,expiresAt:null}
       this.sessions.set(token,client.member)
+      this.expireSeats(false)
       client.send({type:'token',token})
       return this.sync()
     }
-    if (client.tv && a.type==='view' && this.status==='running' && this.engine && !this.replay) {
+    if (a.type==='view' && this.status==='running' && this.engine && !this.replay &&
+        (client.tv || this.joinedAdmin(client) && client.member.role!=='captain' && this.engine.onTVBridge(client.member.id))) {
       const result=this.engine.act('captain',a)
       if (!result.ok)return client.error(result.error)
       return this.sync()
@@ -679,6 +724,7 @@ export class Room {
     this.archive.begin(this,parent)
   }
   tick(dt,now) {
+    this.expireSeats()
     // Static outputs get an occasional refresh for backpressure recovery.
     // Edits and tests still sync immediately via the screen host.
     const clock=now??performance.now()
@@ -718,7 +764,6 @@ export class Room {
     if(!this.replay)this.library.saveStorage(this.engine,true)
     this.engine?.scenario.dispose?.(this.engine)
     this.archive.close()
-    for (const s of this.sessions.values()) clearTimeout(s.timeout)
     await this.wled.close()
   }
 }

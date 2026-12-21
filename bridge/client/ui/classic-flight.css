@@ -18,43 +18,185 @@
 :is(.classic-helm, .classic-engineering) :disabled { opacity: .62 }
 :is(.classic-helm, .classic-engineering) .slider output { white-space: nowrap }
 
-/* Helm */
-.classic-helm .radar, .classic-helm [data-thrust] { touch-action: none; -webkit-touch-callout: none }
-.classic-helm .drive .slider { flex: 1 }
-.classic-helm [data-act=stop], .classic-helm [data-act=abortJump] { background: var(--rose) }
-.classic-helm .nav-options, .classic-helm .drive-options { flex: 1 }
-.classic-helm .nav-actions { display: flex; gap: var(--gap) }
-.classic-helm .nav-actions .btn { flex: auto; padding-inline: .12em }
-.classic-helm .nav-actions [data-act=dock], .classic-helm [data-act=undock] { background: var(--green) }
-.classic-helm .nav-actions .btn:disabled { background: #222938; color: var(--muted); opacity: 1 }
-.classic-helm [data-thrust] { background: var(--lavender); font-family: system-ui }
-.classic-helm [data-thrust=boost] { background: var(--blue); flex: 1.5 }
-.classic-helm [data-thrust][aria-pressed=true] { background: var(--gold) }
-.classic-helm .drive-options { --tint: var(--lavender) }
-.classic-helm .drive-options .slider { margin-top: auto }
-.classic-helm .drive-options .meter { margin-top: 0 }
-.classic-helm .right > .segments button { flex-basis: 40% }
-.classic-helm .segments:has([data-act=warpLevel]) button { min-width: 28px; flex-basis: 28px }
-.classic-helm .segments:has([data-act=warpLevel]) button:first-child { min-width: 36px }
-.classic-helm .right > .segments button:last-child[aria-pressed=true] { background: var(--lavender) }
-@media (orientation: landscape) and (max-height: 510px) {
-  .classic-helm { grid-template-columns: minmax(0, .88fr) minmax(0, 1.32fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) }
-  .classic-helm .scope { grid-area: auto }
-  .classic-helm .nav-options .meter { margin-bottom: 0 }
-  .classic-helm .nav-options .nav-actions .btn { font-size: 17px }
-  .classic-helm .drive-options .slider input { min-height: 36px }
+/* Helm keeps the live drive and both brakes visible beside the radar.
+   In portrait the same controls sit within reach below the compass. */
+.console .classic-helm {
+  --key-height:clamp(44px,8vmin,64px);
+  --slot:clamp(4px,1.15vmin,13px);
+  --word:clamp(17px,3.5vmin,28px);
+  --small:clamp(15px,2.95vmin,24px);
+  grid-template-columns:minmax(0,.93fr) minmax(0,1.62fr) minmax(0,1.15fr);
+  grid-template-rows:minmax(0,1fr);
+  gap:var(--space);
+  align-items:stretch;
 }
-@media (orientation: portrait) and (max-width: 620px) {
-  .classic-helm { grid-template-rows: minmax(0, 1fr) minmax(246px, 43%) }
-  .classic-helm .nav-actions .btn, .classic-helm .thrusters .btn { font-size: 16px }
+.classic-helm .radar, .classic-helm [data-thrust] { touch-action:none; -webkit-touch-callout:none }
+.classic-helm .scope { grid-area:1/2 }
+.helm-port,.helm-starboard { display:flex; flex-direction:column; gap:var(--space); min-width:0 }
+.classic-helm .bank { overflow:visible; gap:var(--slot) }
+.classic-helm .left, .classic-helm .nav-options { flex:1 }
+.classic-helm .drive-options { flex:none; gap:var(--slot); --tint:var(--lavender) }
+.helm-stats { display:grid; grid-template-columns:1fr 1.32fr 1fr; gap:var(--gap) }
+.helm-stats .stat { display:grid; justify-content:center; text-align:center; gap:.1em; line-height:1 }
+.helm-stats .stat b { text-align:center; white-space:nowrap }
+.helm-stats .stat span { font-size:var(--small) }
+.classic-helm .drive { gap:var(--slot); min-height:130px }
+.classic-helm .drive > div { min-width:0; background:linear-gradient(#222b4070,#161d2b52); padding-top:var(--gap) }
+.classic-helm .drive .slider { flex:1; min-height:75px; font-size:var(--word) }
+.classic-helm .drive .between { gap:0 }
+.classic-helm .drive input { min-width:46px }
+.classic-helm .drive output { font-size:1.2em; font-variant-numeric:tabular-nums }
+.classic-helm .drive > div:nth-child(2) { --tint:var(--lavender) }
+.helm-trim { display:flex; gap:2px }
+.helm-trim button { font:600 var(--word)/1 var(--display); flex:1; min-height:var(--key-height); padding:0; background:#28364d; color:var(--tint) }
+.classic-helm [data-act=stop],.classic-helm [data-act=abortJump] { width:100%; background:var(--rose) }
+.helm-reading { display:flex; align-items:baseline; justify-content:space-between; gap:5px; text-transform:uppercase; font:600 var(--small)/1.05 var(--display); color:#c1cde2; margin-bottom:var(--slot) }
+.helm-reading strong { color:var(--tint); font-size:var(--word); white-space:nowrap }
+.helm-reading span { text-align:right; overflow-wrap:anywhere }
+.helm-reading .drive-blocked { color:var(--rose) }
+.helm-warp[data-active=true] .helm-reading strong { color:var(--green) }
+.helm-warp .segments { gap:3px }
+.classic-helm .helm-warp .segments button { flex:1 0 30px; font-size:calc(var(--word)*1.1) }
+.classic-helm .helm-warp .segments button:first-child { font-size:var(--word); --tint:var(--blue) }
+.classic-helm .helm-warp .segments button[aria-pressed=true] { box-shadow:inset 0 -4px #fff6 }
+.warp-track { margin-top:3px; height:4px; background:#26344b }
+.warp-track i { display:block; background:var(--green); height:100% }
+.jump-command { display:grid; grid-template-columns:minmax(0,1fr) minmax(94px,39%); align-items:center; gap:var(--space) }
+.helm-jump .slider { flex:1; font-size:var(--small) }
+.classic-helm .jump-command .btn { flex-direction:column; gap:2px; padding:.1em; line-height:1; align-self:stretch }
+.classic-helm .jump-command small { color:inherit; font-size:clamp(14px,3.5vmin,22px); line-height:1 }
+.classic-helm .jump-command .btn:disabled {
+  opacity:1; color:#d7dff2; background:linear-gradient(90deg,#434267 var(--charge),#23293c var(--charge));
 }
-@media (max-width: 375px), (max-height: 370px) {
-  .classic-helm { --key-height: 36px }
-  .classic-helm .stat, .classic-helm .slider, .classic-helm .segments button { font-size: 16px }
-  .classic-helm .drive-options .segments button { min-width: 22px; flex-basis: 22px }
-  .classic-helm .drive-options .segments button:first-child { min-width: 30px }
-  .classic-helm .nav-actions .btn { font-size: 15px }
-  .classic-helm .nav-options .meter { margin-bottom: 0 }
+.helm-jump input[type=range] { min-height:38px }
+.classic-helm .drive-options .meter { margin-top:0 }
+.classic-helm .nav-options select { width:100%; text-overflow:ellipsis }
+.classic-helm .nav-options .stat { font-size:var(--small) }
+.classic-helm .nav-options .meter { margin-bottom:0; font-size:var(--small) }
+.classic-helm .nav-actions { display:flex; gap:var(--slot) }
+.classic-helm .nav-actions .btn,.classic-helm .nav-actions select { flex:1; width:0; padding-inline:.15em }
+.classic-helm .nav-actions [data-act=dock],.classic-helm [data-act=undock],.classic-helm select.helm-dock { color:var(--ink); background:var(--green) }
+.classic-helm .nav-actions .btn:disabled { background:#222938; color:var(--muted); opacity:1 }
+.classic-helm .nav-actions .btn span { min-width:0 }
+.classic-helm .nav-actions small { color:inherit; font-size:.86em; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.classic-helm [data-thrust] { background:var(--lavender); font-family:system-ui }
+.classic-helm [data-thrust=boost] { background:var(--blue); flex:1.5; font-family:var(--display) }
+.classic-helm [data-thrust][aria-pressed=true] { background:var(--gold) }
+/* With both drives installed, use the space below the compass. Neither
+   control replaces the other when the order or power state changes. */
+@media (orientation:landscape), (min-width:510px) and (min-aspect-ratio:2/3) {
+  .console .classic-helm.dual-drive { grid-template-rows:minmax(0,1fr) auto }
+  .dual-drive .helm-port { grid-area:1/1/3/2 }
+  .dual-drive .helm-starboard { grid-area:1/3/3/4 }
+  .dual-drive .drive-options.extra-drive { grid-area:2/2 }
+}
+@media (orientation:landscape) and (max-height:510px) {
+  .console .classic-helm {
+    --space:6px; --slot:3px;
+    grid-template-columns:minmax(0,.94fr) minmax(0,1.36fr) minmax(0,1.12fr);
+  }
+  .classic-helm .drive-options .slider input { min-height:33px }
+  .classic-helm .nav-options .meter .track { margin-top:2px; height:6px }
+  .classic-helm .nav-options .meter { font-size:14px }
+  .classic-helm .nav-options .btn { padding:.1em }
+}
+@media (orientation:landscape) and (max-height:380px) {
+  .console .classic-helm { --slot:3px; --space:5px; --key-height:clamp(34px,11vh,42px); --word:16px; --small:14px }
+  .classic-helm .drive { min-height:105px }
+}
+@media (orientation:landscape) and (max-width:700px) {
+  .helm-stats { grid-template-columns:auto max-content auto; gap:1px }
+  .helm-stats .stat span,.helm-jump .slider { font-size:13px }
+  .helm-stats .stat b { font-size:clamp(13px,2.35vw,17px) }
+  .jump-command { grid-template-columns:minmax(0,1fr) minmax(78px,39%) }
+  .helm-jump .between { gap:0 }
+  .classic-helm .jump-command small { font-size:13px }
+}
+@media (orientation:landscape) and (max-height:350px) {
+  .console .classic-helm { --slot:2px }
+  .classic-helm .nav-options .meter .between { display:none }
+  .classic-helm .nav-options .meter .track { height:5px }
+  .classic-helm .drive .slider { min-height:65px }
+}
+/* A tall, narrow phone stacks the flight controls. In an almost square
+   split view, three columns leave much more usable space for the radar. */
+@media not all and (min-width:510px) and (min-aspect-ratio:2/3) {
+@media (orientation:portrait) {
+  .console .classic-helm {
+    --space:clamp(7px,2vmin,20px); --slot:clamp(4px,1.2vmin,12px);
+    grid-template-columns:minmax(0,1.09fr) minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto clamp(235px,30vh,380px);
+  }
+  .classic-helm .helm-port,.classic-helm .helm-starboard { display:contents }
+  .classic-helm .helm-stats { grid-area:1/1/2/3 }
+  .classic-helm .helm-stats .stat b { font-size:1.25em }
+  .classic-helm .scope { grid-area:2/1/3/3 }
+  .classic-helm .drive-options { grid-area:3/1/4/3 }
+  .classic-helm .left { grid-area:4/1 }
+  .classic-helm .nav-options { grid-area:4/2 }
+  .classic-helm .drive-options .slider input { min-height:32px }
+  .classic-helm .drive-options .jump-command { gap:var(--space) }
+  .classic-helm .drive-options [data-act=jumpDrive] { min-width:29% }
+  .classic-helm .nav-actions .btn,.classic-helm .thrusters .btn { font-size:clamp(16px,3.2vmin,26px) }
+  .classic-helm .drive-options .helm-reading strong { font-size:1.35em }
+  .classic-helm .helm-warp .segments button { font-size:1.3em }
+}
+@media (orientation:portrait) and (max-height:720px) {
+  .console .classic-helm { --word:16px; --small:14px; --space:5px; grid-template-rows:auto minmax(0,1fr) auto 211px }
+  .classic-helm .drive > div { padding-top:0 }
+  .classic-helm .drive-options .slider input { min-height:29px }
+  .classic-helm .drive .between { font-size:15px }
+  .classic-helm .drive .slider { min-height:60px }
+  .classic-helm .nav-options .meter .track { margin-top:2px; height:5px }
+  .classic-helm .nav-options .meter { font-size:14px }
+}
+@media (orientation:portrait) {
+  .console .classic-helm.dual-drive { grid-template-rows:auto minmax(0,1fr) auto auto clamp(211px,30vh,380px) }
+  .dual-drive .drive-options.extra-drive { grid-area:4/1/5/3 }
+  .dual-drive .left { grid-area:5/1 }
+  .dual-drive .nav-options { grid-area:5/2 }
+}
+@media (orientation:portrait) and (max-height:735px) {
+  .console .classic-helm.dual-drive { grid-template-rows:auto minmax(0,1fr) auto auto 190px }
+  .dual-drive .helm-warp { display:grid; grid-template-columns:33% 1fr; column-gap:var(--slot) }
+  .dual-drive .helm-warp .helm-reading { align-items:start; flex-direction:column; justify-content:center; margin:0 }
+  .dual-drive .helm-warp .helm-reading span { text-align:left }
+  .dual-drive .warp-track { grid-column:1/-1 }
+  .dual-drive .helm-jump .helm-reading, .dual-drive .nav-options .meter .between { display:none }
+}
+@media (orientation:portrait) and (max-height:605px) {
+  .console .classic-helm { --key-height:40px }
+  .classic-helm .helm-stats { grid-template-columns:auto auto auto }
+  .classic-helm .helm-stats .stat { display:flex; align-items:baseline; gap:3px }
+  .classic-helm .helm-stats .stat b { font-size:1em }
+  .console .classic-helm.dual-drive { grid-template-rows:auto minmax(0,1fr) auto auto 181px }
+  .dual-drive .helm-warp .segments button { flex-basis:27px }
+  .dual-drive .helm-warp .helm-reading strong { font-size:1.14em }
+  .dual-drive .warp-track { display:none }
+}
+}
+@media (min-width:510px) and (min-aspect-ratio:2/3) and (max-aspect-ratio:8/5) {
+  .console .classic-helm {
+    --word:clamp(15px,2.55vw,26px); --small:clamp(13px,2.1vw,22px);
+    --slot:clamp(3px,.6vw,8px); --space:clamp(5px,1.1vw,12px);
+    --key-height:clamp(34px,min(max(44px,7.6vw),10.7vh),64px);
+    grid-template-columns:minmax(0,1fr) minmax(0,1.26fr) minmax(0,1.2fr);
+  }
+  .helm-stats { grid-template-columns:auto max-content auto; gap:2px }
+  .helm-stats .stat b { font-size:clamp(13px,2.32vw,25px) }
+  .helm-stats .stat span { font-size:var(--small) }
+  .classic-helm .drive .between, .classic-helm .nav-actions .btn, .helm-stats .stat span { white-space:nowrap }
+  .classic-helm .helm-warp .segments button { flex-basis:22px }
+  .classic-helm .jump-command small { font-size:clamp(13px,2vw,21px) }
+  .classic-helm .jump-command { grid-template-columns:minmax(0,1fr) minmax(75px,41%) }
+  .classic-helm .helm-jump .between { gap:0 }
+}
+@media (min-width:510px) and (max-width:770px) and (min-height:520px) and (min-aspect-ratio:2/3) {
+  .console .classic-helm { --key-height:clamp(44px,min(7.6vw,9.25vh),64px) }
+  .classic-helm .helm-warp .segments:has(button:nth-child(5)) {
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .classic-helm .helm-warp .segments > button:first-child:nth-last-child(5) { grid-row:span 2 }
 }
 
 /* Engineering uses one ledger for the actual readings, with a separate
@@ -69,6 +211,10 @@
 }
 .engineering-tabs .segments { flex: 0 1 44%; margin-right: auto }
 .engineering-tabs .stat { gap: .65em }
+.engineering-energy { display:grid; grid-template-columns:auto auto; gap:.15em .5em; align-items:center; white-space:nowrap; }
+.engineering-energy span { color:var(--muted) }
+.engineering-energy small { grid-column:1/-1; color:var(--green); font-size:.82em; text-align:right }
+.engineering-energy small[data-draining=true] { color:var(--coral) }
 .system-list {
   --key-height: 42px;
   --columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
@@ -99,6 +245,7 @@
   align-items: center; padding-bottom: .23em;
   background: linear-gradient(to right, var(--fill) var(--level), #383e4d var(--level)) left bottom / 100% 13% no-repeat, #171d2a;
 }
+.system-list .reading i { font:700 .85em/1 var(--display); margin-left:.16em; color:var(--fill) }
 .system-list button[aria-pressed=true] .reading { background-color: #34394c }
 .classic-engineering .bank { gap: var(--space); text-transform: none }
 .classic-engineering .bank h3 { display: flex; align-items: center; gap: .4em }
@@ -112,6 +259,10 @@
 .classic-engineering .bank [aria-pressed].btn b { white-space: nowrap }
 .classic-engineering .bank [aria-pressed=false].btn b { color: var(--muted) }
 .classic-engineering .bank [data-act=autoCoolant] { margin-top: auto }
+.classic-engineering .coolant-distribution { grid-column:1/-1; min-width:0; padding:.35em .45em; border:1px solid var(--line); color:var(--blue) }
+.classic-engineering .coolant-distribution summary { min-height:32px; display:list-item; align-content:center; cursor:pointer }
+.classic-engineering .coolant-distribution .slider { margin:.35em 0 0; --tint:var(--blue) }
+.classic-engineering .overheat-warning { grid-column:1/-1; margin:0; color:var(--coral); font-size:.86em }
 .classic-engineering .bank [data-act=assignCrew] { border-radius: 0 var(--round) var(--round) 0 }
 .classic-engineering .bank [data-act=assignCrew]:disabled { border-radius: 0 }
 .classic-engineering .crew-controls .segments { --tint: var(--gold) }
@@ -156,11 +307,15 @@
   .classic-engineering { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto }
   .engineering-tabs { gap: var(--space) }
   .engineering-tabs .stat { flex-direction: column; gap: .1em }
+  .engineering-energy { grid-template-columns:1fr; text-align:center; gap:.08em; font-size:.9em }
+  .engineering-energy small { text-align:center }
   .engineering-tabs .segments { flex: 1 }
   .engineering-tabs .segments button { flex-basis: 40% }
   .classic-engineering .bank { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center }
   .classic-engineering .bank .btn { font-size: var(--label) }
   .classic-engineering .bank .slider { grid-row: 2 }
+  .classic-engineering .allocations { max-height:45vh; overflow:auto; align-content:start }
+  .classic-engineering .allocations > .slider { grid-row:auto }
   .classic-engineering .bank .meter { margin: 0 }
   .classic-engineering .crew-controls p { grid-column: 1/-1; font-size: .95em }
   .classic-engineering .crew-controls .meter { grid-area: 2 / 2 }

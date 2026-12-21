@@ -2,19 +2,13 @@
 // reactors, beams and shields always use points. Convert once at this boundary.
 import { bearing, clamp, normalizeHeading, updateShieldStrain } from './rules.js';
 import { classicEffectiveness, syncGroupedSystems, useClassicEnergy } from './classic-systems.js';
+import { frequencyDamage } from '../../client/classic-ballistics.js';
+export { frequencyDamage };
 
 export const CLASSIC_SYSTEMS = Object.freeze([
   'reactor','beamweapons','missilesystem','maneuvering','impulse','warpdrive','jumpdrive','frontshield','rearshield',
 ]);
 const total = values => values.reduce((n,v) => n+v,0);
-
-// src/components/beamweapon.cpp. The cubic envelope is asymmetric because
-// shield frequency controls the period. The native sentinel -1 is untuned.
-export function frequencyDamage(beam, shield) {
-  if (!(beam >= 0 && shield >= 0)) return 1;
-  const d = Math.abs(beam - shield) / 20;
-  return 1 - .5 * Math.cos(Math.PI * (1.2 + shield * .05) * d) * (1 - .9 * d ** 3);
-}
 
 export function facingFor(ship, origin) {
   const count = ship.classicShieldMax?.length ?? 0;

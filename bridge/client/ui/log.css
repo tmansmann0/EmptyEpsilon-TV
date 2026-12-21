@@ -1,0 +1,86 @@
+/* Keep log tools and the close key in reach while the history scrolls. */
+#sheet:has([data-key=log]) {
+  --inset-x: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --inset-y: max(10px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  width: min(790px, 100vw - 2 * var(--inset-x));
+  height: min(92dvh, 100dvh - 2 * var(--inset-y), 960px);
+  border-color: #424761;
+  overflow: hidden;
+}
+.sheet-body[data-key=log] {
+  --gutter: clamp(13px, 3.8vw, 26px);
+  height: 100%; display: flex; flex-direction: column; padding: 0;
+}
+.sheet-body[data-key=log] > header {
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 12px var(--gutter); gap: 10px;
+  border-bottom: 1px solid #32394e;
+}
+[data-key=log] #sheet-title {
+  font-size: clamp(24px, 7.5vw, 32px); font-weight: 700;
+  display: flex; align-items: center; gap: 12px; white-space: nowrap;
+}
+[data-key=log] #sheet-title::after {
+  content: ''; flex: 1; height: 8px;
+  background: linear-gradient(to left, var(--rose) 17px, transparent 17px 21px, var(--lavender) 21px);
+}
+[data-key=log] [data-act=close] { grid-column: -2; background: var(--rose); color: var(--ink) }
+.log-tools { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 6px }
+.log-tools input[type=search], .log-tools select {
+  border: none; border-radius: 5px; background: #1a2134;
+  min-height: 44px; font-size: 16px;
+}
+.log-tools input[type=search] { flex: 1; padding-inline: 12px; border-bottom: 2px solid #858caf }
+.log-tools input[type=search]::placeholder { color: #bcc3db }
+.log-tools input[type=search]:focus { border-color: var(--gold) }
+.log-tools select {
+  flex: none; width: 7.6em; color: #d6c9ff;
+  padding-inline: 10px 5px; font-weight: 600;
+}
+.log-latest, .log-older {
+  font: 600 18px/1 var(--display); text-transform: uppercase; min-height: 44px;
+  padding: 0 14px; color: var(--ink); background: var(--gold); border-radius: 30px;
+}
+.log-latest .icon { transform: rotate(180deg); width: 16px; margin-right: 4px }
+.log-older { width: 100%; color: var(--lavender); background: #252941; margin-block: 16px }
+.log-reader {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none;
+  padding: 0 var(--gutter) 12px; scrollbar-width: thin; scrollbar-color: var(--lavender) #181d2f;
+  outline-offset: -3px; scroll-padding-block: 12px;
+}
+.log { padding: 0; list-style: none; font-size: clamp(17px, 2.3vw, 19px); line-height: 1.46 }
+.log li { --channel: var(--gold); padding-block: .9em }
+.log li + li { border-top: 1px solid #32394e }
+.log li[data-category=comms] { --channel: var(--green) }
+.log li[data-category=ai] { --channel: var(--lavender) }
+.log-meta {
+  display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .6em; row-gap: .35em;
+  font: 600 1em/1.14 var(--display); text-transform: uppercase; color: var(--channel);
+  margin-bottom: .45em;
+}
+.log-meta time {
+  flex: none; white-space: nowrap; padding: .12em .56em .14em;
+  color: var(--ink); font-weight: 700; background: var(--channel); border-radius: 1em 0 0 1em;
+}
+.log-meta span { color: #d4d9e9; overflow-wrap: anywhere }
+.log-meta b { letter-spacing: .055em }
+.log-text p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; color: var(--paper); user-select: text }
+.log-text p + p { margin-top: .62em }
+.log mark { background: #ffe0a4; color: var(--ink) }
+.log-note { text-align: center; padding-block: 14px }
+.log-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+@media (min-width: 550px) {
+  .sheet-body[data-key=log] > header {
+    grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: 10px;
+  }
+  [data-key=log] #sheet-title::after { display: none }
+  .log-tools { grid-row: 1; grid-column: 2 }
+}
+@media (max-height: 460px) {
+  .sheet-body[data-key=log] > header { padding-block: 7px }
+  [data-key=log] #sheet-title { font-size: 26px }
+  .log li { padding-block: .65em }
+  .log-text p + p { margin-top: .44em }
+  .log { font-size: 17px; line-height: 1.4 }
+}

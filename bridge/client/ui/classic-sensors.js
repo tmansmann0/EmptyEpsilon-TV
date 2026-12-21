@@ -1,5 +1,6 @@
-import {bearing, canHail, distance, objects, radar, rangeLabel, scopeOrigin, selection} from './scope.js'
-import {clock, degrees, disabled, esc, meter, pct} from './shared.js'
+import {bearing, canHail, distance, objects, radar, rangeLabel, scopeOrigin, selection, scienceRadarRange, scienceZoomLimit} from './scope.js'
+import {frequencyDamage} from '../classic-ballistics.js'
+import {clock, degrees, disabled, esc, meter, pct, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
 import {flightVelocity,systemName} from './classic-flight.js'
 
@@ -38,7 +39,7 @@ export function bindSensors(ui, state, send, refresh) {
     if (!g?.classic) return
     const {sensor, value} = key.dataset
     switch (sensor) {
-      case 'scan': return send({type:'scan', id:value, source:g.player.classicRadarLink || g.player.id || 'player'})
+      case 'scan': return send({type:'scan', id:value, source:scopeOrigin(g,'science',ui).id || 'player'})
       case 'linkProbe': return send({type:'linkProbe', id:value || null})
       case 'scanCancel': case 'hackReset': case 'hackClose': return send({type:sensor})
       case 'hack':
@@ -60,6 +61,9 @@ export function bindSensors(ui, state, send, refresh) {
       case 'center': ui.relayCenter = null; break
       case 'relayZoom':
         ui.relayZoom = Math.max(.25, Math.min(8,(ui.relayZoom || 1)*(value === 'in' ? 2 : .5)))
+        break
+      case 'scienceZoom':
+        ui.zoom=Math.max(1,Math.min(scienceZoomLimit(g,ui),(ui.zoom||1)*(value==='in'?2:.5)))
         break
       case 'sciencePage': case 'scienceDetails': case 'hackTarget': case 'hackSystem': case 'hackGame':
         ui[sensor] = value
@@ -89,7 +93,16 @@ export function bindSensors(ui, state, send, refresh) {
   document.addEventListener('change', ({target}) => {
     if (target.dataset.slider === 'scanTune') { tune(target); lastInput = null }
     if (target.hasAttribute('data-hack-system')) { ui.hackSystem = target.value; refresh() }
-    if (target.hasAttribute('data-scan-source')) send({type:'linkProbe',id:target.value || null})
+    if (target.hasAttribute('data-scan-source')) {
+      ui.zoom=1
+      ui.scienceSource=target.value?'probe':'ship'
+      if(target.value && state()?.game?.player.classicRadarLink!==target.value)send({type:'linkProbe',id:target.value})
+      refresh()
+    }
+    if(target.dataset.scienceFrequency) {
+      ui.scienceFrequencies={...ui.scienceFrequencies,[target.dataset.scienceFrequency]:+target.value}
+      refresh()
+    }
   })
 }
 
@@ -127,9 +140,9 @@ function scanLevel(o) {
   return o.classicScanLevel || (o.scanned || o.kind !== 'ship' ? 'full' : 'none')
 }
 
-function trackList(g, role, focus) {
-  const p = role === 'science' ? scopeOrigin(g, role, {}) : g.player
-  const list = objects(g, role)
+function trackList(g, role, focus, ui={}) {
+  const p = role === 'science' ? scopeOrigin(g, role, ui) : g.player
+  const list = objects(g, role,ui)
   const preferred = o => o.kind !== 'asteroid' && !['Nebula', 'Mine'].includes(o.classicType)
   const contacts = list.filter(preferred).concat(list.filter(o => !preferred(o)))
   return `<div class="contacts" aria-label="Contacts">
@@ -151,10 +164,10 @@ function acquiring(g,p,o) {
   </div>`
 }
 
-function probePicker(g) {
+function probePicker(g,ui) {
   const probes = g.objects.filter(o => o.classicType === 'ScanProbe' && (o.classicCanLinkProbe ?? (o.relation === 'ally')))
   if (!probes.length) return ''
-  const id = g.player.classicRadarLink
+  const id = ui.scienceSource==='probe'?g.player.classicRadarLink:null
   return `<select data-scan-source aria-label="Science radar source">
     <option value="">Ship radar</option>
     ${probes.map(o => `<option value="${esc(o.id)}"${id === o.id ? ' selected' : ''}>Probe ${esc(o.name)}</option>`).join('')}
@@ -226,20 +239,52 @@ function readings(g, p, o) {
     ${stat('Rel. speed',relative.toFixed(1) + ' u/min')}
     ${level !== 'none' && o.faction ? stat('Faction',esc(o.faction)) : ''}
     ${identified ? stat('Type',esc(o.classicTemplate || o.classicType || o.kind)) : ''}
+    ${identified ? integrity(o) : ''}
     ${signatures(o)}`
+}
+
+function integrity(o) {
+  const hull=Number.isFinite(o.classicHullMax) && Number.isFinite(o.hull) ? `${Math.ceil(o.hull*o.classicHullMax/100)}/${Math.ceil(o.classicHullMax)}` : Number.isFinite(o.hull)?pct(o.hull):''
+  const shields=o.classicShieldLevels?.length ? o.classicShieldLevels.map((value,i)=>o.classicShieldMax?.[i]!==undefined?`${Math.ceil(value)}/${Math.ceil(o.classicShieldMax[i])}`:Math.ceil(value)).join(' · ') : Number.isFinite(o.shields)&&o.shields>0?pct(o.shields):''
+  return (hull?stat('Hull',hull):'')+(shields?stat('Shields',shields):'')
 }
 
 function tactical(g, o) {
   const beams = o.classicBeamCount ?? o.classicBeamWeapons?.length
   return `${stat('Heading', degrees(o.heading || 0))}
-    ${stat('Hull', pct(o.hull))}
-    ${stat('Shields', pct(o.shields ?? 0))}
-    ${o.classicShieldLevels?.length ? stat('Facings',o.classicShieldLevels.map(Math.round).join(' / ')) : ''}
-    ${Number.isFinite(o.beamFrequency) && o.beamFrequency>=0 ? stat('Beam band', (400+20*o.beamFrequency)+' THz') : ''}
-    ${Number.isFinite(o.shieldFrequency) && o.shieldFrequency>=0 ? stat('Shield band', (400+20*o.shieldFrequency)+' THz') : ''}
+    ${integrity(o)}
+    ${g.classicFrequencies!==false&&Number.isFinite(o.beamFrequency) && o.beamFrequency>=0 ? stat('Beam band', (400+20*o.beamFrequency)+' THz') : ''}
+    ${g.classicFrequencies!==false&&Number.isFinite(o.shieldFrequency) && o.shieldFrequency>=0 ? stat('Shield band', (400+20*o.shieldFrequency)+' THz') : ''}
     ${o.fireRange ? stat('Beam range', rangeLabel(g,o.fireRange)) : ''}
     ${beams ? stat('Beams',beams) : ''}
     ${o.damage ? stat('Beam damage',+o.damage.toFixed(1)) : ''}`
+}
+
+const bandLabel=i=>`${400+20*i} THz`
+function frequencyChart(title,calculate,own,attack,ui,key) {
+  const exact=Array.from({length:21},(_,i)=>calculate(i)*100)
+  const index=exact.indexOf((attack?Math.max:Math.min)(...exact))
+  const values=exact.map(Math.round), best=values[index]
+  const selected=ui.scienceFrequencies?.[key]??index
+  return `<section class="science-frequency"><h4>${title}</h4>
+    ${stat('Best tuning',bandLabel(index)+' · '+best+'%')}
+    ${Number.isInteger(own)&&own>=0&&own<values.length?stat('Current',bandLabel(own)+' · '+values[own]+'%'):''}
+    <div class="frequency-curve" role="img" aria-label="${title}: most favorable damage at ${bandLabel(index)} is ${best}%.">${values.map((v,i)=>`<i style="--bar:${Math.max(4,(v-40)/110*100)}%;--color:var(--${v===best?'green':attack?v>=100?'gold':'coral':v<=100?'gold':'coral'})"${i===own?' data-current="true"':''} title="${bandLabel(i)}: ${v}%"></i>`).join('')}</div>
+    <label class="frequency-inspect">All tuning options<select data-science-frequency="${esc(key)}" aria-label="${title} frequency damage">${values.map((v,i)=>`<option value="${i}"${i===selected?' selected':''}>${bandLabel(i)} · ${v}% damage</option>`).join('')}</select></label>
+  </section>`
+}
+
+function hasFrequencyData(g,o) {
+  return g.classicFrequencies!==false&&(attackFrequency(g,o)||defenseFrequency(g,o))
+}
+
+const attackFrequency=(g,o)=>Number.isFinite(o.shieldFrequency)&&o.shieldFrequency>=0&&g.player.classicBeamWeapons?.length&&o.classicShieldMax?.length
+const defenseFrequency=(g,o)=>Number.isFinite(o.beamFrequency)&&o.beamFrequency>=0&&g.player.classicShieldMax?.length&&(o.classicBeamCount??o.classicBeamWeapons?.length)>0
+
+function frequencyReport(g,o,ui) {
+  const p=g.player
+  return (attackFrequency(g,o) ? frequencyChart('Damage from our beams',i=>frequencyDamage(i,o.shieldFrequency),p.beamFrequency,true,ui,o.id+'-beam'):'')+
+    (defenseFrequency(g,o) ? frequencyChart('Damage to our shields',i=>frequencyDamage(o.beamFrequency,i),p.shieldFrequency,false,ui,o.id+'-shield'):'')
 }
 
 function engineeringReport(o) {
@@ -257,21 +302,26 @@ function details(g, ui, o) {
   if (!o) return '<p>No signal</p>'
   const source = scopeOrigin(g,'science',ui)
   if(o.markOnly)return '<h3>Radar contact</h3>'+acquiring(g,source,o)
+  if(!o.kind)return `<h3>${esc(o.name)}</h3>${stat('Waypoint',rangeLabel(g,distance(g.player,o)))}${stat('Bearing',bearing(g.player,o))}`
   const level = scanLevel(o)
   const known = level === 'full' || level === 'simple'
   const scannable = o.classicScannable ?? (!known || level === 'simple')
   const canScan = g.player.classicProperties?.canScan !== false
+  const inRange=distance(source,o)<=scienceRadarRange(g,ui)&&!o.outOfRange
+  const scannerVisible=o.classicScanSources===undefined||!!(o.classicScanSources&(source===g.player?1:2))
   const pages = [['readings','Signal']]
   if (level === 'full' && ['ship','station'].includes(o.kind)) pages.push(['tactical','Tactical'])
   if (o.classicSystemHealth) pages.push(['systems','Systems'])
+  if (level==='full' && hasFrequencyData(g,o)) pages.push(['frequencies','Frequencies'])
   const page = pages.some(([key]) => key === ui.scienceDetails) ? ui.scienceDetails : 'readings'
   const description = o.classicScanDescription ?? (known && o.description)
   const label = level === 'simple' ? 'Deep scan' : 'Scan'
   return `<h3>${esc(o.name)}</h3>
-    ${scannable ? control('scan',canScan ? label : 'No scanner',o.id,!canScan) : ''}
+    ${scannable ? control('scan',!canScan?'No scanner':!inRange?'Outside scanner range':!scannerVisible?'Signal blocked':label,o.id,!canScan||!inRange||!scannerVisible) : ''}
     ${pages.length > 1 ? tab('scienceDetails',page,pages) : ''}
     <div class="bank sensor-data" data-key="${esc(o.id)}-${page}">
-      ${page === 'systems' ? engineeringReport(o) : page === 'tactical' ? tactical(g,o) : readings(g,source,o)}
+      ${page === 'systems' ? engineeringReport(o) : page === 'tactical' ? tactical(g,o) : page==='frequencies' ? frequencyReport(g,o,ui) : readings(g,g.player,o)}
+      ${page==='readings'&&source!==g.player?stat('From probe',rangeLabel(g,distance(source,o))):''}
       ${page === 'readings' && description ? `<p>${esc(description)}</p>` : ''}
       ${known && o.classicTemplate ? control('database','Look up ship',o.classicTemplate) : ''}
     </div>`
@@ -284,8 +334,8 @@ export function science(g, ui) {
   return `<section class="instruments classic-sensors classic-science" data-key="science">
     <div class="bank left">
       ${control('database',icon('log') + ' Database')}
-      ${probePicker(g)}
-      ${trackList(g,'science',focus)}
+      ${probePicker(g,ui)}
+      ${trackList(g,'science',focus,ui)}
     </div>
     ${radar(g,false,'science',ui)}
     <div class="bank right">${details(g,ui,focus)}</div>
@@ -343,6 +393,7 @@ function hackBoard(g, ui) {
       </div>
     </div>
     <div class="bank puzzle-controls">
+      ${relayReadouts(g)}
       <h3>${esc(target?.name || 'Relay')} · ${esc(systemName(hack.system))}</h3>
       ${meter(mines ? 'Mines' : 'Lights', hack.progress, 'green')}
       ${active ? `
@@ -355,25 +406,24 @@ function hackBoard(g, ui) {
 
 function relayActions(g, ui, focus) {
   const p = g.player
-  const label = g.hail ? 'Back to hail' : 'Hail'
   const probe = focus?.classicType === 'ScanProbe'
   const waypoint = focus && !focus.kind
   const hack = focus?.classicHackable?.length && p.classicProperties?.canHack !== false
   if (hack && ui.hackTarget === focus.id) return hackSetup(g,ui,focus)
   let contact = ''
-  if (g.hail) contact = action('relay',label)
-  else if (focus?.markOnly) contact=acquiring(g,p,focus)
-  else if (waypoint) contact = action('removeWaypoint','Remove marker',focus.id)
+  if (focus?.markOnly) contact=acquiring(g,p,focus)
+  else if (waypoint) contact = action('moveWaypoint','Move waypoint',focus.id) + action('removeWaypoint','Remove waypoint',focus.id)
   else if (probe) {
     const linked = p.classicRadarLink === focus.id
     const marker = g.probes?.find(o => o.id === focus.id)
     contact = control('linkProbe',linked ? 'Unlink probe' : 'Link to Science',linked ? '' : focus.id,!(focus.classicCanLinkProbe ?? (focus.relation === 'ally')),linked)
     if (marker) contact += stat(marker.moving ? 'In transit' : 'Active',clock(marker.remaining))
-  } else if (focus && canHail(focus) && !['Nebula','BlackHole','WormHole','Mine'].includes(focus.classicType)) {
-    contact = action('hail',label,focus.id)
+  } else if (!g.hail && focus && canHail(focus) && !['Nebula','BlackHole','WormHole','Mine'].includes(focus.classicType)) {
+    contact = action('hail','Hail',focus.id)
   }
   return `<div class="bank right">
     <h3>${esc(focus?.name || 'Relay')}</h3>
+    ${focus?.faction && ['simple','full'].includes(scanLevel(focus)) ? stat('Faction',esc(focus.faction)) : ''}
     ${ui.place ? action('place','Tap radar · Cancel') : contact + (hack ? control('hackTarget','Hack system',focus.id) : '')}
     ${action('place','Add waypoint','waypoint')}
     ${p.classicProperties?.canLaunchProbe === false ? '' : action('place','Probe · '+(p.probes ?? 0),'probe',!p.probes)}
@@ -388,8 +438,8 @@ export function relay(g, ui) {
   const focus = selection(g,'comms',ui)
   return `<section class="instruments classic-sensors relay classic-relay" data-key="relay">
     <div class="bank left">
-      ${stat('Reputation',Math.round(g.player.classicReputation || 0))}
-      ${stat('Clock',clock(g.time))}
+      ${relayReadouts(g)}
+      ${g.hail ? action('relay','Back to hail') : ''}
       ${trackList(g,'comms',focus)}
       ${control('center','Center on ship','',!ui.relayCenter)}
     </div>

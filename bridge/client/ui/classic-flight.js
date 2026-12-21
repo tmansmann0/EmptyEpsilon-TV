@@ -55,85 +55,154 @@ export function flightSpeed(p) {
   return (Math.hypot(v.x,v.y)*6).toFixed(1)+' u/min'
 }
 
-function drives(g, ui, locked) {
+function warpControls(g,locked,jammed) {
   const p = g.player
-  const jammed = g.objects.some(o => o.warpJammerRadius > 0 && distance(o, p) < o.warpJammerRadius)
-  const [min, max] = p.classicJumpRange ?? [5000, 50000]
-  const charge = p.classicJumpDriveCharge ?? 0
-  const jumping = p.jumpDelay > 0
-  const jump = clamp(jumping ? p.jumpDistance / 1000 : ui.jumpDistance ?? 10, min / 1000, max / 1000)
-  const levels = Array.from({length: (p.warpMaxLevel ?? 4) + 1}, (_, i) => [i, i || 'Off'])
-  return `<div class="bank drive-options" data-key="drive">
-    ${jammed ? '<h3>Drive jammed</h3>' : ''}
-    ${p.classicWarpDrive ? `
-      ${stat('Warp', (p.warpLevel || 0).toFixed(1))}
-      ${choices('warpLevel', levels, p.warpRequest ?? 0, 'Warp factor', locked || jumping)}` : ''}
-    ${p.classicJumpDrive ? `
-      ${fader('jumpDistance', 'Distance', jump, min / 1000, max / 1000, .1, ' u', locked || jumping)}
-      ${jumping ? action('abortJump', 'Abort · ' + jumpStatus(p)) :
-        charge < max ? meter('Charging', Math.max(0, charge / max) * 100, 'lavender') :
-        action('jumpDrive', 'Jump ' + jump + ' u', decimal(jump * 10), locked || jammed)}` : ''}
+  const requested = p.warp ? p.warpRequest || 1 : 0
+  const actual = p.warpLevel || 0
+  const maximum = Math.max(0,Math.floor(p.warpMaxLevel ?? 4))
+  const waiting = requested && (g.classic ? p.impulseActual : p.impulseSpeed)
+  const reason = p.classicWarpReason || (locked ? 'Undock first' : p.jumpDelay>0 ? 'Jump active' :
+    jammed ? 'Drive jammed' : p.warpSpeed===0 ? 'Offline' :
+    !g.classic && p.energy<10 ? 'Low energy' :
+    g.classic && p.classicSystems?.warpdrive && !effectiveness(p,p.classicSystems.warpdrive) ? 'Drive offline' : '')
+  const status = reason || (waiting ? 'Slowing impulse' : actual<requested ? 'Charging' :
+    actual>requested ? 'Slowing' : requested ? 'Engaged' : 'Ready')
+  const key = (n,label=n || 'Off',title=n?'Warp '+n:'Warp off',blocked=false) =>
+    `<button data-act="warpLevel" data-value="${n}"${label==='−'||label==='+'?'':' aria-pressed="'+(requested===n)+'"'}
+      aria-label="${title}"${disabled(locked || blocked || n>0&&!!reason)}>${label}</button>`
+  // Custom Lua ships can exceed the stock four factors. Keep each control
+  // finger-sized, with Off always available even when power is cut.
+  const factors = maximum<=4 ? Array.from({length:maximum+1},(_,n)=>key(n)).join('') :
+    key(0)+key(Math.max(0,requested-1),'−','Decrease warp',requested<=0)+
+    key(Math.min(maximum,requested+1),'+','Increase warp',requested>=maximum)+
+    key(maximum,'Max','Maximum warp '+maximum)
+  return `<div class="helm-warp" data-active="${requested>0||actual>0}">
+    <div class="helm-reading"><strong>Warp ${actual.toFixed(1)}</strong>
+      <span${reason?' class="drive-blocked"':''}>${esc(status)}${requested&&!reason?' → '+requested:''}</span></div>
+    <div class="segments" role="group" aria-label="Warp factor">
+      ${factors}
+    </div>
+    <div class="warp-track" aria-hidden="true"><i style="width:${clamp(100*actual/Math.max(requested,actual,1),0,100)}%"></i></div>
   </div>`
 }
 
-function thrusters(p, locked) {
+function drives(g,ui,locked) {
+  const p=g.player,warp=!g.classic||p.classicWarpDrive
+  const jammed = g.objects.some(o => o.warpJammerRadius > 0 && distance(o,p)<o.warpJammerRadius)
+  const both = warp && p.classicJumpDrive
+  const [min,max] = p.classicJumpRange ?? [5000,50000]
+  const charge = p.classicJumpDriveCharge ?? 0
+  const jumping = p.jumpDelay > 0
+  const jump = clamp(jumping ? p.jumpDistance/1000 : ui.jumpDistance ?? 10,min/1000,max/1000)
+  const block = p.classicJumpReason || (locked ? 'Undock first' : jammed ? 'Drive jammed' : '')
+  const level = max>0 ? clamp(Math.floor(charge*100/max),0,100) : 0
+  const label = jumping ? 'Abort' : 'Jump'
+  const system = p.classicSystems?.jumpdrive
+  const recharge = system && effectiveness(p,system)<=.2 ? 'Low power' :
+    p.energy<=0 && p.classicSystems?.reactor ? 'Low energy' : 'Charging '+level+'%'
+  const status = jumping ? jumpStatus(p) : block || (level<100 ? recharge : 'Ready')
+  const jumpPanel=p.classicJumpDrive?`<div class="helm-jump">
+      <div class="helm-reading"><strong>Jump drive</strong>${warp?'':'<span>No warp drive</span>'}</div>
+      <div class="jump-command">${fader('jumpDistance',both?'Jump distance':'Distance',jump,min/1000,max/1000,.1,' u',locked||jumping)}
+        <button class="btn" data-act="${jumping?'abortJump':'jumpDrive'}" data-value="${decimal(jump*10)}"
+          aria-label="${label} · ${esc(status)}" style="--charge:${level}%"${disabled(!jumping&&(!!block||level<100))}>
+          <b>${label}</b><small>${esc(status)}</small>
+        </button>
+      </div>
+    </div>`:''
+  const main=warp?warpControls(g,locked,jammed):jumpPanel||
+    '<div class="helm-reading"><strong>Impulse only</strong><span>No warp or jump drive</span></div>'
+  return {main,extra:both?jumpPanel:''}
+}
+
+function thrusters(p,locked,classic) {
+  if(!classic)return `${meter('Maneuver',p.maneuver??100,'blue')}
+    <div class="thrusters">${action('strafe','←',-1,locked)}${action('boost','Boost','',locked)}${action('strafe','→',1,locked)}</div>`
   const c = p.classicCombat
-  if (!c || p.classicProperties?.canCombatManeuver === false || !p.combatBoostSpeed && !p.combatStrafeSpeed) return ''
-  const key = (type, label, active) =>
-    `<button class="btn" data-thrust="${type}" aria-label="Hold to ${type === 'boost' ? 'boost' : 'strafe ' + type}" aria-pressed="${active}"${disabled(locked)}>${label}</button>`
-  return `${meter('Maneuver', c.charge * 100, 'blue')}
+  if (!c || p.classicProperties?.canCombatManeuver===false || !p.combatBoostSpeed&&!p.combatStrafeSpeed) return ''
+  const key = (type,label,active) =>
+    `<button class="btn" data-thrust="${type}" aria-label="Hold to ${type==='boost'?'boost':'strafe '+type}" aria-pressed="${active}"${disabled(locked)}>${label}</button>`
+  return `${meter('Maneuver',c.charge*100,'blue')}
     <div class="thrusters">
-      ${p.combatStrafeSpeed ? key('port', '←', c.strafeRequest < 0) : ''}
-      ${p.combatBoostSpeed ? key('boost', 'Boost', c.boostRequest > 0) : ''}
-      ${p.combatStrafeSpeed ? key('starboard', '→', c.strafeRequest > 0) : ''}
+      ${p.combatStrafeSpeed?key('port','←',c.strafeRequest<0):''}
+      ${p.combatBoostSpeed?key('boost','Boost',c.boostRequest>0):''}
+      ${p.combatStrafeSpeed?key('starboard','→',c.strafeRequest>0):''}
     </div>`
 }
 
-function navigation(g, dest, locked) {
-  const p = g.player
-  // Large belts can contain hundreds of rocks. A tapped rock is still a
-  // destination, but the full belt does not belong in the navigation menu.
-  const list = objects(g, 'helm').filter(o => o.id === dest?.id ||
-    !['asteroid', 'missile'].includes(o.kind) && !['Zone', 'Nebula', 'Mine'].includes(o.classicType))
-  const dockable = dest?.kind === 'station' && dest.relation !== 'hostile' || dest?.kind === 'ship' && dest.relation === 'ally'
-  const range = 10 + (dest?.collisionRadius ?? dest?.radius ?? 1)
-  const d = dest ? distance(p, dest) : Infinity
-  const approach = dest && p.destination === dest.id
-  const canDock = dockable && d <= range && !p.warp && !(p.warpLevel > 0 || p.jumpDelay > 0)
-  return `<div class="bank nav-options" data-key="nav">
-    <select aria-label="Navigation destination" data-select="focus"${disabled(!list.length)}>
-      ${list.map(o => `<option value="${esc(o.id)}"${dest?.id === o.id ? ' selected' : ''}>${esc(o.name || o.id)}</option>`).join('') || '<option>No contacts</option>'}
-    </select>
-    ${dest ? stat(bearing(p, dest), rangeLabel(g, d)) : ''}
+function docking(g,locked) {
+  const p=g.player
+  if(locked)return action('undock',p.docking?'Cancel dock':'Undock')
+  if(p.classicProperties?.canDock===false)return ''
+  const bays=g.objects.filter(o=>!o.outOfRange && o.hull!==0 && (g.classic ? o.classicDockable===true :
+    (o.kind==='station'&&o.relation!=='hostile'||o.kind==='ship'&&o.relation==='ally') && distance(p,o)<=10))
+  const blocked=!!(p.warp||p.warpLevel>0||p.jumpDelay>0)
+  if(bays.length>1)return `<select class="helm-dock" data-select="dockTarget" aria-label="Request docking"${disabled(blocked)}>
+    <option value="">Dock (${bays.length})</option>
+    ${bays.map(o=>`<option value="${esc(o.id)}">${esc(o.name||o.id)} · ${rangeLabel(g,distance(p,o))}</option>`).join('')}</select>`
+  const bay=bays[0]
+  return action('dock',bay?`<span>Dock<small>${esc(bay.name||bay.id)}</small></span>`:'Dock',bay?.id,!bay||blocked)
+}
+
+function navigation(g,dest,locked) {
+  const p=g.player
+  const list=objects(g,'helm').filter(o=>o.id===dest?.id ||
+    !['asteroid','missile'].includes(o.kind)&&!['Zone','Nebula','Mine'].includes(o.classicType))
+  const approach=dest&&p.destination===dest.id
+  const host=locked&&g.objects.find(o=>o.id===(p.docking||p.docked))
+  return `<div class="bank right nav-options">
+    ${locked?`<div class="helm-reading"><strong>${p.docking?'Docking':'Docked'}</strong><span>${esc(host?.name)}</span></div>`:
+      `<select aria-label="Navigation destination" data-select="focus"${disabled(!list.length)}>
+        ${list.map(o=>`<option value="${esc(o.id)}"${dest?.id===o.id?' selected':''}>${esc(o.name||o.id)}</option>`).join('')||'<option>No contacts</option>'}
+      </select>
+      ${dest?stat(bearing(p,dest),rangeLabel(g,distance(p,dest))):''}`}
     <div class="nav-actions">
-      ${action('navigate', approach ? 'En route' : 'Navigate', dest?.id, !dest || approach || locked)}
-      ${locked ? action('undock', p.docking ? 'Cancel dock' : 'Undock') :
-        p.classicProperties?.canDock !== false ? action('dock', 'Dock', dest?.id, !canDock) : ''}
+      ${locked?'':action('navigate',approach?'En route':'Navigate',dest?.id,!dest||approach)}
+      ${docking(g,locked)}
     </div>
-    ${thrusters(p, locked)}
+    ${thrusters(p,locked,g.classic)}
   </div>`
 }
 
-export function helm(g, ui, focus = selection(g, 'helm', ui)) {
-  const p = g.player
-  const locked = !!(p.docked || p.docking)
-  const hasDrive = p.classicWarpDrive || p.classicJumpDrive
-  const page = hasDrive && ui.helmPage === 'drive' ? 'drive' : 'nav'
-  const driveTitle = jumpStatus(p) || (p.warpLevel > 0 ? 'Warp ' + p.warpLevel.toFixed(1) : 'Drives')
-  return `<section class="instruments helm classic-helm">
-    <div class="bank left">
-      ${stat('Heading', degrees(p.heading))}
-      ${stat('Speed', flightSpeed(p))}
-      <div class="drive">
-        ${fader('throttle', 'Throttle', Math.round(p.throttle), -100, 100, 1, '%', locked || p.jumpDelay > 0)}
-        <div>${fader('course', 'Course', Math.round(p.course) % 360, 0, 359, 1, '°', locked)}</div>
+// Direct increments complement the full-travel sliders on small touchscreens.
+function trim(type,value,step,off) {
+  const course=type==='course'
+  return `<div class="helm-trim">${[-step,step].map(n=>{
+    const next=course?(value+n+360)%360:clamp(value+n,-100,100)
+    const label=(n>0?'+':'−')+step+(course?'°':'')
+    return `<button data-act="${type}" data-value="${next}" aria-label="${course?'Course':'Throttle'} ${label}${course?'':'%'}"${disabled(off||next===value)}>${label}</button>`
+  }).join('')}</div>`
+}
+
+export function helm(g,ui,focus=selection(g,'helm',ui)) {
+  const p=g.player
+  const locked=!!(p.docked||p.docking),delayed=locked||p.jumpDelay>0
+  const throttle=Math.round(p.throttle),course=(Math.round(p.course)%360+360)%360
+  const impulse=g.classic?Math.round((p.impulseActual||0)*100)+'%':rangeLabel(g,p.impulseSpeed??p.speed)+'/s'
+  const fault=g.classic&&p.classicSystems?.impulse&&!effectiveness(p,p.classicSystems.impulse)
+  const drive=drives(g,ui,locked)
+  return `<section class="instruments helm classic-helm${drive.extra?' dual-drive':''}">
+    <div class="helm-port">
+      <div class="helm-stats">
+        ${stat('Heading',degrees(p.heading))}
+        ${stat('Speed',g.classic?flightSpeed(p):rangeLabel(g,p.speed)+'/s')}
+        ${stat('Impulse',fault?'Offline':impulse)}
       </div>
-      ${action('stop', 'All stop', '', locked)}
+      <div class="bank left">
+        <div class="drive">
+          <div>${fader('throttle','Throttle',throttle,-100,100,g.classic?1:5,'%',delayed)}
+            ${trim('throttle',throttle,10,delayed)}</div>
+          <div>${fader('course','Course',course,0,359,1,'°',locked)}
+            ${trim('course',course,5,locked)}</div>
+        </div>
+        ${action('stop','All stop','',locked)}
+      </div>
     </div>
-    ${radar(g, false, 'helm', ui)}
-    <div class="bank right">
-      ${hasDrive ? choices('helmPage', [['nav', 'Nav'], ['drive', driveTitle]], page, 'Helm controls') : ''}
-      ${page === 'nav' ? navigation(g, focus, locked) : drives(g, ui, locked)}
+    ${radar(g,false,'helm',ui)}
+    ${drive.extra?`<div class="bank drive-options extra-drive">${drive.extra}</div>`:''}
+    <div class="helm-starboard">
+      <div class="bank drive-options">${drive.main}</div>
+      ${navigation(g,focus,locked)}
     </div>
   </section>`
 }
@@ -223,24 +292,68 @@ export const systemName = key => systems[key]?.[0] || key || 'Passage'
 const symbol = key => systems[key]?.[1]
   ? `<img src="/classic/resources/gui/icons/${systems[key][1]}.png" alt="">` : ''
 
-function reading(value, limit, color, unit = '%') {
+function reading(value, limit, color, unit = '%', marker = '', title = '') {
   const width = clamp(value * 100 / limit, 0, 100)
-  return `<span class="reading" style="--level:${width}%;--fill:var(--${color})">${unit ? pct(value) : decimal(value)}</span>`
+  return `<span class="reading" style="--level:${width}%;--fill:var(--${color})"${title?` title="${esc(title)}"`:''}>${unit ? pct(value) : decimal(value)}${marker?`<i aria-hidden="true">${marker}</i>`:''}</span>`
+}
+
+// Matches the native heating formula in tickClassicSystems and the power
+// transaction in tickClassicEnergy. Keep requested and applied values distinct.
+function heatTrend(sys) {
+  return (Math.pow(1.7,sys.power/100-1)-(1.01+sys.coolant*.1))*(sys.heatRate??.05)
+}
+function powerFlow(p,sys) {
+  const factor=(sys.powerFactor??0)*.08*60
+  if(factor>=0)return -factor*sys.power/100
+  const effect=effectiveness(p,sys)
+  return -factor*(effect>1?(1+effect)/2:effect)
+}
+const energyRate=value=>`${value>0?'+':''}${decimal(value)}/min`
+function energySnapshot(g,ui) {
+  const p=g.player, capacity=p.classicEnergyMax??1000
+  const amount=p.energy*capacity/100, prior=ui.engineeringEnergy
+  if(!prior || prior.ship!==p.id || g.time<prior.time || g.time-prior.time>8 || prior.capacity!==capacity) {
+    ui.engineeringEnergy={ship:p.id,capacity,amount,time:g.time,rate:null}
+  } else if(g.time-prior.time>=1) {
+    ui.engineeringEnergy={...prior,rate:(amount-prior.amount)*60/(g.time-prior.time),amount,time:g.time}
+  }
+  return {amount,capacity,rate:ui.engineeringEnergy.rate}
+}
+
+function systemEffects(p,key,sys) {
+  const effect=effectiveness(p,sys)
+  const average=(a,b)=>(effectiveness(p,p.classicSystems[a])+effectiveness(p,p.classicSystems[b]))/2
+  const details=[]
+  if(key==='beamweapons'&&p.classicBeamWeapons?.some(m=>m?.turret_arc>0))details.push(stat('Turret speed',pct(effect*100)))
+  if(['impulse','maneuvering'].includes(key)&&p.classicCombat)details.push(stat('Combat recharge',pct(average('impulse','maneuvering')*100)))
+  if(key==='jumpdrive') {
+    details.push(stat('Jump recharge',pct((-.25+1.25*effect)*100)))
+    if(p.jumpDelay>0)details.push(stat('Jump activation',effect>0?Math.ceil(p.jumpDelay/effect)+'s':'Delayed'))
+  }
+  if(['frontshield','rearshield'].includes(key)) {
+    if(p.classicCalibration>0)details.push(stat('Calibration rate',pct(average('frontshield','rearshield')*100)))
+    const reduction=(Math.pow(effect,1.6)-1)/7*100
+    details.push(stat(reduction>=0?'Damage negated':'Extra damage',pct(Math.abs(reduction))))
+  }
+  return details.join('')
 }
 
 function systemList(p, selected) {
   const coolant = p.classicHasCoolant
   return `<div class="system-list${coolant ? ' cooled' : ''}" data-key="systems">
     <div class="system-titles"><span>System</span><span>Health</span><span>Heat</span><span>Power</span>${coolant ? '<span>Coolant</span>' : ''}</div>
-    ${Object.entries(p.classicSystems).map(([key, sys]) =>
-      `<button data-act="system" data-value="${esc(key)}" aria-pressed="${key === selected}"
-        aria-label="${esc(systemName(key))}, health ${pct(sys.health)}, heat ${pct(sys.heat)}, power ${pct(sys.power)}${coolant ? ', coolant ' + decimal(sys.coolant) : ''}">
+    ${Object.entries(p.classicSystems).map(([key, sys]) => {
+      const trend=coolant?heatTrend(sys):0, trendText=trend>.0001?'heating':trend<-.0001&&sys.heat>0?'cooling':''
+      const heatWarning=sys.heat>=90?' · overheating risk':''
+      return `<button data-act="system" data-value="${esc(key)}" aria-pressed="${key === selected}"
+        aria-label="${esc(systemName(key))}, health ${pct(sys.health)}, heat ${pct(sys.heat)}${trendText?', '+trendText:''}${heatWarning}, power ${pct(sys.power)}, requested ${pct(sys.powerRequest)}${coolant ? ', coolant ' + decimal(sys.coolant)+', requested '+decimal(sys.coolantRequest) : ''}">
         <span>${symbol(key)}${esc(systemName(key))}</span>
         ${reading(sys.health, 100, sys.health < 50 ? 'coral' : 'green')}
-        ${reading(sys.heat, 100, sys.heat > 75 ? 'coral' : 'gold')}
-        ${reading(sys.power, 300, 'lavender')}
-        ${coolant ? reading(sys.coolant, 10, 'blue', '') : ''}
-      </button>`).join('')}
+        ${reading(sys.heat, 100, sys.heat >= 90 ? 'coral' : 'gold','%',trendText==='heating'?'↑':trendText==='cooling'?'↓':'',trendText+heatWarning)}
+        ${reading(sys.power, 300, 'lavender','%',Math.abs(sys.powerRequest-sys.power)>=1?(sys.powerRequest>sys.power?'↑':'↓'):'','Requested '+pct(sys.powerRequest))}
+        ${coolant ? reading(sys.coolant, 10, 'blue', '',Math.abs(sys.coolantRequest-sys.coolant)>=.1?(sys.coolantRequest>sys.coolant?'↑':'↓'):'','Requested '+decimal(sys.coolantRequest)) : ''}
+      </button>`
+    }).join('')}
   </div>`
 }
 
@@ -249,14 +362,19 @@ function allocations(p, key, max, crew, number) {
   const properties = p.classicProperties || {}
   const limit = !p.classicHasCoolant && !p.classicSystems.reactor ? 100 : 300
   const repair = crew && p.classicRooms?.some(room => room.system === key)
+  const reserve=clamp(max-Object.values(p.classicSystems).reduce((sum,s)=>sum+s.coolantRequest,0),0,max)
+  const output=key==='reactor'?stat('Energy output',energyRate(powerFlow(p,sys))):stat(systems[key]?.[2] || 'Effectiveness', pct(effectiveness(p, sys) * 100))
   return `<div class="bank allocations" data-key="controls-${esc(key)}">
     <h3>${symbol(key)}${esc(systemName(key))}</h3>
-    ${stat(systems[key]?.[2] || 'Effectiveness', pct(effectiveness(p, sys) * 100))}
+    ${output}
+    ${systemEffects(p,key,sys)}
+    ${p.classicHasCoolant&&sys.heat>=90?'<p class="overheat-warning">'+icon('alert')+' Overheat risk</p>':''}
     ${sys.hacked > 0 ? stat('Hacked', pct(sys.hacked)) : ''}
     ${sys.healthMax < 100 ? stat('Max health', pct(sys.healthMax)) : ''}
-    ${fader('power', 'Power', Math.round(sys.powerRequest), 0, limit, 1, '%', false, key)}
+    ${fader('power', 'Power · '+pct(sys.power)+' live', Math.round(sys.powerRequest), 0, limit, 1, '%', false, key)}
     ${p.classicHasCoolant ? `
-      ${fader('coolant', 'Coolant', decimal(sys.coolantRequest), 0, Math.min(10, max), .1, '', properties.autoCoolant, key)}
+      ${fader('coolant', 'Coolant · '+decimal(sys.coolant)+' live', decimal(sys.coolantRequest), 0, Math.min(10, max), .1, '', properties.autoCoolant, key)}
+      <details class="coolant-distribution"><summary>Coolant reserve</summary>${fader('coolantReserve','Reserve request',decimal(reserve),0,max,.1,'',properties.autoCoolant)}</details>
       ${toggle('autoCoolant', 'Auto coolant', properties.autoCoolant)}` : ''}
     ${repair ? action('assignCrew', icon('repair') + 'Send crew ' + number, crew.id, false, key) : ''}
   </div>`
@@ -320,12 +438,12 @@ export function engineering(g, ui) {
   const number = members.indexOf(crew) + 1
   const hasDeck = crew && p.classicRooms?.length
   const deck = hasDeck && ui.engineeringPage === 'deck'
-  const energy = Math.round(p.energy * (p.classicEnergyMax ?? 1000) / 100)
+  const energy=energySnapshot(g,ui), balance=Object.values(p.classicSystems).reduce((sum,sys)=>sum+powerFlow(p,sys),0)
   return `<section class="classic-engineering">
     <div class="engineering-tabs">
       ${hasDeck ? choices('engineeringPage', [['systems', 'Systems'], ['deck', 'Repairs']], deck ? 'deck' : 'systems', 'Engineering controls') : ''}
-      ${stat('Energy', energy)}
-      ${p.classicHasCoolant ? stat('Coolant', decimal(used) + '/' + max) : ''}
+      ${p.classicSystems.reactor ? `<div class="engineering-energy"><span>Energy</span><b>${Math.round(energy.amount)}/${energy.capacity}</b><small data-draining="${(energy.rate??balance)<0}">${energy.rate===null?'Balance ':''}${energyRate(energy.rate??balance)}</small></div>` : ''}
+      ${p.classicHasCoolant ? stat('Coolant free', decimal(Math.max(0,max-used)) + '/' + max) : ''}
       ${p.classicProperties?.canSelfDestruct && !p.classicSelfDestruct?.active ?
         '<button class="scuttle" data-act="destructArm" aria-label="Self-destruct controls" title="Self-destruct controls">' + icon('alert') + '</button>' : ''}
     </div>

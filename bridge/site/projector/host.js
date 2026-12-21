@@ -1,6 +1,7 @@
 import {ScreenRegistry,metadata,stored} from '../../server/sim/screen-registry.js'
 import {visualGame} from '../../server/sim/screen-scene.js'
 import {wallYaw} from '../../client/screens.js'
+import {cameraPoint} from '../../client/screen-eye.js'
 import {Frames,nonce,write} from '../crew/protocol.js'
 import {congested} from '../crew/link.js'
 import {memory} from '../crew/room-info.js'
@@ -43,11 +44,12 @@ export function projectScene(game,config) {
   if(game.objects.length+game.projectiles.length<160)return game
   if(Math.abs(config.pitch)>30)return compactFleet(game)
   const p=game.player
+  const eye=Number.isFinite(config.eyeFore)?cameraPoint(p,config):p
   const angle=(p.heading+wallYaw[config.side]+config.yaw)*Math.PI/180
   const sin=Math.sin(angle),cos=Math.cos(angle)
   const limit=Math.cos((config.fov*.5+12)*Math.PI/180)
   function inView(o) {
-    const x=o.x-p.x,y=o.y-p.y,distance=Math.hypot(x,y)
+    const x=o.x-eye.x,y=o.y-eye.y,distance=Math.hypot(x,y)
     // A missile or fast ship can cross the edge in less than one
     // snapshot. Retain another half second of travel before it arrives.
     const margin=1.5*(o.radius||.5)+Math.abs(o.speed||0)*.5
@@ -60,10 +62,10 @@ export function projectScene(game,config) {
     priority.add(o.classicEffectTarget)
   }
   function crossing(a,b) {
-    const left=cos*(a.x-p.x)-sin*(a.y-p.y),right=cos*(b.x-p.x)-sin*(b.y-p.y)
+    const left=cos*(a.x-eye.x)-sin*(a.y-eye.y),right=cos*(b.x-eye.x)-sin*(b.y-eye.y)
     if(left*right>0 || left===right)return false
     const t=left/(left-right)
-    return sin*(a.x-p.x+t*(b.x-a.x))+cos*(a.y-p.y+t*(b.y-a.y))>0
+    return sin*(a.x-eye.x+t*(b.x-a.x))+cos*(a.y-eye.y+t*(b.y-a.y))>0
   }
   const events=game.events.filter(e=>{
     const beam=e.type==='fire' && e.weapon==='beam'
@@ -141,6 +143,7 @@ export class WebScreens extends ScreenRegistry {
   update(state) {
     const previous=this.state
     this.state=state
+    if (previous?.status==='lobby' && state.game && this.endCalibration()) this.refresh()
     if (manager(state)!==manager(previous)) {
       for(const peer of this.peers()) if(peer.seat)this.admin(peer)
     }

@@ -100,6 +100,14 @@ export class LiveHail {
       }
     }
     this.engine.impactListeners.add(this.onImpact)
+    // A hang-up can beat the last 750 ms transcript debounce. Commit only
+    // text already received, while it still belongs to the outgoing call.
+    this.beforeEnd=channel=>{
+      if (!channel || !sameHail(channel,this.channel)) return
+      this.flush('input',false)
+      this.flush('output',false)
+    }
+    this.engine.beforeHailEnd=this.beforeEnd
     this.deadline=setTimeout(()=>this.close('No response from live voice.'),16000)
     try {
       this.wire=transport(director.config,{
@@ -239,7 +247,8 @@ export class LiveHail {
     const text=this.text[who].trim()
     this.text[who]=''
     if (!text || !this.current()) return
-    this.engine.addLine(this.channel.id,who==='input'?'USS Epsilon':this.channel.name,text)
+    this.engine.addLine(this.channel.id,who==='input'?this.engine.state.player.name:this.channel.name,
+      text,undefined,'live',who==='input'?'out':'in')
     if (who!=='input') return
     this.revision++
     this.job?.controller.abort()
@@ -293,6 +302,7 @@ export class LiveHail {
     this.flush('input',false)
     this.flush('output',false)
     this.closed=true
+    if (this.engine.beforeHailEnd===this.beforeEnd) delete this.engine.beforeHailEnd
     this.engine.impactListeners.delete(this.onImpact)
     this.queuedImpacts.length=0
     this.queuedCues.length=0
