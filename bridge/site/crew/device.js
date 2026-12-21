@@ -3,6 +3,7 @@ import {joinLink, supported} from './link.js'
 import {codeOf, expand, isCode, validNonce} from './protocol.js'
 import {incompatible, info, withQR} from './room-info.js'
 import {seatMemory} from '../../client/seat-memory.js'
+import {ImportSender} from './import-transfer.js'
 
 const lost = 'Couldn’t reach the TV. Check the code and make sure both devices are online.'
 const expired = 'The TV closed this room. Enter a new room code to join another crew.'
@@ -14,8 +15,36 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   let screens, speaking, lastMouth = -Infinity
   let seat, token, link, current, timer, pending, connected = false, joining = false
   let reservation, name = '', fallback = false, busyUntil = 0, suspended = false
+  let importMember, waitingImport=false
   let room = info(api.code), pairing = supported() ? 'idle' : 'unsupported'
   let problem = supported() ? '' : incompatible, occupancy = [], tries = 0, epoch = 0
+  const authorizedImport=()=>connected&&pairing==='open'&&!!seat&&current?.state.status==='lobby'&&
+    current.state.crew.some(member=>member.id===seat&&member.admin&&member.connected!==false)
+  const authorizedCast=()=>connected&&pairing==='open'&&!!seat&&['running','paused'].includes(current?.state.status)&&!!current.state.game&&
+    current.state.crew.some(member=>member.id===seat&&member.admin&&member.connected!==false)
+  const imports=new ImportSender({send:packet=>connected&&link?.send(packet),authorized:authorizedImport})
+  async function importScripts(scripts,onProgress) {
+    if(waitingImport||imports.active)throw Error('An import is already in progress.')
+    if(authorizedImport())return imports.start(scripts,onProgress)
+    // Opening a native file picker can suspend this page. Wait briefly for
+    // the previous, authenticated admin seat to return before sending files.
+    const prior=importMember
+    const sameSeat=()=>prior&&api.code===prior.code&&seat===prior.seat&&token===prior.token
+    if(!prior?.adminLobby||!sameSeat())throw Error('Only the connected bridge admin can import Lua in the lobby.')
+    waitingImport=true
+    try {
+      const until=Date.now()+5000
+      while(Date.now()<until) {
+        if(!sameSeat())throw Error('Your room or station changed. Choose the Lua files again.')
+        if(connected&&pairing==='open'&&current) {
+          if(!authorizedImport())throw Error('Only the connected bridge admin can import Lua in the lobby.')
+          return await imports.start(scripts,onProgress)
+        }
+        await new Promise(resolve=>setTimeout(resolve,100))
+      }
+      throw Error('The TV is still reconnecting. Choose the Lua files again when it is connected.')
+    } finally {waitingImport=false}
+  }
   const shield = document.createElement('dialog')
   shield.className = 'web-reconnect'
   shield.setAttribute('aria-label','Lost connection to TV')
@@ -37,6 +66,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   function disconnect() {
     ++epoch
     clearTimeout(timer)
+    imports.cancel('The TV disconnected during the import. Try again.',false)
     link?.stop()
     link = null
     connected = joining = false
@@ -50,6 +80,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     api.code = ''
     room = info('')
     seat = token = current = pending = null
+    importMember = null
     reservation = null
     name = ''
     occupancy = []
@@ -95,7 +126,9 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     }
   }
   function receive(packet) {
+    if(imports.receive(packet))return
     if (packet.kind === 'welcome') {
+      imports.cancel('Your crew station changed during the import. Try again.',false)
       if (packet.id !== null && (!validNonce(packet.id) || !validNonce(packet.token))) return failed('protocol')
       if (!packet.id && packet.reason === 'occupied' && Date.now()<busyUntil) {
         return failed('busy')
@@ -117,6 +150,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
         token = null
         fallback = false
       }
+      if(importMember&&(importMember.code!==api.code||importMember.seat!==seat||importMember.token!==token))importMember=null
       if (!seat) {
         api.silence()
         pairing = 'open'
@@ -124,6 +158,10 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       }
     } else if (packet.kind==='shipLog' && seat && packet.page?.type==='shipLog') {
       api.shipLog?.(packet.page)
+    } else if(packet.kind==='cast') {
+      if(authorizedCast()&&packet.page&&(Array.isArray(packet.page.contacts)||Array.isArray(packet.page.roster)))api.cast?.(packet.page)
+    } else if(packet.kind==='notice') {
+      if(authorizedCast()&&typeof packet.message==='string')api.error(packet.message.slice(0,180))
     } else if (packet.kind==='screenAdmin' && seat) {
       screens=packet.screens
       if(current)show()
@@ -156,6 +194,8 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       pairing = 'open'
       problem = ''
       tries = 0
+      importMember={code:api.code,seat,token,adminLobby:authorizedImport()}
+      if(!authorizedImport())imports.cancel('Import requires a connected admin in the lobby.')
       show()
     } else if (packet.kind === 'silence') { speaking = null; api.silence() }
     else if (current?.state.crew.some(c => c.id === seat && c.role === 'comms')) {
@@ -226,9 +266,12 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       return claim()
     }
     if (!connected || !seat || pairing !== 'open') return api.error('Wait for your TV to reconnect.')
+    if(['cast','posting'].includes(action.type)&&!authorizedCast())return api.error('Start a live mission as the bridge admin to edit characters.')
     if (action.type === 'leave') {
+      imports.cancel('You left the crew during the import.')
       reservation?.forget(token)
       seat = token = current = null
+      importMember=null
       name = ''
       transmit(action)
       return show()
@@ -264,5 +307,5 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     lastMouth = now
     link?.send({kind:'mouth',session:speaking,level,shape})
   }
-  return {send,retry,change:() => change(),sound:show,envelope}
+  return {send,retry,change:() => change(),sound:show,envelope,importScripts}
 }

@@ -1,13 +1,13 @@
 import {screenEntry} from '../../client/ui/screens-ui.js'
 import {cameraSetting,mainScreenEntry} from '../../client/ui/screen-controls.js'
 import {renderReadout} from '../../client/space/render-stats.js'
-import {libraryButton} from '../../client/ui/mission-library.js'
+import {missionShortcut, libraryButton} from '../../client/ui/mission-library.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
 import {tv as originalTV} from '../../client/ui/tv.js'
 import {phone as originalPhone} from '../../client/ui/phone.js'
 import {panel as originalPanel} from '../../client/ui/panels.js'
 import {brand, icon} from '../../client/ui/icons.js'
-import {control, disabled, esc, mission, roles, stationPicker, stations} from '../../client/ui/shared.js'
+import {audioControls, control, disabled, esc, mission, roles, stationPicker, stations} from '../../client/ui/shared.js'
 import {codeOf, pretty} from './protocol.js'
 
 function invitation(s) {
@@ -140,8 +140,10 @@ function admin(s) {
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
     ${s.game?.classicGM ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
+    ${missionShortcut(s)}
     ${mainScreenEntry(s)}
     ${screenEntry(s)}
+    ${active ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
     <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
   </div><h3>Bridge stations</h3>
@@ -164,15 +166,14 @@ function settings(s, ui) {
     ${s.tv || s.me?.admin ? `
       ${screenEntry(s)}
       <h3>Main screen</h3>
-      ${toggle('frame', 'Ship window frame')}${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters')}
+      ${toggle('frame', 'Ship window frame')}${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters<small>Off uses 2D portraits and animated calls.</small>')}
       ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
       <label class="select-label">Graphics quality<select data-setting="quality">
         ${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${st.quality === q ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}
       </select></label>
       ${toggle('voice', 'Recorded voices')}${toggle('klaxon', 'Red alert klaxon')}
-      <label class="slider"><span class="between">Master volume<output>${esc(st.volume)}%</output></span>
-        <input type="range" min="0" max="100" value="${esc(st.volume)}" data-slider="volume" data-unit="%"></label>` : ''}
+      ${audioControls(st)}` : ''}
     ${s.tv ? '<button class="btn soft leave" data-crew="close-room">Close room</button>' : ''}
     ${s.me ? '<button class="btn soft leave" data-act="leave">Leave crew</button>' : ''}
   </section>`

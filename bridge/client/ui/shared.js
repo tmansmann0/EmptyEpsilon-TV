@@ -1,3 +1,4 @@
+import {audioDefaults, isVolume} from '../audio-settings.js'
 import {icon} from './icons.js'
 
 export const stations = {
@@ -72,6 +73,15 @@ export function roster(s) {
 
 export function mission(s) {
   return s.scenarios.find(m => m.id === s.selected)
+}
+
+export function audioControls(settings) {
+  const titles={volume:'Master volume',musicVolume:'Music',effectsVolume:'Ship effects',missionVolume:'Lua mission audio'}
+  return '<h3>Sound mix</h3>'+Object.entries(audioDefaults).map(([key,base])=>{
+    const value=isVolume(settings[key]) ? settings[key] : base
+    return `<label class="slider"><span class="between">${titles[key]}<output>${value}%</output></span>
+      <input type="range" min="0" max="100" value="${value}" data-slider="${key}" data-unit="%"></label>`
+  }).join('')
 }
 
 export function launchMenu(s) {

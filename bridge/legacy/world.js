@@ -18,6 +18,7 @@ const MAX_COORD = 100000000;
 const MAX_CONTACTS = 8192;
 const MAX_SCENERY = 8192;
 const MAX_TOTAL_ENTITIES = 20000;
+const MAX_SOUND_CUES = 32;
 const normalize = angle => ((angle % 360) + 360) % 360;
 const percent = (v, max) => max > 0 ? Math.max(0, Math.min(100, 100 * v / max)) : 0;
 const fromPercent = (v, max) => (v ?? 0) / 100 * max;
@@ -632,7 +633,17 @@ export class LegacyWorld {
         if(hail){hail.classicChat='gm';e.answerHail(source);hail.dialing=false;hail.options=[];}
         return;
       }
-      case 'sound':if(typeof id==='string'&&/^[A-Za-z0-9_./ -]+\.(?:ogg|wav|mp3)$/i.test(id)&&!id.startsWith('/')&&!id.includes('..'))state.classicSound={file:clipText(id,240),at:state.time};return;
+      case 'sound': {
+        if(typeof id!=='string'||id.length>240||!/^[A-Za-z0-9_./, -]+\.(?:ogg|wav|mp3|flac)$/i.test(id)||id.startsWith('/')||id.includes('..'))return;
+        const cues=state.classicSoundCues??=[];
+        const sound={file:id,at:state.time};
+        // Retain every recent request even if several share a tick or filename.
+        // The last cue also supplies the next ID after a save or replay restore.
+        cues.push({id:(cues.at(-1)?.id??0)+1,...sound});
+        if(cues.length>MAX_SOUND_CUES)cues.splice(0,cues.length-MAX_SOUND_CUES);
+        state.classicSound=sound;
+        return;
+      }
       case 'banner':
         state.classicBanner=clipText(id);
         if(state.outcome)state.outcome.text=state.classicBanner;

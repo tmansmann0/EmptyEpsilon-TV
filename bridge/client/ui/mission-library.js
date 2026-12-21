@@ -5,11 +5,22 @@ import { battlefieldFleet } from '../battlefield.js'
 import { activeBulletin, esc, mission, missionClock, disabled, stations } from './shared.js'
 import { icon } from './icons.js'
 
+export function canImport(s) {
+  return !!(s.status==='lobby' && !s.replay && !s.loading && (s.tv || s.me?.admin))
+}
+
+export function missionShortcut(s,compact=false) {
+  if(!s.me?.admin || s.tv || s.status!=='lobby' || s.replay)return ''
+  return `<button class="${compact?'mission-entry':'btn soft'}" data-act="open" data-value="originals">
+    ${icon('mission')} <span>Lua missions</span> <small>Browse &amp; import</small> ${icon('right')}
+  </button>`
+}
+
 export function libraryButton(s) {
   const current=mission(s)?.legacy
   return `<button class="original-library" data-act="open" data-value="originals">
     <span>${icon('mission')}</span><span>EmptyEpsilon missions
-    <small>${classicMissions.length+exampleMissions.length} built in${s.imports?.length?' · '+s.imports.length+' imported':''}${s.tv?' · Import Lua':''}</small></span>
+    <small>${classicMissions.length+exampleMissions.length} built in${s.imports?.length?' · '+s.imports.length+' imported':''}${canImport(s)?' · Import Lua':''}</small></span>
     ${icon('right')}
   </button>${current?`<button class="scenario current-original" data-act="open" data-value="originalSetup">
     <span>Selected · Mission settings</span><h3>${esc(mission(s).title)} ${icon('check')}</h3></button>`:''}`
@@ -22,7 +33,13 @@ function row(m,s,idx) {
     ${icon(s.selected===m.id?'check':'right')}
   </button>`
 }
-export function originals(s) {
+export function originals(s,ui={}) {
+  const allowed=canImport(s)
+  if(allowed && ui.importProgress!=null) return `<section class="import-transfer" role="status">
+    <h3>Sending mission to the TV</h3>
+    <progress max="100" value="${ui.importProgress}"></progress>
+    <span>${ui.importProgress}%</span><p>Keep this page open until the transfer finishes.</p>
+  </section>`
   const categories=new Map()
   if(s.imports?.length)categories.set('Imported',s.imports.slice().reverse())
   categories.set('EmptyEpsilon TV',exampleMissions)
@@ -33,14 +50,15 @@ export function originals(s) {
   }
   return `<div class="library-tools">
     <input id="original-search" type="search" placeholder="Find a mission" aria-label="Find a mission" autocomplete="off">
-    ${s.tv?`<label class="btn" tabindex="0" role="button">Import Lua
-      <input hidden type="file" accept=".lua" multiple data-scripts="files">
+    ${allowed?`<label class="btn" tabindex="0" role="button">Import Lua
+      <input hidden type="file" multiple data-scripts="files">
     </label>
     <label class="btn soft" tabindex="0" role="button">Folder
       <input hidden type="file" webkitdirectory multiple data-scripts="folder">
     </label>`:''}
   </div>
-  <p class="library-hint">${s.tv?'Select a .lua mission, or choose a folder to include custom helper scripts. The game supplies the standard library.':'To import a Lua file, open this menu on the TV.'}</p>
+  ${allowed?`<p class="library-hint">Select a .lua mission and its helpers together, or choose their folder. The TV saves the scripts ${s.browserCrew?'in this room’s host browser':'on the host'} and supplies the standard library.</p>
+    ${ui.importError?`<p class="library-error" role="alert">${esc(ui.importError)}</p>`:''}`:''}
   <div class="library-index">
     ${[...categories].map(([name,list])=>`<section><h3>${esc(name)}</h3>
       ${list.map((m,index)=>row(m,s,index)).join('')}</section>`).join('')}
@@ -72,8 +90,8 @@ function battlefieldSetup({navy,exuari,neutral,count,sustained}) {
   </div>`
 }
 
-export function originalSetup(s) {
-  const m=mission(s)
+export function originalSetup(s,ui={}) {
+  const m=ui.openingMission && s.selected!==ui.openingMission ? null : mission(s)
   if(!m?.legacy || !s.classicOptions) return '<p role="status">Opening mission…</p>'
   const {settings,values,rules,seed,corrected}=s.classicOptions
   const fleet=m.id==='continuous'?{sustained:true,navy:500,exuari:500,count:'1,000'}:battlefieldFleet(m.id,values.Enemies)
@@ -88,6 +106,7 @@ export function originalSetup(s) {
       <p>${esc(({
         'scenario_20_training1.lua':'Fixes the elapsed time in the final training message.',
         'scenario_24_iris.lua':'Assigns a neutral faction to the jammer so the mission can start.',
+        'scenario_48_visitors.lua':'Fixes assignment and ending voice lines and clears pending speech when the GM turns voices off.',
         'scenario_57_shoreline.lua':'Adds a formation for patrols larger than seven ships.',
         'scenario_60_captureFlag.lua':'Lets you call stations with no trade inventory.',
       })[m.filename])} The original file stays intact.</p>
@@ -122,7 +141,9 @@ export function originalSetup(s) {
   </div>`
 }
 
-export async function importFiles(input,api) {
+// Keep the file picker unfiltered. Some mobile pickers disable unknown extensions
+// if given accept=".lua". Only the selected Lua sources leave this device.
+export async function importFiles(input,api,onProgress) {
   const selected=Array.from(input.files||[]).filter(f=>/\.lua$/i.test(f.name)&&!f.name.startsWith('.'))
   input.value=''
   if(!selected.length)throw Error('Choose a scenario .lua file or its folder.')
@@ -138,7 +159,7 @@ export async function importFiles(input,api) {
     catch {throw Error(name+' must contain UTF-8 Lua text.')}
     return {name,source}
   }))
-  return api.importScripts(scripts)
+  return api.importScripts(scripts,onProgress)
 }
 
 export function stationActions(s) {

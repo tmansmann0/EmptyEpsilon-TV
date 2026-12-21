@@ -1,3 +1,4 @@
+import { estimateMusicThreat } from '../client/threat-music.js';
 import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
 import { missionControls } from '../client/classic-roles.js';
 import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
@@ -96,6 +97,12 @@ export class Engine {
   // instructions, hidden behavior and scan results until they are discovered.
   snapshot(shipId,stationOnly=false,display=false) {
     const state = structuredClone(this.state.classic ? flightState(this,shipId,stationOnly,display) : this.state);
+    // Estimate before fog-of-war and compact replication discard weapon data.
+    // No additional contact locations or faction tables leave the simulation.
+    if (!stationOnly) state.musicThreat = estimateMusicThreat(this.state, {
+      projectiles:this.projectiles,
+      relation:(ship,other)=>this.scenario.factionRelation?.(ship.faction,other.faction,this) ?? other.relation,
+    });
     const p = state.player;
     if (!state.classicWaiting && !p.classicDestroyed) {
       const jammed = warpJammed(this, p);

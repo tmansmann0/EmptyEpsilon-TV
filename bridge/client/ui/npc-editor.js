@@ -1,3 +1,4 @@
+import {postingSearch} from './posting-search.js'
 import {media} from '../peoples/media.js'
 import {generateNPC, normalizeNPC, npcChoices, humanPresets, voiceOptions, characterNPC, voiceBy, voicesFor, looksFor} from '../npc.js'
 import {previewNPC} from '../space/cast/npc-preview.js'
@@ -135,7 +136,7 @@ function layout(contacts, tabs) {
 
 // Keep draft edits and preview resources local to this dialog. Bridge snapshots
 // can continue to update the station behind it without replacing active inputs.
-export function openNPCEditor({host, contacts = [], roster = [], more = false, onSearch, onSave, onClose, initialNPC, studio=false}) {
+export function openNPCEditor({host, contacts = [], totalContacts=contacts.length, onContactSearch, roster = [], more = false, onSearch, onSave, onClose, initialNPC, studio=false}) {
   const tabs = {identity: 'Identity', face: 'Face', style: 'Style', story: 'Story'}
   if (roster.length) tabs.roster = 'Roster'
   const dialog = document.createElement('dialog')
@@ -151,6 +152,13 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
   const fields = find('#npc-fields'), target = find('[name=contact]'), file = find('[type=file]')
   const play = find('[data-tool=voice]'), undo = find('[data-tool=undo]'), message = find('.npc-message')
   const contact = () => contacts.find(c => c.id === target.value)
+  const picker = !studio && onContactSearch && (totalContacts > 14 || totalContacts > contacts.length)
+    ? postingSearch({target,total:totalContacts,request:onContactSearch,choose:item=>{
+        contacts=item ? [item] : []
+        target.replaceChildren(new Option('New ship',''))
+        if(item) target.add(new Option(item.name,item.id,false,true))
+        target.dispatchEvent(new Event('change'))
+      }}) : null
   let npc = initialNPC ? normalizeNPC(initialNPC) : generateNPC(), edited = new Set(), tab = 'identity'
   let view, frame, audio, timer, previous, closed = false
   let searchTimer, query=''
@@ -237,6 +245,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
     searchTimer=setTimeout(()=>onSearch(query,0),140)
   }
   teardown.receive=packet=>{
+    if (packet.contacts) return picker?.receive(packet)
     if (closed || tab!=='roster' || query!==packet.search ||
         (packet.offset && packet.offset!==roster.length)) return
     roster=packet.offset ? roster.concat(packet.roster) : packet.roster
@@ -343,6 +352,7 @@ export function openNPCEditor({host, contacts = [], roster = [], more = false, o
     cancelAnimationFrame(frame)
     clearTimeout(timer)
     clearTimeout(searchTimer)
+    picker?.dispose()
     observer.disconnect()
     view?.dispose()
     dialog.close()

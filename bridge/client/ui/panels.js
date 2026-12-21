@@ -1,12 +1,12 @@
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
 import {cameraSetting,mainScreenEntry,mainScreenPanel} from './screen-controls.js'
-import {playerShips,libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
+import {playerShips,missionShortcut, libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
 import {screenEntry, screenPanel} from './screens-ui.js'
-import {activeBulletin, clock, control, disabled, esc, joinCard, launchMenu, mission, missionClock, roster, stationPicker} from './shared.js'
+import {activeBulletin, clock, audioControls, control, disabled, esc, joinCard, launchMenu, mission, missionClock, roster, stationPicker} from './shared.js'
 import {shipLogPanel} from './log.js'
 
 const hints = {
@@ -31,6 +31,7 @@ function admin(s, ui) {
       <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
     ${s.status==='lobby'?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
     ${s.game?.classicGM && !s.replay ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
+    ${missionShortcut(s)}
     ${mainScreenEntry(s)}
     ${screenEntry(s)}
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
@@ -113,15 +114,14 @@ function settings(s, ui, api) {
   const bridge = `<h3>Main screen</h3>
     <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
-    <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Animate faces from incoming speech. Off uses GIFs.</small></span><i></i></button>
+    <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Off uses 2D portraits and animated calls.</small></span><i></i></button>
     ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
       <label class="select-label">Graphics quality
       <select data-setting="quality">${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${q === st.quality ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}</select>
     </label>
     <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
-    <label class="slider"><span class="between">Master volume<output>${st.volume}%</output></span>
-      <input type="range" min="0" max="100" value="${st.volume}" data-slider="volume" data-unit="%"></label>
+    ${audioControls(st)}
     <h3>Scenario features</h3>
     ${options.map(([key, title, available, reason]) => {
       const off = !['ai', 'voice', 'wled'].includes(key) && !st.ai || key === 'gmChat' && !st.gm
@@ -200,6 +200,7 @@ export function panel(s, ui, api) {
     mainScreen: ['Main screen', mainScreenPanel],
     invite: ['Invite crew', invite],
     scenario: ['Choose a scenario', scenario],
+    briefing: ['Mission briefing', () => `<section class="scenario-setup"><h2>${esc(mission(s).title)}</h2><p>${esc(mission(s).description)}</p></section>`],
     originals: ['EmptyEpsilon missions', originals],
     originalSetup: ['Mission settings', originalSetup],
     missionGM: ['Game master', missionGM],

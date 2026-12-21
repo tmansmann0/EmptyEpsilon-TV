@@ -1,0 +1,70 @@
+--- a/scripts/scenario_48_visitors.lua
++++ b/scripts/scenario_48_visitors.lua
+@@ -522,4 +522,6 @@
+ 	addGMFunction(button_label,function()
+ 		server_voices = false
++		for _,clip in ipairs(voice_queue) do voice_played[clip] = nil end
++		voice_queue = {}
+ 		adjustServerVoices()
+ 	end)
+@@ -3179,5 +3181,5 @@
+ 			addCommsReply(_("DispatchOffice-comms","Stand down"), function()
+ 				setCommsMessage(_("DispatchOffice-comms","Congratulations and thank you"))
+-				playVoice("Pat05")
++				playClosingVoice("Pat05")
+ 				showEndStats()
+ 				victory("Human Navy")
+@@ -3278,5 +3280,5 @@
+ 								setCommsMessage(second_plot.desc)
+ 								if server_voices then
+-									playVoice(second_plot)
++									playVoice(second_plot.voice)
+ 								end
+ 								primaryOrders = second_plot.order
+@@ -3310,5 +3312,5 @@
+ 			addCommsReply(_("DispatchOffice-comms","Stand down"), function()
+ 				setCommsMessage(_("DispatchOffice-comms","Congratulations and thank you"))
+-				playVoice("Tracy04")
++				playClosingVoice("Tracy04")
+ 				showEndStats()
+ 				victory("Human Navy")
+@@ -3372,5 +3374,5 @@
+ 			addCommsReply(_("DispatchOffice-comms","Stand down"), function()
+ 				setCommsMessage(_("DispatchOffice-comms","Congratulations and thank you"))
+-				playVoice("Hayden08")
++				playClosingVoice("Hayden08")
+ 				showEndStats()
+ 				victory("Human Navy")
+@@ -5834,4 +5836,11 @@
+ 	end
+ end
++function playClosingVoice(clip)
++	-- The normal queue stops advancing after victory().
++	voice_queue = {}
++	voice_play_time = nil
++	playVoice(clip)
++	handleVoiceQueue()
++end
+ function handleVoiceQueue(delta)
+ 	if #voice_queue > 0 then
+@@ -7215,5 +7224,5 @@
+ 	if station_cure_count < #belt1Stations then
+ 		if getScenarioTime() > virus_time then
+-			playVoice("Tracy13")
++			playClosingVoice("Tracy13")
+ 			showEndStats(_("virus-msgMainscreen","Pandemic"))
+ 			victory("Exuari")
+@@ -7331,5 +7340,5 @@
+ 		intel_attack = false
+ 	else
+-		playVoice("Tracy11")
++		playClosingVoice("Tracy11")
+ 		showEndStats(_("targetInt-msgMainscreen","Exuari destroyed station"))
+ 		victory("Exuari")
+@@ -7344,5 +7353,5 @@
+ function checkTargetIntelEvents(delta)
+ 	if intel_station == nil or not intel_station:isValid() or target_station == nil or not target_station:isValid() then
+-		playVoice("Tracy10")
++		playClosingVoice("Tracy10")
+ 		showEndStats(_("targetInt-msgMainscreen","Exuari destroyed station"))
+ 		victory("Exuari")

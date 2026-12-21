@@ -186,3 +186,24 @@
 @media (max-width: 665px) and (orientation: landscape) {
   .npc-panel nav button { font-size: 15px }
 }
+
+.npc-editor footer .posting-search {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: #070a11; background: var(--blue); border-radius: 0 0 0 70px;
+}
+.npc-editor.posting-picker {
+  width: min(96vw, 620px); height: min(94dvh, 780px); margin: auto;
+  border: 1px solid #383e52; border-radius: 22px; padding: clamp(9px, 2vmin, 20px)
+}
+.posting-picker[open] {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 8px
+}
+.posting-picker::backdrop { background: #000b }
+.posting-picker header, .posting-picker footer { align-items: center; justify-content: space-between }
+.posting-picker input[type=search] { min-width: 0; width: 100%; background: #171f33; padding-inline: 10px }
+.posting-picker .npc-roster { grid-column: 1/-1; overflow-y: auto; align-content: start; overscroll-behavior: contain }
+.posting-picker .npc-roster span { overflow-wrap: anywhere }
+.posting-picker .npc-roster button[aria-pressed=true] { background: #243f44 }
+.posting-picker .new-vessel { color: var(--ink); background: var(--green) }
+.posting-picker [role=status] { margin: auto; white-space: nowrap; font-size: .9em }

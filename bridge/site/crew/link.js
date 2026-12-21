@@ -1,5 +1,6 @@
 import {invite, nonce, reader, write} from './protocol.js'
 import {makePipe} from './pipe.js'
+import {importFrameLimit} from './import-transfer.js'
 
 export const supported = () => typeof WebSocket === 'function' && !!crypto.subtle && !!crypto.randomUUID
 export const congested = link => link.buffered > 65536
@@ -43,7 +44,7 @@ function directory(hello,deliver,ended) {
   return {send, stop}
 }
 
-export async function hostLinks(code,{status,connected,message,closed},resumeKey = nonce()) {
+export async function hostLinks(code,{status,connected,message,closed,allowLarge},resumeKey = nonce()) {
   const auth = await invite(code)
   const clients = new Map()
   let service, stopped = false, timer, retries = 0
@@ -66,7 +67,18 @@ export async function hostLinks(code,{status,connected,message,closed},resumeKey
     }
     function accept(target) {
       const id = nonce()
-      let budget = 40, previous = performance.now()
+      let budget = 40, previous = performance.now(), packetLength=0
+      const receivePacket=reader(packet => {
+        const length=packetLength
+        packetLength=0
+        const now = performance.now()
+        budget = Math.min(40,budget+(now-previous)*.025)-1
+        previous = now
+        if (budget < 0) return link.drop()
+        if (length>2048&&!allowLarge?.(id,client,packet,length))return link.drop()
+        client.last = Date.now()
+        if (packet.kind !== 'pong') message(id,client,packet)
+      },()=>link.drop(),allowLarge?importFrameLimit:2048)
       const link = makePipe({
         auth,host:true,
         forward:raw => connection.send(['to',target,raw]),
@@ -74,14 +86,10 @@ export async function hostLinks(code,{status,connected,message,closed},resumeKey
           client.ready = true
           connected(id,client)
         },
-        received:reader(packet => {
-          const now = performance.now()
-          budget = Math.min(40,budget+(now-previous)*.025)-1
-          previous = now
-          if (budget < 0) return link.drop()
-          client.last = Date.now()
-          if (packet.kind !== 'pong') message(id,client,packet)
-        },()=>link.drop(),2048),
+        received(text) {
+          if(typeof text==='string')packetLength+=text.length-1
+          receivePacket(text)
+        },
         closed() {
           if (routes.delete(target)) connection.send(['drop',target])
           clients.delete(id)

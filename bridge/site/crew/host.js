@@ -4,6 +4,7 @@ import {stationState,streamId} from '../../server/sim/observations.js'
 import {hostLinks, supported, congested} from './link.js'
 import {Frames, isCode, newCode, nonce, validNonce, write} from './protocol.js'
 import {incompatible, info, memory, withQR} from './room-info.js'
+import {ImportReceiver} from './import-transfer.js'
 
 const checkpoint = 'epsilon-tv:web-room:1'
 const retryMessage = 'Reconnecting to the room directory. Keep this TV open and check your internet connection.'
@@ -28,16 +29,35 @@ export async function start(api) {
   let pairing = supported() ? 'opening' : 'unsupported'
   let problem = supported() ? '' : incompatible
   const clients = () => links?.clients.values() || []
+  const authorizedCast=client=>!closed&&['running','paused'].includes(last?.status)&&!!last?.game&&client?.ready&&client.link.open&&
+    !!client.seat&&last.crew.some(member=>member.id===client.seat&&member.admin&&member.connected)
+  const relayCount=()=>[...clients()].filter(c=>c.ready&&(c.seat||c.projector?.device)&&!c.link.direct).length
   const screens=new WebScreens({code,clients,budget:relayBudget,show,error:api.error})
   const room=info(code)
-  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.1',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
+  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.2',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
   const send=(type,...args)=>{ if(!closed)worker.postMessage({type,args}) }
   let resolveReady, rejectReady, upload
   const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
+  const imports=new ImportReceiver({
+    authorized(peer,client) {
+      return !closed&&!loading&&last?.status==='lobby'&&client.ready&&client.link.open&&!!client.seat&&
+        links?.clients.get(peer)===client&&last.crew.some(member=>member.id===client.seat&&member.admin&&member.connected)
+    },
+    available:()=>!upload,
+    commit:(peer,client,scripts)=>importOnWorker(scripts,peer,client.seat),
+  })
+  function importOnWorker(scripts,peer='tv',seat) {
+    if(upload)return Promise.reject(Error('An import is already in progress.'))
+    if(closed||loading||last?.status!=='lobby')return Promise.reject(Error('Return to the lobby before importing files.'))
+    return new Promise((resolve,reject)=>{
+      upload={resolve,reject}
+      send('import',scripts,peer,seat)
+    })
+  }
   const handlers={
     ready:resolveReady,
     failed(message){rejectReady(Error(message))},
-    loading(value){loading=value; show()},
+    loading(value){loading=value;imports.check();show()},
     stepped(){busy=false},
     imported(id){upload?.resolve(id);upload=null},
     importFailed(message){upload?.reject(Error(message));upload=null},
@@ -50,6 +70,7 @@ export async function start(api) {
     emit(state,views) {
       if (closed) return
       last = state
+      imports.check()
       screens.update(state)
       show()
       render?.(state)
@@ -68,6 +89,8 @@ export async function start(api) {
       const client = links?.clients.get(peer)
       if (!client) return
       client.seat = id
+      client.castReplies=[]
+      imports.check()
       client.revision = 0
       client.base = client.stream = null
       client.send({kind:'welcome',id,token,reason})
@@ -77,6 +100,25 @@ export async function start(api) {
       if (peer==='tv') return api.shipLog?.(page)
       const client=links?.clients.get(peer)
       if (client?.seat && client.seat===seatId) client.send({kind:'shipLog',page})
+    },
+    cast(peer,seatId,page) {
+      if(peer==='tv')return api.cast?.(page)
+      const client=links?.clients.get(peer)
+      if(authorizedCast(client)&&client.seat===seatId) {
+        const type=page.contacts&&page.roster?'initial':page.contacts?'contacts':'roster'
+        const replies=client.castReplies??=[]
+        if(type==='initial')replies.length=0
+        const reply={seatId,type,payload:JSON.stringify({kind:'cast',page})}
+        const prior=replies.findIndex(pending=>pending.type===type)
+        if(prior===-1)replies.push(reply)
+        else replies[prior]=reply
+        transmit(client)
+      }
+    },
+    notice(peer,seatId,message) {
+      if(peer==='tv')return api.error(message)
+      const client=links?.clients.get(peer)
+      if(authorizedCast(client)&&client.seat===seatId)client.send({kind:'notice',message})
     },
     error(peer,message) {
       if (peer === 'tv') api.error(message)
@@ -106,6 +148,8 @@ export async function start(api) {
     console.error(error)
     rejectReady(error)
     upload?.reject(error)
+    upload=null
+    imports.fail('The simulation stopped during the import.')
     api.error('The simulation stopped. Reload this TV tab to reopen the room.')
   }
   const params=new URLSearchParams(location.search)
@@ -124,10 +168,25 @@ export async function start(api) {
   }
   function transmit(client) {
     if (!client.ready || !client.seat || congested(client.link)) return
+    if(client.castReplies?.length) {
+      const {seatId,payload}=client.castReplies[0]
+      if(!authorizedCast(client)||client.seat!==seatId)client.castReplies.length=0
+      else if(payload.length>256000) {
+        client.castReplies.shift()
+        client.send({kind:'error',message:'This character page is too large. Try a narrower search.'})
+      } else {
+        // Requested character pages share the relay allowance with snapshots.
+        // Hold this seat's next frame briefly until the private page can fit.
+        if(!client.link.direct&&(!relayBudget.ready(client.link,relayCount())||!relayBudget.take(client.link,payload,true)))return
+        if(!write(client.link,payload))return
+        client.castReplies.shift()
+        return
+      }
+    }
     const frames=framesFor(client)
     if (!frames || client.stream===frames && client.revision===frames.revision) return
     const full=client.stream!==frames || !client.revision
-    if(!client.link.direct && !relayBudget.ready(client.link,[...clients()].filter(c=>c.ready&&(c.seat||c.projector?.device)&&!c.link.direct).length))return
+    if(!client.link.direct && !relayBudget.ready(client.link,relayCount()))return
     const payload=frames.wire(full?-1:client.revision,client.deflate,full?null:client.base,!client.link.direct)
     if (payload.length>256000) {
       if (!client.oversize) {
@@ -171,7 +230,10 @@ export async function start(api) {
       const next = await hostLinks(code,{
         status,
         connected(id,client) { availability(client) },
+        allowLarge:(id,client,packet,length)=>imports.acceptsChunk(id,client,packet)||
+          (length<=4096&&packet.kind==='command'&&packet.action?.type==='posting'&&authorizedCast(client)),
         message(id,client,packet) {
+          if(imports.receive(id,client,packet))return
           if(screens.receive(id,client,packet))return
           if (packet.kind === 'command') {
             client.deflate=packet.deflate===true
@@ -192,7 +254,7 @@ export async function start(api) {
             transmit(client)
           }
         },
-        closed(id) { if (!closed && !screens.detach(id)) send('disconnect',id) },
+        closed(id) { imports.disconnect(id);if (!closed && !screens.detach(id)) send('disconnect',id) },
       },resumeKey)
       if (closed || attempt !== generation) next.stop()
       else links = next
@@ -214,6 +276,7 @@ export async function start(api) {
   let previous = performance.now()
   const tick = setInterval(() => {
     const now = performance.now()
+    imports.check()
     if (!document.hidden && !busy && !loading) {
       busy=true
       send('step',Math.min(.25,(now-previous)/1000))
@@ -234,6 +297,9 @@ export async function start(api) {
   })
   function stop() {
     closed = true
+    imports.fail('The TV closed during the import.')
+    upload?.reject(Error('The TV closed during the import.'))
+    upload=null
     clearInterval(tick)
     clearInterval(safety)
     screens.close()
@@ -246,12 +312,12 @@ export async function start(api) {
   let previousMouth = -Infinity
   return {
     sound:show,
-    importScripts(scripts) {
-      if(upload) return Promise.reject(Error('An import is already in progress.'))
-      return new Promise((resolve,reject)=>{
-        upload={resolve,reject}
-        send('import',scripts)
-      })
+    async importScripts(scripts,onProgress) {
+      if(imports.busy)throw Error('An import is already in progress.')
+      onProgress?.(0)
+      const id=await importOnWorker(scripts)
+      onProgress?.(1)
+      return id
     },
     send(action) { if (!screens.manage(action)) command('tv',action) },
     retry:connect,

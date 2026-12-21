@@ -70,6 +70,10 @@ try {
   }
   assert.ok(ready, 'The packaged bridge did not start.')
   for (const path of ['/tv', '/screen', '/fonts/barlow-condensed-latin-600-normal.woff2', '/three/three.module.js', '/assets/logo.svg',
+    '/peoples.html','/ui/peoples.js','/ui/posting-search.js','/peoples/catalog.js','/assets/callers/cast-swarm.webp',
+    '/assets/voice/parity-hail.mp3','/assets/flags/kraylor.svg','/music.js','/mission-audio.js',
+    '/classic/resources/music/ambient/Please,%20answer%20me%20my%20friend.ogg','/classic/resources/music/combat/Dream%20Raid.ogg',
+    '/classic/resources/audio/scenario/34/sa_34_WelcomeToTiberius.ogg','/classic/resources/sfx/engine.wav',
     '/classic/scripts/scenario_99_battlefield.lua', '/classic/resources/mesh/Artifact1.obj', '/classic/resources/Nebula1.png']) {
     const response = await fetch(origin + path)
     assert.equal(response.status, 200, path)

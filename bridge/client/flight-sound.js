@@ -1,14 +1,23 @@
 import {missionEffects} from './mission-effects.js'
+import {effectName} from './mission-audio.js'
+import {decodeResource} from './music.js'
 
 // Uses the TV's existing, user-unlocked context and volume. Only names
 // selected from the bundled sound set can be requested by a scenario.
-const launches = {homing:'rlaunch',nuke:'rlaunch',emp:'rlaunch',mine:'missile_launch',hvli:'hvli_fire'}
-const effectName = file => /^sfx\/(button|emp_explosion|engine|engine_fighter|explosion|hvli_fire|laser|laser_fire|missile_launch|nuke_explosion|rlaunch|shield_down|shield_up|vocal_self_destruction)\.wav$/.exec(file)?.[1]
-const scenarioClip = file => /^audio\/scenario\/\d{2}\/[a-zA-Z0-9_-]+(?:\.[a-zA-Z]{2})?\.ogg$/.test(file)
+const launches = {torpedo:'rlaunch',homing:'rlaunch',nuke:'rlaunch',emp:'rlaunch',mine:'missile_launch',hvli:'hvli_fire'}
 
 function impulse(ship) {
   const engine = ship.classicSystems?.impulse
-  if (!engine) return
+  if (!engine) {
+    const system=ship.systems?.engines
+    if (!system || ship.classicType) return
+    const ability=Math.min(2,Math.max(0,system.power*system.health/10000))
+    if (!(ability>0)) return
+    const speed=ship.impulseSpeed ?? ship.speed ?? 0
+    const maximum=(speed<0 ? ship.reverseMaxSpeed : ship.impulseMaxSpeed) || 2
+    const drive=Math.min(1.6,Math.abs(speed)/maximum+.46*(ship.warpLevel||0))
+    return {name:'engine',level:.05*ability,rate:Math.max(.35,.7*ability,drive+.2*ability)}
+  }
   const health = ship.classicSystemDamage === false ? 1 - engine.heat/100 : engine.health/100
   const available = Math.max(0,(engine.power-.75*(engine.hacked||0))/100)
   const ability = Math.min(health*available,engine.power/100)
@@ -38,6 +47,7 @@ function cue(event,player) {
   }
   if (!name) return
   const at = event.type === 'fire' ? event.from : event.to
+  if(!at || !Number.isFinite(at.x) || !Number.isFinite(at.y))return
   const x = at.x-player.x, y = at.y-player.y, range = Math.hypot(x,y)
   // Original SfxSystem reference distance is 400 m with rolloff 0.6.
   const distance = Math.max(4,range)
@@ -58,25 +68,21 @@ export class FlightSound {
     this.lastAt = new Map()
     this.generation = 0
     this.lastId = -Infinity
-    document.addEventListener('visibilitychange',()=>{ if (document.hidden) this.stop() })
-    window.addEventListener('pagehide',()=>this.stop())
-    ctx.addEventListener('statechange',()=>{ if (ctx.state !== 'running') this.stop() })
   }
 
   load(name) {
-    if (!this.cache.has(name)) {
-      const clip = scenarioClip(name)
-      const path = clip ? name : 'sfx/'+name+'.wav'
-      const request = fetch('/classic/resources/'+path)
-        .then(r=>{ if (r.ok) return r.arrayBuffer() })
-        .then(data=>data && this.ctx.decodeAudioData(data))
-        .catch(()=>null)
-      // Narrative Ogg clips can be long and seldom repeat. Keep only
-      // the short shared SFX resident across missions.
-      if (clip) return request
-      this.cache.set(name,request)
-    }
-    return this.cache.get(name)
+    const previous=this.cache.get(name)
+    if (previous) return previous
+    const request=decodeResource(this.ctx,'sfx/'+name+'.wav').catch(()=>{
+      // Retry transient failures later. Never spin on a missing file.
+      setTimeout(()=>{
+        if (this.cache.get(name)===request) this.cache.delete(name)
+        if (this.drive?.name===name && !this.drive.source) this.drive=null
+      },5000)
+      return null
+    })
+    this.cache.set(name,request)
+    return request
   }
 
   async play(effect,loop=false) {
@@ -91,7 +97,7 @@ export class FlightSound {
     }
     const buffer = await this.load(name)
     if (!buffer || generation !== this.generation || ctx.state !== 'running' || document.hidden) return
-    if (loop ? this.drive !== effect : ctx.currentTime-start > (scenarioClip(name)?5:.45) || this.active.size >= 12) return
+    if (loop ? this.drive !== effect : ctx.currentTime-start > .45 || this.active.size >= 12) return
     const source = ctx.createBufferSource(), gain = ctx.createGain()
     source.buffer = buffer
     source.loop = loop
@@ -126,7 +132,7 @@ export class FlightSound {
 
   update(state,duck) {
     const g = state.game
-    if (!g?.classic || state.status !== 'running' || state.replay?.hold ||
+    if (!g?.player || g.classicWaiting || state.status !== 'running' || state.replay?.hold ||
         document.hidden || this.ctx.state !== 'running') return this.stop()
     if (g.time < this.time || this.revision !== state.replay?.revision || this.ship !== g.player.id) this.stop()
     const p = g.player, countdown = p.classicSelfDestruct?.countdown > 0
@@ -140,12 +146,6 @@ export class FlightSound {
       void this.play({name:p.shieldsUp ? 'shield_up' : 'shield_down',level:.35})
     if (!first && !this.countdown && countdown)
       void this.play({name:'vocal_self_destruction',level:.5})
-    const requested = g.classicSound
-    if (requested && requested.at!==this.cueTime && g.time-requested.at<.45) {
-      this.cueTime=requested.at
-      const name=effectName(requested.file) || (scenarioClip(requested.file) && requested.file)
-      if (name) void this.play({name,level:.54})
-    }
     const current = new Set()
     for (const e of missionEffects(g)) {
       current.add(e.id)
@@ -154,7 +154,7 @@ export class FlightSound {
       if (sound) void this.play(sound)
     }
     this.scripted = current
-    for (const event of g.events) {
+    for (const event of g.events||[]) {
       if (event.id <= this.lastId) continue
       this.lastId = event.id
       if (first || g.time-event.time > .35) continue
@@ -174,7 +174,6 @@ export class FlightSound {
     this.time = undefined
     this.lastId = -Infinity
     this.scripted.clear()
-    this.cueTime = undefined
     this.engine(null)
     for (const source of this.active) source.stop()
     this.active.clear()

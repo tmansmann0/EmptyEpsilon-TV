@@ -8,11 +8,15 @@
 
 The TV runs the simulation for up to 12 players across six stations. Several people can share one station. Use the same Wi-Fi when possible. Everyone needs internet access to load the game and join the room.
 
-Open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) to select a bundled scenario or [import a Lua mission](../docs/lua-reference.md) from the TV. Try [Huge Battlefield](../docs/battlefield.md) for a live fight between two fleets. The TV runs Lua in a worker. Source files remain on the host.
+In the lobby, select **Lua missions** on the admin phone or open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) on the TV. Choose a title, [import a Lua mission](../docs/lua-reference.md) with its helpers, or try [Huge Battlefield](../docs/battlefield.md). Phone uploads go to the TV over the room connection. The host browser runs scripts in a worker and stores imported files locally when browser storage is available.
+
+Select **Enable sound** on the TV. In **Settings → Sound mix** on the admin phone or TV you can adjust music, ship effects and Lua transmissions independently. Starting a mission from your phone may still require a click on the TV to enable sound.
+
+To create an officer, open [the faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) and export a character. During a mission use **Admin → NPC editor → Load JSON** to bring them aboard. You can also design an officer in the editor, search for a vessel or add a new one. Web rooms keep the current mission roster. The installed host supports a continuing campaign.
 
 To review your ship’s log, tap the log icon beside **Orders** on any phone, or choose **Ship’s log** while paused or after the mission. Search by message, speaker or channel. Filter by **Ship events** or **Comms**, scroll down for **Earlier entries**, and tap **Latest** or the new entry count to catch up.
 
-To add a projector, open [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) on the secondary device and enter the eight-character room code. In **Screens & projectors**, match the four letters and select a layout. See [display setup](../docs/screens.md).
+To add a projector, tap **Screens & projectors** on the admin phone and send the display link to the receiving device, or open [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) on the secondary device and enter the eight-character room code. In **Screens & projectors**, match the four letters and select a layout. See [display setup](../docs/screens.md).
 
 If a phone sleeps or loses its connection, return within 15 minutes to reclaim the same seat, call sign, ship and station automatically. Reloading or reopening the room QR code in the same browser also works when the saved seat is unambiguous and offline. If the admin stays disconnected for 30 seconds, control passes to the next connected player without releasing the admin's seat. An explicit departure releases the seat immediately. If the last phone disconnects or the TV tab is hidden, the mission pauses. Reconnect, then resume the game.
 

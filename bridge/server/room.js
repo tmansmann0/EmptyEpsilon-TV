@@ -1,3 +1,4 @@
+import { audioDefaults, configureAudio } from '../client/audio-settings.js'
 import { randomUUID } from 'node:crypto'
 import { classicBridge } from './sim/classic-crews.js'
 import { boardShip, missionCommand } from './sim/mission-commands.js'
@@ -17,7 +18,7 @@ import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
 import { specialVoices } from '../client/peoples/catalog.js'
 import { voiceOptions } from '../client/npc.js'
-import { assignable, createPosting } from './cast.js'
+import { castingPage, createPosting } from './cast.js'
 import { seatGraceMs, adminGraceMs } from '../client/seat-memory.js'
 
 const missions = [tutorial,dawn]
@@ -65,7 +66,7 @@ export class Room {
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
     const provider=hasOpenRouter?'openrouter':'openai'
     this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
-      quality:'auto',volume:75,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
+      quality:'auto',...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
     this.screens=new ScreenHost(config.saveDir,invite,config.tls,()=>this.sync(null,true))
@@ -86,7 +87,7 @@ export class Room {
     if (!s.hasWled) s.wled=false
     if (['bridge','chase'].includes(patch.camera)) s.camera=patch.camera
     if (['high','low','auto','fsr2'].includes(patch.quality)) s.quality=patch.quality
-    if (Number.isFinite(patch.volume)) s.volume=Math.max(0,Math.min(100,Math.round(patch.volume)))
+    configureAudio(s,patch)
     for (const k of providers) {
       if ((s.hasOpenAI && patch[k]==='openai') || (s.hasOpenRouter && patch[k]==='openrouter')) s[k]=patch[k]
     }
@@ -291,8 +292,8 @@ export class Room {
         }
       }
       if (action.type==='settings') {
-        const {volume,reduced,quality,klaxon}=action.patch||{}
-        this.configure({volume,reduced,quality,klaxon})
+        const {volume,musicVolume,effectsVolume,missionVolume,reduced,quality,klaxon}=action.patch||{}
+        this.configure({volume,musicVolume,effectsVolume,missionVolume,reduced,quality,klaxon})
       }
       if (action.type!=='lobby') return this.sync()
       this.replay.leave()
@@ -434,10 +435,10 @@ export class Room {
       if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
       if (!['running','paused'].includes(this.status) || !this.engine || this.replay) return client.error('Start a live mission to assign a character.')
       if (a.type==='cast') {
+        if (a.contactSearch!==undefined) return client.send({type:'cast',...castingPage(this.engine,a)})
         const page=this.engine.campaign?.roster(a.search,a.offset) || {roster:[],more:false}
         if (a.search!==undefined) return client.send({type:'cast',...page})
-        const contacts=this.engine.state.objects.filter(o=>assignable(this.engine,o)).map(({id,name,faction,relation,x,y,npc})=>({id,name,faction,relation,x,y,npc}))
-        return client.send({type:'cast',contacts,...page})
+        return client.send({type:'cast',...castingPage(this.engine),...page})
       }
       const result=createPosting(this.engine,a)
       if (!result.ok) return client.error(result.error)

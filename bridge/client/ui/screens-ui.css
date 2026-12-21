@@ -3,6 +3,21 @@
   background: var(--green); color: var(--ink); border-radius: 2em;
   min-width: 1.3em; padding-inline: .25em; line-height: 1.3;
 }
+.waiting :is(.paired-entry,.mission-entry) {
+  width: 100%; flex: none; min-height: clamp(44px, 6vmin, 60px); color: var(--blue);
+  border-radius: 0 60px 60px 0; border-left: 5px solid currentColor;
+  display: flex; align-items: center; gap: .43em; text-align: left;
+  background: #121f35; padding: .34em .6em;
+  margin: 0 0 clamp(9px, 2.6vmin, 23px); font: 600 clamp(17px, 3vmin, 24px)/1 var(--display);
+  text-transform: uppercase;
+}
+.waiting :is(.paired-entry,.mission-entry) span { flex: 1 }
+.waiting :is(.paired-entry,.mission-entry) small { color: var(--paper); font: inherit; font-size: .9em }
+.waiting .paired-entry[data-pending=true] {
+  background: var(--green); color: var(--ink); border-color: #4eb094;
+}
+.waiting .paired-entry[data-pending=true] small { color: inherit }
+.phone .admin-btn .pairing-dot { background: #106450; box-shadow: 0 0 0 2px #9cfde1 }
 
 /* Keep the projection visible and controls reachable in both orientations. */
 #sheet:has(> .sc) {
@@ -65,12 +80,21 @@
 .sc-list > section, .sc-picker form { padding: var(--gap) }
 .sc-address {
   display: block; padding: .45em .5em; font-size: 1.1em; color: var(--blue);
+  overflow-wrap: anywhere;
   background: #131c2b; border-left: .24em solid var(--blue); user-select: all; -webkit-user-select: all;
 }
 @media (max-width: 760px) {
   .sc-address { font-size: 16px; padding-inline: .35em; letter-spacing: -.02em }
 }
-.sc button[data-sc=launch] { background: var(--blue); color: var(--ink); border-radius: var(--edge) }
+.sc-links { display:flex; gap:var(--gap) }
+.sc-links button { flex:1; min-width:0; padding-inline:.26em }
+.sc-links button:last-child { border-radius: var(--edge) }
+.sc-links [data-sc=copy] { background: var(--blue); color: var(--ink) }
+.sc-manual { color:var(--muted); overflow-wrap:anywhere; font-size:.95em }
+.sc-room { white-space:nowrap; color:var(--gold) }
+.sc-pairing { order: 1; color:var(--muted) }
+.sc-pairing.has-code { order: 0; color:var(--paper) }
+.sc-pairing.has-code p { margin-bottom: calc(var(--pad) * .6) }
 .sc-queue { display: grid; gap: var(--gap) }
 .sc-queue button { background: var(--green); color: var(--ink); display: flex; gap: .4em; border-radius: var(--edge) }
 .sc-queue b { letter-spacing: .09em; font-size: 1.33em }

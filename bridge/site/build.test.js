@@ -22,7 +22,9 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   for (const path of ['.nojekyll','LICENSE.txt','scripts/LICENSE.txt','client/assets/voice/sela.mp3',
     'vendor/three/LICENSE.txt','vendor/qrcode/LICENSE.txt','tv/index.html','join/index.html','client/ui/bridge.js','client/ui/cast.js','projector/check.js',
     'peoples/index.html','peoples/peoples.css','client/ui/peoples.js','client/assets/flags/kraylor.svg',
-    'client/assets/portraits/ktlitan.webp','client/assets/voice/parity-hail.mp3']) {
+    'client/assets/portraits/ktlitan.webp','client/assets/voice/parity-hail.mp3','client/assets/callers/cast-swarm.webp',
+    'classic/resources/music/ambient/Please, answer me my friend.ogg','classic/resources/music/combat/Dream Raid.ogg',
+    'classic/resources/audio/scenario/34/sa_34_WelcomeToTiberius.ogg','classic/resources/sfx/engine.wav']) {
     assert.ok(files.has(path), path)
   }
   // Verify the split modules, including lazy 3D entry points, stay within
@@ -36,7 +38,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(files.has(module), path+' → '+module)
     }
   }
-  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','projector/index.html','screen/index.html']
+  const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','peoples/index.html','projector/index.html','screen/index.html']
   for (const page of pages) {
     const html = await readFile(join(out,page),'utf8')
     const check = link => {
@@ -51,11 +53,20 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     assert.doesNotMatch(html, /play solo|solo\.js|solo\.css|Play offline/i)
     if (page === 'index.html') {
       assert.ok(!html.includes('./play/'))
-      for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1',
+      for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1','./cast/','./peoples/',
         './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023',
         './tv/?mission=continuous&amp;seed=19023']) assert.ok(html.includes('"'+path+'"'),path)
+      const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url),'utf8'))
+      const repository = 'https://github.com/tmansmann0/EmptyEpsilon-TV/releases'
+      const release = `${repository}/download/tv-v${version}`
+      const readme = await readFile(new URL('../../README.md', import.meta.url),'utf8')
+      assert.ok(readme.includes(`${repository}/tag/tv-v${version})`), 'README release tag')
+      assert.ok(html.includes(`Local multiplayer · v${version}<`), 'download section version')
+      for (const content of [html, readme]) assert.ok(content.includes(`${release}/EmptyEpsilon-Cast-Kit-2D-3D.zip`))
       for (const target of ['macos-arm64.zip','macos-x64.zip','windows-x64.zip','windows-arm64.zip','linux-offline.tar.xz']) {
-        assert.ok(html.includes('/tv-v0.3.1/EmptyEpsilon-TV-0.3.1-'+target),target)
+        const url = `${release}/EmptyEpsilon-TV-${version}-${target}`
+        assert.ok(html.includes(`href="${url}"`),target)
+        assert.ok(html.includes(`href="${url}.sha256"`),target+' digest')
       }
     }
     if (/^(join|tv)\//.test(page)) {

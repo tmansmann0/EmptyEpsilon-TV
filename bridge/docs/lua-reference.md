@@ -6,7 +6,9 @@ The simulation approximates the native game engine and provides its own renderin
 
 ## Importing a mission
 
-Open the Mission Library on the TV and choose **Import Lua**. Select a UTF-8 `.lua` file, or choose a directory containing the mission and its accompanying Lua modules. Preserve paths within the directory so relative `require()` and `Script():run()` references can resolve.
+In the lobby, open **Lua missions** on the admin phone or **EmptyEpsilon missions** on the TV. Search for a bundled title or filename, or tap **Import Lua**. Select the UTF-8 `.lua` mission and any custom helpers together. Use **Folder** for a directory tree so relative `require()` and `Script():run()` references can resolve. Only Lua files are transferred. You can select up to 160 files totaling 24 MiB. Keep the phone connected until the mission settings appear, then choose the options and tap **Start mission**.
+
+The TV or a connected admin can add scripts only in the lobby. An installed host keeps the package in its local database. In a browser game the host stores it in IndexedDB where available. Clearing that browser’s site data removes the local library. Keep a separate copy of your mission.
 
 The library recognizes conventional `scenario_*.lua` entries and additional campaign scripts with initialization functions. It reads leading `Name`, `Description`, `Type` or `Category`, and `Setting[]` comments to populate the mission menu and options. The selected setting values and random seed are available to mission Lua. Existing stock helper scripts are supplied automatically. A selected custom helper with the same relative name overrides its stock equivalent within that import.
 
@@ -14,7 +16,13 @@ The import contains Lua source only. Custom external resource files, extra meshe
 
 `setScenario()` may switch to a known bundled mission or a named entry in the current imported campaign. File discovery is limited to those entries. Imported filenames are virtual relative paths, and the host loads no remote helper URLs or arbitrary local paths named by a script.
 
-Four bundled scenarios currently offer a corrected edition. This uses a documented source diff at load time and defaults to enabled for these bundled entries only. Choosing **Original source** runs their original bytes. User-imported Lua always uses the selected source without automatic corrections. [Optional correction details](../legacy/patches/PATCHES.md).
+Five bundled scenarios currently offer a corrected edition. This uses a documented source diff at load time and defaults to enabled for these bundled entries only. Choosing **Original source** runs their original bytes. User-imported Lua always uses the selected source without automatic corrections. [Optional correction details](../legacy/patches/PATCHES.md).
+
+## Music and script audio
+
+The TV handles the soundtrack automatically, as in the native main screen. Its Classic estimate follows `src/threatLevelEstimate.cpp` and the original high and low thresholds. The JavaScript version estimates nearby collisions by position, derives recent shield hits from events and uses simulation time for smoothing. Different contacts and timing can change when a track switches.
+
+Scripts can call `playSoundFile("sfx/laser.wav")` or name a bundled scenario recording or music track relative to `resources/`. The TV receives a rolling history of 32 cue IDs. It plays short effects directly, queues spoken lines in order, and lets a final dispatch finish after victory. The host does not replay missed sounds after a long disconnect. Restoring a session reconstructs the adaptive score from game state. The exact random playlist order and offsets are not recorded. To turn down the score while keeping radio instructions clear, use **Settings → Sound mix → Music**.
 
 ## Supported scripting APIs
 

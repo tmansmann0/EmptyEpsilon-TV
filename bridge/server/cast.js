@@ -1,12 +1,45 @@
+import { classicPlayerShips, isClassicPlayer } from './sim/classic-crews.js'
 import { generateNPC, normalizeNPC, npcKey } from '../client/npc.js'
 import { factionBy, ships } from '../client/peoples/catalog.js'
 
 // Named mission leads retain their authored roles. A new character may
 // command a new vessel or take a posting on an unoccupied ship or station.
-export function assignable(engine, object) {
-  return !!object && ['ship','station'].includes(object.kind) &&
+function activeContacts(engine) {
+  const busy = new Set([engine.state.hail?.id])
+  if (engine.state.classicMulticrew) {
+    for(const player of classicPlayerShips(engine)) busy.add(player.classicStationState?.hail?.id)
+  }
+  return busy
+}
+
+export function assignable(engine,object,busy=activeContacts(engine)) {
+  return !!object && ['ship','station'].includes(object.kind) && !object.classicDestroyed &&
+    !isClassicPlayer(object) && object!==engine.state.player && object.id!=='player' &&
     !object.portrait && !object.uncrewed && !engine.scenario.ai?.protected?.includes(object.id) &&
-    object.id!==engine.state.hail?.id && object.id!=='player'
+    !busy.has(object.id)
+}
+
+// Only the admin editor requests these pages. A crowded sector must not
+// require shipping thousands of contacts or crew biographies to a phone.
+export function castingPage(engine,{contactSearch,contactsOffset}={}) {
+  const search=typeof contactSearch==='string' ? contactSearch.trim().slice(0,80) : ''
+  const query=search.toLowerCase()
+  const offset=Number.isSafeInteger(contactsOffset) && contactsOffset>0 ? contactsOffset : 0
+  const busy=activeContacts(engine), player=engine.state.player
+  const dist=o=>(o.x-player.x)**2+(o.y-player.y)**2
+  const candidates=engine.state.objects.filter(o=>assignable(engine,o,busy) &&
+    (!query || [o.name,o.faction,o.npc?.name].some(s=>s?.toLowerCase().includes(query))))
+  candidates.sort((a,b)=>Number(!!b.npc)-Number(!!a.npc) || dist(a)-dist(b) || a.id.localeCompare(b.id))
+  const contacts=[],encoder=new TextEncoder()
+  let bytes=2
+  for (const {id,name,faction,relation,x,y,npc} of candidates.slice(offset,offset+96)) {
+    const contact={id,name,faction,relation,x,y,npc}
+    bytes+=encoder.encode(JSON.stringify(contact)).length+1
+    if (bytes>40*1024) break
+    contacts.push(contact)
+  }
+  return {contacts,contactsMore:offset+contacts.length<candidates.length,contactSearch:search,
+    contactsOffset:offset,totalContacts:candidates.length}
 }
 
 export function assign(engine,object,design) {

@@ -1,9 +1,12 @@
+import { audioDefaults, isVolume } from '../../client/audio-settings.js'
 import { mapSelection } from '../../server/sim/classic-gm.js'
 import { boardShip } from '../../server/sim/mission-commands.js'
 import { stationViews, syncCrews } from '../../server/sim/observations.js'
 import { ScriptedSession } from '../scripted-session.js'
 import { roles } from '../../client/ui/shared.js'
 import { seatGraceMs, adminGraceMs } from '../../client/seat-memory.js'
+import { castingPage, createPosting } from '../../server/cast.js'
+import { morphs, npcChoices, npcKey, normalizeNPC } from '../../client/npc.js'
 
 const maxCrew = 12
 const checkpointVersion = 1
@@ -11,12 +14,61 @@ const adminActions = new Set(['select', 'start', 'pause', 'resume', 'lobby', 'se
 const record = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(value)
 const validName = value => typeof value === 'string' && !!value.trim() && !/[\u0000-\u001f\u007f]/.test(value.trim())
+const npcTextLimits={name:48,persona:320,goal:200,greeting:300}
+const npcTextFields=new Set([...Object.keys(npcChoices),'character','ancestry','voice','skin','hairColor','eyes','cloth','trim'])
+const validSeed=seed=>Number.isInteger(seed)&&seed>0&&seed<=2147483647
+const castEncoder=new TextEncoder()
+
+function validCast(action) {
+  const rosterQuery=Object.hasOwn(action,'search')||Object.hasOwn(action,'offset')
+  const contactQuery=Object.hasOwn(action,'contactSearch')||Object.hasOwn(action,'contactsOffset')
+  if(rosterQuery&&contactQuery)return false
+  return Object.entries(action).every(([key,value])=>{
+    if(key==='type')return true
+    if(key==='search'||key==='contactSearch')return typeof value==='string'&&value.length<=80
+    if(key==='offset'||key==='contactsOffset')return Number.isSafeInteger(value)&&value>=0&&value<=8192
+    return false
+  })
+}
+
+function validPosting(action) {
+  if(!Object.keys(action).every(key=>['type','npc','contactId'].includes(key))||!record(action.npc)||!validSeed(action.npc.seed))return false
+  if(action.contactId!=null&&action.contactId!==''&&(typeof action.contactId!=='string'||!/^[a-z0-9_-]{1,80}$/i.test(action.contactId)))return false
+  return Object.entries(action.npc).every(([key,value])=>{
+    if(key==='seed')return true
+    if(key==='version')return Number.isInteger(value)&&value>=1&&value<=128
+    if(key==='scarSide'||morphs.includes(key))return Number.isFinite(value)
+    if(key==='sex'&&value===null)return true
+    if(Object.hasOwn(npcTextLimits,key))return typeof value==='string'&&value.length<=npcTextLimits[key]
+    return npcTextFields.has(key)&&typeof value==='string'&&value.length<=80
+  })
+}
+
+function rosterPage(engine,search='',offset=0) {
+  search=search.trim()
+  const term=search.toLowerCase(), seen=new Set(), roster=[]
+  let skipped=0, bytes=0, more=false
+  for(const object of engine.state.objects) {
+    const npc=object.npc
+    if(!validSeed(npc?.seed))continue
+    const key=npcKey(npc)
+    if(seen.has(key)||term&&![npc.name,npc.species,npc.sex,npc.voice].some(value=>typeof value==='string'&&value.toLowerCase().includes(term)))continue
+    seen.add(key)
+    if(skipped++<offset)continue
+    const design=normalizeNPC(npc)
+    const cost=castEncoder.encode(JSON.stringify(design)).length+1
+    if(roster.length>=40||bytes+cost>24*1024){more=true;break}
+    roster.push(design)
+    bytes+=cost
+  }
+  return {search,offset,roster,more}
+}
 
 const isBoolean = value => typeof value === 'boolean'
 const settingValidators = {
   voice: isBoolean, frame: isBoolean, camera: value => ['bridge', 'chase'].includes(value), flightHud: isBoolean, reduced: isBoolean, rigged: isBoolean, klaxon: isBoolean,
   quality: value => ['auto', 'high', 'low', 'fsr2'].includes(value),
-  volume: value => Number.isFinite(value) && value >= 0 && value <= 100,
+  ...Object.fromEntries(Object.keys(audioDefaults).map(key => [key, isVolume])),
 }
 
 function validSettings(patch) {
@@ -38,6 +90,8 @@ function boundedPrimitive(value) {
 function validAction(action) {
   if (!record(action) || !Object.hasOwn(action, 'type') || typeof action.type !== 'string' ||
       action.type.length > 32 || Object.keys(action).length > 12) return false
+  if(action.type==='cast')return validCast(action)
+  if(action.type==='posting')return validPosting(action)
   return Object.entries(action).every(([key, value]) => {
     if (key==='ids' && action.type==='classicMap')return mapSelection(value)
     if (key==='text' && ['classicSend','classicChannel'].includes(action.type)) return typeof value==='string' && value.length<=500
@@ -52,7 +106,7 @@ function validAction(action) {
 // One authoritative room runs entirely on the TV. The transport assigns
 // opaque peer identifiers. Only the local adapter uses the reserved 'tv' ID.
 export class BrowserRoom {
-  constructor({ room = {}, emit = () => {}, error = () => {}, welcome = () => {}, shipLog = () => {},
+  constructor({ room = {}, emit = () => {}, error = () => {}, welcome = () => {}, shipLog = () => {}, cast = () => {}, notice = () => {},
     clip = () => {}, silence = () => {}, now = () => Date.now(),
     token = () => globalThis.crypto.randomUUID(), reconnectGraceMs = seatGraceMs, adminTransferMs = adminGraceMs,
     scenario, settings, library } = {}) {
@@ -61,6 +115,8 @@ export class BrowserRoom {
     this.error = error
     this.welcome = welcome
     this.shipLog = shipLog
+    this.cast = cast
+    this.notice = notice
     this.clip = clip
     this.silence = silence
     this.now = now
@@ -248,10 +304,31 @@ export class BrowserRoom {
     return result
   }
 
+  editCast(peer,action) {
+    const seat=this.peers.get(peer), engine=this.session.engine
+    if(peer!=='tv'&&(!seat||seat!==this.admin()))return this.reject(peer,'Admin access required.')
+    if(!engine||!['running','paused'].includes(this.session.status)||engine.state.outcome)
+      return this.reject(peer,'Start a live mission to assign a character.')
+    if(action.type==='cast') {
+      const contactQuery=action.contactSearch!==undefined||action.contactsOffset!==undefined
+      const rosterQuery=action.search!==undefined||action.offset!==undefined
+      const page=contactQuery?castingPage(engine,action):rosterQuery?rosterPage(engine,action.search,action.offset):
+        {...castingPage(engine),...rosterPage(engine)}
+      this.cast(peer,seat?.id,page)
+      return {ok:true}
+    }
+    const result=createPosting(engine,action)
+    if(!result.ok)return this.reject(peer,result.error)
+    this.notice(peer,seat?.id,result.name+' is now aboard '+engine.getObject(result.id).name+'.')
+    this.publish()
+    return result
+  }
+
   receive(peer, action) {
     if (typeof peer !== 'string' || !peer || peer.length > 128) return { ok: false, error: 'Invalid connection.' }
     this.expire()
     if (!validAction(action)) return this.reject(peer, 'Invalid browser action or settings.')
+    if(action.type==='cast'||action.type==='posting')return this.editCast(peer,action)
     if (action.type === 'shipLog') {
       const seat = this.peers.get(peer)
       if (!seat && peer !== 'tv') return this.reject(peer,'Join the bridge first.')

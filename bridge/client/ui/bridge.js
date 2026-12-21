@@ -1,5 +1,6 @@
 import {sectorController} from './gm-map.js'
-import {filterOriginals,importFiles} from './mission-library.js'
+import {audioDefaults} from '../audio-settings.js'
+import {canImport,filterOriginals,importFiles} from './mission-library.js'
 import {bindSensors} from './classic-sensors.js'
 import {bindManeuvers} from './classic-flight.js'
 import {bindRangeCommit} from './range-commit.js'
@@ -49,16 +50,18 @@ const api = connect({
     render()
     sheet.scrollTop=0
   },
-  async onCast({contacts,roster,more,offset,search}) {
-    if (!contacts) return closeEditor?.receive?.({roster,more,offset,search})
+  async onCast(packet) {
+    const {contacts,roster,more,totalContacts}=packet
+    if (!contacts || !roster) return closeEditor?.receive?.(packet)
     ui.stack=[]
     render()
     closeEditor?.()
     const {openNPCEditor}=await import('./npc-editor.js')
-    if (!(state.me?.admin || state.tv) || !state.game || state.replay) return
+    if (!(state.me?.admin || state.tv) || !state.game || state.replay || state.status==='ended') return
     const host=document.createElement('div')
     document.body.append(host)
-    const teardown=openNPCEditor({host,contacts,roster,more,
+    const teardown=openNPCEditor({host,contacts,roster,more,totalContacts,
+      onContactSearch:(contactSearch,contactsOffset)=>api.send({type:'cast',contactSearch,contactsOffset}),
       onSearch:(search,offset)=>api.send({type:'cast',search,offset}),
       onSave:({npc,contactId})=>api.send({type:'posting',npc,contactId}),
       onClose:()=>{host.remove();closeEditor=null}
@@ -69,6 +72,8 @@ const api = connect({
   onState(snapshot) {
     const previous = state
     state = snapshot
+    if (ui.openingMission===state.selected || state.status!=='lobby') ui.openingMission=null
+    if (!state.tv && !state.me?.admin) ui.importError=null
     if (!state.game?.classicMessage || state.me?.shipId !== previous?.me?.shipId || state.game.time < previous?.game?.time) ui.readBulletin = null
     if (state.me?.role !== previous?.me?.role || state.status !== 'running' ||
         !!state.game?.player?.classicSelfDestruct?.active !== !!previous?.game?.player?.classicSelfDestruct?.active) {
@@ -399,6 +404,8 @@ async function voice(action) {
 const set = patch => api.send({type: 'settings', patch})
 
 async function perform({act, value, mode, at}) {
+  if (ui.importProgress!=null && ['start','select','original'].includes(act))
+    return notify('Wait for the mission import to finish.')
   switch (act) {
     case 'loadTube': return api.send({type:act,tube:Number(value),ammo:mode})
     case 'unloadTube': case 'fireTube': return api.send({type:act,tube:Number(value)})
@@ -442,7 +449,14 @@ async function perform({act, value, mode, at}) {
       break
     case 'skipReplay':return api.send({type:'seek',at:state.replay.at+Number(value)})
     case 'cast':return api.send({type:'cast'})
-    case 'open': ui.stack.push(value); break
+    case 'manageDisplays':
+      if (state.me?.admin && state.screens) ui.stack.push('screens')
+      break
+    case 'open':
+      if(value==='originalSetup')ui.openingMission=null
+      if(value==='originals')ui.importError=null
+      ui.stack.push(value)
+      break
     case 'close': ui.stack = []; break
     case 'back': ui.stack.pop(); break
     case 'mute': api.mute(ui.muted = !ui.muted); break
@@ -474,6 +488,8 @@ async function perform({act, value, mode, at}) {
       } else ui.role = value
       break
     case 'original':
+      if (!canImport(state)) return
+      ui.openingMission=value
       api.send({type:'select',id:value,mode:'scripted'})
       ui.stack.push('originalSetup')
       break
@@ -536,9 +552,10 @@ async function perform({act, value, mode, at}) {
 }
 
 document.addEventListener('click', event => {
-  api.unlock()
   const button = event.target.closest('button[data-act]')
-  if (button && !button.disabled) perform(button.dataset).catch(error => notify(error.message))
+  const action = button && !button.disabled ? {...button.dataset} : null
+  api.unlock()
+  if (action) perform(action).catch(error => notify(error.message))
   const radar = event.target.closest('svg[data-scope]')
   if (radar && event.detail) {
     tapScope(event, radar, state, ui, api)
@@ -565,12 +582,33 @@ document.addEventListener('change', ({target}) => {
   if (target.dataset.classicOption!==undefined) return api.send({
     type:'classicOption',id:target.dataset.mission,key:Number(target.dataset.classicOption),value:Number(target.value),
   })
-  if (target.dataset.scripts && state.tv && state.status==='lobby') {
-    importFiles(target,api).then(()=>{
-      if(!state.tv||state.status!=='lobby')return
-      if(ui.stack.at(-1)!=='originalSetup')ui.stack.push('originalSetup')
+  if (target.dataset.scripts) {
+    if (!target.files?.length || ui.importProgress!=null || !canImport(state)) return
+    const seat = state.me?.id, room = state.room.code
+    const here = () => canImport(state) && state.me?.id===seat && state.room.code===room
+    ui.importError=null
+    ui.importProgress=0
+    const pending=importFiles(target,api,fraction=>{
+      const percent=Math.round(fraction*100)
+      if (percent===ui.importProgress) return
+      ui.importProgress=percent
+      if (here() && ui.stack.at(-1)==='originals') renderPanel()
+    })
+    renderPanel()
+    pending.then(id=>{
+      if (!here()) return
+      if (ui.stack.at(-1)==='originals') {
+        ui.openingMission=id
+        ui.stack.push('originalSetup')
+      } else notify('Mission imported. Open Lua missions to review it.')
+    }).catch(error=>{
+      if (!here()) return
+      if (ui.stack.at(-1)==='originals') ui.importError=error.message
+      else notify(error.message)
+    }).finally(()=>{
+      ui.importProgress=null
       renderPanel()
-    }).catch(error=>notify(error.message))
+    })
     return
   }
   switch (target.dataset.select) {
@@ -597,7 +635,7 @@ document.addEventListener('change', ({target}) => {
   const value = Number(target.value)
   if (target.hasAttribute('data-playhead')) return api.send({type:'seek',at:value})
   if (type === 'jumpDistance') {ui.jumpDistance=value;render();return}
-  if (type === 'volume') set({volume: value})
+  if (Object.hasOwn(audioDefaults,type)) set({[type]: value})
   if (type === 'power' || type === 'coolant') api.send({type, system: target.dataset.value, value})
   if (type === 'coolantReserve') api.send({type,value})
   if (type === 'course') api.send({type, heading: value})

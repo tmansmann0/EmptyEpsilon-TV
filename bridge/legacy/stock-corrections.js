@@ -46,6 +46,166 @@ export const corrections = {
       ]
     }
   ],
+  "scenario_48_visitors.lua": [
+    {
+      "offset": 521,
+      "before": [
+        "\taddGMFunction(button_label,function()",
+        "\t\tserver_voices = false",
+        "\t\tadjustServerVoices()",
+        "\tend)"
+      ],
+      "after": [
+        "\taddGMFunction(button_label,function()",
+        "\t\tserver_voices = false",
+        "\t\tfor _,clip in ipairs(voice_queue) do voice_played[clip] = nil end",
+        "\t\tvoice_queue = {}",
+        "\t\tadjustServerVoices()",
+        "\tend)"
+      ]
+    },
+    {
+      "offset": 3178,
+      "before": [
+        "\t\t\taddCommsReply(_(\"DispatchOffice-comms\",\"Stand down\"), function()",
+        "\t\t\t\tsetCommsMessage(_(\"DispatchOffice-comms\",\"Congratulations and thank you\"))",
+        "\t\t\t\tplayVoice(\"Pat05\")",
+        "\t\t\t\tshowEndStats()",
+        "\t\t\t\tvictory(\"Human Navy\")"
+      ],
+      "after": [
+        "\t\t\taddCommsReply(_(\"DispatchOffice-comms\",\"Stand down\"), function()",
+        "\t\t\t\tsetCommsMessage(_(\"DispatchOffice-comms\",\"Congratulations and thank you\"))",
+        "\t\t\t\tplayClosingVoice(\"Pat05\")",
+        "\t\t\t\tshowEndStats()",
+        "\t\t\t\tvictory(\"Human Navy\")"
+      ]
+    },
+    {
+      "offset": 3277,
+      "before": [
+        "\t\t\t\t\t\t\t\tsetCommsMessage(second_plot.desc)",
+        "\t\t\t\t\t\t\t\tif server_voices then",
+        "\t\t\t\t\t\t\t\t\tplayVoice(second_plot)",
+        "\t\t\t\t\t\t\t\tend",
+        "\t\t\t\t\t\t\t\tprimaryOrders = second_plot.order"
+      ],
+      "after": [
+        "\t\t\t\t\t\t\t\tsetCommsMessage(second_plot.desc)",
+        "\t\t\t\t\t\t\t\tif server_voices then",
+        "\t\t\t\t\t\t\t\t\tplayVoice(second_plot.voice)",
+        "\t\t\t\t\t\t\t\tend",
+        "\t\t\t\t\t\t\t\tprimaryOrders = second_plot.order"
+      ]
+    },
+    {
+      "offset": 3309,
+      "before": [
+        "\t\t\taddCommsReply(_(\"DispatchOffice-comms\",\"Stand down\"), function()",
+        "\t\t\t\tsetCommsMessage(_(\"DispatchOffice-comms\",\"Congratulations and thank you\"))",
+        "\t\t\t\tplayVoice(\"Tracy04\")",
+        "\t\t\t\tshowEndStats()",
+        "\t\t\t\tvictory(\"Human Navy\")"
+      ],
+      "after": [
+        "\t\t\taddCommsReply(_(\"DispatchOffice-comms\",\"Stand down\"), function()",
+        "\t\t\t\tsetCommsMessage(_(\"DispatchOffice-comms\",\"Congratulations and thank you\"))",
+        "\t\t\t\tplayClosingVoice(\"Tracy04\")",
+        "\t\t\t\tshowEndStats()",
+        "\t\t\t\tvictory(\"Human Navy\")"
+      ]
+    },
+    {
+      "offset": 3371,
+      "before": [
+        "\t\t\taddCommsReply(_(\"DispatchOffice-comms\",\"Stand down\"), function()",
+        "\t\t\t\tsetCommsMessage(_(\"DispatchOffice-comms\",\"Congratulations and thank you\"))",
+        "\t\t\t\tplayVoice(\"Hayden08\")",
+        "\t\t\t\tshowEndStats()",
+        "\t\t\t\tvictory(\"Human Navy\")"
+      ],
+      "after": [
+        "\t\t\taddCommsReply(_(\"DispatchOffice-comms\",\"Stand down\"), function()",
+        "\t\t\t\tsetCommsMessage(_(\"DispatchOffice-comms\",\"Congratulations and thank you\"))",
+        "\t\t\t\tplayClosingVoice(\"Hayden08\")",
+        "\t\t\t\tshowEndStats()",
+        "\t\t\t\tvictory(\"Human Navy\")"
+      ]
+    },
+    {
+      "offset": 5833,
+      "before": [
+        "\tend",
+        "end",
+        "function handleVoiceQueue(delta)",
+        "\tif #voice_queue > 0 then"
+      ],
+      "after": [
+        "\tend",
+        "end",
+        "function playClosingVoice(clip)",
+        "\t-- The normal queue stops advancing after victory().",
+        "\tvoice_queue = {}",
+        "\tvoice_play_time = nil",
+        "\tplayVoice(clip)",
+        "\thandleVoiceQueue()",
+        "end",
+        "function handleVoiceQueue(delta)",
+        "\tif #voice_queue > 0 then"
+      ]
+    },
+    {
+      "offset": 7214,
+      "before": [
+        "\tif station_cure_count < #belt1Stations then",
+        "\t\tif getScenarioTime() > virus_time then",
+        "\t\t\tplayVoice(\"Tracy13\")",
+        "\t\t\tshowEndStats(_(\"virus-msgMainscreen\",\"Pandemic\"))",
+        "\t\t\tvictory(\"Exuari\")"
+      ],
+      "after": [
+        "\tif station_cure_count < #belt1Stations then",
+        "\t\tif getScenarioTime() > virus_time then",
+        "\t\t\tplayClosingVoice(\"Tracy13\")",
+        "\t\t\tshowEndStats(_(\"virus-msgMainscreen\",\"Pandemic\"))",
+        "\t\t\tvictory(\"Exuari\")"
+      ]
+    },
+    {
+      "offset": 7330,
+      "before": [
+        "\t\tintel_attack = false",
+        "\telse",
+        "\t\tplayVoice(\"Tracy11\")",
+        "\t\tshowEndStats(_(\"targetInt-msgMainscreen\",\"Exuari destroyed station\"))",
+        "\t\tvictory(\"Exuari\")"
+      ],
+      "after": [
+        "\t\tintel_attack = false",
+        "\telse",
+        "\t\tplayClosingVoice(\"Tracy11\")",
+        "\t\tshowEndStats(_(\"targetInt-msgMainscreen\",\"Exuari destroyed station\"))",
+        "\t\tvictory(\"Exuari\")"
+      ]
+    },
+    {
+      "offset": 7343,
+      "before": [
+        "function checkTargetIntelEvents(delta)",
+        "\tif intel_station == nil or not intel_station:isValid() or target_station == nil or not target_station:isValid() then",
+        "\t\tplayVoice(\"Tracy10\")",
+        "\t\tshowEndStats(_(\"targetInt-msgMainscreen\",\"Exuari destroyed station\"))",
+        "\t\tvictory(\"Exuari\")"
+      ],
+      "after": [
+        "function checkTargetIntelEvents(delta)",
+        "\tif intel_station == nil or not intel_station:isValid() or target_station == nil or not target_station:isValid() then",
+        "\t\tplayClosingVoice(\"Tracy10\")",
+        "\t\tshowEndStats(_(\"targetInt-msgMainscreen\",\"Exuari destroyed station\"))",
+        "\t\tvictory(\"Exuari\")"
+      ]
+    }
+  ],
   "scenario_57_shoreline.lua": [
     {
       "offset": 5816,

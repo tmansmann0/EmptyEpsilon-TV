@@ -4,7 +4,7 @@ import {codeOf, isCode} from './protocol.js'
 
 // Keep WebRTC and the public site separate from the installed host. The TV
 // alone imports the mission engine and the exterior renderer.
-export function connect({onState,onError,onAudio,onShipLog}) {
+export function connect({onState,onError,onAudio,onShipLog,onCast}) {
   const tv = document.body.dataset.client === 'tv'
   let radio, controller, last, audioReady = false, muted = false, warned = false
   function refreshSound() {
@@ -15,7 +15,7 @@ export function connect({onState,onError,onAudio,onShipLog}) {
     }
   }
   function unlock() {
-    if (radio?.ctx?.state === 'running') return
+    if (radio?.ctx?.state === 'running') return refreshSound()
     try {
       radio?.unlock()
       if (radio?.ctx) radio.ctx.onstatechange = refreshSound
@@ -40,8 +40,10 @@ export function connect({onState,onError,onAudio,onShipLog}) {
     get audioReady() { return audioReady },
     mute(value) { muted = value; radio?.mute(value) },
     send(action) { controller?.send(action) },
-    importScripts(scripts) { return controller?.importScripts?.(scripts) },
-    audio:onAudio, error:onError, shipLog:onShipLog, playback, silence:() => radio?.silence(),
+    importScripts(scripts,onProgress) {
+      return controller?.importScripts?.(scripts,onProgress) ?? Promise.reject(Error('Reconnect to the TV before importing.'))
+    },
+    audio:onAudio, error:onError, shipLog:onShipLog, cast:onCast, playback, silence:() => radio?.silence(),
     publish(state) {
       last = state
       if (state.settings && radio) {
@@ -68,7 +70,12 @@ export function connect({onState,onError,onAudio,onShipLog}) {
     const button = event.target.closest('button[data-crew]')
     if (!button || button.disabled) return
     const command = button.dataset.crew
-    if (command === 'unlock') return unlock()
+    if (command === 'unlock') {
+      // The DOM reconciler can reuse this button for Mute as soon as
+      // Web Audio starts. Never dispatch the original click a second time.
+      event.stopImmediatePropagation()
+      return unlock()
+    }
     if (command === 'copy') {
       try {
         await navigator.clipboard.writeText(last.room.url)

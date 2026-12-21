@@ -219,13 +219,40 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
     window.addEventListener('online',wake)
   }
   open()
-  async function importScripts(scripts) {
-    if(!tv)throw Error('Import files at the TV.')
-    const response=await fetch('/import-lua',{method:'POST',headers:{'content-type':'application/json'},
-      body:JSON.stringify({scripts})})
-    const result=await response.json()
-    if(!response.ok)throw Error(result.error||'Import failed.')
-    return result.id
+  async function importScripts(scripts,onProgress) {
+    if(!tv) {
+      // Mobile file pickers may suspend the page. Let its normal seat
+      // restore finish, but never submit a selection from a different seat.
+      const seat=token, deadline=Date.now()+5000
+      const admin=()=>seatToken(seat) && seat===token && last?.me?.admin
+      while(admin() && (awaiting || socket?.readyState!==WebSocket.OPEN)) {
+        if(Date.now()>=deadline)throw Error('Reconnect to the TV and try the import again.')
+        await new Promise(resolve=>setTimeout(resolve,50))
+      }
+      if(!admin())throw Error('Connect as the crew administrator to import missions.')
+    }
+    if(last?.status!=='lobby')throw Error('Return to the lobby before importing a scenario.')
+    // Upload bytes directly to this host, outside the live command stream.
+    // Reserve the final progress update until the library accepts the files.
+    return new Promise((resolve,reject)=>{
+      const request=new XMLHttpRequest()
+      request.open('POST','/import-lua')
+      request.setRequestHeader('Content-Type','application/json')
+      if(!tv)request.setRequestHeader('X-Epsilon-Seat',token)
+      request.responseType='json'
+      request.upload.onprogress=({loaded,total})=>{
+        if(total && loaded<total)onProgress?.(loaded/total)
+      }
+      request.onload=()=>{
+        const result=request.response
+        if(request.status!==201 || !result?.id)return reject(Error(result?.error||'Import failed.'))
+        resolve(result.id)
+        onProgress?.(1)
+      }
+      request.onerror=request.onabort=request.ontimeout=()=>reject(Error('Could not upload to the TV. Check your connection.'))
+      onProgress?.(0)
+      request.send(JSON.stringify({scripts}))
+    })
   }
   return Object.assign(radio,{tv,code,importScripts})
 }

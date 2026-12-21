@@ -373,3 +373,28 @@ dialog::backdrop { background: #01030ad9 }
   .button:hover, .crew a:hover svg { transform: translateY(-3px) }
   .programmes a:hover .still img { transform: scale(1.03) }
 }
+
+.cast-call { display: grid; align-items: center; gap: 1.7rem }
+.cast-call h2 { margin-top: .22em }
+.cast-links { display: flex; flex-wrap: wrap; align-items: center; margin-top: 1.2em; gap: .3em 1.35em }
+.lineup { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.5% }
+.lineup figure {
+  position: relative; overflow: hidden; aspect-ratio: .78;
+  border-radius: .55em; background: linear-gradient(150deg,#57242a,#211524 65%,#0a0c14);
+  margin: 0; isolation: isolate;
+}
+.lineup figure:nth-child(2) { background: linear-gradient(160deg,#664330,#251b22 65%,#0f0e16) }
+.lineup figure:last-child { background: linear-gradient(165deg,#143442,#0b171f 60%,#0d0f16) }
+.lineup img {
+  position: absolute; height: 188%; width: auto; max-width: none;
+  top: 6%; left: 50%; transform: translateX(-25%); z-index: -1;
+}
+.lineup figcaption {
+  position: absolute; inset: auto 0 0; text-transform: uppercase; letter-spacing: .075em;
+  background: linear-gradient(transparent,#070a14da 60%,#070a14); text-align: center;
+  padding: 27% 0 8%; font: 600 clamp(.85rem, 2.95vw, 1.35rem)/1 var(--display);
+}
+@media (min-width: 810px) {
+  .cast-call { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 5% }
+  .lineup figcaption { font-size: clamp(.92rem,1.4vw,1.5rem) }
+}

@@ -1,9 +1,10 @@
-import {playerShips, stationActions} from './mission-library.js'
+import {playerShips, stationActions, missionShortcut} from './mission-library.js'
 import {classicRoleAllowed} from '../classic-roles.js'
 import {brand, icon} from './icons.js'
 import {activeBulletin, control, esc, launchMenu, meter, mission, outcome, roster, stationPicker, stations} from './shared.js'
 import {station} from './stations.js'
 import {selfDestruct} from './classic-flight.js'
+import {displayShortcut} from './screens-ui.js'
 
 function join(s, ui, api) {
   return `<form id="join" autocomplete="off">
@@ -29,10 +30,13 @@ function waiting(s) {
     <section>
       <small class="overline">Bridge lobby · ${esc(scenario.duration)}</small>
       <h1>${esc(scenario.title)}</h1>
-      <p>${esc(scenario.description)}</p>
+      <p class="briefing-preview">${esc(scenario.description)}</p>
+      <button class="briefing-link" data-act="open" data-value="briefing">Read mission briefing ${icon('right')}</button>
       ${s.me.admin ? launchMenu(s) : '<p class="wait-start">Waiting for the admin to start</p>'}
     </section>
     <section>
+      ${missionShortcut(s,true)}
+      ${displayShortcut(s)}
       <div class="between"><h2>Crew</h2><small>Room ${esc(s.room.code)}</small></div>
       ${roster(s)}
     </section>
@@ -51,7 +55,7 @@ function header(s, ui, playing) {
       ${meter(p.shieldsUp ? 'Shield ↑' : 'Shield ↓', p.shields, p.shieldsUp ? 'blue' : 'muted')}
       ${meter('Energy', p.energy, 'gold')}
     </div>` : '<i class="stripe"></i>'}
-    ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin">${icon('tv')} ${s.replay?'Replay':'Admin'}${ui.unread ? '<i aria-label="New GM message"></i>' : ''}</button>` : ''}
+    ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin">${icon('tv')} ${s.replay?'Replay':'Admin'}${ui.unread ? '<i aria-label="New GM message"></i>' : ''}${playing && s.screens?.pending.length ? '<i class="pairing-dot" aria-label="Display waiting to pair"></i>' : ''}</button>` : ''}
     ${s.roomMic || s.callMic || ui.dictating ? '<span class="mic-record" role="status" title="Microphone recording">● REC</span>' : ''}
     ${control('open', 'settings', 'Settings', 'settings')}
   </header>`

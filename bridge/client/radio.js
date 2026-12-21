@@ -1,6 +1,9 @@
 import {AlertSound} from './klaxon.js'
 import {RemoteFX} from './impact-sound.js'
 import {FlightSound} from './flight-sound.js'
+import {Music} from './music.js'
+import {MissionAudio} from './mission-audio.js'
+import {audioLevel} from './audio-settings.js'
 
 function requireMic() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
@@ -74,10 +77,20 @@ export class Radio {
         meter.fftSize=2048
         meter.smoothingTimeConstant=.22
         gain.connect(meter).connect(master).connect(ctx.destination)
-        const effects=new RemoteFX(ctx,master)
-        const alert=this.tv ? new AlertSound(ctx,master) : null
-        const flight=this.tv ? new FlightSound(ctx,master) : null
-        Object.assign(this,{ctx,gain,meter,master,effects,alert,flight})
+        const effectsBus=ctx.createGain()
+        effectsBus.connect(master)
+        const effects=new RemoteFX(ctx,effectsBus)
+        Object.assign(this,{ctx,gain,meter,master,effects,effectsBus})
+        if (this.tv) {
+          this.alert=new AlertSound(ctx,effectsBus)
+          this.flight=new FlightSound(ctx,effectsBus)
+          this.music=new Music(ctx,master)
+          this.mission=new MissionAudio(ctx,master)
+          const refresh=()=>{ if (this.lastScene) this.updateTV(this.lastScene) }
+          ctx.addEventListener('statechange',refresh)
+          document.addEventListener('visibilitychange',refresh)
+          window.addEventListener('pagehide',()=>this.stopMix())
+        }
         this.setVolume(this.volume)
       } catch {
         this.noAudio=true
@@ -94,18 +107,31 @@ export class Radio {
   setVolume(level) {
     this.volume=level
     if (this.master) this.master.gain.value=this.muted?0:level
-    if (this.muted || !level) this.flight?.stop()
   }
   updateTV(state) {
-    const game=state.status==='running' && state.settings.klaxon ? state.game : null
-    if (game?.alert==='red' && !this.ctx) this.unlock()
-    const speaking=this.playing.size>0 || !!state.game?.hail?.onScreen
+    this.lastScene=state
+    if (!this.ctx && state.status==='running' && !this.muted && this.volume) this.unlock()
+    if (!this.ctx) return
+    const audible=!this.muted && this.volume>0 && !document.hidden && this.ctx.state==='running'
+    const effects=audioLevel(state.settings,'effectsVolume')
+    this.effectsBus.gain.value=effects
+    // A freshly-created context can still be resuming on the first frame.
+    // Hold rather than consuming the script's opening cues during startup.
+    const unlocking=this.ctx.state!=='running' && !document.hidden && !this.muted && this.volume
+    if (!unlocking || !state.game || state.game.time>1.5) this.mission?.update(state,audible)
+    const speaking=this.playing.size>0 || !!state.game?.hail?.onScreen || this.mission?.speaking
+    const game=audible && effects && state.status==='running' && !state.replay?.hold && state.settings.klaxon ? state.game : null
     this.alert?.update(game,speaking)
-    if (!this.muted && this.volume) this.flight?.update(state,speaking)
+    if (audible && effects) this.flight?.update(state,speaking)
+    else this.flight?.stop()
+    if (audible) this.music?.update(state,{speaking,alarm:game?.alert==='red',scriptMusic:this.mission?.music})
+    else if (state.game && ['running','paused'].includes(state.status)) this.music?.pause()
+    else this.music?.stop()
   }
   updateSignal(state) {
+    if (this.effectsBus) this.effectsBus.gain.value=audioLevel(state.settings,'effectsVolume')
     const hail=state.game?.hail, hit=hail?.impact
-    if (!hit || hail.ringing || state.status!=='running') {
+    if (!hit || hail.ringing || state.status!=='running' || state.replay?.hold) {
       this.lastHit=null
       this.effects?.stop()
       return
@@ -126,7 +152,11 @@ export class Radio {
     gain.linearRampToValueAtTime(1-.57*loss,t+.31)
     gain.linearRampToValueAtTime(1,t+.38)
   }
-  mute(value) { this.muted=value; this.setVolume(this.volume) }
+  mute(value) {
+    this.muted=value
+    this.setVolume(this.volume)
+    if (this.tv && this.lastScene) this.updateTV(this.lastScene)
+  }
   silence() {
     this.generation++
     if (this.gain) {
@@ -142,7 +172,11 @@ export class Radio {
     this.roomPlaying.clear()
     this.mixTimes.clear()
     this.effects?.stop()
+    this.lastScene=null
     this.flight?.stop()
+    this.music?.stop()
+    this.alert?.stop()
+    this.mission?.stop()
   }
   playRecorded(packet) {
     // Player and room audio bypass the NPC's mouth and waveform analyser.

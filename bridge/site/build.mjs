@@ -55,7 +55,7 @@ const crew = {
       const file=relative(root,path).replaceAll('\\','/')
       if (file.startsWith('node_modules/') || file.includes('/node_modules/')) return
       const browser = /^(client|scenarios|site|legacy)\//.test(file) && file !== 'client/connection.js'
-      const simulation = /^server\/(engine|sim\/[^/]+)\.js$/.test(file)
+      const simulation = /^server\/(engine|cast|sim\/[^/]+)\.js$/.test(file)
       if (!browser && !simulation) throw Error('Unexpected host module: '+file)
       let contents=assets(await read(file))
       if (file==='client/portraits.js') {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { seatToken } from '../client/seat-memory.js'
 import { MissionLibrary, validatePackage } from '../legacy/library.js'
 import { commonScripts, scenarioSource } from './original-data.js'
 
@@ -39,25 +40,43 @@ export class InstalledLibrary extends MissionLibrary {
   }
 }
 
+const maxUploadBytes=28*1024*1024 // Allow JSON escaping around up to 24 MB of Lua.
+
 export async function acceptUpload(req,res,room) {
   const reply=(status,result)=>res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(result))
   const host=req.headers.host?.toLowerCase()
   const scheme=req.socket.encrypted?'https':'http'
-  // Restricted to the same installed TV origins that can open /display.
-  if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
-      !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) ||
+  const forbidden=()=>reply(403,{error:'Import from the TV or the connected crew administrator.'})
+  const busy=()=>reply(409,{error:'Return to the lobby before importing a scenario.'})
+  const tooLarge=()=>reply(413,{error:'Select up to 24 MB of Lua scripts.'})
+  if (!host || req.method!=='POST' || req.headers['content-type']!=='application/json' ||
       req.headers.origin!==scheme+'://'+host.replace(scheme==='https'?/:443$/:/:80$/,'') ||
-      req.method!=='POST' || req.headers['content-type']!=='application/json')
-    return reply(403,{error:'Import missions on the TV host.'})
+      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site']!=='same-origin')) return forbidden()
+  const name=host.replace(/:\d+$/,'')
+  const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+    ['localhost','127.0.0.1','[::1]'].includes(name)
+  if(!local && ![room.config.ip,room.config.hostname,room.config.joinHost].includes(name))return forbidden()
+
+  // A token supplied even on loopback claims a crew seat. Pin the live
+  // connection so a reconnect or handover cannot finish an old upload.
+  const token=req.headers['x-epsilon-seat']
+  const tv=local && token===undefined
+  const client=seatToken(token) && room.sessions.get(token)?.client
+  const authorized=()=>tv || (client && room.clients.has(client) &&
+    room.sessions.get(token)?.client===client && room.joinedAdmin(client))
+  if(!authorized())return forbidden()
+  if(room.status!=='lobby')return busy()
+  if(Number(req.headers['content-length'])>maxUploadBytes)return tooLarge()
   try {
     const chunks=[]
     let total=0
     for await (const chunk of req) {
       total+=chunk.length
-      if(total>28*1024*1024) return reply(413,{error:'Select up to 24 MB of Lua scripts.'})
+      if(total>maxUploadBytes)return tooLarge()
       chunks.push(chunk)
     }
-    if(room.status!=='lobby')return reply(409,{error:'Return to the lobby before importing a scenario.'})
+    if(!authorized())return forbidden()
+    if(room.status!=='lobby')return busy()
     const {scripts}=JSON.parse(Buffer.concat(chunks).toString('utf8'))
     const id=room.library.upload(scripts)
     room.selected=room.library.select(id)

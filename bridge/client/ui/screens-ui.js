@@ -21,7 +21,48 @@ const portAt = (c, i) => i >= 0 && i < c.count && c.mode !== 'view' ? i : -1
 export function screenEntry(s) {
   if (!allowed(s)) return ''
   const count = s.screens.pending.length
-  return `<button class="btn soft" data-act="open" data-value="screens">${icon('tv')} Screens &amp; projectors${count ? ` <b>${count}</b>` : ''}</button>`
+  return `<button class="btn soft" data-act="open" data-value="screens">${icon('tv')} Screens &amp; projectors${count ? ` <b aria-label="${count} waiting to pair">${count}</b>` : ''}</button>`
+}
+
+export function displayShortcut(s) {
+  if (!s.me?.admin || !s.screens) return ''
+  const {devices, pending} = s.screens
+  const n = pending.length
+  const summary = n ? n+' waiting' : devices.length ?
+    devices.filter(d => d.online).length+' / '+devices.length+' online' : 'Add display'
+  return `<button class="paired-entry" data-act="manageDisplays" data-pending="${!!n}">
+    ${icon('tv')}<span>${n ? 'Pair display' : 'Screens &amp; projectors'}</span>
+    <small aria-live="polite">${summary}</small>${icon('right')}
+  </button>`
+}
+
+// Share only the receiver address and room code. The display still needs
+// separate approval. Never pass along a controller link or saved device key.
+export function displayLink({url,roomCode}) {
+  let target
+  try { target = new URL(url) } catch { return '' }
+  if (!['http:', 'https:'].includes(target.protocol) || !/\/screen\/?$/.test(target.pathname)) return ''
+  target.username = target.password = target.search = ''
+  target.hash = roomCode || ''
+  return target.href
+}
+
+async function copyLink(sheet, url, notify) {
+  try {
+    await navigator.clipboard.writeText(url)
+    return notify('Display link copied.')
+  } catch {
+    // LAN hosts commonly use HTTP, where the Clipboard API is unavailable.
+    const address = sheet.querySelector('.sc-address')
+    if (!address || address.textContent !== url) return
+    const selection = window.getSelection()
+    selection.selectAllChildren(address)
+    if (document.execCommand?.('copy')) {
+      selection.removeAllRanges()
+      return notify('Display link copied.')
+    }
+    notify('Press and hold the link to copy it.')
+  }
 }
 
 function status(d) {
@@ -104,18 +145,26 @@ function diagram(c, ratio, selected = -1, interactive = false, clip = 'sc-apertu
   </svg>`
 }
 
-function list({url, pending, devices, warning, roomCode}) {
+function list(screens) {
+  const {url, pending, devices, warning, roomCode} = screens
+  const link = displayLink(screens)
   return `<div class="sc-list">
     <section><h3>Add a screen</h3>
       ${warning ? `<p role="alert">${esc(warning)}</p>` : ''}
-      <p>${roomCode?'Open this address on the TV or projector.':'On the same network, open this address on the TV or projector.'}</p>
-      <strong class="sc-address">${esc(url)}</strong>
-      ${roomCode?`<p>Enter room code <b>${esc(roomCode.slice(0,4))} ${esc(roomCode.slice(4))}</b> on that display.</p>`:''}
-      <button data-sc="launch">${icon('tv')} Open in a new tab here</button>
-      <p>Choose the code on the new screen.</p>
+      <div class="sc-pairing${pending.length?' has-code':''}">
+        <p>${pending.length?'Tap the code shown on the display.':'Waiting for the display’s four-letter code…'}</p>
       <div class="sc-queue" aria-live="polite">${pending.map(d =>
         `<button data-sc="pair" data-value="${esc(d.code)}" data-key="${esc(d.code)}">
-          <b>${esc(d.code)}</b><small>${dimensions(d)}</small>Pair ${icon('right')}</button>`).join('') || '<small>Waiting for a code…</small>'}</div>
+          <b>${esc(d.code)}</b><small>${dimensions(d)}</small>Pair ${icon('right')}</button>`).join('')}</div>
+      </div>
+      <p>${roomCode?'Open this link on the extra TV or projector.':'Open this link on a display on the same network.'}</p>
+      <strong class="sc-address">${esc(link || url)}</strong>
+      <div class="sc-links">
+        ${link ? `<button data-sc="copy">Copy link</button>
+        ${typeof globalThis.navigator?.share==='function'?'<button data-sc="share">Share link</button>':''}` : ''}
+        <button data-sc="launch" aria-label="Open display in a new tab here">Open here</button>
+      </div>
+      ${roomCode?`<p class="sc-manual">Or open <b>${esc(url)}</b> and enter <b class="sc-room">${esc(roomCode.slice(0,4))} ${esc(roomCode.slice(4))}</b>.</p>`:''}
     </section>
     <section><h3>Saved screens <small>${devices.length}</small></h3>
       ${devices.map((d, i) => `<button class="sc-device" data-sc="edit" data-key="${esc(d.id)}" data-value="${esc(d.id)}">
@@ -465,6 +514,16 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
     const {sc, value, step} = button.dataset
     const id = model.id, c = config()
     switch (sc) {
+      case 'copy':
+      case 'share': {
+        const url = displayLink(screens)
+        if (!url) return notify('The display link is unavailable.')
+        if (sc === 'copy' || !navigator.share) void copyLink(sheet,url,notify)
+        else navigator.share({title:'EmptyEpsilon TV display',url}).catch(error => {
+          if (error.name !== 'AbortError') notify('Can’t share here. Use Copy link.')
+        })
+        return
+      }
       case 'launch': {
         const slot = crypto.getRandomValues(new Uint32Array(2)).join('-')
         const url = new URL(screens.roomCode ? '../screen/' : '/screen',location.href)

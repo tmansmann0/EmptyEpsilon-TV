@@ -96,6 +96,8 @@ async function start({info,scenario,initial,saved}) {
     emit(snapshot,views) { dirty=true;send('emit',snapshot,views) },
     welcome:(...args)=>send('welcome',...args),
     shipLog:(...args)=>send('shipLog',...args),
+    cast:(...args)=>send('cast',...args),
+    notice:(...args)=>send('notice',...args),
     error:(...args)=>send('error',...args),
     clip:packet=>send('clip',packet),
     silence:()=>send('silence'),
@@ -148,9 +150,16 @@ async function dispatch({type,args}) {
   }
   if(type==='disconnect') {room.disconnect(args[0]);return save()}
   if(type==='import') {
-    if(room.session.status!=='lobby')throw Error('Return to the lobby before importing files.')
+    const [scripts,peer='tv',seatId]=args
+    const check=()=>{
+      if(room.session.status!=='lobby')throw Error('Return to the lobby before importing files.')
+      if(peer!=='tv'&&(!room.peers.has(peer)||room.peers.get(peer)!==room.admin()||room.admin().id!==seatId))
+        throw Error('Only the connected bridge admin can import Lua files.')
+    }
+    check()
     const registry=await catalog()
-    const pack={id:crypto.randomUUID(),scripts:args[0]}
+    check()
+    const pack={id:crypto.randomUUID(),scripts}
     const id=registry.add(pack)
     try {if(!await persist('imports',pack.id,pack))warning()}catch{warning()}
     room.receive('tv',{type:'select',id})
@@ -169,7 +178,7 @@ async function dispatch({type,args}) {
   }
   if(action?.type==='lobby' && room.session.engine?.state.classic)await save(true).catch(warning)
   room.receive(peer,action)
-  if(['start','pause','resume','lobby','select','join','leave','role','classicOption'].includes(action?.type))await save().catch(warning)
+  if(['start','pause','resume','lobby','select','join','leave','role','classicOption','posting'].includes(action?.type))await save().catch(warning)
 }
 
 // Serialized delivery prevents an incoming start from racing an import,
