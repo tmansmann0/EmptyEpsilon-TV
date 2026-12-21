@@ -1465,6 +1465,27 @@ body:has(#sheet[open]) { overflow: hidden }
   .npc-panel nav button { font-size: 15px }
 }
 
+.npc-editor footer .posting-search {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: #070a11; background: var(--blue); border-radius: 0 0 0 70px;
+}
+.npc-editor.posting-picker {
+  width: min(96vw, 620px); height: min(94dvh, 780px); margin: auto;
+  border: 1px solid #383e52; border-radius: 22px; padding: clamp(9px, 2vmin, 20px)
+}
+.posting-picker[open] {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 8px
+}
+.posting-picker::backdrop { background: #000b }
+.posting-picker header, .posting-picker footer { align-items: center; justify-content: space-between }
+.posting-picker input[type=search] { min-width: 0; width: 100%; background: #171f33; padding-inline: 10px }
+.posting-picker .npc-roster { grid-column: 1/-1; overflow-y: auto; align-content: start; overscroll-behavior: contain }
+.posting-picker .npc-roster span { overflow-wrap: anywhere }
+.posting-picker .npc-roster button[aria-pressed=true] { background: #243f44 }
+.posting-picker .new-vessel { color: var(--ink); background: var(--green) }
+.posting-picker [role=status] { margin: auto; white-space: nowrap; font-size: .9em }
+
 /* Keep recording status visible alongside the station and settings controls. */
 .phone > header .mic-record {
   color: var(--coral); align-self: center; font: 700 clamp(13px, 3vmin, 17px) var(--display); white-space: nowrap;
@@ -1562,6 +1583,21 @@ body:has(#sheet[open]) { overflow: hidden }
   background: var(--green); color: var(--ink); border-radius: 2em;
   min-width: 1.3em; padding-inline: .25em; line-height: 1.3;
 }
+.waiting :is(.paired-entry,.mission-entry) {
+  width: 100%; flex: none; min-height: clamp(44px, 6vmin, 60px); color: var(--blue);
+  border-radius: 0 60px 60px 0; border-left: 5px solid currentColor;
+  display: flex; align-items: center; gap: .43em; text-align: left;
+  background: #121f35; padding: .34em .6em;
+  margin: 0 0 clamp(9px, 2.6vmin, 23px); font: 600 clamp(17px, 3vmin, 24px)/1 var(--display);
+  text-transform: uppercase;
+}
+.waiting :is(.paired-entry,.mission-entry) span { flex: 1 }
+.waiting :is(.paired-entry,.mission-entry) small { color: var(--paper); font: inherit; font-size: .9em }
+.waiting .paired-entry[data-pending=true] {
+  background: var(--green); color: var(--ink); border-color: #4eb094;
+}
+.waiting .paired-entry[data-pending=true] small { color: inherit }
+.phone .admin-btn .pairing-dot { background: #106450; box-shadow: 0 0 0 2px #9cfde1 }
 
 /* Keep the projection visible and controls reachable in both orientations. */
 #sheet:has(> .sc) {
@@ -1624,12 +1660,21 @@ body:has(#sheet[open]) { overflow: hidden }
 .sc-list > section, .sc-picker form { padding: var(--gap) }
 .sc-address {
   display: block; padding: .45em .5em; font-size: 1.1em; color: var(--blue);
+  overflow-wrap: anywhere;
   background: #131c2b; border-left: .24em solid var(--blue); user-select: all; -webkit-user-select: all;
 }
 @media (max-width: 760px) {
   .sc-address { font-size: 16px; padding-inline: .35em; letter-spacing: -.02em }
 }
-.sc button[data-sc=launch] { background: var(--blue); color: var(--ink); border-radius: var(--edge) }
+.sc-links { display:flex; gap:var(--gap) }
+.sc-links button { flex:1; min-width:0; padding-inline:.26em }
+.sc-links button:last-child { border-radius: var(--edge) }
+.sc-links [data-sc=copy] { background: var(--blue); color: var(--ink) }
+.sc-manual { color:var(--muted); overflow-wrap:anywhere; font-size:.95em }
+.sc-room { white-space:nowrap; color:var(--gold) }
+.sc-pairing { order: 1; color:var(--muted) }
+.sc-pairing.has-code { order: 0; color:var(--paper) }
+.sc-pairing.has-code p { margin-bottom: calc(var(--pad) * .6) }
 .sc-queue { display: grid; gap: var(--gap) }
 .sc-queue button { background: var(--green); color: var(--ink); display: flex; gap: .4em; border-radius: var(--edge) }
 .sc-queue b { letter-spacing: .09em; font-size: 1.33em }
@@ -1904,6 +1949,44 @@ body:has(#sheet[open]) { overflow: hidden }
   .fleet-setup .classic-rules,.fleet-invite { grid-column:2 }
   .fleet-setup footer { grid-column:1 / -1; padding:6px 0 12px }
   .fleet-setup .btn { min-height:46px; font-size:19px; padding-block:8px }
+}
+
+.library-error { color: var(--pink, #ffabaf); overflow-wrap: anywhere }
+.import-transfer { padding-block: 1em; display: grid; grid-template-columns: 1fr 4ch; align-items: center; gap: 10px }
+.import-transfer h3, .import-transfer p { grid-column: 1 / -1 }
+.import-transfer progress { accent-color: var(--gold); width: 100% }
+.waiting .mission-entry { color: var(--lavender); background: #221d39; margin-bottom: 7px }
+.waiting .briefing-link {
+  background: transparent; display: flex; color: var(--blue);
+  text-transform: uppercase; align-items: center; gap: .25em; padding: 0;
+  font: 600 clamp(17px, 3.8vmin, 22px)/1 var(--display); margin: 0 0 8px; min-height: 40px;
+}
+.waiting .briefing-preview, .waiting h1, .waiting .launch-menu span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; min-width: 0; margin-bottom: 0;
+}
+.waiting h1 { -webkit-line-clamp: 3; margin-bottom: .25em }
+.waiting section { min-width: 0; min-height: 0 }
+.boarding .waiting { max-height: 100%; overflow-y: auto; align-self: center }
+.waiting .launch-menu .btn:first-child span { line-height: 1.12 }
+.waiting .launch-menu .btn:first-child small { line-height: 1.25 }
+@media (max-height: 480px), (max-height: 670px) and (orientation: portrait) {
+  .waiting .briefing-preview, .waiting .overline { display: none }
+  .waiting h1 { font-size: clamp(23px, 7.8vmin, 33px); margin: 0; -webkit-line-clamp: 2 }
+  .waiting .briefing-link { margin: 0 0 4px }
+  .waiting .launch-menu { gap: 7px }
+  .waiting .launch-menu .btn { padding-block: 6px; min-height: 44px; font-size: 18px }
+  .waiting .paired-entry, .waiting .mission-entry { margin-bottom: 6px }
+  .waiting .between { margin-bottom: 2px }
+}
+@media (max-height: 700px) and (orientation: portrait) {
+  .boarding .waiting { gap: 12px; grid-template-rows: auto auto }
+}
+@media (max-height: 470px) and (min-width: 510px) and (orientation: landscape) {
+  .boarding .waiting { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start }
+}
+@media (max-width: 355px) {
+  .waiting :is(.paired-entry,.mission-entry) { font-size: 16px; gap: .28em }
 }
 
 .map-entry {width:100%; margin-top:10px}

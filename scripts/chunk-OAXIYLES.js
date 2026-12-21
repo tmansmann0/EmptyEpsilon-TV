@@ -1,0 +1,1 @@
+var t=Object.freeze({volume:75,musicVolume:32,effectsVolume:100,missionVolume:100}),u=e=>Number.isFinite(e)&&e>=0&&e<=100;function n(e,o){for(let i of Object.keys(t))Number.isFinite(o[i])&&(e[i]=Math.max(0,Math.min(100,Math.round(o[i]))))}function r(e,o){return(u(e?.[o])?e[o]:t[o])/100}export{t as a,u as b,n as c,r as d};
