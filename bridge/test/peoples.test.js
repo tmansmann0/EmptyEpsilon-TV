@@ -157,6 +157,48 @@ test('named actors resolve their own models, vessel, voice and background safely
   assert.equal(officer.ship,'frontier')
 })
 
+test('Arlenian speech opens only the painted lips and keeps the cheek seam closed',async()=>{
+  for(const appearance of [characterNPC('lightbringer'),characterNPC('koshenz'),
+    normalizeNPC({species:'arlenian',seed:28,weight:1,jaw:1,lips:1}),
+    normalizeNPC({species:'arlenian',seed:77,weight:0,jaw:0,lips:0})]){
+    const {root,update}=await createAlien({appearance,background:null})
+    const {position,uv}=root.getObjectByName('Faceted cranium and hinged lower jaw').geometry.attributes
+    const point=i=>Array.from(position.array.subarray(3*i,3*i+3))
+    update(neutralPose())
+    // The two edges of the jaw cut occupy identical points at rest.
+    // Identify them by position so the test also covers different face widths.
+    const seen=new Map(), lips=[], cheeks=[]
+    for(let i=0;i<position.count;i++){
+      if(position.getZ(i)<=0) continue
+      const key=point(i).join(',')
+      if(seen.has(key)){
+        const x=Math.abs(832*uv.getX(i)-416)
+        // The two painted corners are 61 sheet pixels apart.
+        const pairs=Math.round(2*x)<61?lips:cheeks
+        pairs.push([seen.get(key),i])
+      }
+      seen.set(key,i)
+    }
+    assert.ok(lips.length && cheeks.length)
+    const lining=root.getObjectByName('Mouth lining, lip and teeth').geometry.attributes.position
+    const pose=values=>{
+      update({...neutralPose(),...values})
+      for(const [a,b] of cheeks) assert.deepEqual(point(a),point(b),appearance.name)
+      const surface=new Set(Array.from({length:lining.count},(_,i)=>lining.array.subarray(i*3,i*3+3).join(',')))
+      for(const [a,b] of lips) assert.ok(surface.has(point(a).join(',')) && surface.has(point(b).join(',')))
+      const gaps=lips.map(([a,b])=>position.getY(a)-position.getY(b))
+      // Allow for the two edges being stored separately as Float32.
+      assert.ok(gaps.every(g=>g>=0 && g<=24.001),appearance.name)
+      return Math.max(...gaps)
+    }
+    assert.ok(pose({jaw:1,round:1,frown:1})>14)
+    assert.ok(pose({jaw:.81,wide:1,smile:1})>8)
+    assert.equal(pose({smile:1}),0)
+    assert.equal(pose({}),0)
+    root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+  }
+})
+
 test('all procedural faces animate finite meshes and all ship classes have dedicated geometry',async()=>{
   for (const {id} of races.filter(r=>!['human','osari'].includes(r.id))){
     const appearance=generateNPC({seed:903,species:id,accessory:'guard',uniform:'engineering'})

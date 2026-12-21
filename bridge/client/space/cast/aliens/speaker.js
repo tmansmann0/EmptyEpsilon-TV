@@ -1,4 +1,4 @@
-import {Surface, sides, sample, bell, mix, uv, v, mount, ratio, sweep, facet, bead, joint} from './mesh.js'
+import {Surface, sides, sample, bell, mix, clamp, uv, v, mount, ratio, sweep, facet, bead, joint} from './mesh.js'
 import { mantle } from './wardrobe.js'
 
 // Per-row bind landmarks [sheet Y, half width, brow/cheek depth, nose relief].
@@ -19,10 +19,10 @@ const faces={
       [249,80,108],[266,63,106],[282,46,95],[297,24,81],[299,5,73]]
   },
   arlenian:{
-    tone:'#ffa32b',eye:[45,158,81,22,6,7],lip:[235,32,97,3],
+    tone:'#ffa32b',eye:[45,158,81,22,6,7],lip:[238,30.5,97,4],
     rows:[[9,2,16],[45,28,45],[80,66,76],[108,72,89],[137,90,98],[149,82,94],
       [160,79,93,5],[177,77,98,10],[185,76,99,18],[197,68,95,22],[212,63,91,26],
-      [222,62,96,7],[235,61,97],[243,60,97],[264,41,80],[284,20,68],[301,2,57]]
+      [222,62,96,7],[231,61,98],[238,61,97],[245,60,97],[264,41,80],[284,20,68],[301,2,57]]
   }
 }
 
@@ -67,6 +67,39 @@ function eyes(r,def,width,dy) {
   mount(r,surface,head,'Lids, irises and brow plates')
 }
 
+// The painted lip is flat in the middle and tapers to a pair of points.
+const cornerWeight=distance=>clamp((distance-.4)/.6)
+
+// The cut ends at the lip corners. From there to the temples both halves
+// of the face must travel together, even when the chin drops.
+function aperture(a,t,y,line,corner,lower) {
+  const rim=Math.min(1,t/corner), opening=1-cornerWeight(rim)
+  const muscle=bell(y,line,13)*Math.min(1,(1-t)/(1-corner))
+  const chin=clamp((y-line-7)/19)
+  const lift=-.14*opening*muscle
+  const drop=mix(.86*opening,.54*(1-t*t),chin)
+  const retreat=mix(3*opening,6*(1-t*t),chin)
+  // f runs from the top lip (0) through the lining to the bottom lip (1).
+  return (p,b,f=lower?1:0)=>{
+    const spread=.16*b.wide-.44*b.round+.08*b.smile-.08*b.jaw
+    const part=b.jaw*(15+5*a.lips)*(1-.22*b.wide)+4*b.round
+    p.x*=1+spread*muscle
+    p.y+=muscle*rim*rim*(7*(b.frown-b.smile)+3*b.jaw)+part*mix(lift,drop,f)
+    p.z+=muscle*(4*b.round-24*t*t*spread)-f*b.jaw*retreat
+    p.z-=.72*f*(1-f)*part*opening
+  }
+}
+
+// Bind the amber bevel and recessed interior to the exact moving edges.
+// The whole lining collapses to the painted seam when the speaker rests.
+function lightMouth(inside,row,span) {
+  const lip=row.filter(p=>p[2]>0 && Math.abs(p[3]-416)<=span)
+  const facets=[[0,'#7c3515'],[.14,'#54200e'],[.27,'#301019'],[.62,'#34131a'],
+    [.88,'#763018'],[.94,'#9a471b'],[1,'#ffbd63']]
+  inside.patch(facets.map(([f,color])=>lip.map(([x,y,z,u,,,move])=>
+    v(x,y,z,color,1-.8*((u-416)/span)**2,(p,b)=>move(p,b,f)))))
+}
+
 function sculpt(r,def) {
   const {a,head}=r
   const kr=a.species==='kraylor', light=a.species==='arlenian'
@@ -74,9 +107,12 @@ function sculpt(r,def) {
   r.width=width
   const cheek=(a.cheeks-.5)*.2, dy=(a.brow-.5)*6
   const [line,span,depth,curve]=def.lip
+  const ix=def.rows.findIndex(q=>q[0]===line)
+  const corner=span/def.rows[ix][1]
   const surface=new Surface(), inside=new Surface()
   const pigment=ratio(a.skin,def.tone)
-  const xs=[0,.11,.21,.29,.38,.46,.54,.6,.66,.74,.81,.89,.96,1]
+  const xs=light ? [0,.1,.19,.28,.36,.44,corner,.58,.66,.74,.81,.89,.96,1]
+    : [0,.11,.21,.29,.38,.46,.54,.6,.66,.74,.81,.89,.96,1]
   const pull=(u,p)=>u*(p.wide*.205-p.round*.24+.14*p.smile)
   const row=(y,w,z,nose=0,lower=false)=> {
     const points=[]
@@ -92,12 +128,13 @@ function sculpt(r,def) {
         const relief=z*(1-.61*t*t-.4*t**8)
         const jaw=(lower || y>line)
         const px=s*u*(width+swell+taper)
-        const py=y+dy*bell(y,def.eye[1],24)+curve*lip*lip*f+
+        const bend=curve*(light?cornerWeight(lip):lip*lip)*f
+        const py=y+dy*bell(y,def.eye[1],24)+bend+
           (jaw?Math.max(0,y-line)*(a.jaw-.5)*.31:0)
         const edge=1-lip*lip
         const tint=pigment.clone().multiplyScalar(t>.92?.74:1)
-        const stop=y===line ? (jaw?1.75:-1.75) : 0
-        left.push(uv(px,py,relief+d,s*u,y+curve*lip*lip*f+stop,tint,(p,b)=>{
+        const stop=!light && y===line ? (jaw?1.75:-1.75) : 0
+        const move=light && y>=222 ? aperture(a,t,y,line,corner,jaw) : (p,b)=>{
           // Rotate about the rear of the jaw. Blend to zero at the hinge.
           const angle=jaw?b.jaw*(kr?.37:.34)*(.78+.44*a.lips)*(1-t**2):0
           if(angle) {
@@ -110,7 +147,8 @@ function sculpt(r,def) {
           p.y+=((b.frown-b.smile)*14*lip**2+(jaw?1:-1)*edge*b.round*4)*expression
           p.z+=b.round*6*expression
           p.y+=bell(y,def.eye[1]-14,14)*(-10*b.browRaise+9*b.browFurrow*(1-t)+s*7*b.browBias)
-        }))
+        }
+        left.push(uv(px,py,relief+d,s*u,y+bend+stop,tint,move))
       }
       points.push(...(s<0?left.reverse():left))
     }
@@ -121,20 +159,19 @@ function sculpt(r,def) {
     }
     return points
   }
-  const ix=def.rows.findIndex(q=>q[0]===line)
   const upper=def.rows.slice(0,ix+1).map(q=>row(...q))
   const under=def.rows.slice(ix).map(([y,w,z,n])=>row(y,w,z,n,true))
   surface.patch(upper,true).patch(under,true)
-  // Join the two moving lips with a recessed dark lining. Keep the cheeks
-  // continuous all the way back to the ears.
   const seam=[upper.at(-1),under[0]]
-  const band=seam.map((points,i)=>points.map(([x,y,z,u,w,c,move])=>
-    v(x,y,z-.15,Math.abs(x)>span*1.16?a.skin:i?'#411a23':'#170d16',.45,move)))
-  inside.patch(band,true)
-  const lip=seam[0].filter(q=>q[2]>0 && Math.abs(q[0])<=span)
-  inside.patch([0,1,2].map(i=>lip.map(([x,y,z,,,c,move])=>v(x,y,z+.5,'#2e111a',light?.44:.66,
-    (p,b)=>{move(p,b);p.y+=(i-1)*(.6+a.lips*.96)}))))
-  if(!light) {
+  if (light) {
+    lightMouth(inside,seam[0],span)
+  } else {
+    const band=seam.map((points,i)=>points.map(([x,y,z,u,w,c,move])=>
+      v(x,y,z-.15,Math.abs(x)>span*1.16?a.skin:i?'#411a23':'#170d16',.45,move)))
+    inside.patch(band,true)
+    const lip=seam[0].filter(q=>q[2]>0 && Math.abs(q[0])<=span)
+    inside.patch([0,1,2].map(i=>lip.map(([x,y,z,,,c,move])=>v(x,y,z+.5,'#2e111a',.66,
+      (p,b)=>{move(p,b);p.y+=(i-1)*(.6+a.lips*.96)}))))
     for (let i=0;i<8;i++) {
       const t=(i-3.5)/4, base=t*span*.78
       inside.patch([0,1].map(j=>[-1,1].map(s=>{
