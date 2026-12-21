@@ -25,7 +25,7 @@ export function muzzle(rig, face, cavity, side, upper, lower) {
     const gain = [.74,.56,.27,.23,1.01,.6][i]
     return vertex(x,y,z,colors[i],gain,(v,p) => {
       const press = Math.min(1,4*p.jaw)
-      const width = mouthW*(1-.116*p.jaw-.32*p.round+.115*p.wide+.16*p.smile)
+      const width = mouthW*(1-.116*p.jaw-.32*p.round+.115*p.wide+.16*p.smile+.1*(p.moodFear||0))
       const lift = (6*p.jaw + 7*p.frown - 14*p.smile)*t*t + 2.7*p.wide*press
       const raise = (3.5*p.jaw + 5.8*p.teeth*press)*(1-.82*p.round)
       v.x = side*t*width

@@ -40,19 +40,29 @@ export function articulation(bins, sampleRate) {
   return [round,wide,teeth,clamp((mid+front+sibilant)/total)]
 }
 
-export const emotions=['neutral','resolve','wary','concern','anger','relief','surprise','grief']
+export const emotions=['neutral',...moodKeys.map(key=>key.slice(4).toLowerCase())]
 const expressions={
   neutral:{},
   resolve:{browFurrow:.5,squint:.25,flare:.22,pitch:.044},
-  wary:{browFurrow:.38,browBias:.58,squint:.45,roll:-.035,gazeX:.45,yaw:-.072},
-  concern:{browRaise:.54,browFurrow:.33,frown:.5,flare:.26,pitch:-.025,roll:.036},
+  wary:{browFurrow:.18,browBias:.22,squint:.18,roll:-.018,gazeX:.34,yaw:-.041},
+  concern:{browRaise:.24,browFurrow:.43,browBias:.09,squint:.16,frown:.36,pitch:.052,roll:.066,gazeY:.12},
   anger:{browFurrow:.95,squint:.49,frown:.55,flare:.99,pitch:.068},
   relief:{browRaise:.3,smile:.75,squint:.18,pitch:-.036,roll:-.024},
   surprise:{browRaise:.92,flare:.68,gazeY:.22,pitch:-.055},
+  fear:{browRaise:.93,browFurrow:.46,frown:.72,flare:.78,pitch:-.096,roll:-.027,gazeY:-.12},
   grief:{browRaise:.42,browFurrow:.56,squint:.25,frown:.8,gazeY:-.65,pitch:.073}
 }
 const restingMoods=Object.fromEntries(moodKeys.map(key=>[key,0]))
 for (const key of moodKeys) expressions[key.slice(4).toLowerCase()][key]=1
+// The Ghost's scanning aperture is calibrated to the full sideways tilt.
+const speciesCues={
+  ghost:{...expressions,wary:{moodWary:1,browFurrow:.38,browBias:.58,
+    squint:.45,roll:-.035,gazeX:.45,yaw:-.072}},
+  // Look back across the turn. Watchfulness travels to the cheek lights.
+  exuari:{...expressions,
+    wary:{moodWary:1,gazeX:.67,yaw:-.13,pitch:.027,roll:.016},
+    fear:{...expressions.fear,pitch:-.036,roll:.009,gazeY:.03}}
+}
 
 const direction={
   voss:{pose:'resolve',movement:.61,side:-1,period:4.7},
@@ -65,11 +75,13 @@ const direction={
 // Never infer a real player's mood, inspect their camera or analyse mic data.
 export function dialogueEmotion(text) {
   if (!text) return null
+  if (/\b(terrified|petrified|scared|panicking|afraid|we.re going to die|i don.t want to die)\b/i.test(
+    text.replace(/\b(not|never|isn.t|aren.t) (terrified|petrified|scared|panicking|afraid)\b/gi,''))) return 'fear'
   if (/\b(enough|fire on|betray\w*|destroy|liar|attack|you dare|open fire|threat)\b/i.test(text)) return 'anger'
   if (/\b(lost them|perished|dead|died|grieve|mourning|too late)\b/i.test(text)) return 'grief'
   if (/\b(thank|safe now|you saved|relief|grateful|we did it|we made it|agreed)\b/i.test(text)) return 'relief'
   if (/\b(impossible|didn.t expect|what happened|incredible|how did)\b/i.test(text)) return 'surprise'
-  if (/\b(help|children|evacuat\w*|dying|afraid|please|urgent|distress|danger|hurry|wounded)\b/i.test(text)) return 'concern'
+  if (/\b(help|children|evacuat\w*|dying|please|urgent|distress|danger|hurry|wounded|worried|concerned)\b/i.test(text)) return 'concern'
   if (/\b(confidential|narrow|secret|hide|trust|suspici\w*|private|careful)\b/i.test(text) || text.includes('?')) return 'wary'
   if (/\b(ultimatum|permit|debt|order|surrender|refuse|stand down|turn away)\b/i.test(text)) return 'resolve'
   return null
@@ -120,13 +132,14 @@ export class Performance {
     const motion=reduced ? 0 : style.movement
     const beat=motion*this.emphasis
     const breath=motion*Math.exp(-3*this.pause)
-    const e=expressions[mood]
+    const cues=speciesCues[hail?.npc?.species??this.character]??expressions
+    const e=cues[mood]
     const residual=reduced ? 0 : .24
     const amount=strength*(reduced?.5:1)*(directed?1:residual+(1-residual)*Math.exp(-1.7*this.pause))
     const target=neutralPose()
     for (const key in e) target[key]=e[key]*amount
     if (delivery && emotions.includes(delivery.emotion)) {
-      const mark=expressions[delivery.emotion]
+      const mark=cues[delivery.emotion]
       for (const key in e) target[key]*=1-delivery.mix
       for (const key in mark)
         target[key]+=mark[key]*delivery.intensity*delivery.mix*(reduced?.5:1)
@@ -156,6 +169,7 @@ export class Performance {
       const fear=force*(pulse(.75,.62)+.45*pulse(1.93,.79))
       const alarm=force*Math.min(1,Math.exp(-Math.max(0,age-2)*.46))
       react(target,'moodConcern',alarm*(reduced?.4:.82))
+      react(target,'moodFear',fear*(reduced?.28:.83))
       react(target,'moodSurprise',wince*(reduced?.25:.93))
       target.browFurrow=clamp(target.browFurrow+alarm*(.96-.65*fear))
       target.browRaise=clamp(target.browRaise+fear)

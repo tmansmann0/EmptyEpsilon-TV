@@ -36,8 +36,11 @@ test('Ktlitan shutters, fangs and guard stance remain expressive during speech',
     }
     const rest=measure(pose('neutral'))
     const ready=measure(pose('wary'))
-    assert.ok(ready.eyes[0]<ready.eyes[1]/2)
+    assert.ok(ready.eyes[0]<.94*ready.eyes[1] && ready.eyes[0]>.68*ready.eyes[1])
     assert.ok(ready.guard[0]>ready.guard[1])
+    const concerned=measure(pose('concern')), frightened=measure(pose('fear'))
+    assert.ok(concerned.eyes[0]<rest.eyes[0] && frightened.eyes[0]>rest.eyes[0])
+    assert.ok(frightened.guard[0]>concerned.guard[0]+.2)
     assert.ok(measure(pose('surprise')).eyes[0]>rest.eyes[0])
     assert.ok(measure(pose('anger')).spread[0]>measure(pose('resolve')).spread[0])
     assert.ok(measure(pose('grief')).guard[0]>measure(pose('concern')).guard[0])

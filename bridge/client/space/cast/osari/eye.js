@@ -56,7 +56,7 @@ export function eye(rig, face, side) {
   rig.animate.push(p => {
     const follow = -2.35*p.gazeY + (1.45-.65*eyeShape)*side*p.gazeX
     high = -top - 4.8*p.browRaise + 2.6*p.browFurrow + 2.8*p.squint
-      + follow - 1.18*side*(p.browBias || 0)
+      + follow - 1.18*side*(p.browBias || 0) - 2.1*(p.moodFear||0)
     low = bottom - 4.2*p.squint - 2.4*p.smile + p.browRaise + .62*follow
     const overlap = Math.max(0, 2.55 - (low-high)) * .5
     high -= overlap

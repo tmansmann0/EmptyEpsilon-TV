@@ -10,25 +10,25 @@ function posture(r,s) {
   r.moves.push(p=>{
     const resolve=p.moodResolve??0, wary=p.moodWary??0, concern=p.moodConcern??0
     const anger=p.moodAnger??0, relief=p.moodRelief??0, shock=p.moodSurprise??0, grief=p.moodGrief??0
-    const guard=s<0?wary:0, scout=s>0?wary:0
+    const guard=s<0?wary*.38:0, scout=s>0?wary*.38:0, fear=p.moodFear??0
     // The main eye is a curved lens. Armored shutters sweep across it.
-    pose.lean=14+6*resolve+10*anger+5*guard-8*scout-25*concern-12*relief-10*shock-23*grief
-    pose.width=1+.12*shock-.06*guard
-    pose.height=1+.15*shock+.07*scout
-    pose.bend=.82*relief-.54*grief
+    pose.lean=14+6*resolve+10*anger+5*guard-8*scout-15*concern-12*relief-10*shock-23*grief-26*fear
+    pose.width=1+.12*shock-.06*guard-.04*fear
+    pose.height=1+.15*shock+.07*scout+.18*fear
+    pose.bend=.82*relief-.54*grief-.17*concern
     pose.level=.17*p.browFurrow-.1*p.browRaise+.08*anger+.32*relief-.14*grief
-    pose.taper=.28*anger+.17*resolve-.22*concern-.23*grief+.11*guard
-    pose.open=.94-.24*p.squint-.27*resolve-.44*guard+.11*scout-.22*concern-.44*anger-.5*relief+.06*shock-.72*grief
-    pose.listen=.95-.42*guard+.05*scout-.26*relief-.62*grief+.18*shock
+    pose.taper=.28*anger+.17*resolve-.15*concern-.23*grief+.11*guard-.16*fear
+    pose.open=.94-.24*p.squint-.27*resolve-.44*guard+.11*scout-.29*concern-.44*anger-.5*relief+.06*shock-.72*grief+.05*fear
+    pose.listen=.95-.42*guard+.05*scout-.26*relief-.62*grief+.18*shock-.18*concern+.23*fear
     // Threats bare the fangs, questions extend the soft palps. A spoken
     // syllable still has room to articulate at the peak of either display.
-    pose.fang=.12*resolve+.28*scout+.22*concern+.77*anger+.19*relief+.48*shock
-    pose.lift=-.41*anger-.13*resolve-.18*scout-.23*shock+.16*relief+.24*grief
-    pose.palp=.33*scout+.17*concern+.29*anger+.17*relief+.46*shock
-    pose.retract=.26*resolve+.25*guard+.18*anger-.08*concern-.1*shock+.36*grief
+    pose.fang=.12*resolve+.28*scout+.095*concern+.77*anger+.19*relief+.48*shock+.32*fear
+    pose.lift=-.41*anger-.13*resolve-.18*scout-.23*shock+.16*relief+.24*grief+.31*fear
+    pose.palp=.33*scout+.27*concern+.29*anger+.17*relief+.46*shock+.04*fear
+    pose.retract=.26*resolve+.25*guard+.18*anger-.19*concern-.1*shock+.36*grief+.56*fear
     // Rear knees silhouette the shield. The nearer pair can close over it.
-    pose.rear=.08*resolve+.16*guard-.13*scout+.1*concern+.26*anger-.17*relief+.19*shock-.12*grief
-    pose.front=.15*resolve+.29*guard-.13*scout+.31*concern-.2*anger-.13*relief-.25*shock+.52*grief
+    pose.rear=.08*resolve+.16*guard-.13*scout-.09*concern+.26*anger-.17*relief+.19*shock-.12*grief+.27*fear
+    pose.front=.15*resolve+.29*guard-.13*scout+.09*concern-.2*anger-.13*relief-.25*shock+.52*grief+.39*fear
   })
   return pose
 }
@@ -83,7 +83,7 @@ export function hive(r) {
     [133,183,99],[155,205,96],[178,183,101],[208,155,107],[223,107,119],[247,48,114],[268,7,89]]
   const rest=head.position.y
   r.moves.push(p=>{
-    head.position.y=rest+11*(p.moodSurprise??0)+6*(p.moodConcern??0)-33*(p.moodGrief??0)
+    head.position.y=rest+11*(p.moodSurprise??0)-11*(p.moodConcern??0)-33*(p.moodGrief??0)-19*(p.moodFear??0)
       -12*(p.moodAnger??0)-7*(p.moodResolve??0)-6*(p.moodRelief??0)
   })
   for(const s of sides) {
@@ -115,11 +115,11 @@ export function hive(r) {
     sweep(mandible,[[s*43,209,93,8],[s*57,235,122,w],[s*57,258,133,w*.88],
       [s*33,fangY-49,149,w*.68],[s*15,fangY-15,165,9],[s*3,fangY,177,1]],'#433b36',10)
     facet(mandible,[[s*40,237,162],[s*54,224,158],[s*(55+w*.81),248,162],[s*44,256,162]],a.hairColor,4,.38)
-    mount(r,mandible,pivot.body,'Hinged fang')
+    mount(r,mandible,pivot.body,'Hinged fang',r.detail)
     const feeler=joint(head,'Palp',s*17,253,80),palp=new Surface()
     sweep(palp,[[s*16,242,82,6],[s*16,264,109,8],[s*12,281,125,7],
       [s*11,285,130,5],[s*11,288,133,6],[s*3,300+22*a.nose,146,.5]],'#8d8263')
-    mount(r,palp,feeler.body,'Sensory palp')
+    mount(r,palp,feeler.body,'Sensory palp',r.detail)
     r.moves.push(p=>{
       pivot.bone.rotation.z=s*(pose.fang+(p.jaw*.52+p.wide*.14)*(1-.53*pose.fang)+p.flare*.07)
       pivot.bone.rotation.x=pose.lift-.12*p.round
@@ -145,7 +145,7 @@ export function hive(r) {
       // Keep the overlapping pairs legible when the front knees fold.
       const shade=[.59,1,.38,.73][j]
       for(const point of plates.points) point[5].multiplyScalar(shade)
-      mount(r,plates,leg.body,'Leg plates')
+      mount(r,plates,leg.body,'Leg plates',r.detail)
       r.moves.push(p=>{
         const bend=j%2?pose.front:pose.rear
         leg.bone.rotation.z=s*((j<2?1:-.36)*bend+(j%2?1:-1)*p.breath*.033+p.flare*.03-p.energy*.018)
@@ -163,8 +163,8 @@ export function hive(r) {
     }
   }
   bead(body,0,384,-148,185,204,106,'#151a10')
-  mount(r,shell,head,'Carapace',true)
+  mount(r,shell,head,'Carapace',r.skin)
   mount(r,eyes,head,'Peripheral ocelli')
-  mount(r,ridges,head,'Chitin markings')
-  mount(r,body,actor,'Thorax')
+  mount(r,ridges,head,'Chitin markings',r.detail)
+  mount(r,body,actor,'Thorax',r.detail)
 }

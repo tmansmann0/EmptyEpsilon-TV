@@ -18,6 +18,7 @@ function half(rig, face, cavity, side) {
     const t = Math.abs(pt.x) / width
     const bias = side*(p.browBias || 0)*Math.min(1,t*4,(1-t)*3)
     pt.y += (-11+8*t)*p.browRaise + (6-11*t)*p.browFurrow + 1.4*p.squint - 4.85*bias
+    pt.y += (t-.52)*(12*(p.moodConcern||0)+9*(p.moodFear||0))
     pt.z += 3*p.browFurrow + 1.4*p.browRaise
   }
   // On a slim skull, leave room for the outer globe under the temple.

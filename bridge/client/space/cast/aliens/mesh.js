@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { Surface, joint, sample, sides, tau, mix, clamp, bell } from '../human/model.js'
+import { curveVertex, curveFragment } from '../sela/surface.js'
+import { finishes, surfaceNoise } from './materials.js'
 export { T, Surface, joint, sample, sides, tau, mix, clamp, bell }
 export const tint=(color,gain=1)=>new T.Color(color).multiplyScalar(gain)
 export function ratio(color,mid) {
@@ -8,22 +10,31 @@ export function ratio(color,mid) {
 }
 export const v=(x,y,z,color,gain=1,move)=>[x,y,z,x+416,y,tint(color,gain),move]
 export const uv=(x,y,z,u,w,color,move)=>[x,y,z,u+416,w,color,move]
-export function mount(r,mesh,parent,label,painted=false) {
+export function mount(r,mesh,parent,label,material=r.paint) {
   if (!mesh.points.length) return
-  r.moves.push(mesh.mount(parent,painted?r.skin:r.paint,label))
+  r.moves.push(mesh.mount(parent,material,label))
+}
+// Unpainted parts have a spare UV channel. Store distances on the part
+// itself so stitches, joint wear and bevels turn with the mesh.
+export function pattern(point,u,w) {
+  point[3]=832*u
+  point[4]=466*(1-w)
+  return point
 }
 // Elliptical sections follow a line in the XY plane. Each node is
 // [x,y,z,radius,depth radius]. Used for tapering limbs, crests and clasps.
-export function sweep(mesh,path,color,count=8) {
-  mesh.patch(path.map(([x,y,z,w,h=w,gain=1],i)=>{
+export function sweep(mesh,path,color,count=8,rounded=false) {
+  const rings=path.map(([x,y,z,w,h=w,gain=1],i)=>{
     const p=path[Math.max(i-1,0)], q=path[Math.min(i+1,path.length-1)]
     const angle=Math.atan2(q[1]-p[1],q[0]-p[0])
     return Array.from({length:count},(_,j)=>{
       const a=j*tau/count, u=w*Math.cos(a)
-      return v(x+u*Math.sin(angle),y-u*Math.cos(angle),z+h*Math.sin(a),color,
-        gain*(.55+.4*Math.sin(a)-.23*Math.cos(angle)*-Math.cos(a)+.08*Math.cos(a*3)))
+      return pattern(v(x+u*Math.sin(angle),y-u*Math.cos(angle),z+h*Math.sin(a),color,
+        gain*(.55+.4*Math.sin(a)-.23*Math.cos(angle)*-Math.cos(a)+.08*Math.cos(a*3))),i,-1)
     })
-  }),true)
+  })
+  if(rounded) mesh.curved(rings,true)
+  else mesh.patch(rings,true)
 }
 export function bead(mesh,x,y,z,w,h,d,color,gain=1) {
   sweep(mesh,[[-1,.025],[-.68,.78],[-.25,1],[.3,.94],[.73,.69],[1,.025]].map(([t,r])=>
@@ -33,27 +44,36 @@ export function bead(mesh,x,y,z,w,h,d,color,gain=1) {
 export function facet(mesh,points,color,rise=12,gain=1) {
   const mid=[0,1,2].map(i=>points.reduce((sum,p)=>sum+p[i],0)/points.length)
   mesh.patch([[1,-6,.35],[1,0,.68],[.89,2,1],[0,rise,1.28]].map(([t,d,k])=>
-    points.map(([x,y,z],i)=>v(mix(mid[0],x,t),mix(mid[1],y,t),mix(mid[2],z,t)+d,
-      color,k*gain*(1+(mid[1]-y)*.003+(i%2?.13:-.07))))),true)
+    points.map(([x,y,z],i)=>pattern(v(mix(mid[0],x,t),mix(mid[1],y,t),mix(mid[2],z,t)+d,
+      color,k*gain*(1+(mid[1]-y)*.003+(i%2?.13:-.07))),0,1-t))),true)
 }
 // A small amount of edge light and brush texture ties the procedural
 // materials to the low-resolution painted faces under rotation.
-export function enamel() {
+export function enamel(finish) {
+  const pattern=finishes[finish]
   return new T.ShaderMaterial({
     side:T.DoubleSide, vertexColors:true,
     vertexShader:`
+      ${curveVertex}
+      varying vec2 detail;
       varying vec3 pigment,local,front;
       void main(){
+        bend();
+        detail=uv;
         front=(modelViewMatrix*vec4(position,1.)).xyz;
         pigment=color;
         local=position;
         gl_Position=projectionMatrix*vec4(front,1.);
       }`,
     fragmentShader:`
+      ${curveFragment}
+      varying vec2 detail;
       varying vec3 pigment,local,front;
+      ${pattern ? surfaceNoise+pattern : ''}
       float grain(vec2 p){return fract(sin(dot(floor(p),vec2(57.23,12.4)))*4375.152);}
       void main(){
-        vec3 N=normalize(cross(dFdx(front),dFdy(front)));
+        vec3 N=stripNormal(front);
+        ${pattern ? 'vec3 c=surface(local, N, pigment, detail);' : `
         vec2 p=local.xy+vec2(.43,-.13)*local.z;
         float textureGain=1.+.105*(grain(p)-.5)+.09*(grain(p*.078)-.5)+.035*sin(dot(p,vec2(.6,.9)));
         float seam=smoothstep(.0,1.,-local.y/420.);
@@ -62,6 +82,7 @@ export function enamel() {
         vec3 c=pigment*textureGain*key;
         c*=1.-seam*.21;
         c+=vec3(.005,.004,.009)+edge*mix(vec3(.11,.034,.016),vec3(.036,.047,.088),step(.0,N.x));
+        `}
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`
@@ -131,7 +152,7 @@ export function finish(texture,a) {
             if(spots.x>2.) d=min(d,1.23*distance(q,vec2(109.,178.)));
             if(spots.x>3.) d=min(d,1.38*distance(q,vec2(90.,178.)));
             if(spots.x>4.) d=min(d,1.74*distance(q,vec2(99.,187.)));
-            float power=spots.z*(1.-sign(p.x)*spots.w);
+            float power=spots.z*(1.-sign(p.x)*spots.w)*smoothstep(61.,72.,depth);
             d/=max(.01,spots.y*sqrt(max(0.,power)));
             glow=power*(.92*(1.-smoothstep(.52,1.,d))+.24*(1.-smoothstep(0.,2.,d)));
           }

@@ -6,7 +6,7 @@ const duty=['command','flight','civilian','engineering']
 // One emitter powers the optic, voice bars and gimbal tips. Mix in display
 // space so that a partial warning stays warm against a cool custom lens.
 const palette=Object.entries({
-  resolve:'#51caff', wary:'#ffae28', concern:'#f89aff',
+  resolve:'#51caff', wary:'#ffae28', concern:'#d8aaff', fear:'#ff3088',
   anger:'#ff3b17', relief:'#83ff68', surprise:'#fff8ae', grief:'#8188ff'
 }).map(([name,hex])=>[name,'mood'+name[0].toUpperCase()+name.slice(1),new T.Color(hex).convertLinearToSRGB()])
 
@@ -43,13 +43,14 @@ function shutters(r,parent,d,radius,mood) {
         const theta=(u-.5)*Math.PI, x=88*Math.sin(theta), edge=88*Math.cos(theta)
         const q=x/radius, slope=Math.abs(q)
         return v(x,222+side*edge,d+33+dz,'#344453',k,(point,p)=>{
-          const {resolve,wary,concern,anger,relief,grief}=mood
+          const {resolve,wary,concern,anger,relief,grief,fear}=mood
           // A canted slit scans sideways. The hard V of an attack, soft
           // arc of release and low crescent of grief read without color.
           const center=radius*(-.42*q*wary+(.58-.96*slope)*anger+
-            (.75*q*q-.28)*relief+(.54-.23*q*q)*grief+(.36*slope-.17)*concern)
-          const gap=edge*(1-resolve-wary-anger-relief-grief-concern)+radius*
-            (.42*resolve+.33*wary+.37*anger+.19*relief+.28*grief+Math.max(0,.74-.6*slope)*concern)
+            (.29*q*q-.09)*relief+(.54-.23*q*q)*grief+(.16-.26*q*q+.1*q)*concern-.09*fear)
+          const gap=edge*(1-resolve-wary-anger-relief-grief-concern-fear)+radius*
+            (.42*resolve+.33*wary+.37*anger+.49*relief+.28*grief+
+            Math.max(0,.49-.29*q*q)*concern+Math.max(0,1.16-1.12*slope)*fear)
           const y=center+side*gap*(1-p.blink)*(1-.22*p.squint)
           point.y=222+(1-t)*Math.max(-edge,Math.min(edge,y))+t*side*edge
         })
@@ -81,11 +82,11 @@ function gimbal(r,light,mood,style) {
     mount(r,frame,arm.body,'Gimbal arcs')
     light(strip,arm.body,'Signal trim')
     r.moves.push(()=>{
-      const {resolve,concern,anger,relief,grief,surprise}=mood
+      const {resolve,concern,anger,relief,grief,surprise,fear}=mood
       // Brace the four vanes on a target. For a distress signal the upper
       // pair shields the lens, while an unexpected signal opens all four.
-      arm.bone.rotation.z=side*top*(.095*resolve+.12*surprise-.11*relief+top*(.13*anger-.11*concern+.1*grief))
-      arm.bone.position.x=side*(39*surprise-13*resolve+16*relief-6*grief+top*6*anger)
+      arm.bone.rotation.z=side*top*(.095*resolve+.12*surprise-.05*relief+top*(.13*anger-.04*concern+.1*grief-.14*fear))
+      arm.bone.position.x=side*(39*surprise-13*resolve+9*relief-6*grief+top*6*anger-19*fear)
       arm.bone.position.y=-222-top*(10*surprise+8*relief-10*grief-7*resolve)-11*anger
     })
   }
@@ -108,7 +109,7 @@ export function machine(r) {
       const x=Math.cos(theta)*size, y=Math.sin(theta)*size
       return uv(radius*x,222+h*y,z,159*x,221+132*y,tint)
     })),true)
-  mount(r,shell,head,'Optical housing',true)
+  mount(r,shell,head,'Optical housing',r.skin)
   const d=132+a.jaw*20, rw=51+a.eyeShape*23
   for(const [rad,z,color,gain] of [[101,d-13,'#17171f',.76],[93,d-6,a.cloth,.85],[87,d+3,'#1b2629',1],
     [75,d+7,'#0b141b',1],[rw,d+9,null,.32],[rw*.83,d+12,null,.8],[rw*.61,d+15,null,1.35]]) {
@@ -138,15 +139,15 @@ export function machine(r) {
   light(signal,head,'Speech meter')
   gimbal(r,light,mood,styles.indexOf(a.hair))
   r.moves.push(p=>{
-    const {resolve,wary,concern,anger,relief,grief,surprise}=mood
+    const {resolve,wary,concern,anger,relief,grief,surprise,fear}=mood
     proxy.bone.position.set(8*p.gazeX,-222+7*p.gazeY-8*grief,5*p.energy)
-    const opening=1+(76/rw-1)*surprise
+    const opening=1+(76/rw-1)*surprise+(71/rw-1)*fear
     emitter.bone.scale.set(opening,opening,1)
     // Limit dilation to the visible window on the smallest custom lenses.
     const iris=Math.min((.62-.2*wary-.19*grief-.17*concern)*rw/pupil,
-      .69+p.jaw*.4+p.round*.15+p.browRaise*.1+.33*concern)
-    stop.bone.scale.set(iris*(1-.61*resolve-.7*anger-.98*relief-.6*surprise),iris*(1-.98*relief-.6*surprise),1)
-    stop.bone.position.set(10*p.gazeX+8*wary,-222+10*p.gazeY+5*concern-13*grief-12*anger-9*relief,0)
+      .69+p.jaw*.4+p.round*.15+p.browRaise*.1+.5*fear)
+    stop.bone.scale.set(iris*(1-.61*resolve-.7*anger-.12*relief-.6*surprise-.19*fear),iris*(1-.23*relief-.6*surprise+.24*fear),1)
+    stop.bone.position.set(10*p.gazeX+8*wary,-222+10*p.gazeY-8*concern-13*grief-12*anger+3*relief+6*fear,0)
     head.position.y=222+4*p.breath-13*grief+7*surprise
   })
 }

@@ -1,5 +1,6 @@
 import { Shell, vertex, sides, sample, tau, blend, mix } from './form.js'
 import { uv } from './paint.js'
+import { soften } from '../sela/surface.js'
 
 function collar(body,a,w) {
   const { cloth, trim, ink, uniform } = a
@@ -12,16 +13,16 @@ function collar(body,a,w) {
   const v = high ? 74 : weave ? 48 : 55
   for (const s of sides) {
     // Return the standing collar behind the neck, with a raised bound edge.
-    const rim = sample(13,(_,t) => {
-      const angle = t*Math.PI
+    const rim = sample(17,i => {
+      const angle = i<=11 ? i*Math.PI/22 : Math.PI*(.5+(i-11)/10)
       const depth = Math.cos(angle)
       return [s*r*Math.sin(angle), (high ? 270 : weave ? 298 : 284) + v*Math.max(0,depth)**2.3,
         depth*(high ? 138 : 123)]
     })
     function ring(d,y,color,gain) {
-      return rim.map(([x,h,z])=>vertex(x*d,h+y,z*d,color,gain*(z<0 ? .38 : .98)))
+      return rim.map(([x,h,z])=>vertex(x*d,h+y,z*d,color,gain*mix(.38,.98,Math.min(1,Math.max(0,(z+50)/66)))))
     }
-    body.patch([ring(.91,49,rubber,.48),ring(.91,0,rubber,.64),ring(1,0,lapel,1.3),
+    body.curved([ring(.91,49,rubber,.48),ring(.91,0,rubber,.64),ring(1,0,lapel,1.3),
       ring(1.015,6,lapel,.95),ring(1.014,9,trim,.99),ring(1.01,13,trim,.71),ring(1.009,14,lapel,.82),
       ring(1.02,55,lapel,.67),ring(1.022,62,rubber,.59)])
     if (high) {
@@ -70,7 +71,7 @@ function dress(body,a,w,span) {
       [.92*span,368+slope],[span,438+slope],[span+20,495]]
     const rank = (y,z,color,gain,grow=0) => lines.map(([x,h],i)=>
       arm(x+grow*i/7,h+y,z*(1-.58*(i/7)**2),color,gain))
-    body.patch([rank(12,-112,cloth,.52),rank(0,-27,cloth,.82),
+    body.curved([rank(12,-112,cloth,.52),rank(0,-27,cloth,.82),
       rank(11,37,cloth,1.18,5), rank(31,78,cloth,.95,8),
       rank(36,84,cloth,.79,9),rank(128,119,cloth,.86,16),rank(190,125,cloth,.58,16)])
     // Pleated undershirt inside the lapels.
@@ -79,8 +80,9 @@ function dress(body,a,w,span) {
     if (uniform!=='civilian') {
       const seam = [[w+14,300,-20],[w+19,315,26],[w+35,344,89],
         [w+28,373,113],[w-4,404,122],[20,465,136],[18,492,141]]
-      body.patch(seam.map(([x,y,z])=>[arm(x,y,z,rubber,.66),arm(x+3,y,z+2,cloth,1.14),
-        arm(x+8,y,z+3,cloth,.68),arm(x+25,y,z-2,cloth,.81),arm(x+30,y,z-5,rubber,.53)]))
+      const fold = soften(seam,1,4)
+      body.curved([[0,0,rubber,.66],[3,2,cloth,1.14],[8,3,cloth,.68],[25,-2,cloth,.81],[30,-5,rubber,.53]]
+        .map(([dx,dz,color,gain])=>fold.map(([x,y,z])=>arm(x+dx,y,z+dz,color,gain))))
     }
     if (command || engineering) {
       const metal = side>0 || engineering ? trim : blend(cloth,trim,.27)
@@ -137,7 +139,7 @@ export function uniform(rig) {
   const neck = .8*a.mandible + 10
   const mid = a.male ? 454 : 1330
   const width = a.male ? 174 : 121
-  throat.patch([[214,.88,0,.49],[270,1,0,.65],[310,1.04,.36,.82],[338,1.07,.8,1.09],
+  throat.curved([[214,.88,0,.49],[270,1,0,.65],[310,1.04,.36,.82],[338,1.07,.8,1.09],
     [367,1.15,.97,1]].map(([y,scale,t,gain]) => sample(32,i=>{
       const angle=tau*i/32, d=Math.sin(angle)
       const top=(a.male ? 678 : 661) - 71*d*d

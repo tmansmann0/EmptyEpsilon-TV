@@ -37,6 +37,7 @@ function lift(p, pose) {
   const bias = Math.sign(p.x) * clamp(x/24) * (pose.browBias || 0)
   p.x -= Math.sign(p.x) * clamp(x/15) * 3 * pinch
   p.y += 6 * pinch - amount * ((5+5.2*inner)*pose.browRaise + (1-inner)*pose.browFurrow*2.7 + 4.55*bias)
+  p.y -= amount * (inner-.28) * (6*(pose.moodConcern||0)+5*(pose.moodFear||0))
   p.z += 2 * pinch + amount * pose.browRaise
 }
 

@@ -50,7 +50,7 @@ export function eye(rig, side, detail, socket) {
   let high, low
   rig.animate.push(p => {
     high = -above - 2.4*p.browRaise - 1.25*p.energy + 2.6*p.squint + 1.3*p.browFurrow
-      - side*(p.browBias || 0) - 2.15*p.gazeY
+      - side*(p.browBias || 0) - 2.15*p.gazeY - 2.8*(p.moodFear||0)
     low = below - 2.6*p.squint - 1.9*p.smile - 1.1*p.gazeY
     const overlap = Math.max(0, 2.1 - (low-high)) * .5
     high = (high-overlap)*(1-p.blink)

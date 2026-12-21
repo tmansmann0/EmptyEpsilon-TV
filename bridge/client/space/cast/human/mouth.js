@@ -102,7 +102,7 @@ export function mouth(rig, side, face, detail, beard, top) {
       rotate(p,pose,pull*mix(.34,lower,arc)+lower*(1-pull))
       // The lower lip drapes over the incisors as the jaw drops.
       const lift = lower ? 2.8*teeth-2.75*jaw-.6*round : -4.7*teeth-2.5*jaw+.5*round
-      p.x += side*t*pull*(3.1*wide+5*smile-16*round-5*jaw)
+      p.x += side*t*pull*(3.1*wide+5*smile-16*round-5*jaw+3.8*(pose.moodFear||0))
       p.y += pull*(outer*(7*frown-10.6*smile) + arc*lift)
       p.z += pull*arc*(6.1*round-1.75*wide)
     })

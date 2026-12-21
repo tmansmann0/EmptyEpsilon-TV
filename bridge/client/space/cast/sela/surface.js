@@ -6,6 +6,30 @@ export const mix = T.MathUtils.lerp
 export const clamp = x => Math.max(0, Math.min(1, x))
 export const sample = (n, fn) => Array.from({ length: n }, (_, i) => fn(i, i / (n - 1)))
 
+// Add a single midpoint only on visible bends. Keep endpoints and landmarks
+// for the seam, piping, fasteners and lining exactly coincident.
+export function soften(path, first, last) {
+  const spline = new T.CatmullRomCurve3(path.map(p => new T.Vector3(...p)))
+  return path.flatMap((p,i) => i>=first && i<=last
+    ? [p,spline.getPoint((i+.5)/(path.length-1)).toArray()] : [p])
+}
+
+// Remove the facet slope along a rounded strip only. Changes of slope
+// across the strip still catch the light on piping and turned-back edges.
+export const curveVertex = `
+  attribute vec3 along;
+  varying vec3 acrossView;
+  void bend() { acrossView = mat3(modelViewMatrix) * along; }
+`
+export const curveFragment = `
+  varying vec3 acrossView;
+  vec3 stripNormal(vec3 p) {
+    vec3 n = normalize(cross(dFdx(p),dFdy(p)));
+    float lean = dot(n,acrossView) / max(.001,dot(acrossView,acrossView));
+    return normalize(n - .98 * lean * acrossView);
+  }
+`
+
 export function joint(parent, name, x, y, z) {
   const bone = new T.Group()
   bone.name = name
@@ -22,6 +46,21 @@ export function joint(parent, name, x, y, z) {
 export class Surface {
   points = []
   faces = []
+
+  curved(rows, loop = false) {
+    for (const row of rows) {
+      const step = (a,b) => new T.Vector3(b[0]-a[0],a[1]-b[1],b[2]-a[2]).normalize()
+      row.forEach((p,i) => {
+        const prev = row[i-1] || (loop ? row.at(-1) : p)
+        const next = row[i+1] || (loop ? row[0] : p)
+        const tangent = step(prev,p).add(step(p,next)).normalize()
+        // A mirrored neckline meets its opposite half on the centerline.
+        if ((prev===p || next===p) && Math.abs(p[0])<.001) tangent.set(Math.sign(tangent.x),0,0)
+        p.along = tangent
+      })
+    }
+    return this.patch(rows,loop)
+  }
 
   patch(rows, loop = false) {
     const width = rows[0].length
@@ -53,6 +92,14 @@ export class Surface {
     geometry.setAttribute('position', position)
     geometry.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    if (material.isShaderMaterial) material.defaultAttributeValues.along = [0,0,0]
+    if (this.points.some(p => p.along)) {
+      const curve = new T.Int8BufferAttribute(this.points.length*3,3,true)
+      this.points.forEach((p,i) => {
+        if (p.along) curve.setXYZ(i,p.along.x,p.along.y,p.along.z)
+      })
+      geometry.setAttribute('along',curve)
+    }
     geometry.setIndex(this.faces)
     const mesh = new T.Mesh(geometry, material)
     mesh.name = name

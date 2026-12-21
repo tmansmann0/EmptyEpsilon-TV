@@ -1,12 +1,16 @@
 import { Surface, vertex, tint, sample, tau, sides } from './model.js'
+import { soften } from '../sela/surface.js'
 
 function neck({ actor, a, cloth }) {
   const throat = new Surface()
   const width = 53 + 13*a.male + a.weight*6
-  const circumference = [[0,1,.46],[.28,.96,.67],[.45,.89,.7],[.64,.79,.87],
-    [.73,.63,.72],[.91,.45,.63],[1,.04,.94],[.83,-.65,.54],[0,-1,.4]]
+  const circumference = sample(11,i=>{
+    const angle = i<=7 ? i*Math.PI/14 : Math.PI*(.5+(i-7)/6)
+    const z = Math.cos(angle)
+    return [Math.sin(angle),z,.68+.08*z-.16*z**6-.16*Math.max(0,-z)]
+  })
   for (const side of sides) {
-    throat.patch([[183,.98,.13],[238,1,.13],[279,.96,.23],[313,1.1+.05*a.male,.49],[368,1.3,.4],[390,1.6,.14]]
+    throat.curved([[183,.98,.13],[238,1,.13],[279,.96,.23],[313,1.1+.05*a.male,.49],[368,1.3,.4],[390,1.6,.14]]
       .map(([y,scale,gain]) => circumference.map(([x,z,ao]) =>
         vertex(side*x*width*scale,y,z*48-26,a.skin,gain*ao))))
   }
@@ -23,8 +27,8 @@ function collar(surface, a, side) {
   const width = 1 + .084*a.male + .06*a.weight
   const shadow = '#15151f'
   // High gauge knit underneath the turned collar
-  surface.patch([[287,0,.37],[291,4,.98],[309,3,.55],[317,3,.93],[371,24,.54],[442,63,.48]]
-    .map(([h,extra,gain])=>sample(10,(_,t)=>{
+  surface.curved([[287,0,.37],[291,4,.98],[309,3,.55],[317,3,.93],[371,24,.54],[442,63,.48]]
+    .map(([h,extra,gain])=>sample(12,(_,t)=>{
       const angle = t*Math.PI*.66
       return vertex(side*(63*width+extra)*Math.sin(angle),h+22*Math.cos(angle),
         (71+extra)*Math.cos(angle),duty ? '#353441' : cloth,gain)
@@ -35,12 +39,13 @@ function collar(surface, a, side) {
     [78,302,73],[53,317,98],[opening,329,112],
   ]
   if (work) lapel[6][0] += 11
+  const fold = soften(lapel,3,6)
   const height = duty ? 0 : pilot ? 13 : 24
-  surface.patch([
+  surface.curved([
     [66,-15,-16,shadow,.34],[-3,-8,-10,shadow,.78],[-5,-3,-5,cloth,1.1],
     [-2,0,0,duty ? trim : cloth,1],[3,1,1,duty ? trim : cloth,1.1],
     [6,1,1,cloth,1.1],[19,2,3,cloth,.83],[60,7,5,cloth,.59],[67,5,7,shadow,.6],
-  ].map(([dy,dx,dz,color,gain]) => lapel.map(([x,y,z],i)=>
+  ].map(([dy,dx,dz,color,gain]) => fold.map(([x,y,z])=>
     vertex(side*(x*width+dx*Math.min(1,x/58)),y+height+dy,z+dz,color,gain))))
   // Collar end caps and rank bars
   const x = opening*width
@@ -84,7 +89,7 @@ function jacket(surface, a, side) {
     [0,331,54],[72,321,51],[114,326,49],[168,341,43],[217,352,33],
     [244,360,22],[269,374,4],[289,392,-16],[337,486,-23],
   ]
-  surface.patch([
+  surface.curved([
     [-106,0,cloth,.44],[0,0,cloth,1.12],[23,9,cloth,1.25],
     [60,37,cloth,.9],[78,55,cloth,.65],[82,59,fabric,.49],
     [107,88,fabric,.84],[128,172,fabric,.55],
@@ -142,9 +147,10 @@ function scarf(surface, a) {
   for (const side of sides) {
     const edge = [[0,278,-108],[75,291,-69],[97,301,9],[91,319,61],[64,336,93],
       [0,359,114],[-74,376,127],[-113,418,135],[-136,492,143]]
-    surface.patch([[-12,-14,hem,.61],[0,0,trim,.7],[8,8,trim,.9],[12,9,cloth,1.3],[40,14,cloth,.71],
+    const fold = soften(edge,2,5)
+    surface.curved([[-12,-14,hem,.61],[0,0,trim,.7],[8,8,trim,.9],[12,9,cloth,1.3],[40,14,cloth,.71],
       [46,9,hem,.48],[51,8,cloth,1.14],[76,19,cloth,.68],[109,22,hem,.89],[187,30,hem,.48]]
-      .map(([dy,dz,color,gain])=>edge.map(([x,y,z]) =>
+      .map(([dy,dz,color,gain])=>fold.map(([x,y,z]) =>
         vertex(side*(x+dy*.36),y+dy+(side>0?12:0),z+dz+(side>0?30:0),color,gain))))
   }
   seal(surface,1,a.hair==='long' || a.hair==='braid' ? 73 : 92,409,195,trim)

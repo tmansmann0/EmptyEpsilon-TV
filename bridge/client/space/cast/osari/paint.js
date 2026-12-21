@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { finish } from '../human/model.js'
 import { deckLighting } from '../finish.js'
+import { curveVertex, curveFragment } from '../sela/surface.js'
 import { blend } from './form.js'
 
 // Bind a landmark into the neutral male/female diptych. The third coordinate
@@ -33,6 +34,7 @@ export function paint(rig, plate, marks) {
       },
       defines:decals ? { GLAZE:1, DETAILS:1 } : { GLAZE:1 },
       vertexShader:`
+        ${curveVertex}
         attribute vec4 plate;
         attribute vec2 fabric;
         varying vec2 tailoring;
@@ -40,6 +42,7 @@ export function paint(rig, plate, marks) {
         varying vec4 sampleAt;
         varying vec2 local;
         void main(){
+          bend();
           tailoring = fabric;
           point = (modelViewMatrix * vec4(position,1.)).xyz;
           base = color;
@@ -56,12 +59,13 @@ export function paint(rig, plate, marks) {
         varying vec4 sampleAt;
         varying vec2 local;
         ${deckLighting}
+        ${curveFragment}
         void main(){
           vec3 original = texture2D(surface,sampleAt.xy).rgb;
           float value = dot(original,vec3(.25,.55,.2)) / normalizer;
           vec3 dye = pigment * value;
           vec3 baked = mix(dye, original, .17);
-          vec3 n = normalize(cross(dFdx(point),dFdy(point)));
+          vec3 n = stripNormal(point);
           float key = max(0., dot(n, vec3(-.38,.47,.78)));
           float grazing = max(0.,dot(n,vec3(.87,.43,-.24)));
           vec3 tone = mix(base * (.52+.45*key), baked * (.8+.22*key),sampleAt.z);

@@ -14,7 +14,7 @@ const glance=(t,start,hold)=>ease((t-start)/.088)*(1-ease((t-start-hold)/.13))
 // Species can signal an emotion without a human face. Keep continuous
 // weights alongside the muscle channels so a cue can interrupt another
 // smoothly. Any unused weight is neutral.
-export const moodKeys=['moodResolve','moodWary','moodConcern','moodAnger','moodRelief','moodSurprise','moodGrief']
+export const moodKeys=['moodResolve','moodWary','moodConcern','moodAnger','moodRelief','moodSurprise','moodFear','moodGrief']
 export function react(pose,key,amount) {
   const weight=clamp(amount)
   for (const id of moodKeys) pose[id]=pose[id]*(1-weight)+(id===key?weight:0)

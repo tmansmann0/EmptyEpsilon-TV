@@ -123,6 +123,21 @@ test('holding eye contact after a hit still shows a breath, a change of weight a
   assert.ok(Math.abs(read('voss',10,graze).squint-unhurt.squint)<.1)
 })
 
+test('fear and concern have distinct cues and only Ghosts keep a full wary tilt',()=>{
+  assert.equal(dialogueEmotion('I am afraid.'),'fear')
+  assert.equal(dialogueEmotion('We are not afraid.'),null)
+  assert.equal(dialogueEmotion('I am worried about the wounded.'),'concern')
+  for(const species of ['human','osari','kraylor','arlenian','ghost','exuari','ktlitan']){
+    const pose=emotion=>new Performance(species).step(0,0,null,
+      {npc:{species},performance:{emotion,until:1}},null,false,null,true)
+    const wary=pose('wary'), concern=pose('concern'), fear=pose('fear')
+    assert.ok(species==='ghost'?wary.browBias>.5:wary.browBias<.3)
+    assert.ok(concern.pitch>0 && fear.pitch<0 && fear.browRaise>concern.browRaise+.5)
+    assert.equal(fear.moodConcern,0)
+    assert.equal(fear.moodFear,1)
+  }
+})
+
 test('offer, challenge, authored emotion and spoken syllables give different facial cues',()=>{
   const reaction=text=>{
     const hail=contact({listening:listenerCue(text,0)})

@@ -40,7 +40,8 @@ for(const c of characters){
 for (const url of media) await copy('client'+url)
 for(const file of ['client/assets/title.svg','client/assets/logo.svg','client/peoples.html','client/ui/peoples.css',
   'client/ui/npc-editor.css','tools/voices.py','tools/voice_line.py','site/pack-peoples.mjs','site/export-peoples.mjs','site/bake-peoples.mjs',
-  'client/peoples/library.js',
+  'client/peoples/library.js','tools/kraylor.py','tools/exuari.py','tools/cast_mesh.py','tools/cast_mouth.py',
+  'docs/peoples/kraylor.blend','docs/peoples/exuari.blend',
   'site/package.json','docs/peoples/prompts.md','docs/peoples/README.md','docs/peoples/roster.webp',
   'docs/peoples/tio-uppoxo.json','docs/peoples/vespa.wav']) await copy(file)
 await copy('LICENSE').catch(error=>{

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { deckLighting } from '../finish.js'
-import { Surface, joint, mix, clamp, sample } from '../sela/surface.js'
+import { Surface, joint, mix, clamp, sample, curveVertex, curveFragment } from '../sela/surface.js'
 
 export { Surface, joint, mix, clamp, sample }
 export const sides = [-1, 1]
@@ -34,6 +34,7 @@ export function finish(a, markings = null, source = null) {
         ? new T.Color(3.08,7.82,11.69) : new T.Color(2.67,6.59,9.89)) : null },
     },
     vertexShader: `
+      ${curveVertex}
       attribute vec2 fabric;
       varying vec2 tailoring;
       varying vec3 view, pigment;
@@ -43,6 +44,7 @@ export function finish(a, markings = null, source = null) {
         varying vec3 st, contour;
       #endif
       void main() {
+        bend();
         tailoring = fabric;
         #ifdef PORTRAIT
           st = plate;
@@ -63,6 +65,7 @@ export function finish(a, markings = null, source = null) {
       varying vec3 view, pigment;
       varying vec2 sheet;
       ${deckLighting}
+      ${curveFragment}
       void main() {
         vec3 base = pigment;
         #ifdef PORTRAIT
@@ -77,7 +80,7 @@ export function finish(a, markings = null, source = null) {
           #endif
           base = mix(base, paint.rgb, paint.a);
         #endif
-        vec3 n = normalize(cross(dFdx(view), dFdy(view)));
+        vec3 n = stripNormal(view);
         #ifdef PORTRAIT
           n = normalize(mix(n,contour,.67*st.z));
         #endif
