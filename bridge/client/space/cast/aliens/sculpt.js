@@ -1,4 +1,22 @@
-import { T, ratio } from './mesh.js'
+import { T, enamel, ratio } from './mesh.js'
+
+// Mouth palette in tools/cast_mouth.py. A tooth carried by the Open
+// shape key belongs to the lower jaw, in shadow behind the lip.
+const mouthStart=14, tooth=16, tongue=17, rim=19
+function liningUV(points,open){
+  const uv=new Float32Array(2*points.length)
+  points.forEach((pt,i)=>{
+    const slot=pt[5]
+    if(slot!==0 && slot<mouthStart) return
+    uv[2*i]=1
+    uv[2*i+1]=slot===tooth?.65:slot===tongue?.24:slot===rim?.31:0
+  })
+  for(let k=0;k<open.length;k+=4){
+    const i=open[k]
+    if(points[i][5]===tooth) uv[2*i]=2
+  }
+  return new T.BufferAttribute(uv,2)
+}
 
 export function pigments(model,a) {
   const colors=model.palette.map(hex=>new T.Color('#'+hex))
@@ -37,10 +55,13 @@ export function attach(r,model,name,identity,colors,width,sample) {
   deform(rest,keys,identity)
   const position=new T.BufferAttribute(rest.slice(),3)
   const uv=new T.BufferAttribute(source,2)
+  const detail=sample?enamel('face'):r.paint
   for(const indices of [skin,gear]) {
     if(!indices.length) continue
     const glazed=indices===skin
     const pigment=new Float32Array(rest.length)
+    // The untextured lining can use its UVs for occlusion and gloss.
+    // The contact loop has different shading on either side of the lip.
     points.forEach(([x,y,z,u,v,slot,gain],i)=>{
       // The top edge of the mouth belongs to the skin and the lining.
       // Keep the underside in shadow without duplicating the moving seam.
@@ -51,10 +72,10 @@ export function attach(r,model,name,identity,colors,width,sample) {
     })
     const geo=new T.BufferGeometry()
     geo.setAttribute('position',position)
-    geo.setAttribute('uv',uv)
+    geo.setAttribute('uv',!glazed && sample?liningUV(points,keys.Open):uv)
     geo.setAttribute('color',new T.BufferAttribute(pigment,3))
     geo.setIndex(indices)
-    const mesh=new T.Mesh(geo,glazed?r.skin:r.paint)
+    const mesh=new T.Mesh(geo,glazed?r.skin:detail)
     mesh.name=sample?name+(glazed?' skull and mandible':' eyes and mouth lining'):name
     mesh.scale.x=width
     r.head.add(mesh)
@@ -63,7 +84,9 @@ export function attach(r,model,name,identity,colors,width,sample) {
   position.setUsage(T.DynamicDrawUsage)
   r.moves.push(p=>{
     position.array.set(rest)
-    deform(position.array,keys,sample(p))
+    const weights=sample(p)
+    deform(position.array,keys,weights)
+    detail.uniforms.aperture.value=weights.Open
     position.needsUpdate=true
   })
 }

@@ -16,7 +16,7 @@ export function kraylor(r) {
     const watch=(1-p.blink)*(1+.22*lids)
     return {
       Open:jaw, Round:p.round*(1-.58*p.wide), Spread:p.wide, Smile:p.smile,
-      Tongue:clamp(.48*p.teeth+.64*p.wide+.24*jaw),
+      Tongue:clamp(.62*p.teeth+.24*p.wide+.05*jaw),
       Frown:p.frown, Flare:p.flare, 'Brow up':p.browRaise, 'Brow tilt':p.browBias,
       Anger:p.browFurrow, Concern:concern+.82*fear,
       Blink:p.blink,Lids:lids*(1-p.blink),'Gaze X':p.gazeX*(1-p.blink),'Gaze Y':p.gazeY*watch

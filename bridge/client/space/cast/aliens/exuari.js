@@ -23,7 +23,7 @@ export function exuari(r) {
       Math.max(-1,Math.min(1,.42*bias-.98*wary)))
     return {
       Open:jaw,Round:p.round*(1-.62*p.wide)+.11*surprise,Spread:p.wide+.37*fear,
-      Tongue:clamp(.26*p.teeth+.37*p.wide+.44*jaw),
+      Tongue:clamp(.49*p.teeth+.21*p.wide+.07*jaw),
       Smile:.57*p.smile, Frown:clamp(.53*p.frown+.42*resolve+.32*wary+.55*concern+
         .69*anger+.29*surprise+.36*fear+.65*grief+.18*relief),
       Press:anger, Sneer:.33*p.browBias, Flare:p.flare, Cheeks:.48*p.smile-.42*grief,

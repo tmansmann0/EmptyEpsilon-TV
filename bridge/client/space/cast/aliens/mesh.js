@@ -51,8 +51,11 @@ export function facet(mesh,points,color,rise=12,gain=1) {
 // materials to the low-resolution painted faces under rotation.
 export function enamel(finish) {
   const pattern=finishes[finish]
+  const face=finish==='face'
   return new T.ShaderMaterial({
     side:T.DoubleSide, vertexColors:true,
+    uniforms:face?{aperture:{value:0}}:{},
+    defines:face?{FACE_DETAIL:1}:{},
     vertexShader:`
       ${curveVertex}
       varying vec2 detail;
@@ -69,6 +72,9 @@ export function enamel(finish) {
       ${curveFragment}
       varying vec2 detail;
       varying vec3 pigment,local,front;
+      #ifdef FACE_DETAIL
+        uniform float aperture;
+      #endif
       ${pattern ? surfaceNoise+pattern : ''}
       float grain(vec2 p){return fract(sin(dot(floor(p),vec2(57.23,12.4)))*4375.152);}
       void main(){
@@ -82,6 +88,20 @@ export function enamel(finish) {
         vec3 c=pigment*textureGain*key;
         c*=1.-seam*.21;
         c+=vec3(.005,.004,.009)+edge*mix(vec3(.11,.034,.016),vec3(.036,.047,.088),step(.0,N.x));
+        #ifdef FACE_DETAIL
+          if(detail.x>.5){
+            // The head's rim lights cannot reach inside. The lip cuts
+            // off light as it closes and a small wet highlight turns
+            // with the rounded teeth and tongue.
+            float light=.24+.76*smoothstep(.03,.62,aperture);
+            if(detail.x>1.5) light*=.44+.56*smoothstep(.1,.58,aperture);
+            float shine=pow(max(0.,dot(N,vec3(-.27,.44,.856))),19.);
+            float gloss=detail.y*shine*smoothstep(.003,.19,pigment.r);
+            float wrap=.60+.31*N.y+.23*N.z-.22*N.x;
+            c=light*(pigment*textureGain*wrap+vec3(.072,.049,.046)*gloss);
+            c+=vec3(.003,.002,.004);
+          }
+        #endif
         `}
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

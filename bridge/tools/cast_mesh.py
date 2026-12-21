@@ -30,9 +30,9 @@ def mix(a, b, f):
 # Slots 0–4 take their pigments from the editor. Others are fixed recesses,
 # mouth lining, iris reflections and the shadows of the horn rolls.
 palette = []
-def set_colors(colors):
+def set_colors(colors, extra=None):
     palette[:] = colors + ['211218','35151b','140d16','652a2e','8c3c36',
-        '27100a','fff7cf','1d1211','482120'] + oral_colors
+        '27100a','fff7cf','1d1211','482120'] + oral_colors + (extra or [])
 
 def rgb(n):
     return [(int(palette[n][i:i+2],16)/255)**2.2 for i in (0,2,4)]

@@ -20,6 +20,8 @@ Each rig receives the same continuous emotion weights from `Performance.step`. N
 
 Open [kraylor.blend](kraylor.blend) or [exuari.blend](exuari.blend) in Blender 4.5 or later. Select the head and use **Object Data Properties → Shape Keys** to audition the jaw, tongue, lips, eyes and brows. Each Kraylor horn has three more controls. Both files include their portrait sheet. The editor supplies the uniform, iris colors and lighting.
 
+The Kraylor’s upper teeth stay fixed as the lips move. The Exuari’s green hooks flex slightly at the roots. On both heads **Open** carries the lower teeth with the jaw. **Tongue** raises the tip behind the teeth. Check an open vowel from an angle, then lower **Open** to see the lip cover the tongue. The game also uses **Open** to shade the interior as the mouth closes.
+
 Keep the vertex order, named keys, pigment and gain attributes intact. Save your edits, then run `blender -b --python tools/kraylor.py -- --export-only` from the package root to update [the game mesh](../../client/space/cast/aliens/kraylor-model.js). Use `tools/exuari.py` for [the Exuari mesh](../../client/space/cast/aliens/exuari-model.js). Running either script without `--export-only` rebuilds and overwrites the Blender file from its original control points. The game reads the exported mesh directly and requires no Blender installation.
 
 ### Catalog

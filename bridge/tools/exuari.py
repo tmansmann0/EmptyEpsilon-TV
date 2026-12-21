@@ -6,12 +6,12 @@ from math import cos, sin, pi, sqrt
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from cast_mesh import ROOT, Sculpt, bell, clamp, mix, set_colors, save, export
-from cast_mouth import inside
+from cast_mouth import hook_colors, inside
 
 
 FILE = ROOT/'docs/peoples/exuari.blend'
 MODULE = ROOT/'client/space/cast/aliens/exuari-model.js'
-set_colors(['914f97','914f97','e83d9a','d0e83c','ff739b'])
+set_colors(['914f97','914f97','e83d9a','d0e83c','ff739b'], hook_colors)
 
 # Crown, twin orbital hoods and cheek shelves. The long nasal bridge turns
 # under its tip before it reaches the lips. The extra rings here give the

@@ -9,10 +9,53 @@ import kraylor from '../client/space/cast/aliens/kraylor-model.js'
 const point=(attr,i)=>attr.array.subarray(3*i,3*i+3).join(',')
 
 for(const [name,source,character] of [['Kraylor',kraylor,'crusader'],['Exuari',exuari,'promoter']]){
+  const {points,keys}=source.meshes[name]
+  const ids=slot=>points.flatMap((pt,i)=>pt[5]===slot?[i]:[])
+  const tongue=ids(17)
+  const hooks=name==='Exuari'
+  const teeth=hooks?[...ids(21),...ids(22)]:ids(16)
+
+  test(name+' lips and tongue move independently of the two dental arches',async()=>{
+    const {root,update}=await createAlien({appearance:characterNPC(character),background:null})
+    const lining=root.getObjectByName(name+' eyes and mouth lining')
+    const {position,uv}=lining.geometry.attributes
+    const value=i=>point(position,i)
+    const aperture=()=>lining.material.uniforms.aperture.value
+    update(neutralPose())
+    assert.equal(aperture(),0)
+    const rest=teeth.map(value),base=position.array.slice()
+    update({...neutralPose(),jaw:1})
+    assert.ok(aperture()>.7)
+    const travel=i=>Math.hypot(position.getX(i)-base[i*3],position.getY(i)-base[i*3+1],position.getZ(i)-base[i*3+2])
+    const upper=teeth.filter(i=>travel(i)<1)
+    const lower=teeth.filter(i=>travel(i)>5)
+    assert.ok(upper.length && lower.length)
+    assert.equal(upper.length+lower.length,teeth.length)
+    if(hooks){
+      // Exuari have two long pairs of inward hooks and smaller teeth
+      // around them. Each mint upper hook has a shorter blue-green row below.
+      assert.deepEqual(upper,ids(22))
+      assert.deepEqual(lower,ids(21))
+      const tips=upper.filter(i=>points[i][1]>248)
+      for(const side of [-1,1]) assert.ok(tips.some(i=>points[i][0]*side>20))
+    }else{
+      for(const i of upper) assert.equal(uv.getX(i),1)
+      for(const i of lower) assert.equal(uv.getX(i),2)
+    }
+    const low=tongue.map(value)
+    update({...neutralPose(),jaw:1,teeth:1})
+    assert.notDeepEqual(tongue.map(value),low)
+    update({...neutralPose(),jaw:.3,round:1,wide:.3,smile:.6,frown:.2,flare:1})
+    assert.ok(upper.every(i=>travel(i)<(hooks?4:1e-5)))
+    assert.ok(aperture()>.1 && aperture()<.4)
+    update(neutralPose())
+    assert.deepEqual(teeth.map(value),rest)
+    assert.equal(aperture(),0)
+    root.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+  })
+
   test(name+' speech keeps the lip loop closed at both corners and the teeth seated behind it',async()=>{
     const species=name.toLowerCase()
-    const {points,keys}=source.meshes[name]
-    const teeth=points.flatMap((pt,i)=>pt[5]===16?[i]:[])
     const irises=points.flatMap((pt,i)=>pt[5]===3||pt[5]===7?[i]:[])
     assert.ok(teeth.length>0 && keys.Tongue.length>0 && irises.length>0)
     for(const appearance of [
