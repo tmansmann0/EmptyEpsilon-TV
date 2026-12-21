@@ -107,6 +107,18 @@ const reasons={
   hail:'Transmission on screen',radar:'Radar on screen',failed:'Graphics unavailable',
   starting:'Starting renderer',warming:'Collecting first second'
 }
+// Inspect the TV's current world only while Settings is open. Station
+// radar sweeps contain a different set of contacts and can omit ships.
+function fleetReadout(game) {
+  if(!game.classic || !Array.isArray(game.objects))return ''
+  let ships=0
+  for(const object of game.objects)if(object.classicType==='CpuShip')ships++
+  const shots=game.projectiles?.length??0
+  return `<div class="fleet-load">
+    <span>${ships.toLocaleString('en-US')} CPU ship${ships===1?'':'s'}</span>
+    <span>${shots.toLocaleString('en-US')} projectile${shots===1?'':'s'} in flight</span>
+  </div>`
+}
 export function renderReadout(state,stats=local) {
   if(!state.tv || !state.game || !['running','paused'].includes(state.status))return ''
   const data=stats?.read(performance.now())??{reason:'starting'}
@@ -123,5 +135,6 @@ export function renderReadout(state,stats=local) {
       ${field('Simulation',format(data.speed,2,'×'))}
     </dl>
     <small>${detail}${data.updates!=null?' · '+format(data.updates,1,' state updates/s'):''}</small>
+    ${fleetReadout(state.game)}
   </section>`
 }

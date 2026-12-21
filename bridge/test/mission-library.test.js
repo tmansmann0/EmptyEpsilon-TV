@@ -178,6 +178,25 @@ test('controllers get an actionable sensor snapshot without scenery or solution 
   room.session.dispose()
 })
 
+test('browser instruments keep the entire radar sweep and own ship hits without remote 3D effects',()=>{
+  const player={id:'alpha',x:1,y:1},a={id:'a',x:1,y:2},b={id:'b',x:1,y:3}
+  const missile={id:'m1',x:2,y:2,heading:90,type:'emp',from:a.id,to:b.id,speed:2}
+  const impact={id:8,type:'impact',from:a,to:b}
+  const ownHit={id:9,type:'impact',from:b,to:player}
+  const ownFire={id:10,type:'fire',from:player,to:a}
+  const game={classic:true,player,objects:[a,b],events:[impact,ownHit,ownFire],
+    projectiles:[{...missile,age:1}],hail:{id:b.id,impact}}
+  const initial=structuredClone(game)
+  const phone=stationState(game,undefined,{instrumentsOnly:true})
+  assert.deepEqual(phone.objects,[a,b])
+  assert.deepEqual(phone.projectiles,[missile])
+  assert.deepEqual(phone.events,[ownHit,ownFire])
+  assert.deepEqual(phone.hail.impact,impact)
+  assert.deepEqual(game,initial)
+  assert.deepEqual(stationState(game).events,game.events)
+  assert.deepEqual(stationState(game).projectiles,game.projectiles)
+})
+
 test('Battlefield shows the fleet counts created by the original formations at every size',()=>{
   const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
   const id='legacy-99_battlefield'

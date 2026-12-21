@@ -13,6 +13,9 @@
 .library-tools input[type=search]{width:0;height:50px;padding:8px 14px}
 .library-tools label:focus-visible{outline:3px solid white}
 .library-hint{font-size:14px}
+/* Keep the search field anchored while the list shrinks. Rebalancing
+   columns on focus loss can move a result midway through a tap in WebKit. */
+#sheet:has(.library-index){margin-block-start:4dvh}
 .library-index>section{margin-top:18px;break-inside:avoid}
 .library-index>section>h3{display:flex;align-items:center;gap:12px;color:var(--gold);font-size:19px;letter-spacing:.03em;margin-bottom:8px}
 .library-index>section>h3::after{content:"";flex:1;background:var(--gold);height:4px;border-radius:4px}
@@ -51,6 +54,7 @@
   #sheet:has(.library-index){width:min(90vw,850px)}
   #sheet:has(.scenario-setup){width:min(88vw,640px)}
   .library-index{columns:2;column-gap:18px}
+  .sheet-body:has(#original-search:not(:placeholder-shown)) .library-index{columns:1}
   .library-index>section{margin-top:0;margin-bottom:18px}
 }
 @media(max-width:479px){.library-tools{flex-wrap:wrap}.library-tools input[type=search]{flex-basis:100%;width:100%}.library-tools label.btn{flex:auto}}

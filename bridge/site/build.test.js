@@ -13,6 +13,8 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   const run = () => execFileSync(process.execPath, [build, out], {stdio:'pipe'})
   run()
   const files = new Set(await readdir(out, {recursive:true}))
+  assert.deepEqual(await readFile(join(out,'classic/examples/scenario_continuous_battlefield.lua')),
+    await readFile(new URL('../examples/scenario_continuous_battlefield.lua',import.meta.url)))
   for (const path of files) {
     assert.doesNotMatch(path, /(^|\/)(\.env|node_modules|saves|sessions|\.git|dist)(\/|$)/)
     assert.doesNotMatch(path, /^(server|scenarios|site|client\/connection\.js)(\/|$)/)
@@ -48,9 +50,10 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     if (page === 'index.html') {
       assert.ok(!html.includes('./play/'))
       for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1',
-        './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023']) assert.ok(html.includes('"'+path+'"'),path)
+        './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023',
+        './tv/?mission=continuous&amp;seed=19023']) assert.ok(html.includes('"'+path+'"'),path)
       for (const target of ['macos-arm64.zip','macos-x64.zip','windows-x64.zip','windows-arm64.zip','linux-offline.tar.xz']) {
-        assert.ok(html.includes('/tv-v0.3.0/EmptyEpsilon-TV-0.3.0-'+target),target)
+        assert.ok(html.includes('/tv-v0.3.1/EmptyEpsilon-TV-0.3.1-'+target),target)
       }
     }
     if (/^(join|tv)\//.test(page)) {

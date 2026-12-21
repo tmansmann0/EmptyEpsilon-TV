@@ -15,5 +15,13 @@ for (const path of files.split('\0')) {
   if (/^scripts\/scenario_[^/]+\.lua$/.test(path)) missions.push(readLegacyMetadata(path.slice(8),source.toString('utf8')))
 }
 writeFileSync(join(root,'bridge/legacy/resources.json'),JSON.stringify(inventory,null,2)+'\n')
-writeFileSync(join(root,'bridge/client/classic-missions.js'),'// Generated with node bridge/tools/inventory.mjs from the original scenario headers.\nexport const classicMissions = [\n'+missions.map(m=>'  '+JSON.stringify(m)+',').join('\n')+'\n]\n')
+// Keep the TV examples separate from the original catalog and the import
+// quota. Only explicitly listed scripts can be shipped as examples.
+const examples = [['continuous','scenario_continuous_battlefield.lua']].map(([id,filename])=>{
+  const source=readFileSync(join(root,'bridge/examples',filename))
+  return {...readLegacyMetadata(filename,source.toString('utf8')),id,example:true,
+    sha256:createHash('sha256').update(source).digest('hex')}
+})
+const list=items=>'[\n'+items.map(m=>'  '+JSON.stringify(m)+',').join('\n')+'\n]\n'
+writeFileSync(join(root,'bridge/client/classic-missions.js'),'// Generated with node bridge/tools/inventory.mjs from the original scenario headers.\nexport const classicMissions = '+list(missions)+'\n// Additional Lua missions for EmptyEpsilon TV.\nexport const exampleMissions = '+list(examples))
 console.log(Object.keys(inventory).length+' original resources, '+missions.length+' scenarios')

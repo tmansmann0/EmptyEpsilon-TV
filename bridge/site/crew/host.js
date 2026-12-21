@@ -30,7 +30,7 @@ export async function start(api) {
   const clients = () => links?.clients.values() || []
   const screens=new WebScreens({code,clients,budget:relayBudget,show,error:api.error})
   const room=info(code)
-  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.0',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
+  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.1',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
   const send=(type,...args)=>{ if(!closed)worker.postMessage({type,args}) }
   let resolveReady, rejectReady, upload
   const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
@@ -53,7 +53,7 @@ export async function start(api) {
       screens.update(state)
       show()
       render?.(state)
-      const active = views ?? {bridge:stationState(state.game)}
+      const active = views ?? {bridge:stationState(state.game,undefined,{instrumentsOnly:true})}
       for (const key of streams.keys()) if (!Object.hasOwn(active,key)) streams.delete(key)
       for (const [key,game] of Object.entries(active)) {
         if(!streams.has(key))streams.set(key,new Frames())

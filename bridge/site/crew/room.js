@@ -99,7 +99,7 @@ export class BrowserRoom {
 
   publish(state) {
     const snapshot=this.snapshot(state)
-    this.emit(snapshot,stationViews(this.session.engine,snapshot.crew,snapshot.game))
+    this.emit(snapshot,stationViews(this.session.engine,snapshot.crew,snapshot.game,{instrumentsOnly:true}))
   }
 
   reject(peer, message) {

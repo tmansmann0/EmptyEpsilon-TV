@@ -2,12 +2,12 @@
 // Source code and callback state stay on the host running the simulation.
 import { corrections } from './stock-corrections.js'
 import { missionRules,normalizedRules } from '../client/classic-rules.js'
-import { classicMissions } from '../client/classic-missions.js'
+import { classicMissions,exampleMissions } from '../client/classic-missions.js'
 import { battlefieldFleet } from '../client/battlefield.js'
 import { prepareLegacyFiles, readLegacyMetadata, validateScriptName } from './metadata.js'
 import { createLegacyScenario } from './index.js'
 
-const builtins = new Map(classicMissions.map(m => [m.id,m]))
+const builtins = new Map([...classicMissions,...exampleMissions].map(m => [m.id,m]))
 const valid = id => typeof id==='string' && /^[a-z0-9_-]{1,80}$/i.test(id)
 const byKey = settings => Object.fromEntries(settings.map(s=>[s.id,s.default]))
 const decoder = new TextEncoder()

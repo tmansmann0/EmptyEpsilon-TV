@@ -1,7 +1,8 @@
-// Reproducible stock Battlefield run. No sockets, credentials, audio, displays
+// Reproducible stock or sustained Battlefield run. No sockets, credentials, audio, displays
 // or persistent storage. "web" exercises a worker copy and both station frame
 // streams; "installed" uses the real SQLite recorder in memory and JSON clients.
 import {serialize,deserialize} from 'node:v8'
+import {readFileSync} from 'node:fs'
 import {parseArgs} from 'node:util'
 import {performance} from 'node:perf_hooks'
 import {strict as assert} from 'node:assert'
@@ -19,11 +20,13 @@ const {values}=parseArgs({options:{
   seconds:{type:'string',default:'60'},mode:{type:'string',default:'web'},
   hz:{type:'string',default:'10'},seed:{type:'string',default:'19023'},
   raw:{type:'boolean'},fleet:{type:'string',default:'Huge'},replay:{type:'boolean'},save:{type:'boolean',default:true},
+  sustained:{type:'boolean',default:false},
 }})
 const seconds=Number(values.seconds),hz=Number(values.hz),seed=Number(values.seed),mode=values.mode
 assert.ok(Number.isInteger(seconds)&&seconds>0 && hz>=5 && hz<=60 && Number.isInteger(hz) && Number.isSafeInteger(seed))
 assert.ok(['installed','web','simulation','relay'].includes(mode))
-const id='legacy-99_battlefield',roles=['helm','comms','weapons','engineering','science','captain']
+const roles=['helm','comms','weapons','engineering','science','captain']
+if(values.sustained&&(seconds>600||values.fleet!=='Huge'))throw Error('Use --sustained on its own for up to 600 seconds.')
 const streams=new Map(),histogram=new Map()
 let clock=0,wireBytes=0,enabled=false,tv,largestPacket=0,delivered=0
 const measure=(name,fn)=>{
@@ -119,24 +122,30 @@ async function send(peer,type,props={}) {
 }
 const start=performance.now()
 try {
+  let id='legacy-99_battlefield'
+  if(values.sustained) {
+    const name='scenario_continuous_battlefield.lua'
+    const scripts=[{name,source:readFileSync(new URL('../examples/'+name,import.meta.url),'utf8')}]
+    id=installed?registry.upload(scripts):registry.add({id:'tv-continuous',scripts})
+  }
   for(const role of roles) {
     if(installed)clients.set(role,client(false))
     await send(role,'join',{role,name:role,code:installed?'TEST':'CREWROOM'})
   }
   await send('tv','select',{id})
   const options=registry.get(id).settings[0].options
-  const index=options.findIndex(o=>o.value===values.fleet)
+  const index=options.findIndex(o=>o.value===(values.sustained?'10 minutes':values.fleet))
   assert.ok(index>=0)
   await send('tv','classicOption',{id,key:0,value:index})
   await send('tv','start')
   const engine=room.engine??room.session.engine
   if (!engine.primaryClassicShip())await send('tv','classicSpawn',{x:0,y:0,id:'Atlantis'})
   const npcs=engine.state.objects.filter(o=>o.classicType==='CpuShip').length
-  if(values.fleet==='Huge')assert.equal(npcs,1066)
+  if(values.fleet==='Huge')assert.equal(npcs,values.sustained?1000:1066)
   await send('helm','throttle',{value:100})
   await send('weapons','shields',{enabled:true})
   const initial={x:tv.game.player.x,y:tv.game.player.y}
-  let fired=0,impacts=0,destroyed=0
+  let fired=0,impacts=0,destroyed=0,peakMissiles=0,fullFleetSteps=0
   const emit=engine.emit.bind(engine)
   engine.emit=(type,...args)=>{
     if(type==='fire')fired++
@@ -169,6 +178,18 @@ try {
       state:engine.state,story:engine.story,npcs:[...engine.npcs],projectiles:engine.projectiles,
     }))])
     if(engine.state.classicScriptError)throw Error(engine.state.classicScriptError)
+    peakMissiles=Math.max(peakMissiles,engine.projectiles.length)
+    if(values.sustained) {
+      assert.equal(engine.state.classicCallbackErrors,undefined)
+      let navy=0,exuari=0
+      for(const o of engine.state.objects)if(o.classicType==='CpuShip') {
+        if(o.faction==='Human Navy')navy++
+        if(o.faction==='Exuari')exuari++
+      }
+      assert.equal(navy,500,'Navy strength at step '+i)
+      assert.equal(exuari,500,'Exuari strength at step '+i)
+      fullFleetSteps++
+    }
     if(i%chunk===0) {
       const now=performance.now()
       console.error(Math.round(clock/1000)+'s',Math.round(now-recent)+' ms',engine.state.objects.length+' objects',impacts+' hits')
@@ -179,7 +200,8 @@ try {
   enabled=false
   const elapsed=performance.now()-began,sim=engine.state.time
   const live=engine.primaryClassicShip()
-  const result={mode,fleet:values.fleet,seed,hz,npcs,startedMs:Math.round(began-start),elapsedMs:Math.round(elapsed),
+  const result={mode,fleet:values.sustained?'Continuous':values.fleet,seed,hz,npcs,peakMissiles,
+    ...(values.sustained&&{fullFleetSteps}),startedMs:Math.round(began-start),elapsedMs:Math.round(elapsed),
     seconds:+sim.toFixed(2),realTime:+(sim*1000/elapsed).toFixed(2),
     remaining:engine.state.objects.length,impacts,destroyed,fired,
     player:live?{id:live.id,x:live.x,y:live.y,hull:live.hull}:null,initial,

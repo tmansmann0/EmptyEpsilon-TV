@@ -97,3 +97,18 @@ test('only the mission TV shows the local readout and the readout never modifies
   assert.equal(renderReadout({...tv,status:'ended'},stats),'')
   assert.equal(renderReadout({...tv,game:null},stats),'')
 })
+
+test('the TV counts active computer ships separately from players, stations and projectiles',()=>{
+  const tv=state()
+  tv.game.classic=true
+  tv.game.objects=[...Array(1000).fill({classicType:'CpuShip'}),{classicType:'SpaceStation'},{classicType:'PlayerSpaceship'}]
+  tv.game.projectiles=Array(83).fill({type:'hvli'})
+  const html=renderReadout(tv)
+  assert.match(html,/1,000 CPU ships/)
+  assert.match(html,/83 projectiles in flight/)
+  assert.equal(renderReadout({...tv,tv:false}),'')
+  tv.game.objects=[{classicType:'CpuShip'}]
+  tv.game.projectiles=[]
+  assert.match(renderReadout(tv),/1 CPU ship<\/span>/)
+  assert.match(renderReadout(tv),/0 projectiles in flight/)
+})

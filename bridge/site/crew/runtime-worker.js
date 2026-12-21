@@ -2,10 +2,10 @@
 // AI, collisions and saves off the UI/renderer thread. The worker never owns
 // a WebRTC key or a live microphone.
 import { BrowserRoom } from './room.js'
-import { classicMissions } from '../../client/classic-missions.js'
+import { classicMissions,exampleMissions } from '../../client/classic-missions.js'
 
 const send=(type,...args)=>postMessage({type,args})
-const metadata=new Map(classicMissions.map(m=>[m.id,m]))
+const metadata=new Map([...classicMissions,...exampleMissions].map(m=>[m.id,m]))
 const sources=new Map(),storage=new Map()
 let database,library,room,dirty=false,unavailable=false
 const request=op=>new Promise((success,failure)=>{
@@ -58,7 +58,7 @@ async function prepare(id) {
   helpers??=load('library.json','json').catch(error=>{helpers=null;throw error})
   const [files,source,saved]=await Promise.all([
     helpers,
-    meta&&!sources.has(meta.filename) ? load('scripts/'+encodeURIComponent(meta.filename),'text'):null,
+    meta&&!sources.has(meta.filename) ? load((meta.example?'examples/':'scripts/')+encodeURIComponent(meta.filename),'text'):null,
     database?request(transaction('storage').get(id)):null,
   ])
   if(source!==null)sources.set(meta.filename,source)
@@ -88,6 +88,9 @@ async function start({info,scenario,initial,saved}) {
     for(const pack of imports)registry.add(pack)
   }
   if(saved?.stored && database)saved=await request(transaction('rooms').get(info.code))
+  // A lobby checkpoint has settings but no running Lua VM. Resolve the
+  // selection before restoring so a reload keeps the roster and options.
+  if(metadata.has(saved?.selected??scenario))await catalog()
   room=new BrowserRoom({
     room:info,library,scenario:saved?.selected??scenario,
     emit(snapshot,views) { dirty=true;send('emit',snapshot,views) },

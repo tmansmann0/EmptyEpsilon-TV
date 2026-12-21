@@ -2,11 +2,13 @@ import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'
 import paths from '../legacy/resources.json' with {type:'json'}
+import { exampleMissions } from '../client/classic-missions.js'
 
 // Resolve only tracked game data from this release. Nothing in the user's
 // save directory (including imported Lua) is ever a static HTTP resource.
 const app=resolve(import.meta.dirname,'..')
-export const originalRoot=existsSync(join(app,'classic/packs/License.txt')) ? join(app,'classic') : resolve(app,'..')
+const installed=existsSync(join(app,'classic/packs/License.txt'))
+export const originalRoot=installed ? join(app,'classic') : resolve(app,'..')
 const mime={'.png':'image/png','.jpg':'image/jpeg','.ogg':'audio/ogg','.wav':'audio/wav',
   '.ttf':'font/ttf','.otf':'font/otf','.txt':'text/plain','.lua':'text/plain; charset=utf-8'}
 const read=name=>readFileSync(join(originalRoot,name),'utf8')
@@ -17,6 +19,9 @@ export function commonScripts() {
     .map(path=>[path.slice(8),read(path)])))
 }
 export function scenarioSource(name) {
+  if (exampleMissions.some(m=>m.filename===name)) {
+    return readFileSync(join(installed ? originalRoot : app,'examples',name),'utf8')
+  }
   if (!Object.hasOwn(paths,'scripts/'+name) || !name.endsWith('.lua')) throw Error('Scenario unavailable in this build.')
   return read('scripts/'+name)
 }

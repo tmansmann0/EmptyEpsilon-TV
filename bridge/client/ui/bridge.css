@@ -154,6 +154,7 @@ body:has(#sheet[open]) { overflow: hidden }
 .render-stats > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
 .render-stats strong { font: 600 21px/1 var(--display); text-transform: uppercase }
 .render-stats span { color: var(--blue); font-weight: 600; font-size: 14px }
+.render-stats .fleet-load { border-top: 1px solid #384254; padding-top: 7px; margin-top: 9px; flex-wrap: wrap; font-variant-numeric: tabular-nums }
 .render-stats dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; margin: 12px 0 8px }
 .render-stats dt, .render-stats small { color: #bccce1; font: 500 14px/1.25 Barlow,sans-serif }
 .render-stats dd { margin: 2px 0 0; font: 600 20px/1.1 var(--display); white-space: nowrap }

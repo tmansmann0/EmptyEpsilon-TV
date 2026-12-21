@@ -109,3 +109,27 @@ test('reboarding a ship gets a prompt next frame and still pays the full room bu
   now=300
   assert.equal(budget.ready(crew[0],crew.length),false,'another full frame cannot bypass pacing')
 })
+
+test('the last seat can reboard even when five earlier radar streams consume the available burst',()=>{
+  let now=0, joinedAt, bytes=0
+  const budget=new RelayBudget(()=>now), crew=Array.from({length:6},()=>({}))
+  const full='m'.repeat(48000), update='d'.repeat(5200)
+  const send=(peer,text,initial=false)=>{
+    if(!budget.ready(peer,7)||!budget.take(peer,text,initial))return false
+    bytes+=Math.ceil(text.length*8/3)+Math.ceil(text.length/3999)*140
+    assert.ok(bytes<=715000+now*600)
+    return true
+  }
+  for(const peer of crew.slice(0,5))assert.ok(send(peer,full,true))
+  // Before the full frame fits, a small projector pose can still be sent.
+  assert.equal(send(crew[5],full,true),false)
+  assert.ok(budget.take({},'pose'.repeat(50)))
+  assert.ok(budget.take({direct:true},update))
+  for(now=100;now<=500;now+=100) {
+    for(const peer of crew.slice(0,5))send(peer,update)
+    if(send(crew[5],full,true)) { joinedAt=now;break }
+  }
+  assert.ok(joinedAt<=300,'one crew member was starved by the earlier stations')
+  now+=500
+  assert.ok(crew.every(peer=>send(peer,update)),'all stations must resume receiving updates')
+})

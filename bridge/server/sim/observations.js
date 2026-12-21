@@ -157,7 +157,7 @@ function sparseMarks(objects,pinned,player,time,engine) {
   return marks
 }
 
-export function stationState(game,engine) {
+export function stationState(game,engine,{instrumentsOnly=false}={}) {
   if(!game?.classic)return game
   const {legacyScenery,objects,player,classicTracks,...rest}=game
   const pinned=new Set([game.target,player.destination,player.docked,player.classicRadarLink,game.scan?.id,game.hail?.id,game.hack?.id,
@@ -180,7 +180,10 @@ export function stationState(game,engine) {
   if(debris.length>96) debris.sort(nearest).length=96
   for(const o of tracks)pinned.add(o.id)
   for(const o of debris)pinned.add(o.id)
-  const projectiles=(game.projectiles??[]).filter(o=>distance(o)<(player.classicShortRange??50)**2)
+  let projectiles=(game.projectiles??[]).filter(o=>distance(o)<(player.classicShortRange??50)**2)
+  // Phones draw the missile traces on radar. Only the exterior uses the
+  // exhaust clock, which would otherwise change every missile every tick.
+  if(instrumentsOnly)projectiles=projectiles.map(({age,...track})=>track)
   const visible=objects.filter(o=>pinned.has(o.id)&&!o.outOfRange)
   if(engine) for(let i=0;i<visible.length;++i) {
     const item=visible[i]
@@ -209,8 +212,11 @@ export function stationState(game,engine) {
     }
     visible[i]=details
   }
+  // Do not spend each browser station's bandwidth on the audiovisual
+  // effects of other ships exchanging fire. Keep all local ship events
+  // and the independent hail.impact record used by the comms repeater.
   const events=(game.events??[]).filter(e=>e.from?.id===player.id || e.to?.id===player.id ||
-    e.to && distance(e.to)<(player.classicShortRange??50)**2)
+    !instrumentsOnly && e.to && distance(e.to)<(player.classicShortRange??50)**2)
   const marks=visible.length<objects.length ? sparseMarks(objects,pinned,player,game.time,engine) : []
   return {...rest,player,projectiles,events,objects:visible,...(marks.length&&{classicMarks:marks})}
 }
@@ -244,7 +250,7 @@ export function streamId(seat) {
 
 // Generate at most one radar projection per occupied ship and tick. Only the
 // primary TV needs full artwork. The keyed map stays inside the host.
-export function stationViews(engine,crew,game) {
+export function stationViews(engine,crew,game,options) {
   if (!game?.classicMulticrew) return null
   const views={},cache=new Map()
   const live=new Set(classicPlayerShips(engine).map(o=>o.id))
@@ -254,7 +260,7 @@ export function stationViews(engine,crew,game) {
     if(views[key])continue
     if(!cache.has(seat.shipId)) {
       const view=!live.has(seat.shipId) ? waiting(game) : stationState(
-        seat.shipId===game.player.id ? game : engine.snapshot(seat.shipId,true,true),engine)
+        seat.shipId===game.player.id ? game : engine.snapshot(seat.shipId,true,true),engine,options)
       cache.set(seat.shipId,view)
     }
     const view=cache.get(seat.shipId)

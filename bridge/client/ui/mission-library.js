@@ -1,6 +1,6 @@
 import { missionRules } from '../classic-rules.js'
 import { missionControls } from '../classic-roles.js'
-import { classicMissions } from '../classic-missions.js'
+import { classicMissions, exampleMissions } from '../classic-missions.js'
 import { battlefieldFleet } from '../battlefield.js'
 import { esc, mission, disabled, stations } from './shared.js'
 import { icon } from './icons.js'
@@ -9,7 +9,7 @@ export function libraryButton(s) {
   const current=mission(s)?.legacy
   return `<button class="original-library" data-act="open" data-value="originals">
     <span>${icon('mission')}</span><span>EmptyEpsilon missions
-    <small>${classicMissions.length} built in${s.imports?.length?' · '+s.imports.length+' imported':''}${s.tv?' · Import Lua':''}</small></span>
+    <small>${classicMissions.length+exampleMissions.length} built in${s.imports?.length?' · '+s.imports.length+' imported':''}${s.tv?' · Import Lua':''}</small></span>
     ${icon('right')}
   </button>${current?`<button class="scenario current-original" data-act="open" data-value="originalSetup">
     <span>Selected · Mission settings</span><h3>${esc(mission(s).title)} ${icon('check')}</h3></button>`:''}`
@@ -25,6 +25,7 @@ function row(m,s,idx) {
 export function originals(s) {
   const categories=new Map()
   if(s.imports?.length)categories.set('Imported',s.imports.slice().reverse())
+  categories.set('EmptyEpsilon TV',exampleMissions)
   for(const m of classicMissions) {
     const category=m.category||'Additional missions'
     if(!categories.has(category))categories.set(category,[])
@@ -60,14 +61,14 @@ export function filterOriginals(input) {
   const empty=document.getElementById('no-originals')
   if(empty)empty.hidden=!!hits
 }
-function battlefieldSetup({navy,exuari,neutral,count}) {
+function battlefieldSetup({navy,exuari,neutral,count,sustained}) {
   return `<div class="fleet-test">
-    <h2>Battlefield</h2>
+    <h2>${sustained?'Continuous Battlefield':'Battlefield'}</h2>
     <b>${count} ships</b>
     <div class="fleet-balance">
-      <span>${navy} Human Navy</span><span>${exuari} Exuari</span><span>${neutral} neutral</span>
+      <span>${navy} Human Navy</span><span>${exuari} Exuari</span>${neutral?`<span>${neutral} neutral</span>`:''}
     </div>
-    <p>Watch the fleets fight or launch an Atlantis from the admin phone. There’s no time limit or victory condition.</p>
+    <p>${sustained?'Both fleets replace losses until reserves run out. Launch an Atlantis from the admin phone and steer toward 180°.':'Watch the fleets fight or launch an Atlantis from the admin phone. There’s no time limit or victory condition.'}</p>
   </div>`
 }
 
@@ -75,7 +76,7 @@ export function originalSetup(s) {
   const m=mission(s)
   if(!m?.legacy || !s.classicOptions) return '<p role="status">Opening mission…</p>'
   const {settings,values,rules,seed,corrected}=s.classicOptions
-  const fleet=battlefieldFleet(m.id,values.Enemies)
+  const fleet=m.id==='continuous'?{sustained:true,navy:500,exuari:500,count:'1,000'}:battlefieldFleet(m.id,values.Enemies)
   return `<div class="scenario-setup${fleet?' fleet-setup':''}">
     ${fleet?battlefieldSetup(fleet):`<small>${esc(m.filename)}</small><h2>${esc(m.title)}</h2>
     <p>${esc(m.description)}</p>`}
@@ -92,7 +93,7 @@ export function originalSetup(s) {
       })[m.filename])} The original file stays intact.</p>
     </div>`}
     ${settings.map((spec,i)=>`<div class="original-option">
-      <label class="select-label">${fleet?'Fleet size':esc(spec.label)}<select data-classic-option="${i}" data-mission="${esc(m.id)}">
+      <label class="select-label">${fleet&&!fleet.sustained?'Fleet size':esc(spec.label)}<select data-classic-option="${i}" data-mission="${esc(m.id)}">
         ${spec.options.map((option,n)=>`<option value="${n}" ${values[spec.id]===option.value?'selected':''}>${esc(option.label)}</option>`).join('')}
       </select></label>
       ${fleet?'':`<p>${esc(spec.options.find(option=>values[spec.id]===option.value)?.description || spec.description)}</p>`}

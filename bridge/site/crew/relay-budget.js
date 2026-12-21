@@ -9,6 +9,7 @@ export class RelayBudget {
     this.now=now
     this.time=now()
     this.tokens=burst
+    this.reserveUntil=0
     this.shares=new WeakMap()
   }
   ready(link,count) {
@@ -18,7 +19,9 @@ export class RelayBudget {
     this.time=now
     const peer=this.shares.get(link)
     if(!peer)return true
-    const share=rate/Math.max(1,count)
+    // Rebuild a spent burst even if all seats are drawing their entire
+    // share. A second ship loss can require six new radar snapshots at once.
+    const share=rate/Math.max(1,count)*(this.tokens<burst*.8 ? .9 : 1)
     peer.tokens=Math.min(share*.25,peer.tokens+(now-peer.time)*share/1000)
     peer.time=now
     return peer.tokens>=0 && this.tokens>=1000
@@ -26,7 +29,14 @@ export class RelayBudget {
   take(link,text,initial=false) {
     if(link.direct)return true
     const cost=Math.ceil(encoder.encode(text).byteLength*8/3)+140*Math.ceil(text.length/3999)
-    if(this.tokens<cost)return false
+    if(this.tokens<cost) {
+      // Small updates from the first seats in iteration order can otherwise
+      // starve the last seat indefinitely. Give a boarding snapshot time
+      // to fit, then retry. Pose, status and control traffic still flows.
+      if(initial)this.reserveUntil=this.time+Math.min(300,(cost-this.tokens)*1000/rate+100)
+      return false
+    }
+    if(!initial && cost>2048 && this.time<this.reserveUntil)return false
     this.tokens-=cost
     const peer=this.shares.get(link)??{time:this.now(),tokens:0}
     // Boarding another ship needs a full frame. Charge the entire packet to

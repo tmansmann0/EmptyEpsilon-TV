@@ -13,10 +13,12 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {parseArgs} from 'node:util'
 import {chromium,webkit} from 'playwright'
 
-const {values:{browser:name,camera,seconds:duration,import:fromFile}}=parseArgs({options:{
+const {values:{browser:name,camera,seconds:duration,import:fromFile,sustained}}=parseArgs({options:{
   browser:{type:'string',default:'webkit'},camera:{type:'string',default:'bridge'},seconds:{type:'string',default:'60'},
-  import:{type:'boolean',default:false},
+  import:{type:'boolean',default:false},sustained:{type:'boolean',default:false},
 }})
+const file=sustained?'../examples/scenario_continuous_battlefield.lua':'../../scripts/scenario_99_battlefield.lua'
+const preset=sustained?'10 minutes':'Huge'
 const seconds=Number(duration)
 assert.ok(['webkit','chromium'].includes(name) && ['bridge','chase'].includes(camera))
 assert.ok(Number.isSafeInteger(seconds) && seconds>=10 && seconds<=600)
@@ -110,6 +112,13 @@ function instrument(role) {
           window.initialCount=g.objects.length
           window.initialShips=g.objects.filter(o=>o.classicType==='CpuShip').length
         }
+        if(g.time<600) {
+          let ships=0
+          for(const o of g.objects)if(o.classicType==='CpuShip')ships++
+          window.minShips=Math.min(window.minShips??ships,ships)
+          window.maxShips=Math.max(window.maxShips??ships,ships)
+          window.samples=(window.samples??0)+1
+        }
         window.highWater=Math.max(window.highWater||0,g.projectiles?.length||0)
         window.latest={t:g.time,objects:g.objects.length,speed:p.speed,x:p.x,y:p.y,throttle:p.throttle,course:p.course,hull:p.hull}
       })
@@ -147,7 +156,8 @@ function instrument(role) {
     return {refresh:hz(frames),draw:hz(times.length),motion:hz(moves),p95:dt[Math.floor(dt.length*.95)],
       p99:dt[Math.floor(dt.length*.99)],maxGap:dt.at(-1),gapsOver200ms:dt.filter(v=>v>200).length,
       canvas:c?[c.width,c.height]:null,game:window.latest,initial:window.initialCount,
-      ships:window.initialShips,peakMissiles:window.highWater}
+      ships:window.initialShips,minShips:window.minShips,maxShips:window.maxShips,
+      samples:window.samples,peakMissiles:window.highWater}
   }
 }
 
@@ -243,9 +253,9 @@ async function startBattle(tv,helm) {
   await click(tv,'.launch [data-value=scenario]')
   if(fromFile) {
     await click(tv,'[data-value=originals]')
-    await tv.locator('[data-scripts=files]').setInputFiles(join(import.meta.dirname,'../../scripts/scenario_99_battlefield.lua'))
+    await tv.locator('[data-scripts=files]').setInputFiles(join(import.meta.dirname,file))
     const setting=tv.locator('[data-classic-option][data-mission^="import-"]')
-    await setting.selectOption({label:'Huge'})
+    await setting.selectOption({label:preset})
     await wait(tv,'.classic-rules')
     await click(tv,'.classic-rules summary')
     const seed=tv.locator('[data-classic-rule=seed]')
@@ -260,7 +270,7 @@ async function startBattle(tv,helm) {
   } else await click(tv,'[data-value=originalSetup]')
   const admin=fromFile?helm:tv
   await wait(admin,'[data-classic-option]')
-  assert.equal(await admin.locator('[data-classic-option] option:checked').first().innerText(),'Huge')
+  assert.equal(await admin.locator('[data-classic-option] option:checked').first().innerText(),preset)
   assert.equal(await admin.locator('[data-classic-rule=seed]').inputValue(),'19023')
   await click(admin,'.scenario-setup [data-act=start]')
 }
@@ -276,7 +286,8 @@ async function run() {
   await tv.evaluate(()=>window.begin())
   await delay(1500)
   const baseline=await tv.evaluate(()=>window.metrics().refresh)
-  await tv.goto(root+(fromFile?'tv/':'tv/?mission=legacy-99_battlefield&Enemies=Huge&seed=19023'))
+  const mission=sustained?'continuous':'legacy-99_battlefield&Enemies=Huge'
+  await tv.goto(root+(fromFile?'tv/':'tv/?mission='+mission+'&seed=19023'))
   await wait(tv,'.web-invite img')
   const code=(await tv.locator('.room-code b').first().innerText()).replace(/\s/g,'')
   const crew=await joinCrew(root,code),phones=Object.values(crew)
@@ -320,13 +331,17 @@ async function run() {
       disconnected:!!document.querySelector('.web-reconnect[open]')}
   })))
   const simulated=front.game.t-started.t
-  console.log(JSON.stringify({name,camera,fromFile,seconds,simulated,launches,baseline,front,wall,
+  console.log(JSON.stringify({name,camera,fromFile,sustained,seconds,simulated,launches,baseline,front,wall,
     stations:Object.fromEntries(roles.map((role,i)=>[role,station[i]]))}))
   assert.deepEqual(errors,[])
-  assert.equal(front.initial,1098)
-  assert.equal(front.ships,1066)
+  assert.equal(front.initial,sustained?1000:1098)
+  assert.equal(front.ships,sustained?1000:1066)
+  if(sustained) {
+    assert.equal(front.minShips,1000)
+    assert.equal(front.maxShips,1000)
+  }
   assert.ok(simulated>0 && Math.hypot(front.game.x-started.x,front.game.y-started.y)>0)
-  if(seconds>=30)assert.ok(front.peakMissiles>0)
+  if(seconds>=(sustained?60:30))assert.ok(front.peakMissiles>0)
   for(const stats of [front,wall])assert.ok(stats.draw>0 && stats.motion>0)
   for(const phone of station)assert.ok(phone.hz>=1 && phone.maxGap<5000 && !phone.disconnected)
   await click(crew.helm,'.admin-btn')

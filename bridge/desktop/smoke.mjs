@@ -113,6 +113,14 @@ try {
   await command({type:'classicSpawn',id:'Atlantis',x:0,y:24},s=>s.game?.player?.classicTemplate==='Atlantis')
   const advanced=await state(tv,s=>s.game?.time>fleet.game.time)
   assert.ok(!advanced.game.classicScriptError)
+  await command({type:'lobby'},s=>s.status==='lobby')
+  const extra=await command({type:'select',id:'continuous'},s=>s.selected==='continuous'&&s.classicOptions)
+  assert.equal(extra.classicOptions.values.Reserves,'10 minutes')
+  const fight=await command({type:'start'},s=>s.status==='running'&&s.recording&&s.game?.classic)
+  assert.equal(fight.game.objects.filter(o=>o.classicType==='CpuShip').length,1000)
+  const control=fight.game.classicGM.buttons.find(b=>b.label==='Fleet report')
+  const report=await command({type:'classicGM',id:control.id},s=>s.game?.classicGM?.message?.includes('Replacements'))
+  assert.match(report.game.classicGM.message,/Human Navy losses 0\. Exuari losses 0\./)
   tv.close()
   crew.close()
   child.stdin.end()
@@ -125,8 +133,8 @@ try {
   const db = new DatabaseSync(join(data, 'recordings', 'campaign.sqlite'), { readOnly: true })
   try {
     const sessions = db.prepare('SELECT scenario, report FROM sessions ORDER BY rowid').all()
-    assert.deepEqual(sessions.map(s=>s.scenario),['tutorial',id])
-    assert.ok(sessions.every(s=>s.report), 'Both missions were saved during shutdown.')
+    assert.deepEqual(sessions.map(s=>s.scenario),['tutorial',id,'continuous'])
+    assert.ok(sessions.every(s=>s.report), 'All missions were saved during shutdown.')
   } finally { db.close() }
   console.log(`Desktop smoke passed on ${process.platform} ${process.arch}.`)
 } finally {

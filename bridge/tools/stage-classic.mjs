@@ -5,13 +5,13 @@ import { join, dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import paths from '../legacy/resources.json' with {type:'json'}
+import { exampleMissions } from '../client/classic-missions.js'
 
 const root = resolve(import.meta.dirname,'../..')
 export async function stageClassic(output, {web=false}={}) {
   const sources = {}
   const folders = new Set()
-  for (const [name,sha256] of Object.entries(paths)) {
-    const file=join(root,name)
+  async function copy(file,name,sha256) {
     if (!(await lstat(file)).isFile()) throw Error('Missing game file '+name)
     const bytes=await readFile(file)
     if (createHash('sha256').update(bytes).digest('hex')!==sha256) {
@@ -26,6 +26,10 @@ export async function stageClassic(output, {web=false}={}) {
     if (web && name.startsWith('scripts/') && name.endsWith('.lua') && !name.startsWith('scripts/scenario_')) {
       sources[name.slice(8)] = bytes.toString('utf8')
     }
+  }
+  for(const [name,sha256] of Object.entries(paths))await copy(join(root,name),name,sha256)
+  for(const {filename,sha256} of exampleMissions) {
+    await copy(join(root,'bridge/examples',filename),'examples/'+filename,sha256)
   }
   // One optional fetch when a classic game is selected instead of dozens
   // of individual requests for the bundled API and common library scripts.

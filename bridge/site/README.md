@@ -48,6 +48,8 @@ npm run stress -- --import --browser chromium --camera chase --seconds 150
 
 The test opens a fresh TV, loads the unmodified `scripts/scenario_99_battlefield.lua`, selects Huge, and checks the settings again on the phone before launch. It verifies the initial ship and object counts, motion, missiles, radar selection, six station connections and a paired 1080p display. The JSON output includes draw rate, frame gaps and the number of intervals above 200 ms. Leave out `--import` to exercise the [built-in mission link](../docs/battlefield.md) instead.
 
+Use `npm run stress -- --sustained --seconds 300` for [Continuous Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=continuous&seed=19023). This standalone Lua example replaces casualties to keep 1,000 CPU ships in play. Add `--import` to select its file on the TV manually through the test browser.
+
 ### Preview the site manually
 
 Run a local copy of the room service in one terminal.

@@ -14,15 +14,17 @@ Use an internet connection and a modern browser with WebGL 2 on the TV. The crew
 
 ## Fly an EmptyEpsilon mission
 
-Open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) on the TV. Pick one of the 40 bundled scenarios or import a Lua file or folder. Set the scenario options before starting. If the script leaves ship creation to the GM, the first player can launch an Atlantis or use the GM controls to set up other ships. See [Lua support and known limitations](bridge/docs/lua-reference.md).
+Open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) on the TV. Pick one of the 40 original scenarios or import a Lua file or folder. Set the scenario options before starting. If the script leaves ship creation to the GM, the first player can launch an Atlantis or use the GM controls to set up other ships. See [Lua support and known limitations](bridge/docs/lua-reference.md).
 
 **[Huge Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=legacy-99_battlefield&Enemies=Huge&seed=19023)** starts with 1,066 CPU ships, two stations and 30 mines. Scan the QR code, start the mission and choose **Launch Atlantis** on the admin phone. Steer toward 180° to enter the battle. [Flight, GM controls and repeatable performance tests](bridge/docs/battlefield.md).
+
+**[Continuous Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=continuous&seed=19023)** keeps 500 ships on each side by replacing losses for two, five or ten minutes. Choose **EmptyEpsilon missions → Continuous Battlefield** on the TV. On version 0.3.0, download [the standalone Lua file](bridge/examples/scenario_continuous_battlefield.lua) and select **EmptyEpsilon missions → Import Lua** on your TV.
 
 ![Chase view approaching the Human Navy and Exuari fleets](bridge/site/media/battlefield.jpg)
 
 ## Install a local host
 
-[Download version 0.3.0 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.0) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.1 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.1) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
