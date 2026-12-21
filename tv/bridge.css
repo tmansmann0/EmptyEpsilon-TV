@@ -1229,6 +1229,10 @@ body:has(#sheet[open]) { overflow: hidden }
   pointer-events: none;
 }
 #viewscreen[hidden] { display: none }
+/* WebGL projects these sources into the live scene. Keep their actual
+   canvas sizes for the waveform and the 3D caller, including in Safari. */
+.tv-game[data-signal=off] :is(.channel, #tactical-feed),
+.tv-capture .tv-game :is(.channel, #tactical-feed) { opacity: 0; pointer-events: none }
 .tv-game.window-frame .channel .camera { top: 4.2%; height: 78.1%; width: 92%; left: 4% }
 .tv-game.window-frame .channel .camera :is(img,.actor) { object-position: 50% 4% }
 .tv-game.window-frame .channel #signal { bottom: 11.9%; height: 5.9%; background: #020505 }
@@ -1255,8 +1259,13 @@ body:has(#sheet[open]) { overflow: hidden }
   opacity: var(--static, .12);
   background: repeating-linear-gradient(1deg, transparent 0 10px, #90e8fa4d 10px 11px, transparent 12px 15px);
 }
-.flight-radar { position: absolute; top: 2.5%; right: 1.5%; width: 20vmin; cursor: pointer }
+.flight-radar { position: absolute; top: 2.5%; right: 1.5%; width: 20vmin; pointer-events: none }
 .tv-game.window-frame .flight-radar { top: 12%; right: 9% }
+.tv-capture .tv-game .flight-radar.projected {
+  top: 12.5%; right: 11.5%; width: 15vmin; z-index: 3; opacity: 0;
+}
+.tv-capture .tv-game.window-frame .flight-radar.projected { top: 15%; right: 14.8% }
+.tv-capture.tv-feed-ready .tv-game .flight-radar.projected { opacity: .92 }
 .flight-notice {
   position: absolute; z-index: 3; top: 10%; left: 50%; transform: translateX(-50%);
   background: #060b17db; color: #fff3df; padding: .55em .9em; border-inline: 3px solid var(--gold);
