@@ -28,7 +28,9 @@ test('the TV listens only to keyboard shortcuts, leaving the entire picture pass
   key('f')
   s.game.camera='chase'
   key('F')
+  key('Home')
   modal=true
+  key('Home')
   key('ArrowUp')
   modal=false
   s.game.hail={onScreen:true}
@@ -36,7 +38,8 @@ test('the TV listens only to keyboard shortcuts, leaving the entire picture pass
   s.game.hail=null
   s.tv=false
   key('ArrowRight')
-  assert.deepEqual(sent,[{type:'view',view:'left'},{type:'view',camera:'chase'},{type:'view',camera:'bridge'}])
+  assert.deepEqual(sent,[{type:'view',view:'left'},{type:'view',camera:'chase'},{type:'view',camera:'bridge'},
+    {type:'view',camera:'bridge',view:'front'}])
 })
 
 test('Main screen reflects the same ship, permissions and active perspective on TV and Captain',()=>{
@@ -47,6 +50,7 @@ test('Main screen reflects the same ship, permissions and active perspective on 
   s.game.camera='chase'
   s.game.view='target'
   for(const html of [screenControls(s,true),mainScreenPanel(s)]) {
+    assert.match(html,/data-act="window"/)
     assert.match(html,/data-value="target" aria-pressed="true"/)
     assert.match(html,/data-value="chase".*aria-pressed="true"/)
     assert.doesNotMatch(html,/data-value="longRange"/)
@@ -84,6 +88,9 @@ test('browser captain camera commands preserve direction, leave radar, and respe
   assert.ok(send('b','view',{camera:'chase'}))
   assert.equal(mode(),'chase')
   assert.equal(state.game.view,'right')
+  assert.ok(send('a','view',{view:'front',camera:'bridge'}))
+  assert.equal(state.game.view,'front')
+  assert.equal(mode(),'bridge')
   assert.equal(state.settings.camera,'bridge')
   assert.ok(send('tv','view',{view:'strategic'}))
   assert.ok(send('b','view',{camera:'bridge'}))

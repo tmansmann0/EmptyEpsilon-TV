@@ -1,3 +1,4 @@
+import { driveDistortion } from './drive-effects.js'
 import { radarView } from '../main-screen.js'
 import * as T from 'three'
 
@@ -7,7 +8,8 @@ const fragment=`
   varying vec2 screen;
   uniform sampler2D feed, trace;
   uniform bool linearFeed;
-  uniform vec2 pixels;
+  uniform vec2 pixels, surface, drive;
+  uniform float center, phase;
   uniform float t, stress, fault, brightness, framed, aspect;
   uniform int mode;
 
@@ -21,14 +23,14 @@ const fragment=`
   }
   // A fixed line count gives the beam the same visual weight on 720p,
   // 1080p and UHD TVs. Phosphor triads remain locked to physical pixels.
-  float rows() { return min(mode==2?218.:176.,floor(pixels.y/3.)); }
+  float rows() { return min(mode==4?272.:mode==2?218.:176.,floor(pixels.y*surface.y/3.)); }
   vec3 phosphors(vec2 st, float light) {
     float line=st.y*rows();
     float distanceToBeam=abs(fract(line)-.5);
     // Bright beams spread into the gaps. Shadows retain pronounced dark lines.
     float width=.11+.165*smoothstep(.08,.96,light);
     float gap=smoothstep(width,.51,distanceToBeam);
-    float depth=mode==2?.42:.65;
+    float depth=mode==4?.26:mode==2?.38:.65;
     float beam=1.+depth*(.35-gap);
     float roll=fract(st.y+t*.173);
     float hum=.98+.16*stripe(roll-.71,.081)-.092*stripe(roll-.798,.047);
@@ -37,7 +39,39 @@ const fragment=`
     return beam*hum*(vec3(1.)+.12*mask);
   }
   void main() {
-    vec2 st=screen;
+    // Measure the light in units of image height, so the phosphor line
+    // and its spill keep their weight from a 720p wall to a 4K TV.
+    vec2 delta=screen-vec2(.5,center);
+    vec2 extent=pixels*surface;
+    vec2 st=delta/surface+.5;
+    vec2 p=abs(delta*pixels)/extent.y;
+    float aspectRatio=extent.x/extent.y;
+    float charge=smoothstep(.0,.43,phase);
+    float spread=smoothstep(.18,1.,phase);
+    vec2 halfFrame=.5*vec2(aspectRatio*mix(.012,1.,charge),mix(.004,1.,spread));
+    // A lightly bowed light field with swept corners, inset from the
+    // physical window. The light unfolds in place, without scaling the video.
+    float r=min(.057,min(halfFrame.x,halfFrame.y)*.83);
+    vec2 bow=.014*p.yx*p.yx*vec2(2.1,1.0/(aspectRatio*aspectRatio));
+    vec2 edge=p+bow-halfFrame+r;
+    float d=min(max(edge.x,edge.y),0.)+length(max(edge,0.))-r;
+    if(d>.051 || phase<=.001)discard;
+    float aa=max(.0006,.82/extent.y);
+    float shape=1.-smoothstep(-aa,aa,d);
+    float lip=stripe(d,.0015+aa*1.25);
+    float halo=exp2(-abs(d)*115.);
+    float echo=stripe(d+.0058,.0012+aa);
+    float ignition=1.-spread;
+    float glow=lip*(.74+ignition*.44)+halo*(.26+ignition*.58)+echo*.16;
+    float edgeFlow=sin(t*2.15+st.x*8.+st.y*4.);
+    float flare=pow(.5+.5*edgeFlow,8.);
+    vec3 rim=mix(vec3(.40,.73,1.),vec3(.74,1.,1.),.40+.40*flare);
+    float transmission=smoothstep(.0,.17,phase)*clamp(.27+.91*brightness-.22*fault,.08,1.);
+    float linePower=(.81+.32*flare)*transmission;
+    if (d>aa) {
+      gl_FragColor=vec4(rim,min(.99,glow*linePower));
+      return;
+    }
     float field=floor(t*24.);
     float line=floor(gl_FragCoord.y*.63);
     float tracking=fract(st.y+.72*t);
@@ -49,22 +83,19 @@ const fragment=`
     float dropout=smoothstep(.86,1.,hash(vec2(line*.18,field)))*tear;
     float snowGain=.047+.118*fault+stress*(.2+tear*.48);
 
-    // A normal forward/aft view is optically clear. Only draw interference
-    // over it during a fault. Leave the placeholder visible until the feed loads.
-    if (mode==0 || mode==3) {
-      float signal=mode==3?phosphors(st,.38).r*.84:1.;
-      float shade=clamp(1.-brightness*signal+stress*(.11+dropout*.35),0.,.94);
-      float noise=clamp((snow+.38)*(snowGain-.047+stress*tear),0.,.67);
-      float alpha=clamp(shade+noise,0.,1.);
-      gl_FragColor=vec4(vec3(.73,.83,.87)*noise/max(alpha,.001),alpha);
+    // The carrier collapses immediately on hangup. Never retain a
+    // disconnected caller or sample a render target that was released.
+    if(mode==3){
+      vec3 residue=vec3(.053,.116,.149)*(.84+snow*.96)+rim*glow;
+      gl_FragColor=vec4(residue,transmission*max(glow*.82,shape*.61));
       return;
     }
 
     // Deflection toward the corners bends the raster on the face of
     // the tube. The picture can lose sync independently of the glass.
-    vec2 offset=st-vec2(.5,.5+.04*framed);
+    vec2 offset=st-.5;
     float radius=dot(offset,offset);
-    st+=offset*(radius-.18)*(mode==1?.165:.096);
+    st+=offset*(radius-.18)*(mode==1?.116:mode==4?.07:.046);
     vec2 raster=st;
     float row=st.y*rows();
     float run=hash(vec2(floor(row),field))-.5;
@@ -74,24 +105,35 @@ const fragment=`
     float syncY=stress*.019*sin(field*1.9)+stress*.007*sin(st.y*56.+field);
     st.y+=syncY;
     vec2 picture=st;
-    float bottom=mix(.067,.177,framed);
-    float top=mix(1.,.956,framed);
+    vec3 jump=vec3(0.);
+    float bottom=.070;
     if (mode==1) {
-      float width=mix(1.,.92,framed);
-      picture.x=(st.x-.5)/width+.5;
-      picture.y=(st.y-bottom)/(top-bottom);
-      float fit=pixels.x*width/(pixels.y*(top-bottom)*aspect);
+      picture.y=(st.y-bottom)/(1.-bottom);
+      float fit=aspectRatio/((1.-bottom)*aspect);
       picture.x=(picture.x-.5)*min(1.,fit)+.5;
       picture.y=(picture.y-.96)*min(1.,1./fit)+.96;
+    } else if (mode==4) {
+      vec2 axis=.5-picture;
+      float distanceToCenter=length(axis);
+      picture+=drive.x*log(.5*distanceToCenter+.75)*axis/max(.00001,distanceToCenter);
+      if (drive.y>0.) {
+        vec3 s=sin(picture.y*vec3(10.,1.,4.)+t);
+        vec3 wave=clamp(tan(picture.y*vec3(12.,30.,14.)+t),-2.,2.);
+        jump=drive.y*s*wave*sin(picture.y*vec3(50.,23.,42.)+t)/1024.;
+      }
+    } else if (mode==2) {
+      // The tactical painter has already reserved the real frame's margins.
+      // Preserve all of the compass, scale marks and the side contact lists.
+      picture=(st-.5)*mix(vec2(1.),vec2(.92,.835),framed)+vec2(.5,center);
     }
 
     // The luminance channel is sharper than the chroma. Each electron
     // gun converges best near the center. Warm highlights bleed right.
     float shift=(.00092+radius*.0037+fault*.0011+stress*.0038)*(mode==1?1.:.50);
     vec2 split=vec2(shift,offset.y*shift*.58);
-    vec3 color=texture2D(feed,picture).rgb;
-    vec3 left=texture2D(feed,picture-split).rgb;
-    vec3 right=texture2D(feed,picture+split).rgb;
+    vec3 color=texture2D(feed,picture+vec2(jump.g,0.)).rgb;
+    vec3 left=texture2D(feed,picture-split+vec2(jump.b,0.)).rgb;
+    vec3 right=texture2D(feed,picture+split+vec2(jump.r,0.)).rgb;
     vec3 afterglow=texture2D(feed,picture-3.8*split).rgb;
     color=mix(color,vec3(right.r,color.g,left.b),mode==1?.84:.54);
     color=mix(color,(left+right)*.5,.16);
@@ -109,7 +151,7 @@ const fragment=`
     color+=bloom*bloom*.175;
     bool scope=mode==1 && st.y<bottom;
     if (scope) {
-      float traceY=(raster.y+syncY-bottom)/mix(.067,.058,framed)+1.;
+      float traceY=(raster.y+syncY)/bottom;
       // One byte per audio sample, with a soft green phosphor bloom. The
       // derivative keeps steep crossings connected even on a 4K screen.
       float sampleV=(texture2D(trace,vec2(st.x,.5)).r*255.-128.)/127.;
@@ -129,7 +171,16 @@ const fragment=`
     glass+=vec3(.02,.044,.047)*stripe(fract(raster.y+t*.173)-.706,.034);
     glass=glass*brightness*(1.-stress*(.09+dropout*.52)) + snow*snowGain;
     glass+=vec3(.13,.19,.19)*stress*tear*(flutter+.61);
-    gl_FragColor=vec4(max(glass,vec3(0.)),1.);
+    // The picture absorbs most of the background. The last few
+    // millimetres feather out to the live sky, leaving a luminous edge.
+    float inset=smoothstep(.000,.026,-d);
+    float beam=glow*linePower;
+    float scan=stripe(raster.y-1.19+1.4*phase,.065)*(1.-smoothstep(.85,1.,phase));
+    glass+=rim*(.46*scan+.096*halo+.075*ignition);
+    float opacity=shape*mix(.54,mode==2?.991:.973,inset)*transmission;
+    opacity*=1.-stress*(.14+dropout*.39);
+    vec3 lit=mix(max(glass,vec3(0.)),rim,clamp(beam,0.,1.));
+    gl_FragColor=vec4(lit,max(opacity,min(.995,beam)));
   }
 `
 
@@ -145,6 +196,7 @@ export function createTube(renderer) {
   const uniforms={
     feed:{value:null},linearFeed:{value:false},trace:{value:null},pixels:{value:new T.Vector2()},
     mode:{value:0},framed:{value:1},aspect:{value:16/9},t:{value:0},
+    phase:{value:0},drive:{value:new T.Vector2()},surface:{value:new T.Vector2()},center:{value:.5},
     stress:{value:0},fault:{value:0},brightness:{value:1}
   }
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -159,23 +211,30 @@ export function createTube(renderer) {
   mesh.frustumCulled=false
   mesh.renderOrder=-1
   let token,previous,prevTrace
-  function update(game,state,time,reduced,framed,w,h) {
-    const hail=game.hail?.onScreen
-    const tactical=!hail && radarView(game.view)
+  function update(game,state,time,reduced,framed,w,h,projection,rect,eye) {
+    const {id,phase,live}=projection
+    const hail=id==='hail' && live && game.hail?.onScreen
+    const tactical=radarView(id)
+    const chart=tactical && (live ? document.querySelector('#tactical-feed') : previous?.id==='tactical-feed' && previous)
     const img=hail && document.querySelector('.channel img')
     const actor=hail && document.querySelector('.channel .actor')
     if (actor) actor.tvRenderer=renderer
-    const source=actor?.rigTexture || (actor?.drawn!=null || actor?.rigShown ? actor :
-      img?.naturalWidth && img.complete ? img : tactical ? document.querySelector('#tactical-feed') : null)
+    const source=eye || chart || actor?.rigTexture || (actor?.drawn!=null || actor?.rigShown ? actor :
+      img?.naturalWidth && img.complete ? img : null)
     const trace=hail && document.querySelector('.channel #signal')
-    const mode=hail && !source?3:hail?1:tactical&&source?2:0
-    mesh.visible=mode!==0 || state.fault>0 || state.stress>.002
+    const mode=!source?3:hail?1:tactical?2:4
+    mesh.visible=!!id && phase>0
+    if (eye) {
+      const {warp,glitch}=driveDistortion(!reduced && game.classic ? game.player : null)
+      uniforms.drive.value.set(warp,glitch)
+    }
+    uniforms.phase.value=phase
+    uniforms.surface.value.set(rect.width,rect.height)
+    uniforms.center.value=rect.center
     uniforms.mode.value=mode
     uniforms.pixels.value.set(w,h)
     uniforms.t.value=reduced?0:time
-    // A clean deflection leaves the exterior camera mostly stable. Keep
-    // blackouts from weak sensors and the full breakup on the crew's feeds.
-    uniforms.stress.value=mode===0 && state.shield ? state.stress*.037 : state.stress
+    uniforms.stress.value=state.stress
     uniforms.fault.value=state.fault
     uniforms.brightness.value=state.brightness
     uniforms.framed.value=Number(framed)
@@ -188,7 +247,7 @@ export function createTube(renderer) {
       previous=source
       token=img?.currentSrc
     }
-    if (source?.frameChanged) {
+    if (live && source?.frameChanged) {
       uniforms.feed.value.needsUpdate=true
       source.frameChanged=false
     }

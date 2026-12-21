@@ -107,7 +107,7 @@ export function buildFailures({mode,panels,width,height,quality}) {
     }
   }
   function update(config,local,{time,bus,alarm,reduced}) {
-    const {impacts}=local
+    const {impacts,previewLevel=1}=local
     const spit=config.sparks&&!reduced
     const leaveOpen=mode!=='wall' && config.panelRepair!=='refit'
     let ventHit
@@ -127,22 +127,26 @@ export function buildFailures({mode,panels,width,height,quality}) {
       const {x,y,w,h,kind,stage,eject}=panels[i]
       const state=panelState(local,i,bays.length,stage,time)
       const {damage=0,age=0,sinceHit=Infinity,id=0}=state||{}
-      const {open,cooling,reconnect,projectionFade}=bayMotion(state,reduced,leaveOpen)
+      const motion=bayMotion(state,reduced,leaveOpen)
+      const {cooling,reconnect,projectionFade}=motion
+      const open=mode==='wall'?motion.open*previewLevel:motion.open
       const repairing=state?.elapsed!=null || state?.repaired
-      seam?.set(!leaveOpen && repairing?(1-projectionFade)*config.seam/100:0)
-      hardware.group.visible=mode==='wall'||projectionFade>0
+      seam?.set(!leaveOpen && repairing?(1-projectionFade)*config.seam/100*previewLevel:0)
+      hardware.group.visible=mode==='wall'||projectionFade*previewLevel>0
       if(hardware.group.visible){
         // Keep the repaired metal and steady indicators visible. Fade the
         // work light after the splice and valve have finished moving.
         const settled=state?.repaired || (reduced && repairing) ? 1 :
           T.MathUtils.smoothstep(state?.elapsed??0,1.25,2.55)
         const level=leaveOpen?T.MathUtils.lerp(1,config.repairedBrightness/100,settled):projectionFade
+        const reveal=local.calibrationAge!=null && !reduced && state && !repairing ?
+          T.MathUtils.smoothstep(state.openAge??age,0,.14):1
         hardware.door.rotation.set(0,0,0)
         hardware.update({time,reduced,open,age,damage:leaveOpen?damage*(1-reconnect):damage,bus,reconnect,
-          projectionFade:mode==='wall'?1:level})
+          projectionFade:mode==='wall'?1:level*previewLevel*reveal})
         fly(eject,state,reduced,leaveOpen)
       }
-      const release=saturate(open*1.38-.35)
+      const release=saturate(open*1.38-.35)*previewLevel
       light.intensity=0
       if(!release || (repairing && reconnect===1)){
         if(plume)plume.box.visible=false
@@ -184,9 +188,9 @@ export function buildFailures({mode,panels,width,height,quality}) {
     if(config.steam && ventHit && !venting && !reduced && (!bays.length||config.panelLayout==='row')) {
       const {x,age}=ventHit
       vent.update((x-.5)*width*.86,-height*.5,1.75,2.62,time,
-        T.MathUtils.smoothstep(age,0,.12)*(1-T.MathUtils.smoothstep(age,.48,2.33)),0,alarm)
+        previewLevel*T.MathUtils.smoothstep(age,0,.12)*(1-T.MathUtils.smoothstep(age,.48,2.33)),0,alarm)
     } else vent.box.visible=false
-    sparks.flush()
+    sparks.flush(previewLevel)
   }
   return {group,update,arrange}
 }

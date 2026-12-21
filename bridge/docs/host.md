@@ -25,13 +25,17 @@ In *Ghost from the Past*, the Atlantis has jump only. The Maverick carries warp.
 
 ## Screens and projectors
 
-The TV starts with a forward view from the bridge. During flight, use **Captain → Main screen**, open **Admin → Main screen** on the same ship, or press **Escape** on the TV and choose **Main screen**. Clicking, tapping or scrolling the picture leaves the camera alone.
+The bridge has a physical forward window. The pilot's view continues behind every projection. **Front window** (or **Window** on the compact Captain panel) returns to plain glass with a single tap. An on-screen call takes precedence until Comms takes it down.
+
+Other directions, third person, charts and calls open inside a light border spanning 80% of the window's width and height. The surround still shows the view ahead. The border retracts if Sensors lose all power, the system is destroyed or the ship runs out of energy. The selected feed returns automatically when the ship can power it again.
+
+During flight, use **Captain → Main screen**, open **Admin → Main screen** on the same ship, or press **Escape** on the TV and choose **Main screen**. Clicking, tapping or scrolling the picture leaves the camera alone.
 
 - Choose **First person** for the view from the bridge or **Third person** to see the ship from outside. Select **Front**, **Left**, **Right** or **Rear** in either camera. **Target** follows the contact selected at Weapons.
 - Choose **Tactical**, **Long range** or **Strategic** for a radar view if the mission allows it. Select a camera or a direction to return to space. Comms can temporarily cover the selected view with a call.
 - Each ship keeps its own selection. The TV follows the ship chosen by the host. **Settings → Flight camera** sets the default and applies it to the ship on TV. Enable **Reduce motion and flicker** for immediate camera changes.
 
-With the TV menus closed, use the arrow keys for direction, **F** to switch camera, **T** for target, **Tab** for tactical radar, **Q** for long range and **W** for the strategic map.
+With the TV menus closed, press **Home** for the forward window. Use the arrow keys for direction, **F** to switch camera, **T** for target, **Tab** for tactical radar, **Q** for long range and **W** for the strategic map.
 
 Tap **Screens & projectors** in the admin phone lobby, or open it from **Admin** while flying. You can also use Settings on the TV. Copy or share the display link, open it on the projector and tap the matching four letters on your phone. A pending request changes the lobby button to **Pair display**. You can choose a preset, change the camera position, adjust alignment and run the display checks from your phone. Follow the [projection and alignment guide](screens.md) to choose a wall, set up a 1080p projector or try the isolated damage and repair tests.
 
@@ -40,8 +44,8 @@ Tap **Screens & projectors** in the admin phone lobby, or open it from **Admin**
 The optional window surround, graphics quality, volume, alarm, reduced motion, providers and lighting controller are in Settings. The TV stays clear of crew controls while flying.
 
 - **Auto** caps the scene at 1920 pixels wide. **Low** cuts it to 960 and lowers the update rate. **High** can reach 3840. **FSR 2** reconstructs up to 1920 pixels wide from a smaller image, using depth, motion vectors and history on WebGPU. It falls back to WebGL if unavailable. This uses the unofficial [sp-fidelity port](https://crates.io/crates/sp-fidelity/0.3.5) of AMD FSR 2.3.3. Software GPU adapters can be slow.
-- The CRT affects radio and tactical transmissions. Power diverted from Sensors, low reserves and hull damage degrade the image and console lights. Hits can briefly knock the feed out of sync. **Reduce motion and flicker** suppresses shaking, flashing and moving interference. It also selects steady WLED scenes.
-- In a browser room, select **Enable sound** on the TV before launching. If you launched from the phone first, click the TV view once. This enables audio and leaves the camera unchanged. Music, ship effects and Lua cues play on the main screen. The auxiliary displays stay silent.
+- The CRT affects projected images only. The physical view stays clear even when the signal breaks up. Power diverted from Sensors, low reserves and hull damage degrade the image and console lights. Hits can briefly knock the feed out of sync. **Reduce motion and flicker** suppresses shaking, flashing and moving interference. It also selects steady WLED scenes.
+- In a browser room, select **Enable sound** on the TV before launching. If you launched from the phone first, click the TV view once. This enables audio and leaves the camera unchanged. Music, ship effects and Lua cues play on the main screen. The auxiliary displays stay silent. For glass and panel effects on the TV speakers, open the paired display’s **Effects** tab and turn on **Sound on main TV**. Adjust **Ship effects** in the TV mix.
 - **Settings → Sound mix** controls master volume, music, ship effects and Lua mission audio. Set any channel to zero to mute it. The soundtrack switches between five ambient and five combat tracks using the mission’s threat estimate. It softens during calls, radio messages and red alert. Lua’s `playSoundFile` uses the mission channel, so quieting the score leaves instructions audible. Engine pitch follows actual impulse, and weapons and explosions are positioned relative to the ship.
 - The TV edition includes 116 recorded voice files in addition to the original game's 208 scenario clips. **Voice playback** plays recorded or generated speech. **Live two-way voice** opens a separate duplex conversation. The playing device measures the character's speech for the other monitor. Room sound and crew audio never drive the actor's lips.
 - **3D characters** enables animated faces, gestures and lighting. Switch it off for 2D portraits with speech-driven poses. Generated officers use representative portraits in 2D. The 3D version reflects individual features. Check [the character studio](http://localhost:8080/cast.html) or [the faction archive](http://localhost:8080/peoples.html) before play.

@@ -1,5 +1,5 @@
-// The main screen and the repeaters at Comms share the sensor feed. Using
-// mission time keeps fading, interference and recovery in sync across stations.
+// Projected feeds and Comms repeaters share signal interference on the
+// mission clock. The physical forward window has no reception electronics.
 export const klaxonPeriod=1.96
 const clamped=x=>Math.min(1,Math.max(0,x))
 const pulse=(age,center,width)=>Math.exp(-(((age-center)/width)**2))

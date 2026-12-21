@@ -1,4 +1,6 @@
 import { radarView } from '../main-screen.js'
+import { projectionDrive, projectionRect } from './projection.js'
+import { projectedCamera } from './projected-camera.js'
 import * as T from 'three'
 import { remoteImpact, reception } from '../signal.js'
 import { createTube } from './crt.js'
@@ -22,7 +24,7 @@ function spill() {
   function sample(source,game,ms,low) {
     if (source?.isTexture) {
       picture.value=source
-      mipOffset.value=3.7 // log2(832 / 64), matching the low-pass canvas feed
+      mipOffset.value=Math.log2((source.image?.width||832)/64)
       last=source
       return
     }
@@ -99,22 +101,34 @@ function createStage() {
   const tube=createTube(renderer)
   const shield=createShield()
   scene.add(tube.mesh,shield.mesh)
-  let prev=-Infinity,previousView,steady=false
-  function draw(canvas,game,ms,time,settings,reduced,cue,budget) {
+  // Compile the phosphor pass off the first camera switch. Its quad is
+  // normally invisible until the first line has already started opening.
+  void renderer.compileAsync(tube.mesh,camera,scene).catch(()=>{})
+  let prev=-Infinity,previousView,steady=false,eye,usingEye=false
+  function reset() {
+    if (usingEye) eye.reset()
+    usingEye=false
+    node.hidden=true
+    document.body.classList.remove('tv-feed-ready')
+    node.dataset.projection='window'
+    prev=-Infinity
+  }
+  function draw(canvas,game,ms,time,settings,reduced,cue,budget,projection,still) {
     const {quality,frame}=settings
-    const view=game.hail?.onScreen?'hail':game.view
+    const view=projection.id
     const low=quality==='low'||(quality==='auto' && budget<=960)
     const cap=quality==='low'?960:quality==='high'?3840:quality==='auto'?budget:1920
     const scale=Math.min(devicePixelRatio,cap/innerWidth,cap*.75/innerHeight)
     const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale)
     const changed=node.hidden || view!==previousView || node.width!==w || node.height!==h
-    if (!changed && ms-prev<1000/30-2) return
+    // Camera feeds share the forward view's cadence. Hails and stable
+    // instruments keep their 30 Hz budget even on fast displays.
+    if (!changed && !projection.moving && (low || !view.includes('/')) && ms-prev<1000/30-2) return
     const state=powerState(game,time,reduced)
     // A healthy window changes only when we resample the reflected sky.
     // Keep the last composited frame between samples. Damage, lamp pulses,
     // shields and incoming video still update at the full monitor rate.
-    const quiet=frame && view!=='hail' && !radarView(view) && !cue &&
-      !state.alarm && !state.fault && !state.hit
+    const quiet=frame && !view && !cue && !state.alarm && !state.fault && !state.hit
     if (quiet && steady && !changed && ms-prev<(low?400:125)) return
     steady=quiet
     previousView=view
@@ -122,38 +136,68 @@ function createStage() {
     prev=ms
     if (node.width!==w || node.height!==h) renderer.setSize(w,h,false)
     const signal=reception(state,remoteImpact(game,time,reduced))
-    const source=tube.update(game,signal,time,reduced,frame,w,h)
+    // The small optional flight radar belongs inside the projected image.
+    // Wait for its top corner to clear the moving edge before showing it.
+    document.body.classList.toggle('tv-feed-ready',view.includes('/') && projection.live && projection.phase>.88)
+    const rect=projectionRect(frame)
+    let picture
+    if (view && view!=='hail' && !radarView(view)) {
+      eye ||= projectedCamera(renderer)
+      usingEye=true
+      picture=eye.render(view,game,settings,ms,time,reduced,still,w*rect.width,h*rect.height)
+    } else if (usingEye) {
+      eye.reset()
+      usingEye=false
+    }
+    const source=tube.update(game,signal,time,reduced,frame,w,h,projection,rect,picture)
     shield.update(renderer,cue,time,frame)
-    if (!frame && cue) tube.mesh.visible=false
     wall.visible=desk.visible=frame
-    if (frame) feed.sample(source || (game.hail?.onScreen ? null : canvas),game,ms,low)
-    feed.brightness.value=signal.brightness**1.8
+    if (frame) feed.sample(source && projection.phase>.42 ? source : canvas,game,ms,low)
+    feed.brightness.value=view ? .65+.35*signal.brightness**1.8 : 1
+    if (node.dataset.projection!==(view||'window')) node.dataset.projection=view||'window'
     lights(state,frame,cue)
     camera.position.x=state.kick*state.side*.05
     camera.position.y=state.kick*.028
     camera.rotation.z=state.kick*state.side*.0036
     renderer.render(scene,camera)
   }
-  return {node,draw}
+  return {node,draw,reset}
 }
 
 export function viewscreen() {
-  let stage,failed=false
-  return (canvas,game,settings,ms,time,reduced,budget=1920)=>{
-    const feed=game?.hail?.onScreen || radarView(game?.view)
-    const cue=shieldCue(game,time,reduced)
-    if (!game || (!settings.frame && !feed && !cue)) {
-      if (stage) stage.node.hidden=true
-      return
+  let stage,failed=false,active=false
+  const drive=projectionDrive()
+  function capture(enabled) {
+    if (enabled===active) return
+    active=enabled
+    // The unfiltered feed is only a fallback for machines without WebGL.
+    // Keep its source canvases alive, but never let them cover the window.
+    document.body.classList.toggle('tv-capture',active)
+  }
+  function reset() {
+    drive.reset()
+    stage?.reset()
+    capture(false)
+  }
+  function draw(canvas,game,settings,ms,time,reduced,budget,channel,still) {
+    if (!game || failed) return reset()
+    const projection=drive.step(channel,ms,reduced)
+    const cue=shieldCue(game,time,reduced,0)
+    capture(true)
+    if (!settings.frame && !projection.id && !cue) {
+      if (stage && !stage.node.hidden) stage.reset()
+      return false
     }
-    if (failed) return
     try {
       stage ||= createStage()
-      stage.draw(canvas,game,ms,time,settings,reduced,cue,budget)
+      stage.draw(canvas,game,ms,time,settings,reduced,cue,budget,projection,still)
+      return projection.moving
     } catch (error) {
       failed=true
+      reset()
       document.querySelector('#viewscreen')?.remove()
       console.warn('Bridge surround unavailable',error)
     }
   }
+  return Object.assign(draw,{reset,prepare:()=>capture(!failed)})
 }

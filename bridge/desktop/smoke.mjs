@@ -70,6 +70,7 @@ try {
   }
   assert.ok(ready, 'The packaged bridge did not start.')
   for (const path of ['/tv', '/screen', '/fonts/barlow-condensed-latin-600-normal.woff2', '/three/three.module.js', '/assets/logo.svg',
+    '/space/projection.js','/space/projected-camera.js','/space/windows/calibration.js','/window-sound.js','/window-foley.js',
     '/peoples.html','/ui/peoples.js','/ui/posting-search.js','/peoples/catalog.js','/assets/callers/cast-swarm.webp',
     '/assets/voice/parity-hail.mp3','/assets/flags/kraylor.svg','/music.js','/mission-audio.js',
     '/classic/resources/music/ambient/Please,%20answer%20me%20my%20friend.ogg','/classic/resources/music/combat/Dream%20Raid.ogg',

@@ -1,5 +1,6 @@
 import {damageLocation,impactBearing,markHull,patternFor,mendHull,panelLevels,panelRepairTime,remainingGlass} from '../../damage-zones.js'
 import {wallYaw} from '../../screens.js'
+import {calibrationCues,smooth} from './calibration.js'
 
 // A paired screen at rest shows the same sky as a clean sector. Keep the
 // normal viewing angle, glass and lighting while awaiting the first packet.
@@ -10,57 +11,86 @@ const berth={
   objects:[]
 }
 
-export function sceneTest(test) {
-  return test==='damage' || test==='alert' || test==='repair' || test==='panels' || test==='repaired'
-}
+export const sceneTest=test=>Object.hasOwn(calibrationCues,test)
+export const exteriorGame=state=>state.game||berth
 
 export function displayGame(state,age) {
   const {test,config}=state.screen
-  const source=state.game||berth
+  const source=exteriorGame(state)
   if(!sceneTest(test))return source
   // Preview events belong to this output only. Supply a separate clock even
   // in a paused mission and discard everything when the operator ends the test.
-  const time=test==='repaired'?20:age+20
+  const time=age+20
   const nominal={power:100,health:100}
   const p={...source.player,hull:100,energy:100,shields:100,shieldsUp:true,
     systems:{...source.player.systems,sensors:nominal,shields:nominal}}
   delete p.shieldChangedAt
   delete p.shieldStrainAt
-  const g={...source,time,alert:'red',alertSince:20,player:p,events:[],damageZones:{},panelBanks:{}}
-  if(test==='alert')return g
-  if(test==='panels' || test==='repaired')return {...g,alert:'green',inspectPanels:test}
-  const repair=test==='repair'
-  const alertAt=repair?.84:2.65
-  const restoreAt=repair?3.84:14.7
-  if(age<alertAt || age>=restoreAt)g.alert='green'
+  const g={...source,time,alert:'green',alertSince:20,player:p,events:[],damageZones:{},panelBanks:{},
+    calibration:test,calibrationAge:age}
+  const {hits,alertAt,restoreAt,clearAt,end}=calibrationCues[test]
+  if(alertAt==null)return {...g,inspectPanels:test}
+  if(age>=alertAt && age<restoreAt)g.alert='red'
   g.alertSince=20+(age<alertAt?0:age>=restoreAt?restoreAt:alertAt)
+  if(!hits.length)return g
   const count=config.side==='aft'?2:3
   const order=count===2?[0,1,0,1]:[1,0,2,1]
   const single=config.slot && (config.side==='aft'||config.side==='port'?count-config.slot:config.slot-1)
-  const times=repair?[.93]:[1.15,3,6.1,9.3,12.3]
-  const amounts=repair?[22]:[0,16,19,21,14]
-  for(let i=0;i<times.length;i++) {
-    if(age<times[i])break
+  for(const [i,{at,absorbed,hullDamage}] of hits.entries()) {
+    if(age<at)break
     const pane=config.slot?single:order[Math.max(0,i-1)]
     const bearing=wallYaw[config.side]+90*((pane+.5)/count-.5)
     const a=(p.heading+bearing)*Math.PI/180
-    const event={id:10001+i,time:20+times[i],type:'impact',weapon:'torpedo',
+    const event={id:10001+i,time:20+at,type:'impact',weapon:'torpedo',
       from:{id:'test',x:p.x+12*Math.sin(a),y:p.y+12*Math.cos(a)},
-      to:{id:p.id??'player',x:p.x,y:p.y},heading:p.heading,absorbed:i||repair?0:24,hullDamage:amounts[i]}
+      to:{id:p.id??'player',x:p.x,y:p.y},heading:p.heading,absorbed,hullDamage}
     p.hull-=event.hullDamage
     p.shields-=event.absorbed
     g.events.push(event)
     // Use a repeatable pattern for the calibration reel, so changing an
     // optical setting lets the operator compare the very same damaged pane.
     const key=damageLocation(bearing).key
-    markHull(g,event,patternFor(key))
+    markHull(g,event,patternFor(key),event.to.id)
   }
   if(age>=restoreAt){
+    const lost=100-p.hull
     p.hull=100
-    if(repair)p.glassRepair=1
+    if(test==='repair')p.glassRepair=1
     mendHull(g,20+restoreAt)
+    // Start all repair tools at the cue, then bring the lighting bus up
+    // progressively. Leave time to inspect the repairs before clearing.
+    p.hull-=lost*(1-smooth((age-restoreAt)/1.35))
+    g.previewLevel=1-smooth((age-clearAt)/(end-.25-clearAt))
   }
   return g
+}
+
+// On an early stop or restart let only the outgoing synthetic faults wind
+// down. The exterior keeps drawing at its own time, even during a pause.
+export function calibrationLayer(){
+  let last,tail,elapsed
+  return (game,dt,reduced)=>{
+    const changed=last && (last.calibration!==game.calibration || last.time>game.time)
+    if(changed && last.previewLevel!==0 && (last.events.length || last.inspectPanels)){
+      tail=last
+      elapsed=0
+    }
+    last=game.calibration?game:null
+    if(reduced || game.inspectPanels || (game.calibration && game.events.length))tail=null
+    if(tail){
+      elapsed+=dt
+      if(elapsed<.48){
+        const fade=1-smooth(elapsed/.48)
+        const time=tail.time+elapsed
+        return {...tail,time,calibration:'settling',previewLevel:(tail.previewLevel??1)*fade,
+          alert:game.alert,alertSince:time-(game.time-(game.alertSince??game.time)),
+          player:{...tail.player,hull:100-(100-tail.player.hull)*fade}}
+      }
+      tail=null
+    }
+    if(!reduced && game.inspectPanels==='repaired')game.previewLevel=smooth(game.calibrationAge/.42)
+    return game
+  }
 }
 
 // Map sustained damage to physical locations, independently of the outside
@@ -92,12 +122,16 @@ export function localDamage(config,game,time) {
     if(x!=null)impacts.push({event,x,age:time-event.time})
   }
   const bank=game.panelBanks?.[config.side+(config.slot||'')]
-  return {zones,impacts,bank,scars,inspectPanels:game.inspectPanels}
+  return {zones,impacts,bank,scars,inspectPanels:game.inspectPanels,
+    calibrationAge:game.calibrationAge,previewLevel:game.previewLevel??1}
 }
 
-export function panelState({zones,bank,scars=[],inspectPanels},index,count,stage,time) {
+export function panelState({zones,bank,scars=[],inspectPanels,calibrationAge},index,count,stage,time) {
   if(inspectPanels==='repaired')return {repaired:true}
-  if(inspectPanels==='panels')return {age:time,sinceHit:time,id:index+101,damage:16}
+  if(inspectPanels==='panels'){
+    const age=calibrationAge-calibrationCues.panels.openAt[index]
+    return age<0?null:{age,sinceHit:age,id:index+101,damage:16}
+  }
   if(stage==null) {
     // A row panel may be hit from more than one compartment. Its cover
     // belongs to whichever one opened it first, even after glass repair.

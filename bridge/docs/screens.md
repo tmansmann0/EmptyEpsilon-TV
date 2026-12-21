@@ -18,7 +18,7 @@ Use one TV for the forward viewscreen and a second output for a wall of windows.
 2. On the main TV open **Settings → Screens & projectors**. On the first crew member’s device use **Admin → Screens & projectors**. Open the address shown there on the projector computer, usually [epsilon.local:8080/screen](http://epsilon.local:8080/screen). For a projector connected directly to the TV box, you can use **Open in a new tab here** on the host and move the new window to the projector.
 3. Select the four letters shown by the projector, name the output, choose a starting layout and select **Pair screen**. Use **F** or click the projected scene for fullscreen.
 4. Select **Grid**. Align the projector physically, then use **Device** to fine-tune rotation and keystone. Switch the grid off. In **Layout**, drag a port or the whole arrangement in the preview. **Undo** reverses the last edit.
-5. Try **Alert** and **Damage**. These tests affect only the selected receiver and run even when the mission is paused. Selecting a running test again stops it. **Blackout** blanks normal playback while leaving alignment tests available.
+5. Try **Alert** and **Damage**. These tests animate the selected receiver and can play sound on the main TV. They run even when the mission is paused. Selecting a running test again stops it. **Blackout** blanks normal playback while leaving alignment tests available.
 
 Up to 16 registered outputs can be saved. The host keeps names and settings in `screens.json` beside the recordings. The browser keeps the pairing credential. Bookmark the full URL, including `?slot=...` if present, and use the same profile, hostname and port next time. For two windows in one browser profile give each a unique slot, such as `/screen?slot=right` and `/screen?slot=rear`. **Remove screen** forgets the pairing. A dropped connection blanks a paired display until it reconnects.
 
@@ -66,9 +66,15 @@ The long porthole has one continuous curved pane. Hits near the bow, middle and 
 4. Set **Contents** and **Cover** separately. Try a relay with **Sparking wires** and **Swing open**, a leaking **Coolant pipes** bay, and a **Power & fire** bay with **Blow off**. **Auto** uses the defaults for that placement. Sparks, steam and fire can each be disabled.
 5. On a projector, select **Show repaired panels** to adjust their brightness from your seat. This shows every panel after repairs for up to five minutes, even in the lobby. **End repair preview** returns to the actual damage on that side of the ship.
 
+## Sound
+
+The TV plays the sound for the room. In a browser room, choose **Enable sound** on the TV first. In each display’s **Effects** tab, **Sound on main TV** is on by default. Turn it off to silence that display during tests and missions. **Settings → Sound mix → Ship effects** controls the volume. The red alert horn follows the klaxon setting.
+
+Port sounds come from the left speaker, starboard from the right, and aft hits follow the window position. A hit, breaking glass, a flying cover, an electrical arc and a pipe vent have different cues. Two displays showing the same event share the sound. The standalone projector check and the receiver itself stay silent.
+
 ## Damage and repairs
 
-**Damage** runs for 21 seconds on the selected output. At 1.15 seconds the shields catch a shot. On the three-port and long projection presets, the hits at 3, 6.1 and 9.3 seconds break the glass and open successively larger panels. A fourth hit extends an existing break. At 14.7 seconds repairs begin. The wiring reconnects, the fire dies down and a sleeve seals the pipe. The pressure needle returns to normal and the indicators turn green.
+**Damage** runs in one continuous 21-second take. The view outside keeps the same camera, even while a live mission is running. Test damage fades back to the ship’s actual condition. It never changes the simulation. At 1.15 seconds the shields catch a shot. On the three-port and long projection presets, the hits at 3, 6.1 and 9.3 seconds break the glass and open successively larger panels. A fourth hit extends an existing break. At 14.7 seconds repairs begin. The wiring reconnects, the fire dies down and a sleeve seals the pipe. The pressure needle returns to normal and the indicators turn green.
 
 Projectors default to **Panels → After repairs → Leave exposed**. Broken covers stay off and hinged covers hang open. The repaired equipment dims to **78%** and remains visible for the rest of the mission, including after a reconnect or in replay. Adjust **Repaired brightness** for the room. A later hit can damage the same equipment again. The preview resets when it ends.
 

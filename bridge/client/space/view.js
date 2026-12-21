@@ -1,5 +1,5 @@
 import { driveEffects } from './drive-effects.js'
-import { flightCameraMode, radarView } from '../main-screen.js'
+import { projectionKey, projectorPowered } from './projection.js'
 import * as T from 'three'
 import { createModel } from './models.js'
 import { exterior } from './exterior.js'
@@ -125,16 +125,17 @@ export async function createView(canvas) {
     const {game,settings,status}=state
     if (backendMode!==settings.quality) { void prepare(settings.quality); return }
     if (!driver) return
-    const obscured=game && (game.hail?.onScreen || radarView(game.view))
-    const visible=obscured?'hidden':'visible'
-    if (canvas.style.visibility!==visible) canvas.style.visibility=visible
-    const cap=settings.quality==='low'||!game||obscured?30:60
+    const projection=projectionKey(game,settings)
+    // The physical window always draws straight ahead. Budget both eyes
+    // together on Auto when projecting a live camera or a chart.
+    const low=settings.quality==='low'||(settings.quality==='auto' && budget.width()<=960)
+    const cap=!game || low || (projection && !projection.includes('/')) ? 30 : 60
     const reduce=reduced.matches||settings.reduced
     const still=game?status!=='running'||state.replay?.hold:reduce
     if (!dirty && !wake && (ms<next-2 || (still && ms>settle))) return
     wake=false
     next=Math.max(next+1000/cap,ms+500/cap)
-    if (settings.quality==='auto' && game && !obscured && !still && Number.isFinite(lastDraw)) {
+    if (settings.quality==='auto' && game && !still && Number.isFinite(lastDraw)) {
       if (budget.observe(ms-lastDraw)) {
         // MSAA is a context creation option. Release it once when Auto
         // reaches the low tier, without oscillating between GL contexts.
@@ -148,11 +149,6 @@ export async function createView(canvas) {
     if (status!=='paused') now+=dt
     if (dirty) resize()
     const time=game?game.time+(still?0:Math.min(.25,Math.max(0,(ms-received)/1000))):0
-    if (obscured) {
-      lastDraw=-Infinity
-      surround(canvas,game,settings,ms,time,reduce,budget.width())
-      return
-    }
     if (needsSync) {
       sector.sync(game)
       needsSync=false
@@ -161,17 +157,15 @@ export async function createView(canvas) {
     const fov=game?(game.classic?60:settings.frame?61:57):37
     if (camera.fov!==fov) { camera.fov=fov; camera.updateProjectionMatrix() }
     if (!game) lobby()
-    const chase=flightCameraMode(game,settings)==='chase'
-    const low=settings.quality==='low'||(settings.quality==='auto' && budget.width()<=960)
-    sector.draw(game,dt,time,now,settings.frame?-.05:game?.classic?0:.008,undefined,reduce,
-      {chase,still,low,hud:settings.flightHud})
+    sector.draw(game,dt,time,now,settings.frame?-.05:game?.classic?0:.008,0,reduce,
+      {chase:false,still,low,hud:settings.flightHud&&!projection&&projectorPowered(game)})
     try {
       const elapsed=ms-lastDraw
-      driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.view,fov,chase].join('/'):'lobby')
+      driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.player.id,fov].join('/'):'lobby')
       if (game?.classic && !low && !reduce) driver.drive?.draw(game.player,time)
       if(game && !still)stats.drawn(performance.now())
       lastDraw=ms
-      surround(canvas,game,settings,ms,time,reduce,budget.width())
+      if (surround(canvas,game,settings,ms,time,reduce,budget.width(),projection,still)) settle=ms+130
     } catch (error) {
       console.warn('Graphics backend failed',error)
       if (canvas.dataset.backend.startsWith('webgpu')) {
@@ -187,18 +181,26 @@ export async function createView(canvas) {
     const switchShip=state?.selected!==snapshot.selected || changedObserver(state?.game,snapshot.game)
     const reset=switchShip || state?.replay?.revision!==snapshot.replay?.revision ||
       (state?.game && (!snapshot.game || snapshot.game.time<state.game.time))
-    if(reset)sector.reset()
+    if(reset) {
+      sector.reset()
+      surround.reset()
+    }
+    // Hide raw radar/portrait sources before the DOM is reconciled.
+    // Otherwise a full-screen frame can flash ahead of the aperture.
+    if (driver && snapshot.game) surround.prepare()
     const ms=performance.now()
     stats.update(ms,snapshot,document.hidden,!!reset)
     if (snapshot.game?.time!==state?.game?.time || snapshot.status!==state?.status) {
       received=ms
       settle=ms+500
     }
-    if (switchShip || state?.status!==snapshot.status || state?.game?.view!==snapshot.game?.view ||
+    if (projectorPowered(state?.game)!==projectorPowered(snapshot.game) ||
+        switchShip || state?.status!==snapshot.status || state?.game?.view!==snapshot.game?.view ||
         state?.game?.camera!==snapshot.game?.camera || state?.settings.camera!==snapshot.settings.camera || state?.settings.frame!==snapshot.settings.frame ||
         state?.settings.reduced!==snapshot.settings.reduced || state?.settings.flightHud!==snapshot.settings.flightHud ||
         state?.replay?.revision!==snapshot.replay?.revision || !!state?.game?.hail?.onScreen!==!!snapshot.game?.hail?.onScreen) {
       wake=true
+      settle=ms+825
       lastDraw=-Infinity
     }
     state=snapshot

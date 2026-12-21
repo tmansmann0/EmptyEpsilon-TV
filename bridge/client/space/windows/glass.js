@@ -107,7 +107,12 @@ export function buildGlass({ports,width,height},fixtures) {
   // At high strain a split runs from the most recent impact to a neighbour.
   // Never bridge separate panes or jump over an undamaged middle section.
   function connect(sites) {
-    if(!runs.size && sites.length<2)return
+    if(sites.length<2){
+      // Keep the prepared split program resident until a second fracture
+      // arrives. Stale pairs retire below when the replacement is built.
+      for(const split of runs.values())if(split)split.visible=false
+      return
+    }
     const used=new Set()
     sites.sort((a,b)=>a.i-b.i || a.mesh.position.x-b.mesh.position.x)
     for(let n=1;n<sites.length;n++){
@@ -160,10 +165,13 @@ export function buildGlass({ports,width,height},fixtures) {
   function update(renderer,c,local,power) {
     const {reduced}=power
     const amount=ports.length?c.glass/100:0
-    const zones=c.cracks?local.zones:[]
+    const level=local.previewLevel??1
+    const zones=c.cracks && level>0?local.zones:[]
     group.visible=!!(amount||zones.length)
     if(!group.visible)return
-    capture(renderer)
+    // A preparation pass builds the deterministic facets and materials
+    // without reading the buffer or ever putting a test frame on screen.
+    if(renderer)capture(renderer)
     for(const {set} of settings)set(amount,power)
     for(const mesh of breaks.values())mesh.visible=false
     const sites=[]
@@ -201,8 +209,8 @@ export function buildGlass({ports,width,height},fixtures) {
       // on Epsilon, or fuse the entire break on a regenerating ship.
       const clock=reduced?Infinity:zone.time
       const progress=repairProgress(zone,clock)
-      const radius=remainingGlass(zone,clock)
-      const previous=zone.previousRadius??fractureExtent({damage:zone.previous})
+      const radius=remainingGlass(zone,clock)*level
+      const previous=(zone.previousRadius??fractureExtent({damage:zone.previous}))*level
       mesh.scale.setScalar(Math.min(p.w,p.h)*.512)
       const u=mesh.material.uniforms
       const age=reduced?10:zone.age

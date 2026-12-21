@@ -1,6 +1,7 @@
 import {AlertSound} from './klaxon.js'
 import {RemoteFX} from './impact-sound.js'
 import {FlightSound} from './flight-sound.js'
+import {WindowSound} from './window-sound.js'
 import {Music} from './music.js'
 import {MissionAudio} from './mission-audio.js'
 import {audioLevel} from './audio-settings.js'
@@ -84,6 +85,7 @@ export class Radio {
         if (this.tv) {
           this.alert=new AlertSound(ctx,effectsBus)
           this.flight=new FlightSound(ctx,effectsBus)
+          this.windows=new WindowSound(ctx,effectsBus)
           this.music=new Music(ctx,master)
           this.mission=new MissionAudio(ctx,master)
           const refresh=()=>{ if (this.lastScene) this.updateTV(this.lastScene) }
@@ -109,6 +111,7 @@ export class Radio {
     if (this.master) this.master.gain.value=this.muted?0:level
   }
   updateTV(state) {
+    if(state!==this.lastScene)this.sceneAt=performance.now()
     this.lastScene=state
     if (!this.ctx && state.status==='running' && !this.muted && this.volume) this.unlock()
     if (!this.ctx) return
@@ -122,6 +125,10 @@ export class Radio {
     const speaking=this.playing.size>0 || !!state.game?.hail?.onScreen || this.mission?.speaking
     const game=audible && effects && state.status==='running' && !state.replay?.hold && state.settings.klaxon ? state.game : null
     this.alert?.update(game,speaking)
+    // Visibility, mute and context changes can reuse a single paused
+    // snapshot for seconds. Don't replay a stale projector test on return.
+    if(unlocking)this.windows?.stop()
+    else this.windows?.update(state,!!(audible && effects),speaking,(performance.now()-this.sceneAt)/1000)
     if (audible && effects) this.flight?.update(state,speaking)
     else this.flight?.stop()
     if (audible) this.music?.update(state,{speaking,alarm:game?.alert==='red',scriptMusic:this.mission?.music})
@@ -174,6 +181,7 @@ export class Radio {
     this.effects?.stop()
     this.lastScene=null
     this.flight?.stop()
+    this.windows?.stop()
     this.music?.stop()
     this.alert?.stop()
     this.mission?.stop()

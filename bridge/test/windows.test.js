@@ -111,8 +111,10 @@ test('a shield deflection never cracks glass, and a hull-only hit never shimmers
   assert.equal(shieldCue(g,.14).kind,0)
   close(shieldCue(g,.14,false,90).x,0)
   assert.equal(shieldCue(g,1.5),null)
-  for(const blocked of [{hail:{onScreen:true}},{view:'tactical'}])
+  for(const blocked of [{hail:{onScreen:true}},{view:'tactical'}]) {
     assert.equal(shieldCue({...g,...blocked},.14),null)
+    assert.equal(shieldCue({...g,...blocked},.14,false,0).kind,0)
+  }
   assert.equal(shieldCue(g,.14,true),null)
   p.shieldsUp=false
   engine.damage('player',10,'enemy','torpedo',origin)

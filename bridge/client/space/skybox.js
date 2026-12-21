@@ -34,13 +34,16 @@ export function skyAt(game,camera,out={}) {
 
 export function sectorSky(scene,camera,decode=decodedImage) {
   const loaded=new Map(), state={}
+  // A projected camera writes into an sRGB render target. Decode its
+  // star field first, otherwise a second transfer brightens every shadow.
+  const colorSpace=()=>camera.coordinateSystem===T.WebGPUCoordinateSystem || scene.userData?.linearSky ?
+    T.SRGBColorSpace : T.NoColorSpace
   let backdrop,previous
   function load(name) {
     if (loaded.has(name)) return loaded.get(name)
     const cube=new T.CubeTexture()
     // WebGL samples the images in display space, as in starbox.shader.
-    const gpu=camera.coordinateSystem===T.WebGPUCoordinateSystem
-    cube.colorSpace=gpu?T.SRGBColorSpace:T.NoColorSpace
+    cube.colorSpace=colorSpace()
     cube.generateMipmaps=false
     cube.minFilter=T.LinearFilter
     loaded.set(name,cube)
@@ -83,7 +86,7 @@ export function sectorSky(scene,camera,decode=decodedImage) {
     scene.userData.skyPending=false
     const gpu=camera.coordinateSystem===T.WebGPUCoordinateSystem
     if (backdrop) backdrop.visible=false
-    if (!game?.classic || (loaded.size && loaded.values().next().value.colorSpace!==(gpu?T.SRGBColorSpace:T.NoColorSpace))) {
+    if (!game?.classic || (loaded.size && loaded.values().next().value.colorSpace!==colorSpace())) {
       if (loaded.size) {
         for (const map of loaded.values()) {
           for (const face of map.images) face.close?.()

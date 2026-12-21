@@ -34,7 +34,7 @@ export async function start(api) {
   const relayCount=()=>[...clients()].filter(c=>c.ready&&(c.seat||c.projector?.device)&&!c.link.direct).length
   const screens=new WebScreens({code,clients,budget:relayBudget,show,error:api.error})
   const room=info(code)
-  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.2',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
+  const worker=new Worker(new URL('./runtime-worker.js?v=0.3.3',import.meta.url), {type:'module',name:'EmptyEpsilon simulation'})
   const send=(type,...args)=>{ if(!closed)worker.postMessage({type,args}) }
   let resolveReady, rejectReady, upload
   const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})

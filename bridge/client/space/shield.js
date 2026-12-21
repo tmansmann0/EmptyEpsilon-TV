@@ -8,8 +8,14 @@ const bell=(t,x,w)=>Math.exp(-(((t-x)/w)**2))
 
 // Cue IDs also select the motion of the optical exposure in the shader.
 const HIT=0,UP=1,DOWN=2,POWER=3,WEAK=4
-export function shieldCue(game,time,reduced=false,yaw=viewYaw(game)) {
-  if (!game || game.hail?.onScreen || radarView(game.view) || reduced) return null
+export function shieldCue(game,time,reduced=false,yaw) {
+  if (!game || reduced) return null
+  // An explicit bearing belongs to a physical window. Its shimmer sits
+  // behind the projector, even if a chart or call covers part of the glass.
+  if (yaw===undefined) {
+    if (game.hail?.onScreen || radarView(game.view)) return null
+    yaw=viewYaw(game)
+  }
   const p=game.player
   const changed=p.shieldChangedAt??-Infinity
   const event=game.events.findLast(e=>e.type==='impact' && e.to.id===(p.id??'player') && e.time<=time)
@@ -191,6 +197,13 @@ export function createShield() {
   mesh.frustumCulled=false
   mesh.renderOrder=-2
   mesh.visible=false
+  function prepare(renderer) {
+    const target=renderer.getRenderTarget()
+    renderer.setRenderTarget(source)
+    renderer.compile(film,camera)
+    renderer.setRenderTarget(target)
+    renderer.compile(mesh,camera)
+  }
   function update(renderer,cue,time,frame,window) {
     mesh.visible=!!cue
     if(!mesh.visible)return
@@ -205,5 +218,5 @@ export function createShield() {
     renderer.render(film,camera)
     renderer.setRenderTarget(target)
   }
-  return {mesh,update}
+  return {mesh,update,prepare}
 }

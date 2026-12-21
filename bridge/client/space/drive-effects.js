@@ -1,5 +1,14 @@
 import * as T from 'three'
 
+// The projected camera can apply the same lens distortion during its CRT
+// pass. Keep the timing and strength identical across both render paths.
+export function driveDistortion(player) {
+  const delay = player?.jumpDelay || 0
+  const warp = player?.warpLevel > 0 ? player.warpLevel*.01 :
+    delay>0 && delay<2 ? (2-delay)*.1 : 0
+  return {warp,glitch:Math.max(0,player?.justJumped || 0)*10}
+}
+
 // Native warp.shader and glitch.shader share one pass. Take a GPU-local
 // snapshot only during the powered effect so ordinary flight pays no copy.
 export function driveEffects(renderer) {
@@ -35,10 +44,7 @@ export function driveEffects(renderer) {
   }))
   quad.frustumCulled = false
   function draw(player,time,crop) {
-    const delay = player?.jumpDelay || 0
-    const amount = player?.warpLevel > 0 ? player.warpLevel*.01 :
-      delay>0 && delay<2 ? (2-delay)*.1 : 0
-    const glitch = Math.max(0,player?.justJumped || 0)
+    const {warp:amount,glitch} = driveDistortion(player)
     if (!amount && !glitch) return
     const {width,height} = renderer.domElement
     const copy = uniforms.image.value
@@ -53,7 +59,7 @@ export function driveEffects(renderer) {
     // bank. Their distortion must have one shared center.
     if(crop)uniforms.windowCrop.value.set(crop.left,1-crop.top-crop.ratio,crop.ratio)
     else uniforms.windowCrop.value.set(0,0,1)
-    uniforms.glitch.value = glitch*10
+    uniforms.glitch.value = glitch
     uniforms.clock.value = time
     renderer.copyFramebufferToTexture(uniforms.image.value)
     renderer.render(quad,camera)

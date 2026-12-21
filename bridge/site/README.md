@@ -12,6 +12,8 @@ In the lobby, select **Lua missions** on the admin phone or open [EmptyEpsilon m
 
 Select **Enable sound** on the TV. In **Settings → Sound mix** on the admin phone or TV you can adjust music, ship effects and Lua transmissions independently. Starting a mission from your phone may still require a click on the TV to enable sound.
 
+The forward window stays live behind camera views, tactical charts and calls. Use **Captain → Window**, **Admin → Main screen → Front window** or **Home** on the TV to return to the view ahead. Losing sensor power drops the projection until power returns. For each paired display, **Effects → Sound on main TV** controls test and damage sounds through the TV’s stereo mix.
+
 To create an officer, open [the faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) and export a character. During a mission use **Admin → NPC editor → Load JSON** to bring them aboard. You can also design an officer in the editor, search for a vessel or add a new one. Web rooms keep the current mission roster. The installed host supports a continuing campaign.
 
 To review your ship’s log, tap the log icon beside **Orders** on any phone, or choose **Ship’s log** while paused or after the mission. Search by message, speaker or channel. Filter by **Ship events** or **Comms**, scroll down for **Earlier entries**, and tap **Latest** or the new entry count to catch up.
@@ -52,7 +54,7 @@ npm run stress -- --import --browser webkit --camera bridge --seconds 120
 npm run stress -- --import --browser chromium --camera chase --seconds 150
 ```
 
-The test opens a fresh TV, loads the unmodified `scripts/scenario_99_battlefield.lua`, selects Huge, and checks the settings again on the phone before launch. It verifies the initial ship and object counts, motion, missiles, radar selection, six station connections and a paired 1080p display. The JSON output includes draw rate, frame gaps and the number of intervals above 200 ms. Leave out `--import` to exercise the [built-in mission link](../docs/battlefield.md) instead.
+The test opens a fresh TV, loads the unmodified `scripts/scenario_99_battlefield.lua`, selects Huge, and checks the settings again on the phone before launch. It verifies the initial ship and object counts, motion, missiles, radar selection, six station connections and a paired 1080p display. The JSON output includes draw rate, frame gaps and the number of intervals above 200 ms. With `--camera chase`, the test checks the physical bow and the offscreen chase camera separately. Compare `projectedDraw` and `projectedMotion` with `draw` and `motion`. Leave out `--import` to exercise the [built-in mission link](../docs/battlefield.md) instead.
 
 Use `npm run stress -- --sustained --seconds 300` for [Continuous Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=continuous&seed=19023). This standalone Lua example replaces casualties to keep 1,000 CPU ships in play. Add `--import` to select its file on the TV manually through the test browser.
 

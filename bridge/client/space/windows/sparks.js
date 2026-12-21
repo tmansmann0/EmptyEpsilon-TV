@@ -18,6 +18,7 @@ export function sparking(low) {
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
   const material=new T.ShaderMaterial({
+    uniforms:{level:{value:1}},
     vertexShader:`
       attribute vec3 tint;
       varying vec3 heat;
@@ -28,13 +29,14 @@ export function sparking(low) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
+      uniform float level;
       varying vec3 heat;
       varying vec2 st;
       void main() {
         float x=abs(st.x);
         float core=1.-smoothstep(.04,.32,x);
         float power=st.y*(core+.43*exp(-4.*x));
-        gl_FragColor=vec4(heat+core*vec3(.14,.19,.11),power);
+        gl_FragColor=vec4(heat+core*vec3(.14,.19,.11),power*level);
       }`,
     transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending
   })
@@ -97,7 +99,8 @@ export function sparking(low) {
       u=a;v=b
     }
   }
-  function flush(){
+  function flush(level=1){
+    material.uniforms.level.value=level
     mesh.visible=used>0
     geometry.setDrawRange(0,used*6)
     if(used) {

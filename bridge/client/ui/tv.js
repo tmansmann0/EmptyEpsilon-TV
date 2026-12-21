@@ -1,4 +1,5 @@
 import {chartRange, flightCameraMode, keyView, radarView, screenNames} from '../main-screen.js'
+import {projectionKey, projectorPowered} from '../space/projection.js'
 import {brand, icon} from './icons.js'
 import {activeBulletin, camera, control, esc, joinCard, mission, outcome, roles, stations} from './shared.js'
 
@@ -41,6 +42,7 @@ function lobby(s, ui) {
 export function tv(s, ui) {
   if (!s.game || s.status === 'lobby') return lobby(s, ui)
   const g = s.game
+  const powered = projectorPowered(g)
   const hail = g.hail?.onScreen && g.hail
   const countdown = g.player?.classicSelfDestruct?.countdown
   const message = activeBulletin(g)
@@ -52,10 +54,10 @@ export function tv(s, ui) {
   const notice = g.classicScriptPaused ? 'Mission paused' : countdown > 0 ? 'Self-destruct in '+Math.ceil(countdown)+' s' :
     message ? message.text : lines.join('\n')
   const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
-  return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}">
+  return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}" data-signal="${powered?'on':'off'}">
     ${hail ? `<section class="channel">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
       radarView(g.view) ? `<canvas id="tactical-feed" role="img" aria-label="${screenNames[g.view]} radar, north up"></canvas>` :
-      s.settings.flightHud ? inset(g) : ''}
+      s.settings.flightHud && powered ? inset(g,!!projectionKey(g,s.settings)) : ''}
     ${notice && !paused ? `<div class="flight-notice" role="status">${esc(notice)}</div>` : ''}
     ${banner && !paused ? `<div class="flight-banner" data-still="${!!s.settings.reduced}">
       <span style="animation-duration:${12+banner.length*.14}s">${esc(banner)}</span></div>` : ''}
@@ -65,7 +67,7 @@ export function tv(s, ui) {
 
 // The native viewport's small, masked short-range radar. Keep its DOM
 // bounded even when many asteroids or missiles appear in a single tick.
-function inset(g) {
+function inset(g,projected) {
   const paths = {ally:'',hostile:'',neutral:'',unknown:'',rock:''}
   const p = g.player, scale = 100/chartRange(g,'tactical')
   for (const o of g.objects) {
@@ -76,7 +78,7 @@ function inset(g) {
       o.relation==='hostile' ? 'hostile' : o.relation==='ally' ? 'ally' : 'neutral'
     paths[key] += 'M'+x+' '+y+'h.1'
   }
-  return `<svg class="flight-radar" viewBox="-102 -102 204 204" role="img" aria-label="Short-range radar">
+  return `<svg class="flight-radar${projected?' projected':''}" viewBox="-102 -102 204 204" role="img" aria-label="Short-range radar">
     <circle r="100" fill="#081624ba" stroke="#92c7e6" stroke-width="2"/>
     <path d="M-99 0H99M0 -99V99" stroke="#b7e1f659"/><circle r="50" fill="none" stroke="#b7e1f659"/>
     <g stroke-width="6" stroke-linecap="round"><path stroke="#a99e91" stroke-width="3" d="${paths.rock}"/>
@@ -100,6 +102,7 @@ export function bindMainScreen(getState,api) {
         event.target.closest?.('input,textarea,select,button,[contenteditable]') || !active()) return
     const view = keyView(event.key)
     if (view) change(view)
+    else if (event.key==='Home') api.send({type:'view',camera:'bridge',view:'front'})
     else if (event.key.toLowerCase()==='f') {
       const {game,settings}=getState()
       const camera = flightCameraMode(game,settings)==='chase' ? 'bridge' : 'chase'

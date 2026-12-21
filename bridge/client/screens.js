@@ -89,7 +89,7 @@ export function screenConfig(input={}) {
     glass:number(c.glass,0,150,100),cracks:flag(c.cracks,p.cracks),
     crackVisibility:number(c.crackVisibility,40,200,projection?115:100),
     refraction:number(c.refraction,0,175,100),flicker:flag(c.flicker),blank:flag(c.blank,false),
-    reduced:flag(c.reduced,false),quality:choice(c.quality,['auto','high','low'],'auto'),
+    reduced:flag(c.reduced,false),windowSound:flag(c.windowSound),quality:choice(c.quality,['auto','high','low'],'auto'),
   }
 }
 

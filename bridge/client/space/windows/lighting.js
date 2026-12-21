@@ -53,6 +53,7 @@ export function sceneLights(scene,width){
   fill.position.set(5,-2,3)
   scene.add(key,fill,sky,flash)
   let wasRed=false, cutoff=-Infinity, level=0, lastTime=-Infinity
+  let tint=0,startTint=0,startLevel=0,alarm=0
   return (game,time,config,reduced,damage,cue,clock)=>{
     const {alert}=game
     const beaconTime=clock?.time??time
@@ -61,27 +62,43 @@ export function sceneLights(scene,width){
     // Keep cabin fill, work lights and the red tint in the pressure
     // glass in step with the lamp as the filament cools.
     const active=alert==='red'
-    if(active)level=state.alarm
-    else if(wasRed)cutoff=alertSince
     if(reduced || beaconTime+.25<lastTime)cutoff=-Infinity
+    if(active){
+      if(!wasRed){
+        startTint=tint
+        startLevel=alarm
+      }
+      const heat=game.calibration && !reduced?T.MathUtils.smoothstep(beaconTime-alertSince,0,.28):1
+      tint=T.MathUtils.lerp(startTint,1,heat)
+      alarm=level=T.MathUtils.lerp(startLevel,state.alarm,heat)
+    }else{
+      if(wasRed){
+        cutoff=reduced?-Infinity:alertSince
+        startTint=tint
+      }
+      const cooling=afterglow(Math.max(0,beaconTime-cutoff))
+      tint=startTint*cooling
+      alarm=state.alarm+(level-state.alarm)*cooling
+    }
     lastTime=beaconTime
     wasRed=active
-    const red=active?1:afterglow(Math.max(0,beaconTime-cutoff))
-    const alarm=state.alarm+(level-state.alarm)*red
     const dim=(.52+.48*state.bus)*(1-alarm*.55)
     key.intensity=1.25*dim
     fill.intensity=.55*dim
     sky.intensity=.75*dim
     sky.color.setHex(state.warp?0x87bbff:0xdce8ff)
     const strike=damage.impacts.at(-1)
-    const impulse=strike&&!reduced&&config.flicker?Math.exp(-strike.age*5.6):0
+    const rise=game.calibration && strike?T.MathUtils.smoothstep(strike.age,0,.055):1
+    const impulse=strike&&!reduced&&config.flicker?rise*Math.exp(-strike.age*5.6):0
     const bounce=!reduced && config.flicker ? cue?.bounce||0 : 0
     const u=strike?strike.x*2-1:cue?.x||0
     flash.position.set(u*width*.45,(cue?.y??0)*2.16,2.1)
     if(cue)flash.color.copy(cue.tint)
     else flash.color.setHex(0xff9346)
     flash.intensity=impulse*(cue?36:76)+bounce*11
-    return {time,beaconTime,alert,alertSince,red,alarm,bus:state.bus,
-      flicker:state.flicker,reduced}
+    // Keep the impact dip but don't strobe nearly black on consecutive
+    // sweeps of the test lamp when several virtual breakers are tripped.
+    const flicker=game.calibration?i=>.8+.2*state.flicker(i):state.flicker
+    return {time,beaconTime,alert,alertSince,red:tint,alarm,bus:state.bus,flicker,reduced}
   }
 }

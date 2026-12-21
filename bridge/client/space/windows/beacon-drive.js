@@ -13,28 +13,34 @@ export const afterglow = age => Math.max(0, 1-age/2.3)**2
 // the last motor has stopped, without advancing any gameplay or replay.
 export function calibrationClock() {
   const clock = {time:0, alertSince:0, coasting:false}
-  let lastRed=-Infinity, offset=0
-  return (testing, game, dt, reduced) => {
-    if (testing) {
-      if (clock.coasting) offset = clock.time-game.alertSince
-      if (game.alert==='red') lastRed = game.time+offset
-      else if (game.time+offset<clock.time) lastRed = -Infinity
-      else if (lastRed===clock.time) lastRed = game.alertSince+offset
-      clock.coasting = false
-      clock.time = game.time+offset
-      clock.alertSince = game.alertSince+offset
-      return clock
+  let previous, mode, powered, linked=false, cutoff=-Infinity
+  return (testing, game, dt, reduced, time=game.time) => {
+    const next=testing ? game.calibration??'test' : null
+    const red=game.alert==='red'
+    const delta=time-previous
+    const switched=mode!==next || (testing && delta<0)
+    const local=testing || linked
+    // Join the two time domains at the last actual rotor position. Keep
+    // the same motor start if one red test hands off to another mid-turn.
+    if (!local || previous==null || reduced) {
+      clock.time=time
+      clock.alertSince=game.alertSince??0
+      cutoff=-Infinity
+    } else {
+      const step=switched || clock.coasting ? dt : delta
+      clock.time+=step
+      if (red!==powered) {
+        const elapsed=time-(game.alertSince??time)
+        clock.alertSince=clock.time-(switched ? (red?0:dt) : Math.min(step,elapsed))
+        if(!red)cutoff=clock.alertSince
+      }
     }
-    if (!reduced && game.alert!=='red' && clock.time-lastRed<maxCoast) {
-      clock.coasting = true
-      clock.time += dt
-      clock.alertSince = lastRed
-      return clock
-    }
-    clock.coasting = false
-    offset = 0
-    lastRed = -Infinity
-    return null
+    clock.coasting=!reduced && !testing && !red && clock.time-cutoff<maxCoast
+    linked=testing || clock.coasting || (linked && red && !reduced)
+    previous=time
+    mode=next
+    powered=red
+    return local?clock:null
   }
 }
 

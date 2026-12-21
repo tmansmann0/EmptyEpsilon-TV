@@ -227,7 +227,9 @@ function controls(c, tab, index, d, bayIndex) {
         ${range('eyeUp', 'Below / above', -100, 100, '%', 1)}
         <button data-sc="reset" data-value="camera">Reset camera</button>`
     case 'effects':
-      return `${toggle('reduced', 'Reduce motion and flicker')}
+      return `${toggle('windowSound', 'Sound on main TV')}
+        <small>Hear tests, hits and repairs for this screen. Adjust Ship effects on the main TV to change the volume.</small>
+        ${toggle('reduced', 'Reduce motion and flicker')}
         ${c.mode === 'view' ? '' : range('glass', 'Glass effect', 0, 150)}
         ${toggle('cracks', 'Cracked glass')}
         ${c.cracks ? range('crackVisibility', 'Crack visibility', 40, 200) +
@@ -498,8 +500,8 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
       pairTimeout = setTimeout(() => { model.pairing = null; refresh() }, 4000)
       send({type: 'screenPair', code: model.code, name: label, config: screenConfig({preset: model.preset})})
     } else if (page() === 'screenPreset' && device()) {
-      const {blank, quality, reduced} = config()
-      apply({...screenConfig({preset: model.preset}), blank, quality, reduced})
+      const {blank, quality, reduced, windowSound} = config()
+      apply({...screenConfig({preset: model.preset}), blank, quality, reduced, windowSound})
       model.port = -1
       model.bay = 0
       model.tab = 'layout'

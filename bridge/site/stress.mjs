@@ -125,7 +125,18 @@ function instrument(role) {
     }
   }
   const gl=WebGL2RenderingContext.prototype, clear=gl.clear, uniform=gl.getUniformLocation, matrix=gl.uniformMatrix4fv
-  const views=new WeakSet()
+  const views=new WeakSet(),offscreen=new WeakSet(),auxViews=new WeakSet()
+  const bind=gl.bindFramebuffer
+  let auxFrames=0,auxMoves=0,auxOffset,auxDraw,auxUpdate
+  // A live pursuit view now draws to its own texture in the same context
+  // as the frame. Count it separately from both the bow and the bulkhead.
+  gl.bindFramebuffer=function(target,framebuffer) {
+    if (this.canvas.id==='viewscreen' && target!==this.READ_FRAMEBUFFER) {
+      if (framebuffer) offscreen.add(this)
+      else offscreen.delete(this)
+    }
+    return bind.apply(this,arguments)
+  }
   let t=0,when=0,frames=0,times=[],moves=0,lastOffset,lastUpdate
   const sample=ms=>{t=ms;frames++;requestAnimationFrame(sample)}
   requestAnimationFrame(sample)
@@ -133,6 +144,7 @@ function instrument(role) {
   gl.getUniformLocation=function(program,key) {
     const location=uniform.apply(this,arguments)
     if(key==='viewMatrix'&&location&&exterior(this.canvas))views.add(location)
+    if(key==='viewMatrix' && location && this.canvas.id==='viewscreen')auxViews.add(location)
     return location
   }
   gl.uniformMatrix4fv=function(location,transpose,data) {
@@ -141,19 +153,26 @@ function instrument(role) {
       if(lastUpdate!==t&&Math.abs(v-(lastOffset??v))>1e-5) { moves++;lastUpdate=t }
       lastOffset=v
     }
+    if(offscreen.has(this) && auxViews.has(location)) {
+      const offset=data[14]+data[12]
+      if(auxUpdate!==t && Math.abs(offset-(auxOffset??offset))>1e-5){auxMoves++;auxUpdate=t}
+      auxOffset=offset
+    }
     return matrix.apply(this,arguments)
   }
   gl.clear=function(){
     if(exterior(this.canvas)&&times.at(-1)!==t)times.push(t)
+    if(offscreen.has(this) && auxDraw!==t){auxFrames++;auxDraw=t}
     return clear.apply(this,arguments)
   }
-  window.begin=()=>{when=performance.now();times=[];moves=frames=0}
+  window.begin=()=>{when=performance.now();times=[];moves=frames=auxFrames=auxMoves=0}
   window.metrics=()=>{
     const elapsed=(performance.now()-when)/1000
     const dt=times.slice(1).map((v,i)=>v-times[i]).sort((a,b)=>a-b)
     const hz=n=>+(n/elapsed).toFixed(2)
     const c=document.querySelector('#space,#exterior')
-    return {refresh:hz(frames),draw:hz(times.length),motion:hz(moves),p95:dt[Math.floor(dt.length*.95)],
+    const projection=document.getElementById('viewscreen')?.dataset.projection
+    return {projection,projectedDraw:hz(auxFrames),projectedMotion:hz(auxMoves),refresh:hz(frames),draw:hz(times.length),motion:hz(moves),p95:dt[Math.floor(dt.length*.95)],
       p99:dt[Math.floor(dt.length*.99)],maxGap:dt.at(-1),gapsOver200ms:dt.filter(v=>v>200).length,
       canvas:c?[c.width,c.height]:null,game:window.latest,initial:window.initialCount,
       ships:window.initialShips,minShips:window.minShips,maxShips:window.maxShips,
@@ -342,6 +361,10 @@ async function run() {
   console.log(JSON.stringify({name,camera,fromFile,sustained,seconds,simulated,launches,baseline,front,wall,
     stations:Object.fromEntries(roles.map((role,i)=>[role,station[i]]))}))
   assert.deepEqual(errors,[])
+  if(camera==='chase') {
+    assert.equal(front.projection,'chase/front')
+    assert.ok(front.projectedDraw>0 && front.projectedMotion>0)
+  }
   assert.equal(front.initial,sustained?1000:1098)
   assert.equal(front.ships,sustained?1000:1066)
   if(sustained) {

@@ -11,7 +11,8 @@ import {buildFixtures} from './fixtures.js'
 import {calibrationClock} from './beacon-drive.js'
 import {buildMask,buildGlass} from './glass.js'
 import {windowLight,sceneLights} from './lighting.js'
-import {sceneTest,displayGame,localDamage} from './state.js'
+import {sceneTest,exteriorGame,displayGame,calibrationLayer,localDamage} from './state.js'
+import {calibrationCues,calibrationPlayhead,impactPitch} from './calibration.js'
 import {buildFailures} from './failures.js'
 import {alignmentCard} from './alignment.js'
 import {launchBlend} from './launch.js'
@@ -69,6 +70,26 @@ function bulkhead(layout,config,quality,light,previous) {
   // wall's base paint, room fill and key light on the physical wall.
   const projectLights=config.wallLight && mode!=='wall' && mode!=='view'
   const spill=projectLights?wallSpill(scene,layout,fixtures):null
+  let prepared=false
+  function prepare(renderer,c){
+    if(prepared)return
+    prepared=true
+    // A shader compile alone doesn't upload the meshes, morph targets,
+    // or volume textures. Exercise the actual pipelines in one pixel
+    // before the normal exterior clear. Nothing here reaches the display.
+    const panels=displayGame({screen:{test:'panels',config:c}},.83)
+    const power={time:panels.time,alarm:0,bus:1,reduced:false}
+    damage.update(c,localDamage(c,panels,panels.time),power)
+    renderer.setScissor(0,0,1,1)
+    renderer.setScissorTest(true)
+    renderer.render(scene,camera)
+    if(c.cracks){
+      const game=displayGame({screen:{test:'damage',config:c}},calibrationCues.damage.restoreAt)
+      glass.update(null,c,localDamage(c,game,game.time),power)
+      renderer.render(panes,camera)
+    }
+    renderer.setScissorTest(false)
+  }
   function draw(renderer,game,time,c,reduced,cue,clock) {
     const local=localDamage(c,game,time)
     const power=illuminate(game,time,c,reduced,local,cue,clock)
@@ -90,7 +111,7 @@ function bulkhead(layout,config,quality,light,previous) {
     }
     renderer.render(scene,camera)
   }
-  return {draw,keys,cabin,fixtures,damage,dispose(){glass.dispose();release(scene,mask,panes)}}
+  return {draw,prepare,keys,cabin,fixtures,damage,dispose(){glass.dispose();release(scene,mask,panes)}}
 }
 
 function aim(camera,view,aspect) {
@@ -115,15 +136,19 @@ export function createWindowRenderer(canvas,wake) {
   const sector=exterior(scene,camera,{porthole:true})
   const drive=driveEffects(renderer)
   const shield=createShield()
+  let shieldReady=false
   const field=new T.Scene()
   field.add(shield.mesh)
   const light=windowLight()
-  const testClock=calibrationClock()
+  let testClock=calibrationClock(),playhead=calibrationPlayhead(),layer=calibrationLayer()
   const launch=launchBlend()
   let stage,retired,signature,view,lastScene,lastGame,lastPlayer,lastTime=-Infinity,lowDetail=false
   function clear() {
     launch.clear()
     sector.reset()
+    testClock=calibrationClock()
+    playhead=calibrationPlayhead()
+    layer=calibrationLayer()
     lastGame=lastPlayer=lastScene=null
     lastTime=-Infinity
   }
@@ -155,37 +180,51 @@ export function createWindowRenderer(canvas,wake) {
   function draw(state,dt,age,extra,reduced) {
     const {screen}=state
     const c=screen.config
-    const testing=sceneTest(screen.test)
-    const sceneKey=[state.selected,!!state.game,state.game?.player?.id,state.replay?.revision,testing?screen.test:''].join('/')
-    const game=displayGame(state,age)
-    const time=game.time+(testing?0:extra)
-    const clock=testClock(testing,game,dt,reduced)
-    const change=sceneKey!==lastScene || time+.25<lastTime || changedObserver(lastGame,state.game)
+    // Tests affect the glass and fittings only. Never retime the fleet,
+    // clear its interpolation history or reload the sky on a test switch.
+    const outside=exteriorGame(state)
+    const flightTime=outside.time+extra
+    const sceneKey=[state.selected,!!state.game,state.game?.player?.id,state.replay?.revision].join('/')
+    const game=layer(displayGame(state,playhead(screen.test,age,dt)),dt,reduced)
+    const testing=game!==outside
+    const time=testing?game.time:flightTime
+    const clock=testClock(testing,game,dt,reduced,time)
+    if(screen.test==='damage' && !reduced && !shieldReady){
+      shield.prepare(renderer)
+      shieldReady=true
+    }
+    if(sceneTest(screen.test) && screen.test!=='alert')stage.prepare(renderer,c)
+    const change=sceneKey!==lastScene || flightTime+.25<lastTime || changedObserver(lastGame,state.game)
     if(change) {
-      if(lastScene && !lastGame && state.game && !testing && !reduced)launch.capture(renderer,scene,camera)
+      if(lastScene && !lastGame && state.game && !sceneTest(screen.test) && !reduced)launch.capture(renderer,scene,camera)
       else launch.clear()
     }
     if(change)sector.reset()
     // Delta frames can reuse an unchanged objects array while missiles
     // and effects change. Only camera-only samples can skip the scene.
-    if(change || (!state.poseOnly && state.game!==lastGame))sector.sync(game,state.relayed)
-    else if(state.poseOnly && game.player!==lastPlayer)sector.syncPilot(game)
+    if(change || (!state.poseOnly && state.game!==lastGame))sector.sync(outside,state.relayed)
+    else if(state.poseOnly && outside.player!==lastPlayer)sector.syncPilot(outside)
     lastGame=state.game
-    lastPlayer=game.player
+    lastPlayer=outside.player
     lastScene=sceneKey
-    lastTime=time
-    sector.draw(game,dt,time,time,T.MathUtils.degToRad(view.pitch),view.yaw,reduced,{
-      eye:view.eye,low:lowDetail,still:!testing && (state.status!=='running' || state.replay?.hold)
+    lastTime=flightTime
+    const pitch=T.MathUtils.degToRad(view.pitch)+(testing&&!reduced?impactPitch(game):0)
+    sector.draw(outside,dt,flightTime,flightTime,pitch,view.yaw,reduced,{
+      eye:view.eye,low:lowDetail,still:state.status!=='running' || state.replay?.hold
     })
     renderer.toneMappingExposure=1.07
     renderer.clear()
     renderer.render(scene,camera)
-    if(game.classic && !testing && !reduced && !lowDetail)drive.draw(game.player,time,view.crop)
+    if(outside.classic && !reduced && !lowDetail)drive.draw(outside.player,flightTime,view.crop)
     const launching=launch.draw(renderer,camera,dt,scene.userData.skyPending)
 
     // Only light that has passed through the ship's shield reaches the
     // observer. The exterior and the field share the same off-axis crop.
     const cue=shieldCue(game,time,reduced,view.yaw)
+    if(cue && game.calibration==='settling'){
+      cue.energy*=game.previewLevel
+      cue.bounce*=game.previewLevel
+    }
     if(cue) {
       shield.update(renderer,cue,time,false,view.crop)
       renderer.clearDepth()
@@ -222,11 +261,12 @@ export function createReceiver(canvas,overlay,onError) {
     const since=Math.max(0,ms-lastMs)
     const reduced=settings.reduced || config.reduced || motion.matches
     const advance=status==='running' && !replay?.hold && state.game
-    if(changed || advance || (sceneTest(test) && test!=='repaired'))settleUntil=ms+700
+    const animated=sceneTest(test) && test!=='repaired'
+    if(changed || advance || animated)settleUntil=ms+700
     try {
       // Count actual rendered frames only. Resizing the drawing buffer
       // preserves the physical calibration, motor coast and pane damage.
-      const adapt=advance && test==='off' && qualityOf(state)==='auto'
+      const adapt=(animated || (advance && test==='off')) && qualityOf(state)==='auto'
       if(changed || !adapt)budget.reset()
       if(changed || (adapt && ms>=next-2 && budget.observe(since))) {
         const view=output.configure(state,Math.max(1,innerWidth),Math.max(1,innerHeight),budget.width())
