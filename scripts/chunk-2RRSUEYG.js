@@ -1,4 +1,4 @@
-import{Ed as T,Gc as V,Gd as M,Od as z,Te as U,Wd as w,Yd as F,ge as B,jd as A,md as d}from"./chunk-4EYHGBU4.js";var j=A.lerp,D=a=>Math.max(0,Math.min(1,a)),E=(a,r)=>Array.from({length:a},(n,e)=>r(e,e/(a-1)));function I(a,r,n){let e=new U(a.map(o=>new d(...o)));return a.flatMap((o,t)=>t>=r&&t<=n?[o,e.getPoint((t+.5)/(a.length-1)).toArray()]:[o])}var X=`
+import{Ed as T,Gc as V,Gd as M,Od as z,Te as U,Wd as w,Yd as F,ge as B,jd as A,md as d}from"./chunk-FKTJHIQD.js";var j=A.lerp,D=a=>Math.max(0,Math.min(1,a)),E=(a,r)=>Array.from({length:a},(n,e)=>r(e,e/(a-1)));function I(a,r,n){let e=new U(a.map(o=>new d(...o)));return a.flatMap((o,t)=>t>=r&&t<=n?[o,e.getPoint((t+.5)/(a.length-1)).toArray()]:[o])}var X=`
   attribute vec3 along;
   varying vec3 acrossView;
   void bend() { acrossView = mat3(modelViewMatrix) * along; }

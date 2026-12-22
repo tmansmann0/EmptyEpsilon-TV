@@ -1,0 +1,1 @@
+import{j as a,k as b,l as c}from"./chunk-VMY6LOWM.js";import"./chunk-TQUBVF3U.js";import"./chunk-2RRSUEYG.js";import"./chunk-O637V33O.js";import"./chunk-FKTJHIQD.js";import"./chunk-JDNPVIEK.js";export{a as accessories,c as mantle,b as wardrobe};
