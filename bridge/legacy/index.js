@@ -5,6 +5,7 @@ import { LegacySandbox } from './sandbox.js';
 import { factionRelation, LegacyWorld, SCALE } from './world.js';
 import { prepareLegacyFiles, readLegacyMetadata, validateScriptName } from './metadata.js';
 import { classicBridge, primaryClassicShip } from '../server/sim/classic-crews.js';
+import { validStyleOverride } from '../server/sim/combat-style.js';
 
 export { readLegacyMetadata };
 
@@ -494,11 +495,13 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
       run(engine,'gmOrder',recipients,order,x==null?null:x*SCALE,y==null?null:-y*SCALE,target?.classicEntityId??target?.id??null);
       return true;
     },
-    gmEdit(engine,ids,{callsign,heading,faction,hull,x,y}={}) {
+    gmEdit(engine,ids,{callsign,heading,faction,hull,x,y,shieldStyle,explosionStyle}={}) {
       const world=worldFor(engine),selection=gmIds(world,ids);
       if(!selection.length||engine.state.outcome||callsign!=null&&(typeof callsign!=='string'||!callsign.trim()||callsign.length>100)||heading!=null&&!Number.isFinite(heading)||
           faction!=null&&!world.factionNames().includes(faction)||hull!=null&&(!Number.isFinite(hull)||hull<0||hull>1000000)||x!=null&&!gmCoordinate(x)||y!=null&&!gmCoordinate(y))return false;
-      run(engine,'gmEdit',selection,callsign??null,heading??null,faction??null,hull??null,x==null?null:x*SCALE,y==null?null:-y*SCALE);
+      if(shieldStyle!==undefined&&(!validStyleOverride('shieldStyle',shieldStyle)||gmIds(world,ids,o=>o.kind==='ship'||o.kind==='station').length!==selection.length)||
+          explosionStyle!==undefined&&!validStyleOverride('explosionStyle',explosionStyle))return false;
+      run(engine,'gmEdit',selection,callsign??null,heading??null,faction??null,hull??null,x==null?null:x*SCALE,y==null?null:-y*SCALE,shieldStyle??null,explosionStyle??null);
       return true;
     },
     gmRemove(engine,ids,explode=false) {

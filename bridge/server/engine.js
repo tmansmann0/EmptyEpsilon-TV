@@ -19,6 +19,7 @@ import { tickClassicEnergy, tickClassicSystems } from './sim/classic-systems.js'
 import { tickClassicHack, tickClassicProbes } from './sim/classic-science.js';
 import { tickClassicSelfDestruct } from './sim/classic-selfdestruct.js';
 import { classicAllowedRoles, classicBridge, classicLog, classicMultiCrew, classicPlayerShips, classicRoleAllowed, enableClassicCrews, primaryClassicShip, reconcileClassicCrews, rememberClassicObserver, selectClassicCrewRole, selectClassicCrewShip, selectClassicPrimaryShip, setClassicCrews, transferClassicCrew } from './sim/classic-crews.js';
+import { explosionStyleFor, shieldStyleFor } from '../client/combat-styles.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, RELATIONS, ORDERS, KINDS, MODELS, clamp,
   distance, finite, inRange, plain, string, objectId, success, failure, normalizeHeading, updateShieldStrain,
@@ -35,6 +36,7 @@ const ACTION_FIELDS = {
   classicCustom: ['id'], classicSend: ['text'], classicTrack:['id'],
   alert: ['level'], view: ['view','camera'], chartZoom: ['view','zoom'], choose: ['id'], course: ['heading'], throttle: ['value'],
   warp: ['enabled', 'level'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
+  combatStyle: ['shieldStyle', 'explosionStyle'],
   power: ['system', 'value'], repair: ['system', 'crew'], scan: ['id', 'source'], hail: ['id'],
   reply: ['id'], screen: ['enabled'], hangup: [],
 };
@@ -126,6 +128,8 @@ export class Engine {
       delete object.greeting;
       delete object.portrait;
       delete object.npc;
+      // Older scripted mission saves predate the NPC activation flag.
+      if (!state.classic && object.shieldsUp===undefined && (object.shields>0 || this.npcs.get(object.id)?.maxShields>0)) object.shieldsUp=true;
       if (!object.scanned) {
         if (!display || object.classicType!=='CpuShip') object.description = 'Unscanned contact.';
         delete object.beamFrequency;
@@ -267,6 +271,7 @@ export class Engine {
     object.heading = normalizeHeading(object.heading);
     object.hull = clamp(object.hull);
     object.shields = clamp(object.shields);
+    if (!this.state.classic && object.shields > 0 && object.shieldsUp === undefined) object.shieldsUp = true;
     this.state.objects.push(object);
     if (this.state.classic && this.objectIndexState === this.state.objects) {
       this.objectIndex.set(object.id, object);
@@ -510,6 +515,9 @@ export class Engine {
   }
 
   emit(type, from, to, detail = {}) {
+    if ((type === 'destroy' || type === 'explosion') && detail.explosionStyle === undefined) {
+      detail = {...detail, explosionStyle:explosionStyleFor({...to,...detail})};
+    }
     const event = {
       id: ++this.eventId, time: this.state.time, type, from, to, ...detail,
     };
@@ -569,6 +577,7 @@ export class Engine {
       const hullDamage = Math.min(target.hull, amount - absorbed);
       target.hull = Math.max(0, target.hull - hullDamage);
       totals = { absorbed, hullDamage };
+      if (absorbed > 0) totals.shieldCharge = clamp(target.shields / (playerHit ? 100 : this.npcs.get(id)?.maxShields || 100),0,1);
     }
     const { absorbed, hullDamage } = totals;
     if (playerHit) {
@@ -585,6 +594,7 @@ export class Engine {
     const impact = this.emit('impact', source, destination, {
       weapon, damage: amount, ...totals, heading: target.heading, attacker,
       hull: target.hull, shields: target.shields,
+      ...(absorbed > 0 && {shieldStyle:shieldStyleFor(target,playerHit)}),
     });
     if (playerHit) {
       markHull(victimBridge, this.state.classic ? { ...impact, hullDamage: hullDamage * 100 / Math.max(.001,target.classicHullMax ?? 100) } : impact, undefined, target.id);
@@ -622,7 +632,7 @@ export class Engine {
     const {id}=target;
     const observing = playerHit && rememberClassicObserver(this,target);
     if (this.state.classic) destroyedReputation(this,target,fromId);
-    const destruction = this.emit('destroy', source, destination, { weapon });
+    const destruction = this.emit('destroy', source, destination, { weapon, explosionStyle:explosionStyleFor(target) });
     if (playerHit) {
       recordShipLoss(this,target,classicBridge(this,target),destruction,observing,marked);
       this.scenario.onDestroy?.(this, id, target, fromId);
@@ -766,8 +776,8 @@ export class Engine {
     if (!ship) return failure('Select an available player ship.');
     const bridge = classicBridge(this, ship);
     const clean = cleanCrewAction(action);
-    const hostView = seatId===undefined && role==='captain' && clean?.type==='view';
-    if (this.state.classic && !hostView && !classicRoleAllowed(ship,role))
+    const hostCaptain = seatId===undefined && role==='captain' && ['view','combatStyle'].includes(clean?.type);
+    if (this.state.classic && !hostCaptain && !classicRoleAllowed(ship,role))
       return failure('This crew position is disabled on this ship.');
     let result;
     if (clean?.type === 'classicCustom') {
@@ -879,6 +889,7 @@ export class Engine {
         const runtime = this.npcs.get(action.id);
         runtime.maxShields = Math.max(runtime.maxShields, object.shields);
         runtime.lastHit = this.state.time;
+        if (!this.state.classic && object.shieldsUp===undefined && runtime.maxShields>0) object.shieldsUp=true;
       }
     }
     if (fields.includes('hull')) {

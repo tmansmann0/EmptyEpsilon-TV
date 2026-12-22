@@ -339,7 +339,7 @@ export class BrowserRoom {
     }
     if (adminActions.has(action.type)) return this.manage(peer, action)
     if (peer === 'tv') {
-      if (action.type==='view') return this.report(peer,this.session.command(action,{role:'captain',name:'TV'}))
+      if (action.type==='view' || action.type==='combatStyle') return this.report(peer,this.session.command(action,{role:'captain',name:'TV'}))
       if (['clipEnd', 'envelope'].includes(action.type)) return this.session.dispatch(action)
       return this.reject(peer, 'This action must be sent from a crew station.')
     }
@@ -347,7 +347,7 @@ export class BrowserRoom {
     if (action.type === 'restore') return this.rejoin(peer, action)
     const seat = this.peers.get(peer)
     if (!seat) return this.reject(peer, 'Join the bridge first.')
-    if (action.type==='view' && seat.role!=='captain' && seat===this.admin() && this.session.engine?.onTVBridge(seat.id)) {
+    if ((action.type==='view' || action.type==='combatStyle') && seat.role!=='captain' && seat===this.admin() && this.session.engine?.onTVBridge(seat.id)) {
       return this.report(peer,this.session.command(action,{role:'captain',name:seat.name}))
     }
     if (action.type === 'leave') return this.remove(seat)

@@ -1,6 +1,7 @@
 import { approach, clamp, distance, efficiency, finite, failure, inRange, success } from './rules.js';
 import { collisionRadius } from './collisions.js';
 import { classicWorldObjects, classicBridge, isClassicPlayer } from './classic-crews.js';
+import { explosionStyleFor } from '../../client/combat-styles.js';
 
 const COMPONENTS = {
   reactor: ['reactor', 0], beamweapons: ['beam_weapons', 3], missilesystem: ['missile_tubes', 1],
@@ -188,7 +189,7 @@ export function tickClassicEnergy(engine, dt) {
             else engine.damage(nearby.id, amount, ship.id, 'reactor', origin);
           }
         }
-        engine.emit('explosion',origin,origin,{weapon:'reactor',size:10});
+        engine.emit('explosion',origin,origin,{weapon:'reactor',size:10,explosionStyle:explosionStyleFor(ship)});
       }
       if (!engine.state.outcome && engine.getObject(ship.id)) {
         if (engine.destroyClassicEntity) engine.destroyClassicEntity(ship.id,'environment','reactor',origin);

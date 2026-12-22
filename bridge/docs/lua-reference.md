@@ -26,6 +26,8 @@ Scripts can call `playSoundFile("sfx/laser.wav")` or name a bundled scenario rec
 
 ## Supported scripting APIs
 
+For custom combat visuals, see [per-ship shields and explosions](combat-styles.md). The TV extensions `setShieldStyle()` and `setExplosionStyle()` work independently. Missions can leave either setting automatic.
+
 The compatibility layer implements the legacy chainable entity methods and a native-style `entity.components` interface. It uses live simulation state for mapped components. Custom script tables, functions, entity fields, and per-entity callbacks retain their Lua identities across events. Pre-ECS `entity.typeName` reports the object class, while `entity:getTypeName()` reports the vessel template or custom designation.
 
 | Area | Available behavior |

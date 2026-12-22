@@ -1,6 +1,12 @@
 import * as GPU from 'three/webgpu'
 import { mrt, output, texture, vec2, vec4, velocity } from 'three/tsl'
 import { createFSR2 } from './fsr2/index.js'
+import { registerShieldGPU } from './impact-options.js'
+import { registerBlastGPU } from './blast-options.js'
+import { blastMaterial } from './fsr2-blast.js'
+
+registerShieldGPU(GPU)
+registerBlastGPU(blastMaterial)
 
 function halton(index,base) {
   let offset=0,scale=1

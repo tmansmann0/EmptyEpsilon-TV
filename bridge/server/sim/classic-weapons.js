@@ -7,6 +7,7 @@ import { angleDifference } from './classic-ai.js';
 import { noteClassicOffense } from './classic-science.js';
 import { collisionRadius, spawnClassicMine } from './collisions.js';
 import { boxShape, shapeContactTime } from './collision-shapes.js';
+import { explosionStyleFor } from '../../client/combat-styles.js';
 import { firingSolution, muzzle, ORDNANCE, tubeAllows, tubeBearing, tubeScale } from '../../client/classic-ballistics.js';
 
 const rad = Math.PI/180, tan5=Math.tan(5*rad);
@@ -316,7 +317,9 @@ function detonate(engine,p,hit,targets) {
   }
   const sound=custom?.sound;
   const sfx=typeof sound==='string' && /^sfx\/[a-z0-9_./ -]+\.(?:wav|ogg)$/i.test(sound) && !sound.includes('..');
-  engine.emit('explosion',endpoint(p),endpoint(p),{weapon:p.type,x:p.x,y:p.y,size:blast,electrical:damageType==='emp',...(sfx&&{sound})});
+  const electrical=damageType==='emp';
+  engine.emit('explosion',endpoint(p),endpoint(p),{weapon:p.type,x:p.x,y:p.y,size:blast,electrical,
+    explosionStyle:explosionStyleFor({...p,electrical}),...(sfx&&{sound})});
 }
 
 // A broad phase for salvos. Reach includes motion of both bodies over the

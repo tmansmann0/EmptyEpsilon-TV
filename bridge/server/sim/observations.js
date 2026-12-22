@@ -27,6 +27,8 @@ const landmarkKeys=['radarBlockRadius','radarBlockBehind','classicShareRadar','c
 function contact(o,visible=true,observer,relation=o.relation,display=false) {
   const {id,name,kind,classicType,model,x,y,heading,faction,hull,shields,scanned}=o
   const item={id,name,kind,classicType,model,x,y,heading,relation,faction,hull,shields,scanned}
+  for(const key of ['shieldStyle','explosionStyle','shieldsUp','shieldChangedAt'])if(o[key]!==undefined)item[key]=o[key]
+  if(o.classicEntityId && o.classicEntityId!==id)item.classicEntityId=o.classicEntityId
   radarDimensions(item,o)
   if(o.z!==undefined)item.z=o.z
   if(o.classicModel)item.classicModel=o.classicModel

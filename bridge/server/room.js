@@ -499,7 +499,7 @@ export class Room {
       client.send({type:'token',token})
       return this.sync()
     }
-    if (a.type==='view' && this.status==='running' && this.engine && !this.replay &&
+    if ((a.type==='view' || a.type==='combatStyle') && this.status==='running' && this.engine && !this.replay &&
         (client.tv || this.joinedAdmin(client) && client.member.role!=='captain' && this.engine.onTVBridge(client.member.id))) {
       const result=this.engine.act('captain',a)
       if (!result.ok)return client.error(result.error)

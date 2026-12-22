@@ -183,6 +183,61 @@ body:has(#sheet[open]) { overflow: hidden }
 .display-controls .segments button:only-child { border-radius: 10px }
 .display-controls .display-camera { --tint: var(--gold) }
 .display-controls .display-radar { --tint: var(--lavender) }
+.display-controls + [data-value=combatStyles] { width: 100%; margin-top: 18px }
+.sheet-body[data-key=combatStyles] { padding-bottom: 16px }
+[data-key=combatStyles] > header { padding-block: 10px }
+[data-key=combatStyles] #sheet-title { font-size: clamp(18px,6.15vw,30px) }
+.combat-styles .display-ship { color: var(--paper); font-size: 18px; font-weight: 600 }
+.effect-bank { margin-top: 12px }
+.effect-bank > div:first-child, .charge-legend { display: flex; justify-content: space-between; align-items: center }
+.effect-bank h3 { margin: 0; font-size: clamp(18px,5.6vw,23px); color: var(--blue) }
+.effect-auto, .effect-samples strong, .charge-legend {
+  font: 600 18px/1.1 var(--display); text-transform: uppercase;
+}
+.effect-auto { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 77px; min-height: 42px; border-radius: 30px; background: var(--surface); color: var(--blue) }
+.effect-auto .icon { width: 15px; height: 15px }
+.effect-auto[aria-pressed=true] { color: var(--ink); background: var(--blue) }
+.effect-samples { display: flex; align-items: stretch; gap: 5px; margin-top: 7px }
+.effect-samples button {
+  flex: 1 1 0; position: relative; overflow: hidden; padding: 0; border-radius: 0;
+  border: 2px solid var(--line); display: flex; flex-direction: column;
+  background: var(--surface); color: var(--paper);
+}
+.effect-samples button:first-child { border-radius: 15px 0 0 15px }
+.effect-samples button:last-child { border-radius: 0 15px 15px 0 }
+.effect-samples img { width: 100%; height: clamp(68px,14dvh,125px); object-fit: cover; background: #060910 }
+.effect-samples strong { flex: 1; width: 100%; padding: 8px 2px; display: grid; place-items: center; min-height: 40px; font-size: clamp(15px,4.6vw,20px) }
+.effect-samples button[aria-pressed=true] { border-color: var(--sample); color: var(--ink); background: var(--sample) }
+.effect-samples .icon { position: absolute; top: 5px; right: 5px; width: 21px; height: 21px; background: var(--sample); border-radius: 50%; padding: 3px; stroke-width: 3 }
+.charge-key { width: 100%; height: 5px }
+.charge-legend { position: relative; gap: 9px; margin-top: 7px; color: var(--muted); font-size: 15px }
+.charge-legend::before { content: ''; order: 1; flex: 1; border-top: 1px solid var(--line) }
+.charge-legend span:last-child { order: 2 }
+.combat-styles p { margin-bottom: 0; font-size: 15px }
+@media (max-height: 650px) {
+  [data-key=combatStyles] > header { padding-block: 6px }
+  .effect-bank { margin-top: 5px }
+  .effect-samples { margin-top: 4px }
+  .effect-samples img { height: clamp(56px,11.5dvh,70px) }
+  .effect-samples strong { padding-block: 4px }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 540px) {
+  #sheet:has(.combat-styles) { width: min(94vw,960px) }
+  .combat-styles { display: grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); column-gap: 15px }
+  .combat-styles .display-ship, .combat-styles p { grid-column: 1 / -1 }
+  .combat-styles .charge-legend { grid-row: 3; grid-column: 1 }
+  .effect-bank { margin-top: 6px }
+  .effect-samples img { height: clamp(52px,calc(29dvh - 39px),94px) }
+  .effect-samples strong { font-size: min(2.64vw,17px) }
+  .effect-bank h3 { font-size: min(3.35vw,23px) }
+}
+@media (max-height: 350px), (max-width: 350px) {
+  .sheet-body[data-key=combatStyles] { padding: 0 10px 9px }
+  [data-key=combatStyles] > header { gap: 6px; padding-block: 4px }
+  .combat-styles p { font-size: 14px; margin-top: 6px }
+  .effect-samples strong { font-size: clamp(14px,4.4vw,15px) }
+  .charge-legend { margin-top: 4px }
+}
 .render-stats {
   margin-bottom: 16px; padding: 12px 14px; border-left: 4px solid var(--blue);
   background: #141f31; color: var(--paper); font-variant-numeric: tabular-nums;

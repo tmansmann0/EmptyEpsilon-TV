@@ -52,7 +52,7 @@ export function primaryClassicShip(engine) {
 export function rememberClassicObserver(engine, ship) {
   if (!classicMultiCrew(engine) || engine.state.classicPrimaryShip!==ship?.id) return false;
   const anchor={id:ship.id,x:ship.x,y:ship.y,heading:ship.heading};
-  for(const key of ['z','radius','classicModel'])if(ship[key]!==undefined)anchor[key]=ship[key];
+  for(const key of ['z','radius','classicModel','classicEntityId','shieldStyle','explosionStyle'])if(ship[key]!==undefined)anchor[key]=ship[key];
   engine.state.classicObserverAnchor=anchor;
   return true;
 }

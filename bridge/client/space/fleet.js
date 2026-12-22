@@ -16,6 +16,7 @@ export function fleet(scene,camera,load=classicModel) {
     hulls.set(key,hull)
     group.userData.ready.then(mesh=>{
       if (!mesh || hulls.get(key)!==hull) return
+      hull.geometry=mesh.geometry
       hull.instances=batch(scene,mesh.geometry,mesh.material)
       scene.userData.wake?.()
     })
@@ -32,6 +33,7 @@ export function fleet(scene,camera,load=classicModel) {
     }
     proxy.visible=!!hull.instances
     if (!proxy.visible) return true
+    proxy.geometry=hull.geometry
     proxy.position.copy(position)
     proxy.quaternion.setFromAxisAngle(up,-T.MathUtils.degToRad(heading))
     proxy.scale.setScalar((o.radius||1)*hull.scale)

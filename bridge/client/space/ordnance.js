@@ -3,13 +3,13 @@ import {sample, track} from './flight.js'
 import {batch} from './batch.js'
 import {onboardBlast} from '../ship-loss.js'
 import {missionEffects} from '../mission-effects.js'
-import {patternFor} from '../damage-zones.js'
+import {explosionStyleFor, shieldStyleFor} from '../combat-styles.js'
+import {impactOption, transitionOption} from './impact-options.js'
+import {blastOption} from './blast-options.js'
 
 const rad = T.MathUtils.degToRad
 const additive = {transparent:true, blending:T.AdditiveBlending, depthWrite:false, toneMapped:false}
 const plane = new T.PlaneGeometry()
-const sphere = new T.SphereGeometry(1,32,16)
-const half = new T.SphereGeometry(1,32,16,0,Math.PI)
 const origin = new T.Vector3(), direction = new T.Vector3(), right = new T.Vector3(), normal = new T.Vector3()
 const matrix = new T.Matrix4()
 const colors = {homing:0xffc800,nuke:0xff6420,hvli:0xc8c8c8,emp:0x6420ff,mine:0xffffff}
@@ -103,78 +103,6 @@ function beam(group,e,g) {
   }
 }
 
-const clouds = new Map()
-function fragments(count) {
-  if (clouds.has(count)) return clouds.get(count)
-  const coords = new Float32Array(count*3)
-  let seed = 2179265
-  const random = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296)
-  for (let i = 0; i < count; i++)
-    origin.set(random()-.5,random()-.5,random()-.5).setLength(.8+.4*random()).toArray(coords,i*3)
-  const buffer = new T.BufferGeometry()
-  buffer.setAttribute('position',new T.BufferAttribute(coords,3))
-  clouds.set(count,buffer)
-  return buffer
-}
-
-export function explosionScale(f,electrical) {
-  const initial = electrical ? .8 : 1, growth = electrical ? .2 : .3
-  return f < .2 ? initial*f*5 : initial + growth*(1-((1-f)/.8)**2)
-}
-
-function explosion(group,e,low,reduced) {
-  const electrical = e.electrical || e.weapon === 'emp'
-  const size = Math.max(.15,e.size ?? e.radius ?? 2)
-  const file = electrical ? 'electric_sphere_texture' : 'fire_sphere_texture'
-  const globe = mesh(group,sphere,file)
-  const layer = mesh(group,electrical ? sphere : plane,electrical ? file : 'fire_ring')
-  if (!electrical) layer.rotation.x = Math.PI * .5
-  const count = reduced ? 0 : low ? 180 : 1000
-  const sparks = count && new T.Points(fragments(count),new T.PointsMaterial({
-    ...additive,map:texture('particle.png'),size:size*.083,opacity:low ? .95 : .72}))
-  group.position.set(e.x ?? e.to.x,0,-(e.y ?? e.to.y))
-  if (sparks) {
-    const seed=typeof e.id==='number' ? e.id : patternFor(e.id)
-    sparks.rotation.set(seed*.712,seed*3.15,seed*.93)
-    group.add(sparks)
-  }
-  return f => {
-    const scale = size*explosionScale(f,electrical)
-    const alpha = .5 * (1-Math.max(0,(f-.2)/.8)**2)
-    globe.scale.setScalar(scale)
-    layer.scale.setScalar(scale*(electrical ? .5 : 3))
-    globe.material.opacity = layer.material.opacity = reduced ? alpha*.6 : alpha
-    if (!sparks) return
-    sparks.scale.setScalar(size*(.3+(electrical ? 2.7 : 4.7)*f**3))
-    const bright = 1-f*f, dim = (1-f)**2
-    sparks.material.color.setRGB(electrical ? dim : bright,dim,electrical ? bright : dim)
-  }
-}
-
-function impact(group,e,g) {
-  const onboard = e.to.id === (g.player.id ?? 'player')
-  const target = onboard ? g.player : g.objects.find(o => o.id === e.to.id)
-  if (!target || !(e.absorbed > 0)) return
-  const index = e.shieldIndex || 0
-  const facings = target.classicShieldMax?.length || 1
-  const level = target.classicShieldMax?.[index] > 0 && target.classicShieldLevels ?
-    target.classicShieldLevels[index]/target.classicShieldMax[index] : (target.shields||0)*.01
-  const pose = {}
-  const started = g.time
-  const shield = mesh(group,facings > 1 ? half : sphere,'shield_hit_effect')
-  shield.scale.setScalar((target.collisionBox?.[0] || target.collisionRadius || target.radius || 1)*1.2)
-  shield.material.color.set(0x9bcaff)
-  return (f,player,contacts,camera,time) => {
-    const other = contacts.get(e.to.id)?.tick
-    const p = onboard ? player : other ? sample(other,time,pose) : e.to
-    group.position.set(p.x,0,-p.y)
-    // A half sphere faces +Z. The model's bow faces -Z.
-    group.rotation.y = Math.PI-rad((p.heading || 0)+index*360/facings)
-    shield.rotation.z = rad((started+f)*5)
-    shield.material.opacity = Math.max(.1,level)*(1-f)
-  }
-}
-
 // Ship nozzles, missile trails and mine particles share one bounded draw.
 // The ring reuses entries for all emitters so a large volley never grows
 // the buffer or retains a simulation snapshot.
@@ -263,17 +191,36 @@ export function ordnance(scene,camera,glow) {
     scene.remove(group)
     for (const child of group.children) child.material.dispose()
   }
-  let scripted=[]
+  let scripted=[], observer, classic, clock=-Infinity, gpu
+  const switching=[]
+  function rememberToggle(ship,time) {
+    if (Number.isFinite(ship?.shieldChangedAt) &&
+        time-ship.shieldChangedAt < (ship.shieldsUp?1.68:1.31)) switching.push(ship)
+  }
+  function clear() {
+    stream.reset()
+    heads.commit()
+    shots.clear()
+    last=-Infinity
+    for (const {group} of events.values()) discard(group)
+    events.clear()
+  }
   function sync(g,gapLimit) {
     stamp++
     scripted=g?.classic ? missionEffects(g) : []
-    if (!g?.classic) {
-      stream.reset()
-      heads.commit()
-      last = -Infinity
-      for (const {group} of events.values()) discard(group)
-      events.clear()
-    }
+    switching.length=0
+    const playerId=g?.player?.id??'player'
+    const webgpu=camera.coordinateSystem===T.WebGPUCoordinateSystem
+    if (!g || clock>g.time || classic!==!!g.classic || observer!==playerId || gpu!==webgpu) clear()
+    gpu=webgpu
+    observer=playerId
+    classic=!!g?.classic
+    clock=g?.time??-Infinity
+    if (!g) return
+    // A late join or seek can arrive midway through a sweep. Only collect
+    // candidates on simulation ticks, never search the fleet at display FPS.
+    rememberToggle(g.player,g.time)
+    for (const o of g.objects||[]) rememberToggle(o,g.time)
     for (const o of g?.classic && g.projectiles || []) {
       let shot = shots.get(o.id)
       if (!shot) {
@@ -285,38 +232,51 @@ export function ordnance(scene,camera,glow) {
     }
     for (const [key,shot] of shots) if (shot.stamp !== stamp) shots.delete(key)
   }
-  function fire(e,g,low,reduced) {
-    if (onboardBlast(g,e)) return
-    const group = new T.Group()
-    let key = e.id
-    let update, duration
-    if (e.type === 'fire' && e.weapon === 'beam') {
-      update = beam(group,e,g)
-      duration = e.duration || 1
-    } else if (e.type === 'explosion' || e.type === 'destroy') {
-      update = explosion(group,e,low,reduced)
-      duration = e.duration || 2
-    } else if (e.type === 'impact') {
-      update = impact(group,e,g)
-      key = e.to.id + '/' + (e.shieldIndex || 0)
-      duration = 1
-    }
+  function present(key,group,update,start,duration,scripted=false) {
     if (!update) return
-    // A bank of beams hitting the same facing resets its one impact effect.
     if (events.has(key)) discard(events.get(key).group)
     scene.add(group)
-    events.set(key,{group,update,start:e.time,duration,scripted:e.scripted,stamp})
+    events.set(key,{group,update,start,duration,scripted,stamp})
+  }
+  function toggle(ship,low,reduced) {
+    const key='switch/'+(ship.id??'player')
+    if (events.get(key)?.start===ship.shieldChangedAt) return
+    const onboard=(ship.id??'player')===observer
+    const group=new T.Group()
+    const update=transitionOption(group,ship,shieldStyleFor(ship,onboard),low,reduced,onboard)
+    present(key,group,update,ship.shieldChangedAt,ship.shieldsUp?1.68:1.31)
+  }
+  function fire(e,g,contacts,low,reduced) {
+    if (onboardBlast(g,e)) return
+    if (e.type==='fire' && g.classic && e.weapon==='beam') {
+      const group=new T.Group()
+      present(e.id,group,beam(group,e,g),e.time,e.duration||1,e.scripted)
+    } else if (e.type==='explosion' || e.type==='destroy') {
+      const group=new T.Group()
+      const style=explosionStyleFor(e.explosionStyle ? e : {...e.to,weapon:e.weapon,electrical:e.electrical})
+      present(e.id,group,blastOption(group,e,low,reduced,style,gpu),e.time,e.duration||2,e.scripted)
+    } else if (e.type==='impact' && e.absorbed>0) {
+      const id=e.to.id, onboard=id===observer
+      const target=onboard?g.player:contacts.get(id)?.tick?.current
+      const style=shieldStyleFor(e.shieldStyle ? e : target||e.to,onboard)
+      const group=new T.Group()
+      // A bank of beams hitting the same facing resets one impact effect.
+      const update=impactOption(group,e,g,low,reduced,style,target)
+      present('hit/'+id+'/'+(e.shieldIndex||0),group,update,e.time,1)
+    }
   }
   function draw(g,time,player,contacts,own,low,reduced,poseTime=time) {
-    for (const e of g.events) {
+    for (const ship of switching) toggle(ship,low,reduced)
+    switching.length=0
+    for (const e of g.events||[]) {
       if (e.id <= last) continue
       last = e.id
-      if (time - e.time < 2) fire(e,g,low,reduced)
+      if (time - e.time < (e.duration||2)) fire(e,g,contacts,low,reduced)
     }
     for (const e of scripted) {
       const active=events.get(e.id)
       if (active) active.stamp=stamp
-      else if (e.time+e.duration>time) fire(e,g,low,reduced)
+      else if (e.time+e.duration>time) fire(e,g,contacts,low,reduced)
     }
     for (const [key,e] of events) {
       const t = (time-e.start)/e.duration
@@ -324,6 +284,7 @@ export function ordnance(scene,camera,glow) {
       e.group.visible = t >= 0
       if (e.group.visible) e.update(t,player,contacts,camera,poseTime,own)
     }
+    if (!g.classic) return
     for (const shot of shots.values()) {
       sample(shot.tick,poseTime,pose)
       origin.set(pose.x,0,-pose.y)

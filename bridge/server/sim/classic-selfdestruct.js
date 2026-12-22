@@ -1,6 +1,7 @@
 import { distance } from './rules.js';
 import { collisionRadius } from './collisions.js';
 import { classicWorldObjects, classicCrewRoles } from './classic-crews.js';
+import { explosionStyleFor } from '../../client/combat-styles.js';
 
 const POSITIONS = ['helm', 'weapons', 'engineering', 'science', 'comms'];
 
@@ -67,7 +68,7 @@ function selfDestruct(engine, ship) {
       if (surface < size) damage(engine, ship, target, amount * (4 / 3 - surface / size * 2 / 3), center);
       if (engine.state.outcome) break;
     }
-    engine.emit('destroy', center, center, { weapon: 'self-destruct', radius: size });
+    engine.emit('destroy', center, center, { weapon: 'self-destruct', radius: size, explosionStyle:explosionStyleFor(ship) });
   }
   engine.record('selfDestruct', { id: ship.id, state: 'detonated' });
   // Native self-destruction destroys the hull even if ordinary weapons cannot.

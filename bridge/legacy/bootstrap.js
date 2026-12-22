@@ -505,7 +505,8 @@ function methods:transferPlayersAtPositionToShip(position,target) write("transfe
 function methods:setSource(source,x,y,z) write("setSource",self,entityId(source),x,y,z); return self end
 function methods:explode()
     local x,y=self:getPosition()
-    ExplosionEffect():setPosition(x,y)
+    local blast=ExplosionEffect():setPosition(x,y)
+    write("copyExplosionStyle",blast,entityId(self))
     self:destroy()
     return self
 end
@@ -599,7 +600,7 @@ function removePlayerShipCustomFunction(ship,name) return ship:removeCustom(name
 function addEntryToShipsLog(ship,text,color) if rawType(color)=="table" then return ship:addToShipLog(text,rawUnpack(color)) else return ship:addToShipLog(text,color) end end
 local setters = [[commandActivateSelfDestruct commandCancelSelfDestruct commandConfirmDestructCode commandCombatManeuverBoost commandCombatManeuverStrafe setSelfDestructDamage setSelfDestructSize setPosition setRotation setHeading setCallSign setName setTypeName setFaction setAI orderIdle orderRoaming orderRoamingAt orderStandGround orderDefendLocation orderFlyTowards orderFlyTowardsBlind
  setSize setAvoidanceRadius setModel setDescription setDescriptions setDescriptionForScanState setScanned setScannedByFaction setScanState setScanStateByFaction setScanningParameters setRadarSignatureInfo
- setHull setHullMax setCanBeDestroyed setShields setShieldsMax setFrontShield setFrontShieldMax setRearShield setRearShieldMax setShieldsActive setShieldsFrequency setBeamFrequency setEnergy setMaxEnergy setWeaponStorage setWeaponStorageMax
+ setHull setHullMax setCanBeDestroyed setShields setShieldsMax setFrontShield setFrontShieldMax setRearShield setRearShieldMax setShieldsActive setShieldsFrequency setShieldStyle setExplosionStyle setBeamFrequency setEnergy setMaxEnergy setWeaponStorage setWeaponStorageMax
  setImpulseMaxSpeed setRotationMaxSpeed setAcceleration setCombatManeuver setWarpDrive setWarpSpeed setJumpDrive setJumpDriveRange setJumpDriveCharge setSystemHealth setSystemHealthMax setSystemPower setSystemCoolant setSystemHeat setSystemHackedLevel setSystemPowerRate setSystemCoolantRate setSystemHeatRate setSystemPowerFactor
  setBeamWeapon setBeamWeaponTurret setBeamWeaponTexture setBeamWeaponEnergyPerFire setBeamWeaponHeatPerFire setBeamWeaponArcColor setBeamWeaponDamageType setWeaponTubeCount setWeaponTubeDirection setTubeSize setTubeLoadTime weaponTubeAllowMissle weaponTubeDisallowMissle setWeaponTubeExclusiveFor
  setLifetime setSpeed setMissileSize setTexture setDuration setRing setBeamFireSound setBeamFireSoundPower setRadarTraceColor setRadarTraceScale setRadarTraceIcon setSpin setScanProbeCount setScanProbeCountMax setMaxScanProbeCount setEnergyLevel setEnergyLevelMax setRepairCrewCount setMaxCoolant setLongRangeRadarRange setShortRangeRadarRange setCanScan setCanHack setCanDock setCanCombatManeuver setCanSelfDestruct setCanLaunchProbe setSharesEnergyWithDocked setRepairDocked setRestocksScanProbes setRestocksMissilesDocked
@@ -611,7 +612,7 @@ for name in gmatch(setters,"%S+") do
     methods[name]=function(self,...) write(name,self,...); return self end
 end
 local getters=[[getSelfDestructDamage getSelfDestructSize getPosition getRotation getHeading getCallSign getName getTypeName getFaction getOrder getOrderTargetLocation getSectorName getVelocity getAngularVelocity getLifetime getSpeed getMissileSize getSpin getSize getAvoidanceRadius getDescription getLabel
- isScanned isScannedByFaction isFullyScanned isFullyScannedByFaction isFriendOrFoeIdentifiedByFaction isFriendOrFoeIdentified getHull getHullMax getCanBeDestroyed getEnergyLevel getEnergyLevelMax isCommsInactive isCommsOpening isCommsBeingHailed isCommsBeingHailedByGM isCommsScriptOpen isCommsChatOpen isCommsChatOpenToGM isCommsChatOpenToPlayer hasPlayerAtPosition getScanProbeCount getScanProbeCountMax getMaxScanProbeCount getShieldLevel getShieldCount getShieldMax getFrontShield getFrontShieldMax getRearShield getRearShieldMax getShieldsActive getShieldsFrequency getBeamFrequency getBeamSystemTargetName getBeamSystemTarget
+ isScanned isScannedByFaction isFullyScanned isFullyScannedByFaction isFriendOrFoeIdentifiedByFaction isFriendOrFoeIdentified getHull getHullMax getCanBeDestroyed getEnergyLevel getEnergyLevelMax isCommsInactive isCommsOpening isCommsBeingHailed isCommsBeingHailedByGM isCommsScriptOpen isCommsChatOpen isCommsChatOpenToGM isCommsChatOpenToPlayer hasPlayerAtPosition getScanProbeCount getScanProbeCountMax getMaxScanProbeCount getShieldLevel getShieldCount getShieldMax getFrontShield getFrontShieldMax getRearShield getRearShieldMax getShieldsActive getShieldsFrequency getShieldStyle getExplosionStyle getBeamFrequency getBeamSystemTargetName getBeamSystemTarget
  getEnergy getMaxEnergy getWeaponStorage getWeaponStorageMax getImpulseMaxSpeed getRotationMaxSpeed getAcceleration hasWarpDrive getWarpSpeed hasJumpDrive getJumpDriveCharge getJumpDelay hasSystem getSystemHealth getSystemHealthMax getSystemPower getSystemCoolant getSystemHeat getSystemHackedLevel getSystemPowerRate getSystemCoolantRate getSystemHeatRate getSystemPowerFactor
  getBeamWeaponArc getBeamWeaponDirection getBeamWeaponRange getBeamWeaponCycleTime getBeamWeaponDamage getBeamWeaponTurretArc getBeamWeaponTurretDirection getBeamWeaponTurretRotationRate getBeamWeaponEnergyPerFire getBeamWeaponHeatPerFire
  getWeaponTubeCount getWeaponTubeLoadType getWeaponTubeStatus getTubeSize getTubeLoadTime getRepairCrewCount getMaxCoolant getLongRangeRadarRange getShortRangeRadarRange getCanScan getCanHack getCanDock getCanCombatManeuver getCanSelfDestruct getCanLaunchProbe
@@ -912,7 +913,7 @@ return function(event,...)
             end
         end
     elseif event=="gmEdit" then
-        local ids,callsign,heading,faction,hull,x,y=rawUnpack(args,1,7)
+        local ids,callsign,heading,faction,hull,x,y,shieldStyle,explosionStyle=rawUnpack(args,1,9)
         for _,id in rawIpairs(ids) do
             local obj=handle(id)
             if obj:isValid() then
@@ -920,6 +921,8 @@ return function(event,...)
                 if heading then obj:setHeading(heading) end
                 if faction then obj:setFaction(faction) end
                 if hull and obj.components.hull then obj:setHull(hull) end
+                if shieldStyle then obj:setShieldStyle(shieldStyle) end
+                if explosionStyle then obj:setExplosionStyle(explosionStyle) end
                 if x or y then local oldX,oldY=obj:getPosition();obj:setPosition(x or oldX,y or oldY) end
             end
         end
@@ -928,7 +931,11 @@ return function(event,...)
         for _,id in rawIpairs(ids) do
             local obj=handle(id)
             if obj:isValid() then
-                if explode then local x,y=obj:getPosition();make("ExplosionEffect"):setSize(120):setPosition(x,y) end
+                if explode then
+                    local x,y=obj:getPosition()
+                    local blast=make("ExplosionEffect"):setSize(120):setPosition(x,y)
+                    write("copyExplosionStyle",blast,entityId(obj))
+                end
                 obj:destroy()
             end
         end

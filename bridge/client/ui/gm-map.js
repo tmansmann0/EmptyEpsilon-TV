@@ -1,6 +1,7 @@
 import { esc } from './shared.js'
 import { sectors } from './radar-chart.js'
 import { sectorAt } from '../main-screen.js'
+import { shieldStyles, explosionStyles, styleNames } from '../combat-styles.js'
 
 const colors=['#bcaff4','#e9cc8c','#87dcd2','#87aeff','#f8ac8e','#f6aedd','#c9d7ee']
 const fleetColor={'Human Navy':'#63e2c2',Independent:'#f2d59f',Kraylor:'#ff7868',Exuari:'#ffa169',Ktlitans:'#dba7f8'}
@@ -12,6 +13,7 @@ const title={CpuShip:'CPU ship',PlayerSpaceship:'Player ship',SpaceStation:'Stat
   formation:'Join formation',standGround:'Hold position'}
 const label=v=>title[v]||v?.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase())||''
 const option=(id,text=label(id))=>`<option value="${esc(id)}">${esc(text)}</option>`
+const effects=styles=>option('','Keep')+option('auto','Auto')+styles.map(id=>option(id,styleNames[id])).join('')
 const button=(act,text,extra='')=>`<button type="button" data-gm="${act}" ${extra}>${text}</button>`
 const number=v=>Math.round(v).toLocaleString('en-US')
 const position=({x,y})=>`${sectorAt(x,y)}  ·  ${number(100*x)}  /  ${number(-100*y)}`
@@ -47,6 +49,8 @@ const markup=()=>`<div class="map-area">
         <label>Faction <select name="faction"></select></label>
         <label>Heading ° <input type="number" name="heading" min="0" max="360" step="any" placeholder="Keep"></label>
         <label>Hull points <input type="number" name="hull" min="0" max="1000000" step="any" placeholder="Keep"></label>
+        <label>Shield <select name="shieldStyle">${effects(shieldStyles)}</select></label>
+        <label>Explosion <select name="explosionStyle">${effects(explosionStyles)}</select></label>
         <div class="map-actions">${button('move','Move')}<button class="primary">Apply</button></div>
         <div class="map-actions">${button('remove','Remove')}${button('explode','Explode')}</div>
         <div class="map-actions" data-confirm hidden>${button('cancel','Cancel')}${button('confirm','Confirm')}</div>
@@ -445,6 +449,14 @@ function mount(root,send,notify) {
     find('[data-gm=clear]').hidden=!selected.length
     edit.hidden=!focused
     edit.elements.callsign.disabled=!single
+    const allShips=details.length>0 && details.every(item=>['CpuShip','PlayerSpaceship','SpaceStation'].includes(item.kind))
+    for(const key of ['shieldStyle','explosionStyle']) {
+      const select=edit.elements[key]
+      select.disabled=!allShips
+      select.parentElement.hidden=!allShips
+      const text=single?'Keep · '+(styleNames[focused[key]]||'Auto'):'Keep each'
+      if(select.options[0].text!==text)select.options[0].text=text
+    }
     find('[data-gm=move]').disabled=!single
     find('[data-commands]').hidden=!cpu
     find('[data-aim]').textContent=cpu?'Orders for '+number(cpu)+(cpu===1?' CPU ship':' CPU ships'):'Tap a ship or use Group to drag a box around a formation.'

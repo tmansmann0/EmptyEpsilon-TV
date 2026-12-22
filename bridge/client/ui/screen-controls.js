@@ -1,6 +1,7 @@
 import {screenAllowed} from '../classic-rules.js'
 import {flightCameraMode, radarView, screenNames} from '../main-screen.js'
 import {projectorPowered} from '../space/projection.js'
+import {shieldStyles, explosionStyles, styleNames, shieldStyleFor, explosionStyleFor, shieldPalette} from '../combat-styles.js'
 import {icon} from './icons.js'
 import {esc} from './shared.js'
 
@@ -15,6 +16,46 @@ function available(s) {
 
 export function mainScreenEntry(s) {
   return available(s) ? `<button class="btn soft" data-act="open" data-value="mainScreen">${icon('tv')} Main screen</button>` : ''
+}
+
+function canStyle(s) {
+  return !!s.game?.player && !s.game.classicWaiting && !s.game.player.classicDestroyed && s.game.player.hull>0 &&
+    s.status==='running' && !s.replay &&
+    (s.me?.role==='captain' || available(s))
+}
+
+export function combatEntry(s) {
+  return canStyle(s) ? `<button class="btn soft" data-act="open" data-value="combatStyles">${icon('shield')} Shields &amp; explosions</button>` : ''
+}
+
+// Only the two identifiers are sent to the host. Thumbnail, health scale
+// and current automatic choice come from the same local registry as the TV.
+const hex=value=>'#'+value.toString(16).padStart(6,'0')
+function choices(player,key,title,styles,current) {
+  const auto=!styles.includes(player[key])
+  const cards=styles.map(id=>{
+    const ramp=key==='shieldStyle' ? [1,.49,.38,.27,.13,0].map(charge=>hex(shieldPalette(id,charge).tint)) : null
+    const tint=ramp?.[0] || (id==='plasma'?'#91cfff':'#ffb472')
+    const scale=ramp ? `<span class="charge-key" aria-hidden="true" style="background:linear-gradient(90deg,${ramp.join(',')})"></span>` : ''
+    return `<button data-act="${key}" data-value="${id}" style="--sample:${tint}" aria-pressed="${id===current}">
+      <img loading="lazy" alt="" src="/assets/combat/${id}.webp">
+      ${scale}<strong>${styleNames[id]}</strong>${id===current?icon('check'):''}</button>`
+  })
+  return `<section class="effect-bank"><div><h3>${title}</h3>
+    <button class="effect-auto" data-act="${key}" data-value="auto" aria-label="Automatic ${title.toLowerCase()}" aria-pressed="${auto}">${auto?icon('check'):''} Auto</button></div>
+    <div class="effect-samples" role="group" aria-label="${title}">${cards.join('')}</div></section>`
+}
+
+export function combatPanel(s) {
+  if (!canStyle(s)) return '<p>The captain or TV admin can choose shield and explosion styles during flight.</p>'
+  const p=s.game.player
+  return `<div class="combat-styles">
+    <div class="display-ship">${icon('helm')} ${esc(p.name||'Current ship')}</div>
+    ${choices(p,'shieldStyle','Shield pattern',shieldStyles,shieldStyleFor(p,true))}
+    <div class="charge-legend"><span>Full charge</span><span>Critical</span></div>
+    ${choices(p,'explosionStyle','Destruction',explosionStyles,explosionStyleFor(p))}
+    <p>Everyone sees your choices. Auto restores this ship’s default effects.</p>
+  </div>`
 }
 
 export function cameraSetting(s) {
@@ -53,5 +94,5 @@ export function screenControls(s,compact=false) {
 
 export function mainScreenPanel(s) {
   if (!available(s)) return '<p>Main screen controls are available on the active bridge.</p>'
-  return `<div class="display-ship">${icon('tv')} ${esc(s.game.player.name)}</div>${screenControls(s)}`
+  return `<div class="display-ship">${icon('tv')} ${esc(s.game.player.name)}</div>${screenControls(s)}${combatEntry(s)}`
 }

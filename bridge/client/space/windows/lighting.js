@@ -91,7 +91,7 @@ export function sceneLights(scene,width){
     const rise=game.calibration && strike?T.MathUtils.smoothstep(strike.age,0,.055):1
     const impulse=strike&&!reduced&&config.flicker?rise*Math.exp(-strike.age*5.6):0
     const bounce=!reduced && config.flicker ? cue?.bounce||0 : 0
-    const u=strike?strike.x*2-1:cue?.x||0
+    const u=cue && strike?.event.absorbed ? cue.x : strike?strike.x*2-1:cue?.x||0
     flash.position.set(u*width*.45,(cue?.y??0)*2.16,2.1)
     if(cue)flash.color.copy(cue.tint)
     else flash.color.setHex(0xff9346)

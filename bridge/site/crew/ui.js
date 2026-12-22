@@ -1,5 +1,5 @@
 import {screenEntry} from '../../client/ui/screens-ui.js'
-import {cameraSetting,mainScreenEntry} from '../../client/ui/screen-controls.js'
+import {cameraSetting,mainScreenEntry,combatEntry} from '../../client/ui/screen-controls.js'
 import {renderReadout} from '../../client/space/render-stats.js'
 import {missionShortcut, libraryButton} from '../../client/ui/mission-library.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
@@ -142,6 +142,7 @@ function admin(s) {
     ${s.game?.classicGM ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
     ${missionShortcut(s)}
     ${mainScreenEntry(s)}
+    ${combatEntry(s)}
     ${screenEntry(s)}
     ${active ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
@@ -161,6 +162,7 @@ function settings(s, ui) {
   return `<section class="settings">
     ${renderReadout(s)}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew · ${esc(pretty(s.room.code))}</button>` : ''}
+    ${combatEntry(s)}
     <h3>This device</h3>
     <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
     ${s.tv || s.me?.admin ? `

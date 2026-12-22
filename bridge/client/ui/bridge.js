@@ -557,6 +557,8 @@ async function perform({act, value, mode, at}) {
     case 'shield': case 'beam': return api.send({type:'frequency', system: act, value: Number(value)})
     case 'tune': return api.send({type:act, value:Number(value)})
     case 'alert': return api.send({type: act, level: value})
+    case 'shieldStyle': case 'explosionStyle':
+      return api.send({type:'combatStyle',[act]:value})
     case 'window': case 'view': case 'camera':
       api.send(act==='window' ? {type:'view',camera:'bridge',view:'front'} : {type:'view',[act]:value})
       if (state.tv && ui.stack.at(-1)==='mainScreen') {

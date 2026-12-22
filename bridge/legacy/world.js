@@ -10,6 +10,8 @@ import { classicBridge, classicCrewRoles, classicMultiCrew, primaryClassicShip, 
 import { classicTubeAction } from '../server/sim/classic-weapons.js';
 import { firingSolution, tubeBearing } from '../client/classic-ballistics.js';
 import { driveSet } from '../client/classic-rules.js';
+import { explosionStyleFor, shieldStyleFor } from '../client/combat-styles.js';
+import { setStyleOverride, validStyleOverride } from '../server/sim/combat-style.js';
 import { addClassicWaypoint, classicWaypointLabel, moveClassicWaypoint, removeWaypointAt } from '../server/sim/classic-waypoints.js';
 import { activateClassicSelfDestruct, cancelClassicSelfDestruct, confirmClassicSelfDestruct } from '../server/sim/classic-selfdestruct.js';
 
@@ -32,6 +34,12 @@ const total = a => list(a).reduce((sum, n) => sum + num(n), 0);
 const weapon = v => String(v).toLowerCase();
 const weaponKinds=new Set(['homing','nuke','mine','emp','hvli']);
 const idName = id => /^[a-zA-Z0-9_-]{1,80}$/.test(id ?? '');
+const styleShip = o => o.kind==='ship' || o.kind==='station' || o.classicRawEntity;
+
+function setShieldsUp(engine,o,enabled) {
+  if (o.shieldsUp!==undefined && o.shieldsUp!==enabled && engine.state.time>0) o.shieldChangedAt=engine.state.time;
+  o.shieldsUp=enabled;
+}
 
 const alliedFactions = ['Human Navy', 'TSN', 'USN', 'CUF'];
 const factions = ['Independent','Human Navy','Kraylor','Arlenians','Exuari','Ghosts','Ktlitans','TSN','USN','CUF'];
@@ -192,6 +200,7 @@ export class LegacyWorld {
   template(o,name) {
     const t=Object.hasOwn(templates,name)?templates[name]:null;
     if (!t) throw Error(`Unknown EmptyEpsilon ship template: ${name}`);
+    const hadTemplate=!!o.classicTemplate;
     o.classicTemplate=name;
     if(o.classicECSComponents)for(const key of Object.keys(t))if(o.classicECSComponents[key]===null)delete o.classicECSComponents[key];
     if(t.ai_controller&&!o.legacyOrder)o.legacyOrder='idle';
@@ -205,7 +214,8 @@ export class LegacyWorld {
     o.hull=percent(t.hull?.current ?? o.classicHullMax,o.classicHullMax);
     o.classicHasShields=t.shields!==undefined;o.classicShieldMax=list(t.shields).map(shield=>num(shield.max));
     o.classicShieldLevels=list(t.shields).map(shield=>num(shield.level,shield.max));
-    o.shieldsUp=t.__type!=='playership'&&o.classicShieldMax.length>0;
+    const up=t.__type!=='playership'&&o.classicShieldMax.length>0;
+    if(hadTemplate)setShieldsUp(this.engine,o,up);else o.shieldsUp=up;
     updateShields(o,o.classicShieldLevels);
     const npc=this.engine.npcs.get(o.id);
     if (npc) npc.maxShields=o.shields;
@@ -497,6 +507,8 @@ export class LegacyWorld {
       case 'getCanBeDestroyed':return [this.hasComponent(o,'hull')&&o.canBeDestroyed!==false&&o.classicHullDestruction!==false];
       case 'getRepairCrewCount':return [o.classicRepairCrew?.length??0];
       case 'getShieldCount':return [shieldMax(o).length];
+      case 'getShieldStyle':return [styleShip(o)?shieldStyleFor(o):null];
+      case 'getExplosionStyle':return [explosionStyleFor(o)];
       case 'getShieldLevel':return [shieldLevels(o)[a[0]]??0];
       case 'getShieldMax':return [shieldMax(o)[a[0]]??0];
       case 'getFrontShield':return [shieldLevels(o)[0]??0];
@@ -777,6 +789,18 @@ export class LegacyWorld {
       case 'setHull':if(this.hasComponent(o,'hull'))o.hull=percent(num(a[0]),hullMax(o));return;
       case 'setHullMax':if(this.hasComponent(o,'hull')){const max=Math.max(0,num(a[0]));o.hull=percent(fromPercent(o.hull,hullMax(o)),max);o.classicHullMax=max;}return;
       case 'setCanBeDestroyed':if(this.hasComponent(o,'hull')){o.canBeDestroyed=!!a[0];o.classicHullDestruction=!!a[0];}return;
+      case 'setShieldStyle':case 'setExplosionStyle': {
+        const key=method==='setShieldStyle'?'shieldStyle':'explosionStyle';
+        if(key==='shieldStyle'&&!styleShip(o))return;
+        if(!validStyleOverride(key,a[0]))throw Error(`Unknown ${key}: ${clipText(a[0],80)}`);
+        setStyleOverride(o,key,a[0]);
+        return;
+      }
+      case 'copyExplosionStyle': {
+        const source=this.object(a[0]);
+        if(source)o.explosionStyle=explosionStyleFor(source);
+        return;
+      }
       case 'setShields': {
         const levels=shieldLevels(o).slice();
         for(let i=0;i<Math.min(a.length,levels.length);i++)levels[i]=num(a[i]);
@@ -797,7 +821,7 @@ export class LegacyWorld {
         const n=method==='setFrontShieldMax'?0:1;
         o.classicShieldMax=shieldMax(o).slice();if(n<o.classicShieldMax.length)o.classicShieldMax[n]=Math.max(0,num(a[0]));updateShields(o);return;
       }
-      case 'setShieldsActive':if(this.hasComponent(o,'shields'))o.shieldsUp=!!a[0];return;
+      case 'setShieldsActive':if(this.hasComponent(o,'shields'))setShieldsUp(e,o,!!a[0]);return;
       case 'setShieldsFrequency':if(this.hasComponent(o,'shields'))o.shieldFrequency=num(a[0]);return;
       case 'setBeamFrequency':if(this.hasComponent(o,'beam_weapons'))o.beamFrequency=num(a[0]);return;
       case 'setRepairCrewCount':this.repairCrewCount(o,a[0]);return;
@@ -974,7 +998,7 @@ export class LegacyWorld {
       case 'commandActivateSelfDestruct':activateClassicSelfDestruct(e,o);return;
       case 'commandCancelSelfDestruct':cancelClassicSelfDestruct(o);return;
       case 'commandConfirmDestructCode':confirmClassicSelfDestruct(o,a[0],a[1]);return;
-      case 'commandSetShields':if(!(a[0]&&o.classicCalibration>0)&&shieldMax(o).length)o.shieldsUp=!!a[0];return;
+      case 'commandSetShields':if(!(a[0]&&o.classicCalibration>0)&&shieldMax(o).length)setShieldsUp(e,o,!!a[0]);return;
       case 'commandDock':requestClassicDock(e,o,this.object(a[0]));return;
       case 'commandUndock':undockClassic(o);return;
       case 'commandAbortDock':abortClassicDock(o);return;
@@ -1027,7 +1051,7 @@ export class LegacyWorld {
         }
         return;
       }
-      case 'commandSetShieldFrequency':{const next=range(a[0],0,20);if(this.hasComponent(o,'shields')&&!(o.classicCalibration>0)&&next!==o.shieldFrequency){o.classicCalibration=o.classicCalibrationTime??25;o.shieldFrequency=next;o.shieldsUp=false;}return;}
+      case 'commandSetShieldFrequency':{const next=range(a[0],0,20);if(this.hasComponent(o,'shields')&&!(o.classicCalibration>0)&&next!==o.shieldFrequency){o.classicCalibration=o.classicCalibrationTime??25;o.shieldFrequency=next;setShieldsUp(e,o,false);}return;}
       case 'commandSetSystemPowerRequest':{const sys=classicSystem(o,a[0]);if(sys)sys.powerRequest=range(a[1],0,3)*100;return;}
       case 'commandSetSystemCoolantRequest':{const sys=classicSystem(o,a[0]);if(sys&&o.classicHasCoolant)sys.coolantRequest=range(a[1],0,Math.min(10,val.maxCoolant??10));return;}
       case 'applyDamage':{

@@ -97,6 +97,7 @@ export function applyClassicDamage(engine, target, amount, fromId, weapon, sourc
     result.shieldIndex = i;
     result.shieldDamage = before - levels[i];
     result.absorbed = Math.min(amount,before);
+    if (result.absorbed > 0) result.shieldCharge = clamp(levels[i] / Math.max(.001,target.classicShieldMax[i]),0,1);
     syncShields(target);
     amount -= result.absorbed;
   }

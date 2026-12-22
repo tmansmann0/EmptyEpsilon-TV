@@ -1,4 +1,5 @@
 import {muzzle} from './classic-ballistics.js'
+import {explosionStyleFor} from './combat-styles.js'
 
 // Visual entities have their own lifetime and no damage. Convert their
 // transforms once per simulation snapshot for the TV, radar and speakers.
@@ -32,7 +33,8 @@ export function missionEffects(g) {
         fireRing:o.classicEffectRing,color:o.color,sound:o.classicEffectSound,damage:(o.classicEffectSoundPower??1)*6})
     } else {
       const origin={x:o.x,y:o.y,id:o.id}
-      effects.push({...event,type:'explosion',from:origin,to:origin,size:o.radius,electrical:type==='ElectricExplosionEffect'})
+      effects.push({...event,type:'explosion',from:origin,to:origin,size:o.radius,electrical:type==='ElectricExplosionEffect',
+        explosionStyle:explosionStyleFor(o)})
     }
   }
   snapshots.set(g,{time:g.time,effects})

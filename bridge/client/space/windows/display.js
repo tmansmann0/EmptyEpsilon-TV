@@ -223,7 +223,7 @@ export function createWindowRenderer(canvas,wake) {
 
     // Only light that has passed through the ship's shield reaches the
     // observer. The exterior and the field share the same off-axis crop.
-    const cue=shieldCue(game,time,reduced,view.yaw)
+    const cue=shieldCue(game,time,reduced,view.yaw,camera)
     if(cue && game.calibration==='settling'){
       cue.energy*=game.previewLevel
       cue.bounce*=game.previewLevel
@@ -232,6 +232,13 @@ export function createWindowRenderer(canvas,wake) {
       shield.update(renderer,cue,time,false,view.crop)
       renderer.clearDepth()
       renderer.render(field,camera)
+      // The shader spans the whole bank. A lamp illuminating the local
+      // frame, however, is positioned relative to this display's crop.
+      if (view.crop) {
+        const {left,top,ratio}=view.crop
+        cue.x=(cue.x+1-2*left)/ratio-1
+        cue.y=1-(1-cue.y-2*top)/ratio
+      }
     }
     stage.draw(renderer,game,time,c,reduced,cue,clock)
     if(retired){

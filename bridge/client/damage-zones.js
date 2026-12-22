@@ -3,10 +3,15 @@
 const faces=['forward','starboard','aft','port']
 const wrap=a=>(a%360+360)%360
 
-export function impactBearing({from,to,heading,id}) {
-  const dx=from.x-to.x,dy=from.y-to.y
-  // Area hazards have no attacker position. Scatter them deterministically.
-  return wrap(Math.hypot(dx,dy)<1e-5 ? id*137.508 : Math.atan2(dx,dy)*180/Math.PI-heading)
+export function impactBearing({from,to,heading,id,shieldIndex},target) {
+  if (from) {
+    const dx=from.x-to.x,dy=from.y-to.y
+    if (Math.hypot(dx,dy)>=1e-5) return wrap(Math.atan2(dx,dy)*180/Math.PI-(heading??target?.heading??0))
+    // Scatter area hazards consistently across the hull, damage and glass.
+    if (Number.isFinite(id)) return wrap(id*137.508)
+  }
+  // Older captures may only have the index of the struck shield bank.
+  return (shieldIndex||0)*360/(target?.classicShieldMax?.length||1)
 }
 
 export function damageLocation(bearing) {

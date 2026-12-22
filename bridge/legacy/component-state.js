@@ -419,10 +419,12 @@ export function setNativeComponent(world,o,name,tokens) {
       if(data.damage_emp!==undefined)o.classicHullEMP=!!data.damage_emp;
       break;
     case 'shields': {
+      const hadShields=!!o.classicHasShields;
       o.classicHasShields=true;
       const segments=array(data).slice(0,8);
       o.classicShieldMax=segments.map(s=>n(s?.max));o.classicShieldLevels=segments.map(s=>n(s?.level,s?.max));
-      o.shields=percent(sum(o.classicShieldLevels),sum(o.classicShieldMax));o.shieldsUp=data.active!==false;
+      o.shields=percent(sum(o.classicShieldLevels),sum(o.classicShieldMax));
+      if(hadShields)set('setShieldsActive',data.active!==false);else o.shieldsUp=data.active!==false;
       if(typeof data.frequency==='number')o.shieldFrequency=data.frequency;
       if(typeof data.energy_use_per_second==='number')o.classicShieldEnergy=Math.max(0,data.energy_use_per_second);
       if(typeof data.calibration_time==='number')o.classicCalibrationTime=Math.max(0,data.calibration_time);

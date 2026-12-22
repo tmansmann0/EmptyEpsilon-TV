@@ -169,7 +169,7 @@ function createStage() {
   return {node,draw,reset}
 }
 
-export function viewscreen() {
+export function viewscreen(windowCamera) {
   let stage,failed=false,active=false
   const drive=projectionDrive()
   function capture(enabled) {
@@ -187,7 +187,7 @@ export function viewscreen() {
   function draw(canvas,game,settings,ms,time,reduced,budget,channel,still) {
     if (!game || failed) return reset()
     const projection=drive.step(channel,ms,reduced)
-    const cue=shieldCue(game,time,reduced,0)
+    const cue=shieldCue(game,time,reduced,0,windowCamera)
     capture(true)
     if (!settings.frame && !projection.id && !cue && !shipDestroyed(game)) {
       if (stage && !stage.node.hidden) stage.reset()

@@ -8,6 +8,7 @@ import { classicPower, classicRepair } from './classic-systems.js';
 import { classicVisible, startClassicScan } from './classic-science.js';
 import { driveBlockReason, setClassicCourse } from './classic-flight.js';
 import { activateClassicSelfDestruct, cancelClassicSelfDestruct, confirmClassicSelfDestruct } from './classic-selfdestruct.js';
+import { applyStylePatch, validStylePatch } from './combat-style.js';
 import {
   RANGES, POWER_BUDGET, SYSTEMS, finite, inRange, distance, normalizeHeading,
   success, failure, efficiency, plain, string, updateShieldStrain,
@@ -197,6 +198,12 @@ function reply(engine, action, { player, bridge }) {
 
 const handlers = {
   captain: {
+    combatStyle: (engine,action,{player}) => {
+      if (player.classicDestroyed || player.hull <= 0) return failure('Select a live player ship.');
+      if (!validStylePatch(action)) return failure('Select a valid shield or explosion effect.');
+      applyStylePatch(player,action);
+      return success();
+    },
     alert: (engine, action, {player,bridge}) => {
       if (!['green', 'yellow', 'red'].includes(action.level)) return failure('Select a valid alert level.');
       if (bridge.alert !== action.level) bridge.alertSince = engine.state.time;

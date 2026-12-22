@@ -9,6 +9,10 @@ const vectors=(object,fields,max=8)=>Object.fromEntries(fields
   .filter(key=>Array.isArray(object?.[key]) && object[key].every(Number.isFinite))
   .map(key=>[key,object[key].slice(0,max)]))
 const flagFields=(object,fields)=>Object.fromEntries(fields.filter(key=>typeof object?.[key]==='boolean').map(key=>[key,object[key]]))
+const styleFields=object=>({
+  ...strings(object,['shieldStyle','explosionStyle']),
+  ...(object.classicEntityId && object.classicEntityId!==object.id && {classicEntityId:object.classicEntityId}),
+})
 const skyboxes=new Set(['default','green','purple','simulation','void'])
 const backdrop=o=>o.classicType==='Planet'||o.classicType==='Nebula'||o.classicType==='WormHole'||
   o.classicType==='BlackHole'||(o.classicType==='Zone' && skyboxes.has(o.localSkybox))
@@ -40,7 +44,9 @@ function nativeGeometry(object) {
 }
 
 function visualContact(object,classic) {
-  const item={...endpoint(object),...strings(object,['kind','model']),...numbers(object,['heading','hull','shields'])}
+  const item={...endpoint(object),...strings(object,['kind','model']),...numbers(object,['heading','hull','shields','shieldChangedAt']),
+    ...flagFields(object,['shieldsUp']),...styleFields(object)}
+  if (!classic && item.shieldsUp===undefined && object.shields>0) item.shieldsUp=true
   if(classic) {
     Object.assign(item,nativeGeometry(object))
     const speed=object.classicType==='PlayerSpaceship'?object.speed:object.velocity??object.speed
@@ -76,8 +82,8 @@ export function visualGame(game,p=game?.player,bridge=game,projectiles=game?.pro
   }
   const types=game.classic?['fire','impact','destroy','explosion','collision','jump']:['fire','impact','destroy']
   const events=(game.events??[]).filter(event=>types.includes(event.type) && visible(event.from) && visible(event.to)).map(event=>{
-    const item={...numbers(event,['id','time','heading','damage','absorbed','hullDamage','hull','shields','bearing']),
-      ...strings(event,['type','weapon']),from:endpoint(event.from),to:endpoint(event.to)}
+    const item={...numbers(event,['id','time','heading','damage','absorbed','hullDamage','hull','shields','bearing','shieldCharge']),
+      ...strings(event,['type','weapon','shieldStyle','explosionStyle']),from:endpoint(event.from),to:endpoint(event.to)}
     if(game.classic) {
       Object.assign(item,numbers(event,['x','y','tx','ty','radius','size','scale','speed','duration','shieldIndex']),
         vectors(event,['offset','targetOffset'],3),flagFields(event,['electrical','fireRing']))
@@ -100,7 +106,7 @@ export function visualGame(game,p=game?.player,bridge=game,projectiles=game?.pro
   }
   const visual={...numbers(game,['time']),...numbers(bridge,['alertSince']),alert:bridge.alert,player:{
     ...endpoint(p),...numbers(p,['heading','speed','throttle','impulse','hull','shields','energy','shieldChangedAt','shieldStrainAt','glassRepair']),
-    warp:!!p.warp,shieldsUp:!!p.shieldsUp,systems
+    ...styleFields(p),warp:!!p.warp,shieldsUp:!!p.shieldsUp,systems
   },objects,events,damageZones,panelBanks}
   // Receiver needs only the time of loss for the final fault animation.
   if(bridge.shipLoss && !p.hull) visual.shipLoss=numbers(bridge.shipLoss,['id','at'])

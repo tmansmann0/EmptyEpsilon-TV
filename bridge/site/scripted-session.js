@@ -9,6 +9,7 @@ import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
 import { specialVoices } from '../client/peoples/catalog.js'
 import { voiceOptions } from '../client/npc.js'
+import { explosionStyles, shieldStyles } from '../client/combat-styles.js'
 import { KINDS, MODELS, ORDERS, RELATIONS, SYSTEMS } from '../server/sim/rules.js'
 
 const missions = [tutorial, dawn]
@@ -39,6 +40,10 @@ const oneOf = values => value => values.includes(value)
 const nullable = valid => value => value === null || valid(value)
 const optional = valid => value => value === undefined || valid(value)
 const list = (valid, limit = 128) => value => Array.isArray(value) && value.length <= limit && value.every(valid)
+const styleOverrides = {
+  shieldStyle: optional(oneOf(['auto',...shieldStyles])),
+  explosionStyle: optional(oneOf(['auto',...explosionStyles])),
+}
 
 // These checkpoints are JSON data from the current browser tab. Limit their
 // structure, and reject special keys before assigning any engine properties.
@@ -73,8 +78,10 @@ const attribution = matches({ id, player: boolean, sameFaction: boolean })
 const impact = matches({
   id: integer, time: number, weapon: text, from: endpoint, to: endpoint, attacker: attribution,
   hull: number, shields: number, damage: number, absorbed: number, hullDamage: number, heading: number,
+  shieldStyle: optional(oneOf(shieldStyles)), shieldCharge: optional(value => number(value) && value >= 0 && value <= 1),
 })
-const event = value => shape(value, { id: integer, time: number, from: endpoint, to: endpoint, weapon: value?.type==='collision'?optional(text):text }) &&
+const event = value => shape(value, { id: integer, time: number, from: endpoint, to: endpoint, weapon: value?.type==='collision'?optional(text):text,
+  explosionStyle: optional(oneOf(explosionStyles)) }) &&
   ['fire', 'impact', 'destroy', 'collision'].includes(value.type) && (value.type !== 'impact' || impact(value))
 
 function hailShape(hail) {
@@ -97,6 +104,7 @@ const objectShape = matches({
   id, ...position, name: text, kind: oneOf(KINDS), model: oneOf(MODELS),
   faction: text, relation: oneOf(RELATIONS), description: text,
   heading: number, hull: number, shields: number, scanned: boolean, beamFrequency: number, shieldFrequency: number,
+  ...styleOverrides, shieldsUp: optional(boolean), shieldChangedAt: optional(number),
   order: optional(oneOf(ORDERS)), target: optional(id), speed: optional(number), aggression: optional(number),
   damage: optional(number), fireRange: optional(number), scanRate: optional(number), shieldRegen: optional(number),
   portrait: optional(text), voice: optional(text), greeting: optional(text),
@@ -124,6 +132,7 @@ function stateShape(state, initial, allowEnded) {
   // variable-length collections and nullable fields against their live types.
   const player = {
     ...initial.player,
+    ...styleOverrides,
     destination: nullable(id), repairing: nullable(oneOf(SYSTEMS)), docked: nullable(id),
     ammo: oneOf(['homing', 'emp', 'heavy']), subsystem: oneOf(['hull', 'engines', 'weapons']),
     shieldStrainAt: optional(number), shieldChangedAt: optional(number),

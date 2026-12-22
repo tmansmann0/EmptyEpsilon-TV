@@ -231,7 +231,7 @@ export function exterior(scene,camera,{porthole=false}={}) {
     hud?.(labels?game:null,player,contacts)
     background.update(game,player,now,elapsed,reduced)
     fx(game?.classic?null:game,elapsed)
-    if (game?.classic) combat.draw(game,options.still?game.time:elapsed,player,contacts,own?.mesh,options.low,reduced,fleetTime)
+    if (game) combat.draw(game,options.still?game.time:elapsed,player,contacts,own?.mesh,options.low,reduced,fleetTime)
   }
   return {sync,syncPilot,reset,draw}
 }

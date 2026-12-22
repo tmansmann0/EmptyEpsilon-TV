@@ -37,7 +37,7 @@ export async function createView(canvas) {
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
   const sector=exterior(scene,camera)
-  const surround=viewscreen()
+  const surround=viewscreen(camera)
   const finishLoss=lossClock()
   const budget=resolutionBudget()
   const hero=createModel('epsilon')

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { beamTransform, explosionScale, ordnance } from '../client/space/ordnance.js'
+import { beamTransform, ordnance } from '../client/space/ordnance.js'
+import { shieldPalette } from '../client/combat-styles.js'
 import { track } from '../client/space/flight.js'
 import { effects as storyEffects } from '../client/space/effects.js'
 
@@ -80,12 +81,33 @@ test('a large volley uses one draw, interpolates, and clears on stop even at the
   assert.equal(batch.visible,false)
 })
 
-test('thermal and electric blast expansion curves meet at the 0.4s transition',()=>{
-  for (const [electrical,peak,end] of [[true,.8,1],[false,1,1.3]]) {
-    near(explosionScale(0,electrical),0)
-    near(explosionScale(.2-1e-8,electrical),peak)
-    near(explosionScale(.2,electrical),peak)
-    near(explosionScale(1,electrical),end)
+test('both explosion styles share the event clock, lifetime and footprint across mission engines',()=>{
+  for (const classic of [true,false]) for (const explosionStyle of ['combustion','plasma']) {
+    const scene=new T.Scene(),fx=ordnance(scene,camera(),null)
+    const e={type:'explosion',explosionStyle,id:1,time:1,duration:3,size:17,x:25,y:4}
+    const g={classic,time:1,player:{id:'player'},objects:[],events:[e]}
+    fx.sync(g)
+    const draw=t=>fx.draw(g,t,g.player,new Map(),null,false,false)
+    draw(1.6)
+    const [group]=scene.children
+    assert.deepEqual(group.position.toArray(),[25,0,-4])
+    assert.equal(group.scale.x,17)
+    assert.equal(group.children.length,explosionStyle==='plasma'?3:2)
+    for(const part of group.children) {
+      assert.ok(part.isMesh && !part.isPoints)
+      near(part.material.uniforms.age.value,.2)
+    }
+    draw(3.88)
+    near(group.children[0].material.uniforms.age.value,.96)
+    draw(4)
+    assert.ok(!scene.children.includes(group))
+    // A replay seek back to the start must make the same blast visible again.
+    fx.sync({...g,time:.7})
+    fx.sync(g)
+    draw(1.6)
+    assert.equal(scene.children.length,1)
+    fx.sync(null)
+    assert.equal(scene.children.length,0)
   }
 })
 
@@ -98,26 +120,32 @@ test('switching ships treats the first player as a contact, including shield fac
   const game = {time:1,classic:true,player:p,objects:[first],events:[
     {...shot,id:1},{...shot,id:2},{...shot,id:3,to:first,shieldIndex:0}
   ]}
-  const contacts = new Map([[first.id,{tick:track(null,first,1)}]])
+  const own=new T.Mesh(new T.BoxGeometry(1,1,3))
+  own.position.set(p.x,0,-p.y)
+  const mesh=own.clone()
+  mesh.position.set(first.x,0,-first.y)
+  const contacts = new Map([[first.id,{tick:track(null,first,1),mesh}]])
   effects.sync(game)
-  effects.draw(game,1,p,contacts,null,false,true)
+  effects.draw(game,1,p,contacts,own,false,true)
   const [starboard,hull] = scene.children
   assert.equal(scene.children.length,2)
   near(starboard.position.x,11)
   near(starboard.position.z,-4)
-  near(starboard.children[0].material.opacity,.8)
-  near(starboard.rotation.y,0)
+  const uniforms=starboard.children[0].material.uniforms
+  near(uniforms.side.value.x,1)
+  assert.equal(uniforms.baseColor.value.getHex(),shieldPalette('mottled',.8).base)
+  assert.equal(starboard.children[0].geometry,hull.children[0].geometry)
   near(hull.position.x,9)
   near(hull.position.z,-10)
 })
 
-test('loss keeps the internal camera clear while another ship sees the ring, globe and fragments',t=>{
+test('loss keeps the internal camera clear while another ship sees the chosen plasma blast',t=>{
   t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture())
   const player={id:'legacy-2',x:1,y:2,radius:.4,heading:90,hull:0}
   const other={id:'legacy-3',x:8,y:2}
   const events=[
     {type:'impact',id:1,time:1,from:other,to:player,absorbed:3},
-    {type:'destroy',id:2,time:1,from:other,to:player},
+    {type:'destroy',id:2,time:1,from:other,to:player,explosionStyle:'plasma'},
     {type:'explosion',weapon:'homing',id:3,time:1,from:other,to:{id:'missile',x:1.4,y:2},size:1},
     {type:'explosion',weapon:'reactor',id:4,time:1,from:player,to:player,size:10},
     {type:'destroy',id:5,time:1,from:player,to:other}
@@ -135,8 +163,8 @@ test('loss keeps the internal camera clear while another ship sees the ring, glo
   const observer=visible(other,[events[1]])
   assert.equal(observer.length,1)
   assert.equal(observer[0].position.x,player.x)
-  assert.equal(observer[0].children.filter(m=>m.isMesh).length,2)
-  assert.ok(observer[0].children.some(m=>m.isPoints))
+  assert.equal(observer[0].children.filter(m=>m.isMesh).length,3)
+  assert.ok(observer[0].children.every(m=>!m.isPoints))
 })
 
 test('story missions suppress just the onboard lethal flash, preserving other ships’ effects',()=>{
@@ -145,7 +173,37 @@ test('story missions suppress just the onboard lethal flash, preserving other sh
   const events=['impact','destroy','destroy'].map((type,i)=>({
     type,id:i+1,time:1,from:target,to:i===2?target:player
   }))
-  render({player,events,time:1,shipLoss:{id:2,at:1}},1.2)
+  const g={player,events,time:1,shipLoss:{id:2,at:1}}
+  render(g,1.2)
+  assert.equal(scene.children.length,0)
+  const fx=ordnance(scene,camera(),null)
+  fx.sync(g)
+  fx.draw(g,1.2,player,new Map(),null,false,true)
   assert.equal(scene.children.length,1)
   assert.equal(scene.children[0].position.x,target.x)
+})
+
+
+test('raising and dropping a shield replaces the sweep and retains the correct palette',()=>{
+  const scene=new T.Scene(),fx=ordnance(scene,camera(),null)
+  const own=new T.Mesh(new T.BoxGeometry(2,2,5))
+  const player={id:'ship-1',shields:90,shieldStyle:'ion',shieldsUp:true,shieldChangedAt:2}
+  const g={time:2.25,player,objects:[],events:[]}
+  function draw(t) {
+    g.time=t
+    fx.sync(g)
+    fx.draw(g,t,player,new Map(),own,false,false)
+    return scene.children[0]?.children[0]?.material.uniforms
+  }
+  const up=draw(2.25)
+  assert.ok(up.sweep.value.x>0)
+  assert.equal(draw(2.32),up)
+  player.shieldsUp=false
+  player.shieldChangedAt=2.4
+  const down=draw(2.66)
+  assert.equal(scene.children.length,1)
+  assert.ok(down.sweep.value.x<0)
+  assert.equal(draw(2.99).baseColor.value.getHex(),shieldPalette('ion',.9,.59).base)
+  assert.equal(draw(3.72),undefined)
+  assert.equal(scene.children.length,0)
 })

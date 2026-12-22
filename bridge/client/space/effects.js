@@ -12,8 +12,8 @@ export function effects(scene,glow) {
     const to=point(e.to)
     const isBeam=e.type==='fire' && e.weapon==='beam'
     const travel=e.type==='fire' && e.weapon==='torpedo'
-    const life=isBeam?.28:travel?Math.min(1.45,Math.max(.2,from.distanceTo(to)/38)):e.type==='destroy'?1.65:.48
-    const color=e.from.id===observer?0x70e7ff:e.absorbed?0x56abff:0xff7542
+    const life=isBeam?.28:travel?Math.min(1.45,Math.max(.2,from.distanceTo(to)/38)):.48
+    const color=e.from.id===observer?0x70e7ff:0xff7542
     const options={color,transparent:true,depthWrite:false,blending:T.AdditiveBlending}
     let mesh
     if (isBeam) {
@@ -31,7 +31,10 @@ export function effects(scene,glow) {
   return (game,time)=>{
     if (!game) lastId=0
     for (const e of game?.events || []) {
-      if (e.id>lastId && game.time-e.time<1.7 && !onboardBlast(game,e)) spawn(e,game.player?.id??'player')
+      // Both mission engines share the hull and blast renderer. Story
+      // weapons keep their own travel times and unshielded hull flash.
+      if (e.id>lastId && game.time-e.time<1.7 && !onboardBlast(game,e) &&
+          (e.type==='fire' || e.type==='impact' && !(e.absorbed>0))) spawn(e,game.player?.id??'player')
       lastId=Math.max(lastId,e.id)
     }
     for (const [key,{event,mesh,life,from,to,travel,isBeam}] of active) {
@@ -45,7 +48,7 @@ export function effects(scene,glow) {
         mesh.scale.setScalar(1.5)
       } else {
         mesh.material.opacity=(1-t)**1.4
-        if (!isBeam) mesh.scale.setScalar((event.type==='destroy'?14:6)*Math.sqrt(t))
+        if (!isBeam) mesh.scale.setScalar(6*Math.sqrt(t))
       }
     }
   }

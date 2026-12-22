@@ -84,11 +84,11 @@ export function gmMapCommand(engine,a) {
       break
     }
     case 'edit': {
-      const {callsign,heading,faction,hull,x,y}=a
-      if([callsign,heading,faction,hull,x,y].every(v=>v==null))return 'Enter a change first.'
+      const {callsign,heading,faction,hull,x,y,shieldStyle,explosionStyle}=a
+      if([callsign,heading,faction,hull,x,y,shieldStyle,explosionStyle].every(v=>v==null))return 'Enter a change first.'
       if((x!=null||y!=null)&&!placed || ids.length>1&&(callsign!=null||placed))return 'Choose one object to move or rename.'
-      if(!scenario.gmEdit(engine,ids,{callsign,heading,faction,hull,x,y}))return 'Check the selected objects and values.'
-      changes={ids,callsign,heading,faction,hull,x,y}
+      if(!scenario.gmEdit(engine,ids,{callsign,heading,faction,hull,x,y,shieldStyle,explosionStyle}))return 'Check the selected objects and values.'
+      changes={ids,callsign,heading,faction,hull,x,y,shieldStyle,explosionStyle}
       break
     }
     case 'remove':
@@ -139,6 +139,7 @@ export function attachGMMap(engine,game) {
       // of detailed hull records here would delay the next relay update.
       if(ids.length===1&&ids[0]===o.id) {
         const row={...item,template:o.classicTemplate,order:o.legacyOrder,targetId:o.legacyTarget}
+        for(const key of ['shieldStyle','explosionStyle'])if(o[key]!==undefined)row[key]=o[key]
         if(o.classicHullMax>0) {
           row.max=o.classicHullMax
           row.points=Math.round((o.hull??100)*o.classicHullMax)/100

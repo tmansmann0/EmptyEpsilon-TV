@@ -1,6 +1,6 @@
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
-import {cameraSetting,mainScreenEntry,mainScreenPanel} from './screen-controls.js'
+import {cameraSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
 import {playerShips,missionShortcut, libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
@@ -33,6 +33,7 @@ function admin(s, ui) {
     ${s.game?.classicGM && !s.replay ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
     ${missionShortcut(s)}
     ${mainScreenEntry(s)}
+    ${combatEntry(s)}
     ${screenEntry(s)}
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
@@ -146,6 +147,7 @@ function settings(s, ui, api) {
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
     ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
     ${screenEntry(s)}
+    ${combatEntry(s)}
     <h3>This device</h3>
     <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
     ${s.me?.role==='comms' ? `<label class="select-label">Comms microphone
@@ -200,6 +202,7 @@ export function panel(s, ui, api) {
     gmChat: ['GM chat', gmChat],
     settings: ['Settings', settings],
     mainScreen: ['Main screen', mainScreenPanel],
+    combatStyles: ['Shields &amp; explosions', combatPanel],
     invite: ['Invite crew', invite],
     scenario: ['Choose a scenario', scenario],
     briefing: ['Mission briefing', () => `<section class="scenario-setup"><h2>${esc(mission(s).title)}</h2><p>${esc(mission(s).description)}</p></section>`],

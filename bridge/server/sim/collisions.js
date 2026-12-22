@@ -2,6 +2,7 @@ import { bearing, distance, finite, normalizeHeading } from './rules.js';
 import { boxDimensions, boxShape, CONTACT_EPSILON as EPSILON, shapeContact, shapeContactTime } from './collision-shapes.js';
 import { classicWorldObjects, classicMultiCrew, isClassicPlayer } from './classic-crews.js';
 import { BoundsGrid } from './spatial-index.js';
+import { explosionStyleFor } from '../../client/combat-styles.js';
 
 // Native model colliders are independent of artwork. For the bridge's own
 // models these radii match the in-flight display's approximate hull envelope.
@@ -109,7 +110,9 @@ function explosion(engine, source, origin, radius, centerDamage, edgeDamage, wea
       if (engine.state.outcome) break;
     }
   }
-  engine.emit('destroy', origin, origin, { weapon, radius, ...(origin.damageType==='emp' && {electrical:true}), ...(origin.sound&&{sound:origin.sound}) });
+  const electrical=origin.damageType==='emp';
+  engine.emit('destroy', origin, origin, { weapon, radius, explosionStyle:explosionStyleFor({...source,electrical}),
+    ...(electrical && {electrical:true}), ...(origin.sound&&{sound:origin.sound}) });
   if (engine.removeObject(source.id)) engine.scenario.onDestroy?.(engine, source.id, source);
 }
 
