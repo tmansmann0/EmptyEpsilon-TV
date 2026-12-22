@@ -34,6 +34,32 @@
 [data-alert=yellow] { --alert: var(--gold) }
 [data-alert=red] { --alert: var(--coral) }
 * { box-sizing: border-box }
+/* The rail stays fixed in the gutter as content moves. Pointer and touch
+   events still go to the real scroll surface, including over the arrows. */
+:is(#display,#sheet) [data-scroll], #sheet[data-scroll] {
+  --cue-up: none;
+  --cue-down: none;
+  padding-right: 16px;
+  background-image: var(--cue-up), var(--cue-down),
+    linear-gradient(#38445d var(--scroll-start), var(--tint) var(--scroll-start) var(--scroll-end), #38445d var(--scroll-end));
+  background-position: right top 2px, right bottom 2px, right 4px center;
+  background-size: 12px 9px, 12px 9px, 4px calc(100% - 28px);
+  background-repeat: no-repeat;
+}
+#sheet[data-scroll] {
+  padding-right: 0;
+  background-position: right 1px top 10px, right 1px bottom 10px, right 5px center;
+}
+:is(#display,#sheet) [data-scroll~=up], #sheet[data-scroll~=up] {
+  --cue-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9'%3E%3Cpath fill='none' stroke='%23e0e9ff' stroke-width='2.5' d='M1 7 6 2 11 7'/%3E%3C/svg%3E");
+}
+:is(#display,#sheet) [data-scroll~=down], #sheet[data-scroll~=down] {
+  --cue-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9'%3E%3Cpath fill='none' stroke='%23e0e9ff' stroke-width='2.5' d='M1 2 6 7 11 2'/%3E%3C/svg%3E");
+}
+@media (pointer: coarse) {
+  :is(#display,#sheet) [data-scroll], #sheet[data-scroll] { scrollbar-width: none }
+  [data-scroll]::-webkit-scrollbar { display: none }
+}
 body, h1, h2, h3, p, ol, details, figure { margin: 0 }
 body { min-height: 100dvh; overflow-wrap: anywhere }
 #space { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none }
@@ -583,6 +609,7 @@ body:has(#sheet[open]) { overflow: hidden }
 .transport .btn[data-act=live] { flex: 1 1 auto; padding-inline: .3em }
 .transport .btn:first-child { border-radius: var(--round) 0 0 var(--round) }
 .transport .btn:last-child { background: #fc997d; border-radius: 0 var(--round) var(--round) 0 }
+.transport .btn:only-child { border-radius: var(--round) }
 .console .toggle { background: #2c2841; color: var(--tint) }
 .console .toggle[aria-pressed=true] { background: var(--tint); color: var(--ink) }
 .console .toggle b { font: 700 .8em var(--display) }
@@ -591,15 +618,7 @@ body:has(#sheet[open]) { overflow: hidden }
 .console [data-act=live][aria-pressed=true] { background: var(--green) }
 /* Measure the room left for dialogue after the optional transmit bar. */
 .exchange { flex: 1; container-type: size; gap: inherit }
-/* The local covers reveal a violet edge only where more content can scroll in. */
-.transcript, .replies {
-  overflow-y: auto; padding-right: 5px;
-  background:
-    linear-gradient(#030407 0 0) right top / 5px 28px no-repeat local,
-    linear-gradient(#030407 0 0) right bottom / 5px 28px no-repeat local,
-    linear-gradient(var(--tint), transparent) right 1px top 1px / 3px 26px no-repeat,
-    linear-gradient(transparent, var(--tint)) right 1px bottom 1px / 3px 26px no-repeat;
-}
+.transcript, .replies { overflow-y: auto }
 .transcript {
   flex: 1; min-height: min(4lh + 1px, 50%);
   font: 500 clamp(16px, 4.05vmin, 28px)/1.28 Barlow, sans-serif;
@@ -853,6 +872,7 @@ body:has(#sheet[open]) { overflow: hidden }
 .weapons .bank [data-act=fire] small { display: block; color: inherit; text-transform: none; margin-top: .15em; font: 600 calc(var(--word) * .76)/1.05 Barlow, sans-serif }
 .weapons .bank.left h3, .science .bank .frequency { margin-top: auto }
 .relay .right .btn { flex: 1 }
+.relay .right .btn.plot[aria-pressed=true] { background: var(--lavender); color: var(--ink) }
 .drive {
   display: grid; min-height: 106px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   flex: 1; gap: var(--gap);
@@ -929,7 +949,6 @@ body:has(#sheet[open]) { overflow: hidden }
   .captain .scope { grid-area: 1 / 2 / 2 / 3 }
   .captain .right h3 { grid-column: 1/-1 }
   .captain .left .stat:nth-last-child(2) { margin-top: .2em }
-  .captain .zoom { display: none }
   .captain .choices { margin-top: 0 }
   .captain .choices b { display: none }
   .engineering { grid-template-rows: auto repeat(4, minmax(102px, 1fr)); gap: 6px }
@@ -1830,23 +1849,11 @@ body:has(#sheet[open]) { overflow: hidden }
 .sc-segments [data-sc=tab][aria-pressed=true] { background: var(--lavender); color: var(--ink) }
 .sc-segments :is([data-sc=port], [data-sc=bay])[aria-pressed=true] { background: var(--gold); color: var(--ink) }
 .sc-segments [data-sc=test][aria-pressed=true] { background: var(--coral); color: var(--ink) }
-.sc-scroll { position: relative; flex: 1; min-height: 0; timeline-scope: --settings }
+.sc-scroll { position: relative; flex: 1; min-height: 0 }
 .sc-fields {
   display: grid; gap: calc(var(--pad) * .75); grid-template-columns: 100%; align-content: start;
   height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap);
   scrollbar-width: thin; scrollbar-color: var(--lavender) #10111d;
-}
-/* Touch browsers hide scrollbars until the first swipe. */
-@supports (timeline-scope: --settings) {
-  .sc-fields { scroll-timeline: --settings block; padding-right: calc(var(--gap) + 4px) }
-  .sc-scroll::after {
-    position: absolute; content: ''; right: 0; top: 0; width: 3px; height: 25%; pointer-events: none;
-    animation: sc-rail linear both; animation-timeline: --settings;
-  }
-  @keyframes sc-rail {
-    from { top: 0; background: var(--lavender) }
-    to { top: 75%; background: var(--lavender) }
-  }
 }
 .sc label { display: flex; flex-direction: column; gap: var(--gap); color: var(--muted); min-width: 0 }
 .sc select, .sc input:not([type=range]) {
@@ -2587,11 +2594,6 @@ body:has(#sheet[open]) { overflow: hidden }
 .classic-sensors .bank .stat { flex: none }
 .classic-sensors .contacts > small { display:block; color:var(--muted); font-size:.82em; line-height:1.1; padding:.24em .15em; flex:none }
 .classic-sensors .bank .meter { margin: 0 }
-.classic-sensors .sensor-data { flex: 1; gap: clamp(4px,1.1vmin,9px) }
-.classic-science .bank.right .segments .btn {
-  flex: 1 1 auto; white-space: nowrap; font-size: clamp(13px,3.8vmin,20px);
-}
-.classic-science .bank.right .segments { flex-wrap:wrap }
 .classic-science .science-frequency { display:grid; gap:.35em; min-width:0; padding:.45em .1em; border-bottom:1px solid var(--line) }
 .classic-science .science-frequency h4 { margin:0; font-size:var(--label); color:var(--blue) }
 .classic-science .science-frequency .stat { gap:.45em }
@@ -2698,7 +2700,8 @@ ee-ship-preview {
   .classic-scan, .classic-hack, .classic-database { grid-template-columns: minmax(0,1fr) }
   .classic-scan { grid-template-rows: minmax(0,1fr) minmax(246px,51%) }
   .classic-hack { grid-template-rows: minmax(0,1fr) minmax(195px,35%) }
-  .classic-database { grid-template-rows: minmax(160px,32%) minmax(0,1fr) }
+  .classic-database { grid-template-rows: minmax(175px,43%) minmax(0,1fr) }
+  .classic-database:has(article:not([data-key])) { grid-template-rows: minmax(0,1fr) auto }
   .classic-scan .scan-controls, .classic-hack .puzzle-controls { display: grid; grid-template-columns: 1fr 1fr; align-content: start }
   .classic-scan .scan-controls > :is(p,.stat,.btn), .classic-hack .puzzle-controls > :is(h3,.meter,p,.segments) { grid-column: 1/-1 }
   .classic-hack .puzzle-controls .btn { font-size: var(--label) }
@@ -2725,6 +2728,107 @@ ee-ship-preview {
 }
 @media (orientation: portrait) and (min-width: 530px) {
   .classic-sensors { --key-height: clamp(44px,6.5vmin,56px); --word: clamp(20px,2.9vw,26px) }
+}
+
+/* Science keeps the scope and contact picker together. The report has one
+   scroll surface beneath a fixed target and a single row of view controls. */
+.instruments.science-console {
+  grid-template-columns: minmax(0,1fr) minmax(0,1.78fr) minmax(0,1.54fr);
+  grid-template-rows: minmax(0,1fr);
+}
+.science-console .scope { grid-area: 1 / 2 }
+.science-console .left { min-width: 0 }
+.science-console .contact { padding: .35em .46em }
+.science-console .contacts[data-scroll] .contact { padding-inline: .28em }
+.science-console .contact small { margin-top: .14em }
+.science-console .contact span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.science-console .contacts .contact[aria-pressed=true] { position: static }
+.science-console .bank.science-report {
+  min-width: 0; overflow: hidden; container: report / inline-size; gap: var(--gap);
+}
+.sensor-heading {
+  display: flex; flex: none; gap: var(--gap); align-items: center;
+  min-height: var(--key-height, var(--key));
+}
+.sensor-heading h3 {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: calc(var(--word) * 1.28);
+}
+.science-report .sensor-heading .btn {
+  width: auto; max-width: 48%; padding-inline: .75em; background: var(--gold);
+}
+.science-report .sensor-heading [data-sensor=database] { background: var(--blue); font-size: var(--label) }
+.science-report .sensor-heading .btn:disabled { color: var(--muted); background: #1d2231 }
+.science-expand, .sensor-page {
+  display: flex; align-items: center; justify-content: center; gap: .38em; align-self: stretch;
+  flex: none; min-height: var(--key-height, var(--key)); min-width: 44px; padding: 0 .75em;
+  font: 600 var(--reading)/1 var(--display); text-transform: uppercase;
+  color: var(--tint); background: #172e32;
+}
+.science-expand { border-radius: 0 var(--round) var(--round) 0 }
+.sensor-page, .sensor-page span + span { display: none }
+.science-report:has(.sensor-data[data-scroll]) .sensor-page { display: flex }
+.science-report:has(.sensor-data[data-scroll=up]) .sensor-page span:first-child { display: none }
+.science-report:has(.sensor-data[data-scroll=up]) .sensor-page span + span { display: inline }
+.science-report:has(.sensor-data[data-scroll=up]) .sensor-page .icon { transform: rotate(180deg) }
+.science-report [data-value=frequencies] [aria-hidden] { display: none }
+.science-report .segments { flex: none }
+.classic-science .bank.science-report .segments .btn {
+  width: auto; flex: 1 0 auto; white-space: nowrap;
+  font-size: clamp(14px, 5cqi, 23px);
+}
+.science-report .sensor-data {
+  flex: 1; min-height: 0; gap: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.sensor-data > * { flex: none }
+.science-report .sensor-data > .stat {
+  border-bottom: 1px solid var(--line); padding: .22em 0;
+}
+.sensor-data .stat b { min-width: 0; overflow-wrap: anywhere }
+.sensor-data .sensor-vector {
+  display: grid; grid-template-columns: 1fr .9fr 1.24fr; background: #121c29; padding: .4em 0;
+}
+.sensor-vector .stat { flex-direction: column; align-items: start; padding-left: .55em; gap: .12em }
+.sensor-vector .stat + .stat { border-left: 1px solid #38455b }
+.sensor-vector .stat b { text-align: left }
+.sensor-data :is(.signatures,.sensor-system) { margin-block: .45em }
+.sensor-data > .btn { margin-top: var(--gap) }
+.sensor-data p { white-space: pre-line }
+.science-console:has(.science-expand[aria-expanded=true]) {
+  grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr);
+}
+.science-console:has(.science-expand[aria-expanded=true]) > :is(.left,.scope) { display: none }
+.science-console:has(.science-expand[aria-expanded=true]) .science-report {
+  width: min(100%, 54rem); justify-self: center;
+}
+@media (orientation: portrait), (max-aspect-ratio: 1/1) {
+  .instruments.science-console {
+    grid-template-columns: minmax(111px, 32%) minmax(0,1fr);
+    grid-template-rows: min(43%, 66vw) minmax(0,1fr);
+  }
+  .science-console .science-report { grid-column: 1/-1 }
+  .science-console .contact small { font: 600 clamp(14px,3.7vw,18px)/1.12 var(--display) }
+}
+@container report (max-width: 390px) {
+  .sensor-page { padding-inline: .45em }
+}
+@container report (max-width: 320px) {
+  .sensor-page { padding: 0 }
+  .sensor-page span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+}
+@container report (max-width: 287px) {
+  .science-expand { padding: 0 }
+  .science-expand span { display: none }
+  .science-report .sensor-heading .btn { padding-inline: .25em }
+  .sensor-vector .stat { padding-left: .26em }
+  .science-report .sensor-data .stat { font-size: 16px }
+}
+@container report (max-width: 230px) {
+  .science-report:has(.sensor-data[data-scroll]) .sensor-page { display: none }
+  .science-report [data-value=frequencies] span:first-child {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  .science-report [data-value=frequencies] [aria-hidden] { display: inline }
 }
 
 /* Weapons keeps the original division into ordnance, radar and fire control.
