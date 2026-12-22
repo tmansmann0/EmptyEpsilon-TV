@@ -4,11 +4,12 @@ import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import OpenAI from 'openai'
 import dawn from '../scenarios/dawn.js'
+import {castVoiceDirection} from '../client/peoples/voices.js'
 
 const cast={
-  voss:['Ilyr Voss','crown','A middle-aged man with a deep, resonant bass voice, a rough double reed texture, speaking precise British English. Measured and grave, almost tender. An admiral delivering an ultimatum.'],
-  nera:['Nera Tal','lantern','A woman in her thirties, a low smooth British English voice, precise staccato consonants, confidential, urgent, holding back fear. A technical pilot revealing a secret.'],
-  sela:['Sela Orr','hearthline','A woman in her late fifties. American English, strong warm mid-low voice with a dry slight rasp. Exhausted but still in charge, speaking naturally and with feeling, last line is a plea.']
+  voss:['Ilyr Voss','crown'],
+  nera:['Nera Tal','lantern'],
+  sela:['Sela Orr','hearthline']
 }
 
 export async function designVoices(args,env,{Client=OpenAI,write=console.log}={}) {
@@ -20,7 +21,7 @@ export async function designVoices(args,env,{Client=OpenAI,write=console.log}={}
   const client=create && new Client({apiKey:env.OPENAI_API_KEY,maxRetries:0})
   if (!create) write('Preview only. Use --create to save voice designs in the configured OpenAI project.')
   for (const key of new Set(names)) {
-    const [name,id,prompt]=cast[key]
+    const [name,id]=cast[key],prompt=castVoiceDirection[key]
     const body={type:'prompt',name:'EmptyEpsilon TV · '+name,prompt,model:'auto',script_hint:dawn.greetings[id]}
     if (!create) {write(JSON.stringify(body,null,2));continue}
     const variable='LIVE_'+key.toUpperCase()

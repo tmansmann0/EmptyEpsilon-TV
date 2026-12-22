@@ -146,6 +146,7 @@ function settings(s, ui, api) {
     ${renderReadout(s)}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
     ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
+    ${s.tv && globalThis.location?.pathname==='/tv' ? '<a class="btn soft" href="/live-lab.html" target="_blank" rel="noopener">Live Comms Lab ↗</a>' : ''}
     ${screenEntry(s)}
     ${combatEntry(s)}
     <h3>This device</h3>

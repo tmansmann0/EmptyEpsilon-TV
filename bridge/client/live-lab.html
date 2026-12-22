@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c111a">
+  <title>Live Comms Lab · EmptyEpsilon TV</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/ui/live-lab.css">
+  <script type="importmap">{"imports":{"modern-gif":"/gif/index.mjs","modern-palette":"/palette/index.mjs","three":"/three/three.module.js"}}</script>
+  <script type="module" src="/ui/live-lab.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap topbar">
+      <a href="/"><img src="/assets/title.svg" width="191" alt="EmptyEpsilon TV crew lobby"></a>
+      <a class="return" href="/cast.html">Character studio <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="page-heading">
+      <div>
+        <h1>Live Comms Lab</h1>
+        <p>Test full-duplex hails in a fictional starship simulation.</p>
+      </div>
+      <span class="local">Local host</span>
+    </div>
+    <div class="workspace">
+      <section class="console" aria-labelledby="contact-name">
+        <div class="console-heading">
+          <div><span id="contact-posting" class="eyebrow"></span><h2 id="contact-name"></h2></div>
+          <span id="call-state" class="state" data-state="idle" role="status">Standby</span>
+        </div>
+        <div id="viewport" class="channel" data-crt="off">
+          <canvas class="actor" role="img" aria-label="Character viewscreen" width="832" height="466"></canvas>
+          <canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas>
+          <p id="viewport-note" role="status">Loading character…</p>
+          <video id="self-view" aria-label="Your camera preview" autoplay muted playsinline hidden></video>
+          <audio id="remote-audio" autoplay muted></audio>
+          <div id="incoming-hit" class="incoming-hit" aria-hidden="true" hidden></div>
+        </div>
+        <div class="combat-readout" aria-label="Ship hull integrity">
+          <div class="hull" id="player-hull" data-hull="sound">
+            <label for="player-meter">Epsilon <span>· Your ship</span></label>
+            <span class="hp" id="player-hp">100 HP</span>
+            <meter id="player-meter" min="0" max="100" value="100"></meter>
+          </div>
+          <div class="hull" id="contact-hull" data-hull="sound">
+            <label for="contact-meter">Contact <span id="contact-attitude">· Composed</span></label>
+            <span class="hp" id="contact-hp">100 HP</span>
+            <meter id="contact-meter" min="0" max="100" value="100"></meter>
+          </div>
+          <div class="hull" id="enemy-hull" data-hull="sound">
+            <label for="enemy-meter">Other enemy</label>
+            <span class="hp" id="enemy-hp">100 HP</span>
+            <meter id="enemy-meter" min="0" max="100" value="100"></meter>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="mute-mic" type="button" aria-pressed="false" disabled>Mute mic</button>
+          <button id="camera" type="button" aria-pressed="false" disabled>Share camera</button>
+          <button id="reset-hulls" type="button" disabled>Reset hulls</button>
+          <button id="enable-audio" type="button" hidden>Enable sound</button>
+          <span id="elapsed" class="elapsed" aria-label="Call duration">00:00</span>
+        </div>
+        <div class="torpedo-controls" role="group" aria-label="Torpedo source">
+          <button id="attack" type="button" disabled>FIRE TORPEDO FROM EPSILON</button>
+          <button id="attack-enemy" type="button" disabled>Fire torpedo from other enemy</button>
+          <label class="first-strike" for="first-strike"><input id="first-strike" type="checkbox"> Allow first strike</label>
+          <p id="torpedo-status" class="muted" hidden>Awaiting return fire…</p>
+        </div>
+        <div class="feedback" id="feedback" role="status">Speak naturally and try interrupting while the character talks.</div>
+        <section class="performance" aria-labelledby="performance-title">
+          <h3 id="performance-title">Performance</h3>
+          <div class="performance-controls">
+            <label class="sr-only" for="emotion">Expression</label>
+            <select id="emotion" aria-describedby="active-emotion"><option value="auto">Auto expression</option></select>
+            <button id="sample" type="button">Play sample</button>
+            <button id="impact" type="button">Simulate impact</button>
+          </div>
+          <p id="active-emotion" class="muted">Expression · Neutral</p>
+        </section>
+        <section class="captions" aria-labelledby="captions-title">
+          <h3 id="captions-title">Live captions</h3>
+          <div class="caption-lanes">
+            <div><h4>You</h4><p id="caption-input">Your speech appears here.</p></div>
+            <div><h4 id="caption-name">Character</h4><p id="caption-output">The character’s speech appears here.</p></div>
+          </div>
+        </section>
+      </section>
+      <section class="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Call setup</h2>
+        <form id="setup" autocomplete="off">
+          <fieldset id="setup-fields">
+            <label for="character">Character</label>
+            <div class="cast-controls">
+              <select id="character" aria-label="Character"><option value="random">Random NPC</option></select>
+              <button id="random" type="button">Roll NPC</button>
+            </div>
+            <label for="prompt">Roleplay prompt</label>
+            <textarea id="prompt" rows="6" maxlength="8500" spellcheck="true"></textarea>
+            <div class="key-label voice-label"><label for="voice-prompt">Voice prompt</label><button id="reset-voice-prompt" type="button" aria-label="Reset voice prompt">Reset</button></div>
+            <textarea id="voice-prompt" rows="5" maxlength="1800" spellcheck="true"></textarea>
+            <div class="settings-row">
+              <div>
+                <label for="model">Model</label>
+                <select id="model">
+                  <option value="gpt-live-1.2">GPT-Live 1.2</option>
+                  <option value="gpt-live-1.1">GPT-Live 1.1</option>
+                </select>
+              </div>
+              <div>
+                <label for="pace">Reply timing</label>
+                <select id="pace">
+                  <option value="low">Patient</option>
+                  <option value="medium" selected>Balanced</option>
+                  <option value="high">Quick</option>
+                </select>
+              </div>
+            </div>
+            <div class="key-label"><label for="api-key">OpenAI API key</label><button id="reveal" type="button" aria-controls="api-key" aria-pressed="false">Show</button></div>
+            <input id="api-key" type="password" placeholder="Paste an OpenAI API key" maxlength="512" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="key-note">
+            <p class="muted" id="key-note">Kept in this tab. Leave blank to use the host’s key.</p>
+            <label class="check" for="start-camera"><input id="start-camera" type="checkbox"> Start with camera on</label>
+            <p class="muted" id="camera-note">GPT-Live 1.2 can see the camera you share.</p>
+            <details class="voice-settings">
+              <summary>Custom voice</summary>
+              <label class="sr-only" for="custom-voice">OpenAI voice ID</label>
+              <input id="custom-voice" type="text" placeholder="voice_…" pattern="voice_[a-zA-Z0-9_\-]+" maxlength="128" spellcheck="false" autocapitalize="none" aria-describedby="voice-note">
+              <p class="muted" id="voice-note">Use a saved voice ID from your OpenAI project.</p>
+              <div class="voice-upload">
+                <h3>Create from recordings</h3>
+                <p class="muted">Use two recordings from the same speaker. The consent recording must follow <a href="https://developers.openai.com/api/docs/guides/custom-voices#prepare-and-upload-the-recordings" target="_blank" rel="noopener noreferrer">OpenAI’s consent wording</a>.</p>
+                <label for="voice-name">Voice name</label>
+                <input id="voice-name" type="text" maxlength="80">
+                <label for="voice-language">Consent language</label>
+                <select id="voice-language">
+                  <option value="en" selected>English</option>
+                  <option value="zh">Chinese</option>
+                  <option value="nl">Dutch</option>
+                  <option value="fr">French</option>
+                  <option value="de">German</option>
+                  <option value="hi">Hindi</option>
+                  <option value="id">Indonesian</option>
+                  <option value="it">Italian</option>
+                  <option value="ja">Japanese</option>
+                  <option value="ko">Korean</option>
+                  <option value="pl">Polish</option>
+                  <option value="pt">Portuguese</option>
+                  <option value="ru">Russian</option>
+                  <option value="es">Spanish</option>
+                  <option value="uk">Ukrainian</option>
+                  <option value="vi">Vietnamese</option>
+                </select>
+                <div id="english-consent" class="consent-script">
+                  <p class="muted">Read this exactly for English consent.</p>
+                  <blockquote>I am the owner of this voice and I consent to OpenAI using this voice to create a synthetic voice model.</blockquote>
+                </div>
+                <p id="other-consent" class="muted consent-script" hidden>Read the exact wording for your selected language. <a href="https://developers.openai.com/api/docs/guides/custom-voices#creating-a-voice-consent" target="_blank" rel="noopener noreferrer">OpenAI consent phrases</a></p>
+                <label for="voice-consent">Consent recording</label>
+                <input id="voice-consent" type="file" accept=".wav,.mp3,.mpeg,.ogg,.oga,.aac,.flac,.webm,.mp4,.m4a">
+                <button id="record-consent" type="button">Record consent</button>
+                <audio id="recorded-consent" controls preload="metadata" aria-label="Recorded consent" hidden></audio>
+                <label for="voice-sample">Voice reference sample</label>
+                <input id="voice-sample" type="file" accept=".wav,.mp3,.mpeg,.ogg,.oga,.aac,.flac,.webm,.mp4,.m4a" aria-describedby="voice-upload-note">
+                <button id="record-sample" type="button">Record voice sample</button>
+                <audio id="recorded-sample" controls preload="metadata" aria-label="Recorded voice sample" hidden></audio>
+                <p id="voice-recording-status" class="muted" role="status"></p>
+                <p id="voice-upload-note" class="muted">Use 10–60 seconds of speech for the reference. Each file can be up to 10 MiB. The takes stay in this tab until you create the voice.</p>
+                <button id="create-voice" type="button">Create voice &amp; preview on 1.1</button>
+                <p id="voice-upload-status" class="muted" role="status"></p>
+              </div>
+            </details>
+          </fieldset>
+          <div class="voice-controls">
+            <div>
+              <label for="voice-filter">Voice filter</label>
+              <select id="voice-filter">
+                <option value="clean">Clean</option>
+                <option value="radio">Comms radio</option>
+                <option value="gravel">Gravel</option>
+                <option value="robot">Robot</option>
+              </select>
+            </div>
+            <button id="preview-voice" type="button" aria-describedby="preview-note">Preview AI voice</button>
+          </div>
+          <p class="muted" id="preview-note">Plays a short GPT-Live greeting using your API key.</p>
+          <button id="start-call" class="primary" type="submit">Start call</button>
+          <button id="end-call" class="end" type="button" hidden>End call</button>
+          <p id="setup-error" class="setup-error"></p>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

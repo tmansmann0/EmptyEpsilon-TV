@@ -12,6 +12,7 @@ import { acceptUpload } from './mission-library.js'
 import { Room } from './room.js'
 import { configuration, invitation, announce } from './lan.js'
 import { MAX_SCREEN_CONNECTIONS } from './screen-host.js'
+import { createLabSession, createLabVoice, labLocal } from './live-lab.js'
 
 const root=resolve(import.meta.dirname,'..')
 const maps={
@@ -24,6 +25,7 @@ const content={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/ht
 const loopback=ip=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip)
 async function serve(req,res) {
   const path=new URL(req.url,'http://localhost').pathname
+  if (path==='/live-lab.html' && !labLocal(req)) return res.writeHead(404).end()
   if (path.startsWith('/classic/')) return serveOriginal(path,req,res)
   if (path==='/health') return res.writeHead(200,{'Content-Type':'text/plain'}).end('Ready')
   if (path==='/tv' && !loopback(req.socket.remoteAddress)) return res.writeHead(302,{Location:'/'}).end()
@@ -50,6 +52,8 @@ async function serve(req,res) {
 export async function host(config=configuration()) {
   let room
   const listener=(req,res)=>{
+    if (req.url==='/api/live-lab/session') return void createLabSession(req,res,config)
+    if (req.url==='/api/live-lab/voice') return void createLabVoice(req,res,config)
     if (req.url==='/import-lua') {
       if(!room)return res.writeHead(503).end()
       return void acceptUpload(req,res,room).catch(()=>res.writeHead(500).end())
@@ -171,6 +175,7 @@ if (import.meta.url===pathToFileURL(process.argv[1]||'').href) {
   const {room,close}=await host()
   const {tls,port}=room.config
   console.log('TV      '+(tls?'https':'http')+'://localhost:'+port+'/tv')
+  console.log('Lab     '+(tls?'https':'http')+'://localhost:'+port+'/live-lab.html')
   console.log('Crew    '+room.invite.url)
   const shutdown=()=>void close().then(()=>process.exit(0))
   process.once('SIGTERM',shutdown)

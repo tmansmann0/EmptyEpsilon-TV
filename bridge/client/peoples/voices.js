@@ -1,5 +1,11 @@
 // The sample is both an offline greeting and a reference take for later synthesis.
 // Keep the exact spoken transcript next to the media, even for a private voice.
+export const castVoiceDirection = {
+  voss:'A middle-aged man with a deep, resonant bass voice, a rough double reed texture, speaking precise British English. Measured and grave, almost tender. An admiral delivering an ultimatum.',
+  nera:'A woman in her thirties, a low smooth British English voice, precise staccato consonants, confidential, urgent, holding back fear. A technical pilot revealing a secret.',
+  sela:'A woman in her late fifties. American English, strong warm mid-low voice with a dry slight rasp. Exhausted but still in charge, speaking naturally and with feeling, last line is a plea.'
+}
+
 export const voices = [
   ['basalt','Basalt · gravel','male',1321,
     'I speak for the crusade. Have you come to bargain, Captain?',
