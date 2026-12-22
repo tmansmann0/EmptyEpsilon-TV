@@ -630,7 +630,18 @@ export class LegacyWorld {
         if(state.classicCallbackErrors.length>8)state.classicCallbackErrors.shift();return;
       case 'commsToGM':{
         const source=this.object(id),hail=source&&classicBridge(e,source).hail;
-        if(hail){hail.classicChat='gm';e.answerHail(source);hail.dialing=false;hail.options=[];}
+        if (hail) {
+          // A scripted call can hand the channel to a real GM even while a
+          // generated caller is talking. Leave the vessel's posting intact.
+          hail.classicChat='gm';
+          hail.onScreen=false;
+          delete hail.npc;
+          delete hail.automatic;
+          delete hail.portrait;
+          e.answerHail(source);
+          hail.dialing=false;
+          hail.options=[];
+        }
         return;
       }
       case 'sound': {
@@ -681,11 +692,22 @@ export class LegacyWorld {
       case 'commsMessage': {
         const source=this.object(id);if(!source)return;const bridge=classicBridge(e,source);
         const hail=bridge.hail;
-        if(hail)e.setHail(hail.id,{lines:[...hail.lines,{speaker:hail.name,text:clipText(a[0],4000)}],options:[],generic:false,ringing:false},source);
+        // The first scripted transmission replaces the generic answer. It
+        // must never be prefixed by placeholder dialogue in the log or TTS.
+        if (hail) {
+          const earlier=hail.generic && bridge.classicCommsOpening ? [] : hail.lines;
+          e.setHail(hail.id,{lines:[...earlier,{speaker:hail.name,text:clipText(a[0],4000)}],options:[],ringing:false},source);
+        }
         return;
       }
       case 'commsReply': {
-        const source=this.object(id);if(!source)return;const hail=classicBridge(e,source).hail;
+        const source=this.object(id);if(!source)return;
+        const bridge=classicBridge(e,source);
+        let hail=bridge.hail;
+        // Some scripts open with only a menu and send their first line after
+        // the crew chooses a reply. Do not add fallback dialogue or options.
+        if (hail?.generic && bridge.classicCommsOpening)
+          hail=e.setHail(hail.id,{lines:[],options:[],ringing:false},source);
         if(hail){if(hail.options.length>=256)throw Error('Too many communications replies.');hail.options.push({id:a[0],label:clipText(a[1],300)});}
         return;
       }
@@ -979,7 +1001,14 @@ export class LegacyWorld {
       case 'commandSendComm':if(o.classicType==='PlayerSpaceship'){const option=bridge.hail?.options?.[a[0]];if(option){e.addLine(bridge.hail.id,o.name,option.label,o);e.scenario.onAction?.(e,'comms',{type:'reply',id:option.id},o.id);}}return;
       case 'commandSendCommPlayer':if(o.classicType==='PlayerSpaceship'&&bridge.hail?.classicChat)sendClassicChat(e,{text:clipText(a[0],500)},{player:o,bridge});return;
       case 'commandMainScreenSetting':case 'commandSetMainScreenSetting':{const value=String(a[0]).toLowerCase(),view=({back:'rear',longrange:'longRange'})[value]??value;if(o.classicType==='PlayerSpaceship'&&['front','rear','left','right','tactical','target','longRange','strategic'].includes(view))bridge.view=view;return;}
-      case 'commandMainScreenOverlay':if(o.classicType==='PlayerSpaceship'){const show=String(a[0]).toLowerCase()==='showcomms';bridge.classicMainScreenOverlay=show?'showcomms':'hidecomms';if(bridge.hail)bridge.hail.onScreen=show;}return;
+      case 'commandMainScreenOverlay':
+        if (o.classicType==='PlayerSpaceship') {
+          const show=String(a[0]).toLowerCase()==='showcomms';
+          bridge.classicMainScreenOverlay=show?'showcomms':'hidecomms';
+          const channel=bridge.hail;
+          if (channel) channel.onScreen=show && !channel.ringing && !channel.dialing && e.prepareHailVideo(channel);
+        }
+        return;
       case 'commandSetAlertLevel':if(this.hasComponent(o,'player_control'))bridge.alert=String(a[0]).toLowerCase().includes('red')?'red':String(a[0]).toLowerCase().includes('yellow')?'yellow':'green';return;
       case 'commandSetBeamFrequency':if(this.hasComponent(o,'beam_weapons'))o.beamFrequency=range(a[0],0,20);return;
       case 'commandSetBeamSystemTarget':{if(!this.hasComponent(o,'beam_weapons'))return;const value=String(a[0]).toLowerCase(),system=({maneuver:'maneuvering',warp:'warpdrive',unknown:'hull',none:'hull'})[value]??value;o.subsystem=system;return;}

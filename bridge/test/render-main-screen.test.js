@@ -4,12 +4,36 @@ import * as T from 'three'
 import {flightCamera} from '../client/space/flight.js'
 import {bindMainScreen} from '../client/ui/tv.js'
 import {cameraSetting,mainScreenEntry,mainScreenPanel,screenControls} from '../client/ui/screen-controls.js'
-import {flightCameraMode} from '../client/main-screen.js'
+import {chartRadius,chartRange,flightCameraMode} from '../client/main-screen.js'
 import {BrowserRoom} from '../site/crew/room.js'
 
 const view=()=>({
   tv:true,status:'running',settings:{camera:'bridge'},
   game:{view:'front',classic:true,player:{id:'player',name:'Atlantis'}}
+})
+
+test('projected charts retain separate scales in browser rooms and checkpoints without changing sensors',t=>{
+  let state
+  const room=new BrowserRoom({emit:next=>{state=next}}), restored=new BrowserRoom()
+  t.after(()=>{ room.session.dispose(); restored.session.dispose() })
+  const send=(peer,type,props={})=>room.receive(peer,{type,...props}).ok
+  for(const role of ['captain','helm','science']) assert.ok(send(role,'join',{code:'CREWROOM',name:role,role}))
+  assert.ok(send('captain','start'))
+  const scales={tactical:2,longRange:3,strategic:5}
+  for (const [view,zoom] of Object.entries(scales)) {
+    assert.ok(send('captain','view',{view}))
+    const base=chartRadius(state.game), range=chartRange(state.game)
+    for (const peer of ['helm','science']) assert.equal(send(peer,'chartZoom',{view,zoom}),false)
+    for (const invalid of [0,.5,9,'3',null,Infinity]) assert.equal(send('captain','chartZoom',{view,zoom:invalid}),false)
+    assert.ok(send('captain','chartZoom',{view,zoom}))
+    assert.equal(chartRange(state.game),range)
+    assert.equal(chartRadius(state.game),base/zoom)
+    assert.equal(send('captain','chartZoom',{view:'front',zoom}),false)
+  }
+  assert.equal(send('captain','chartZoom',{view:'longRange',zoom:2}),false)
+  assert.deepEqual(state.game.chartZoom,scales)
+  assert.ok(restored.restore(room.checkpoint()))
+  assert.deepEqual(restored.session.snapshot().game.chartZoom,scales)
 })
 
 test('the TV listens only to keyboard shortcuts, leaving the entire picture passive',t=>{

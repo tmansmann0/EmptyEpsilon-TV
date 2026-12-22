@@ -15,12 +15,15 @@ import {screenControls} from './screens-ui.js'
 import {paintTactical} from './tactical.js'
 import {signalState,remoteImpact,reception} from '../signal.js'
 import {animatePortrait, releasePortrait} from '../portraits.js'
-import {tapScope} from './scope.js'
-import {bindScopeZoom,scaleScope} from './scope-zoom.js'
+import {focusContact,tapScope} from './scope.js'
+import {bindScopeZoom,scopeController} from './scope-zoom.js'
+import {bindScrollHints} from './scroll-hints.js'
 
 const display = document.querySelector('#display')
 const sheet = document.querySelector('#sheet')
 const toast = document.querySelector('#toast')
+const stationHints = bindScrollHints(display)
+const panelHints = bindScrollHints(sheet)
 const ui = {
   stack: [], role: 'captain', muted: false, mics: [],
   loadingMics: false, micMessage: '', linking: false, dictating: false, arming: false,
@@ -40,8 +43,13 @@ function notify(message) {
 }
 
 let shipLog
+const scopeZoom = scopeController(ui,()=>state,action=>api.send(action))
 const api = connect({
-  onShipLog(packet) { shipLog?.receive(packet) },
+  onShipLog(packet) {
+    if (!shipLog) return
+    shipLog.receive(packet)
+    panelHints()
+  },
   onArchive(packet) {
     if (!(state.me?.admin || state.tv)) return
     if (packet.journal) {
@@ -73,6 +81,7 @@ const api = connect({
   onState(snapshot) {
     const previous = state
     state = snapshot
+    scopeZoom.sync()
     if (ui.openingMission===state.selected || state.status!=='lobby') ui.openingMission=null
     if (!state.tv && !state.me?.admin) ui.importError=null
     if (!state.game?.classicMessage || state.me?.shipId !== previous?.me?.shipId || state.game.time < previous?.game?.time) ui.readBulletin = null
@@ -93,6 +102,7 @@ const api = connect({
     if (!state.tv && !state.me?.admin) ui.library=ui.journal=null
     if (view !== currentView) {
       currentView = view
+      if (!state.game || state.me?.role !== previous?.me?.role || state.me?.shipId !== previous?.me?.shipId) ui.scienceExpanded = false
       const mapping=ui.stack.at(-1)==='gmMap' && state.game?.classicGM && ['running','paused'].includes(state.status) && !state.replay
       const readingLog = ui.stack.at(-1) === 'log' && state.me && state.game &&
         state.me.id === previous?.me?.id && state.me.shipId === previous?.me?.shipId &&
@@ -112,6 +122,7 @@ const api = connect({
       ui.stack=['originals']
     }
     screens.sync(state)
+    if (ui.place?.type==='moveWaypoint' && !state.game?.waypoints?.some(w=>w.id===ui.place.id)) ui.place=''
     if (previous?.game?.hail?.id !== state.game?.hail?.id) {
       ui.relay = ''
       ui.place = ''
@@ -131,7 +142,7 @@ const api = connect({
 
 bindMainScreen(()=>state,api)
 bindRangeCommit(document)
-bindScopeZoom(display,ui,()=>state,render)
+bindScopeZoom(display,scopeZoom.change,render)
 bindManeuvers(action=>api.send(action))
 bindSensors(ui,()=>state,action=>api.send(action),render)
 const refreshSector = sectorController(sheet,api,notify)
@@ -154,6 +165,7 @@ function reconcile(root, next) {
         // The portrait and radar renderers own their backing-store dimensions.
         // Removing these attributes reallocates and clears a 1080p canvas.
         if (old.tagName === 'CANVAS' && ['width','height'].includes(attr.name)) continue
+        if (attr.name==='data-scroll' || (attr.name==='style' && old.hasAttribute('data-scroll'))) continue
         if (!child.hasAttribute(attr.name) && attr.name !== 'open') old.removeAttribute(attr.name)
       }
       for (const attr of child.attributes) {
@@ -199,6 +211,7 @@ function render() {
   // needs no template parsing, DOM traversal or style work on a new tick.
   if (html !== lastDisplayHTML) {
     update(display, html)
+    if (!state.tv) stationHints()
     lastDisplayHTML = html
   }
   const transcript = display.querySelector('.transcript')
@@ -266,10 +279,12 @@ function renderPanel() {
       if (input && input.value !== ui.gmDraft) input.value = ui.gmDraft
       showLatest(gmLog, lastGM)
     }
+    panelHints()
   } else if (sheet.open) {
     sheet.close()
     if (toast.parentNode === sheet) document.body.append(toast)
     sheet.replaceChildren()
+    panelHints()
   }
   refreshSector(state)
 }
@@ -517,14 +532,27 @@ async function perform({act, value, mode, at}) {
       ui.stack.pop()
       break
     case 'dictate': case 'live': return voice(act)
-    case 'focus': ui.focus[state.me.role] = value; break
+    case 'focus':
+      ui.place = ''
+      ui.lastTap = null
+      focusContact(state.game,state.me.role,value,ui,api)
+      break
+    case 'scienceExpand': ui.scienceExpanded = !ui.scienceExpanded; break
+    case 'reportPage': {
+      const report=display.querySelector('#sensor-report')
+      if (report) report.scrollTo({
+        top: report.dataset.scroll==='up' ? 0 : report.scrollTop + report.clientHeight * .84,
+        behavior: state.settings.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+      })
+      return
+    }
     case 'place': ui.place = value; break
     case 'moveWaypoint': ui.place = {type:act, id:value}; break
     case 'relay':
       ui.relay = ui.relay ? '' : state.game.hail?.id
       ui.place = ''
       break
-    case 'zoom': scaleScope(state.game,ui,state.me?.role,value==='in'?2:.5); break
+    case 'zoom': scopeZoom.change(state.me?.role,value==='in'?2:.5); break
     case 'strafe': return api.send({type: act, direction: Number(value)})
     case 'shield': case 'beam': return api.send({type:'frequency', system: act, value: Number(value)})
     case 'tune': return api.send({type:act, value:Number(value)})
@@ -536,7 +564,13 @@ async function perform({act, value, mode, at}) {
         render()
       }
       return
-    case 'navigate': case 'target': case 'choose': case 'scan': case 'hail': case 'reply': case 'dock': case 'removeWaypoint':
+    case 'hail': case 'removeWaypoint':
+      if (ui.place) {
+        ui.place = ''
+        render()
+      }
+      return api.send({type: act, id: value})
+    case 'navigate': case 'target': case 'choose': case 'scan': case 'reply': case 'dock':
       return api.send({type: act, id: value})
     case 'stop':
       if (state.game.player.warp || state.game.player.warpRequest) api.send({type:'warp',enabled:false})
@@ -566,7 +600,10 @@ document.addEventListener('click', event => {
 })
 
 document.addEventListener('input', ({target}) => {
-  if (target.id === 'original-search') return filterOriginals(target)
+  if (target.id === 'original-search') {
+    filterOriginals(target)
+    return panelHints()
+  }
   if (target.id === 'gm-message') ui.gmDraft = target.value
   if (target.hasAttribute('data-playhead')) {activeSlider=target;previewTime(target);return}
   if (!target.dataset.slider) return
@@ -647,6 +684,14 @@ document.addEventListener('change', ({target}) => {
 document.addEventListener('pointercancel', () => { activeSlider = null })
 document.addEventListener('fullscreenchange', render)
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !sheet.open && ui.place) {
+    event.preventDefault()
+    return perform({act:'place',value:''})
+  }
+  if (event.key === 'Escape' && !sheet.open && display.querySelector('.science-expand[aria-expanded=true]')) {
+    event.preventDefault()
+    return perform({act:'scienceExpand'})
+  }
   if (['Enter',' '].includes(event.key) && event.target.matches?.('label[role="button"]')) {
     event.preventDefault()
     event.target.querySelector('input[type="file"]')?.click()

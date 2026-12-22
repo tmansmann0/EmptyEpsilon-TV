@@ -207,7 +207,9 @@ test('original Basic station communication preserves incoming message and dispat
   assert.equal(engine.act('comms',{type:'hail',id:stationId}).ok,true);
   const option=engine.state.hail.options.find(o=>/supply drop/i.test(o.label));
   assert.ok(option);
-  assert.equal(engine.act('comms',{type:'screen',enabled:true}).ok,true);
+  assert.equal(engine.snapshot().hail.canScreen,false);
+  assert.equal(engine.act('comms',{type:'screen',enabled:true}).ok,false);
+  assert.equal(engine.state.hail.onScreen,false);
   assert.equal(engine.state.hail.options.find(o=>/supply drop/i.test(o.label)).id,option.id);
   assert.equal(engine.act('comms',{type:'reply',id:option.id}).ok,true);
   const wp=engine.state.hail.options.find(o=>/^WP /.test(o.label));

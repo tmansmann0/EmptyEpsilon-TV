@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -42,6 +43,11 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   const pages = ['index.html','play/index.html','tv/index.html','join/index.html','cast/index.html','peoples/index.html','npc/index.html','projector/index.html','screen/index.html']
   for (const page of pages) {
     const html = await readFile(join(out,page),'utf8')
+    if (page === 'tv/index.html') {
+      const worker = await readFile(join(out,'scripts/runtime-worker.js'))
+      const revision = createHash('sha256').update(worker).digest('hex').slice(0,12)
+      assert.ok(html.includes('data-worker="../scripts/runtime-worker.js?v='+revision+'"'))
+    } else assert.doesNotMatch(html, /data-worker=/)
     const check = link => {
       if (link.startsWith('https://') || link.startsWith('#')) return
       const dest = new URL(link, 'https://host.test/EmptyEpsilon-TV/' + page)

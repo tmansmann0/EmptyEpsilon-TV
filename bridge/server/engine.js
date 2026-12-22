@@ -1,4 +1,6 @@
 import { estimateMusicThreat } from '../client/threat-music.js';
+import { hasHailVideo } from '../client/main-screen.js';
+import { canCastCaller, castCaller } from './cast.js';
 import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
 import { missionControls } from '../client/classic-roles.js';
 import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
@@ -31,7 +33,7 @@ const MAX_LINES = 50;
 const ACTION_FIELDS = {
   ...stationFields, ...classicWeaponFields,
   classicCustom: ['id'], classicSend: ['text'], classicTrack:['id'],
-  alert: ['level'], view: ['view','camera'], choose: ['id'], course: ['heading'], throttle: ['value'],
+  alert: ['level'], view: ['view','camera'], chartZoom: ['view','zoom'], choose: ['id'], course: ['heading'], throttle: ['value'],
   warp: ['enabled', 'level'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
   power: ['system', 'value'], repair: ['system', 'crew'], scan: ['id', 'source'], hail: ['id'],
   reply: ['id'], screen: ['enabled'], hangup: [],
@@ -64,8 +66,10 @@ function endpoint(id, object) {
 }
 
 export class Engine {
-  constructor(scenario, { restoring = false, crew, multiCrew = false } = {}) {
+  constructor(scenario, { restoring = false, crew, multiCrew = false, autoCast = false } = {}) {
     this.scenario = scenario ?? {};
+    // A Lua init() can answer a hail and request video before the first tick.
+    this.autoCast = autoCast;
     this.story = {};
     this.history = [];
     this.npcs = new Map();
@@ -130,6 +134,10 @@ export class Engine {
       return object;
     });
     if (state.hail) {
+      const video = hasHailVideo(state.hail,this.state.classicRules);
+      state.hail.canScreen = video || canCastCaller(this,state.hail);
+      if (!video) state.hail.onScreen = false;
+      delete state.hail.automatic;
       delete state.hail.generic;
       if (!state.hail.onScreen) {
         delete state.hail.portrait;
@@ -328,7 +336,7 @@ export class Engine {
     const old = this.state.player;
     const index = this.state.objects.indexOf(target);
     if (index < 0) return false;
-    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view', 'camera', 'damageZones', 'panelBanks'];
+    const stationFields = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'view', 'camera', 'chartZoom', 'damageZones', 'panelBanks'];
     old.classicStationState = Object.fromEntries(stationFields.map(key => [key, this.state[key]]));
     const incoming = target.classicStationState ?? {
       target: null, scan: null, hail: null, waypoints: [], probes: [], alert: 'green', view: 'front',
@@ -423,6 +431,10 @@ export class Engine {
     }
   }
 
+  prepareHailVideo(hail) {
+    return hasHailVideo(hail,this.state.classicRules) || castCaller(this,hail);
+  }
+
   setHail(id, dialogue = {}, shipId) {
     const ship = typeof shipId === 'string' ? this.getObject(shipId) : shipId ?? primaryClassicShip(this);
     const bridge = classicBridge(this, ship);
@@ -431,22 +443,26 @@ export class Engine {
     if (!previous && bridge.hail) this.beforeHailEnd?.(bridge.hail);
     const name = dialogue.name ?? object?.npc?.name ?? object?.name ?? id;
     const ringing = dialogue.ringing ?? previous?.ringing ?? false;
+    const portrait = dialogue.portrait ?? object?.portrait ?? previous?.portrait ?? null;
+    const keepCaller = previous?.automatic && !portrait && !object?.npc;
     bridge.hail = {
       // Scripted dialogue can replace the channel's contents mid-call. Only
       // changing contacts or hanging up should invalidate the open session.
       session: previous?.session ?? ++this.hailId,
       ...(object?.npc && { npc: object.npc }),
+      ...(keepCaller && { npc: previous.npc, automatic:true }),
       ...(previous?.performance && { performance: previous.performance }),
       ...(previous?.impact && { impact: previous.impact }),
       ...(previous?.listening && { listening: previous.listening }),
       ...(previous?.lastCry!=null && { lastCry: previous.lastCry }),
-      id, name, portrait: dialogue.portrait ?? object?.portrait ?? previous?.portrait ?? null,
+      id, name, portrait,
       voice: dialogue.voice ?? object?.voice ?? previous?.voice ?? null,
       lines: structuredClone(dialogue.lines ?? previous?.lines ?? []).slice(-MAX_LINES),
       options: structuredClone(dialogue.options ?? previous?.options ?? []),
       ringing, onScreen: !ringing && (dialogue.onScreen ?? previous?.onScreen ?? false),
       generic: dialogue.generic === true,
     };
+    if (bridge.hail.onScreen && !this.prepareHailVideo(bridge.hail)) bridge.hail.onScreen = false;
     if (!ringing && !bridge.hail.generic) this.logHailLines(ship,bridge.hail,newHailLines(previous,bridge.hail.lines));
     this.record('hail', { id, name, session: bridge.hail.session, lines: bridge.hail.lines, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
     return bridge.hail;

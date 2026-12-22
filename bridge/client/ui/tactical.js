@@ -1,4 +1,4 @@
-import {screenNames,sectorAt} from '../main-screen.js'
+import {chartRadius,screenNames,sectorAt} from '../main-screen.js'
 import {missionEffects} from '../mission-effects.js'
 import {muzzle} from '../classic-ballistics.js'
 import {chartData,contactColor,fog,sectors,trace} from './radar-chart.js'
@@ -271,12 +271,13 @@ export function paintTactical(canvas, game, framed) {
     const detail = [bearing(Math.atan2(dx,-dy)/rad), distance.toFixed(1) + ' KM', tag].filter(Boolean).join('  ·  ')
     return {...o, x:dx, y:dy, distance, color, focus, detail}
   })
-  const range = Math.ceil(Math.max(36, ...contacts.map(c => c.distance)) / 9) * 10
+  const range = chartRadius(game)
   const scale = radius / range
   const left = [], right = []
   for (const c of contacts) {
     c.x *= scale
     c.y *= scale
+    if (c.distance > range) continue
     if (c.kind === 'probe') {
       ctx.setLineDash([4,5])
       circle(ctx, c.x, c.y, game.ranges.scan * scale, '#7fdfbda0', 1.4)
@@ -316,9 +317,9 @@ export function paintTactical(canvas, game, framed) {
   for (let i = 1; i <= 4; i++) {
     const [x,y] = polar(i * radius / 4, 196)
     if (!contacts.some(c => Math.abs(c.x - x) < 43 && Math.abs(c.y - y) < 24))
-      label(ctx, (range * i / 4) + (i === 4 ? ' KM' : ''), x, y, 16, '#a3c1df')
+      label(ctx, +(range * i / 4).toFixed(2) + (i === 4 ? ' KM' : ''), x, y, 16, '#a3c1df')
   }
-  for (const c of contacts) symbol(ctx,c)
+  for (const c of contacts) if (c.distance <= range) symbol(ctx,c)
   if (p.shieldsUp) circle(ctx, 0, 0, 22, colors.scope, 1.7)
   symbol(ctx, {x:0, y:0, kind:'player', heading:p.heading, color:colors.white})
   ctx.restore()
@@ -490,7 +491,7 @@ function classicChart(ctx,game,radius,framed,pixel) {
     ctx.fillRect(edge-134,yTitle-16,144,57)
   }
   label(ctx,screenNames[game.view].toUpperCase(),-edge,yTitle,25,colors.white,'left')
-  label(ctx,(game.classic ? range/10+' U' : range+' KM')+'  /  NORTH UP',-edge,yTitle+24,16,colors.scope,'left')
+  label(ctx,(game.classic ? +(range/10).toFixed(2)+' U' : +range.toFixed(2)+' KM')+'  /  NORTH UP',-edge,yTitle+24,16,colors.scope,'left')
   label(ctx,game.classic ? 'SECTOR '+sectorAt(p.x,p.y) : 'COURSE '+bearing(p.course),edge,yTitle,23,colors.white,'right')
   label(ctx,'HEADING '+bearing(p.heading),edge,yTitle+24,16,colors.course,'right')
 }

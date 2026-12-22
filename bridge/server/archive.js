@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { serialize, deserialize } from 'node:v8'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import { npcKey } from '../client/npc.js'
+import { openRadios, primaryRadio, sameTranscript } from './radio-lines.js'
 
 // Save authoritative states, including hidden story flags, order timers and
 // in-flight ordnance. A recording never depends on re-running a model or
@@ -66,12 +67,16 @@ function checkpoint(room,copy=true) {
   const {engine,director}=room
   const voice=room.vocalPose
   const tape=engine.scenario?.journal?.(engine)
+  const handledRadio=openRadios(engine).filter(radio=>{
+    const record=room.radioLines.get(radio.session)
+    return record?.handled && sameTranscript(record.lines,radio.lines)
+  }).map(radio=>radio.session)
   const frame={
     ...(tape && { legacy:{ settings:engine.scenario.legacySettings, seed:engine.scenario.legacySeed,rules:engine.state.classicRules,corrected:engine.scenario.corrected,
       size:tape.length, tail:tape.at(-1)?.count??0 } }),
     ...pick(engine,engineFields),npcs:[...engine.npcs],
-    vocalPose:voice?.session===engine.state.hail?.session && voice && engine.state.time-voice.time<.18 ? voice : null,
-    director:{...pick(director,directorFields),declined:[...director.declined]},speechCount:room.speechCount,
+    vocalPose:voice?.session===primaryRadio(engine)?.session && voice && engine.state.time-voice.time<.18 ? voice : null,
+    director:{...pick(director,directorFields),declined:[...director.declined]},speechCount:room.speechCount,handledRadio,
     settings:pick(room.settings,choices),status:room.status,
     crew:[...room.sessions.values()].map(({name,role,client})=>({name,role,connected:!!client}))
   }
@@ -219,6 +224,12 @@ export class Archive {
     this.event({type:'crew',crew:checkpoint(room,false).crew,time:engine.state.time})
     for (const entry of engine.history) this.event(entry,!!parent)
     for (const object of engine.state.objects) if (object.npc) this.remember(object.npc,{ship:object.id,vessel:object.name,faction:object.faction,relation:object.relation})
+    // A Lua mission may open a channel during init, before the archive is
+    // attached. A continued channel also belongs to its new session.
+    for (const hail of openRadios(engine)) if (hail.automatic && hail.npc) {
+      const o=engine.getObject(hail.id)
+      if (o) this.remember(hail.npc,{ship:o.id,vessel:o.name,faction:o.faction,relation:o.relation})
+    }
     this.capture(room,true)
     return id
   }
@@ -328,14 +339,19 @@ export class Archive {
     if (!this.active) return
     if (!this.writing) return this.write(()=>this.remember(npc,{ship,vessel,faction,relation}))
     const id=npcKey(npc)
-    this.query('INSERT INTO roster(id,name,npc,updated) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,npc=excluded.npc,updated=excluded.updated').run(id,npc.name,JSON.stringify(npc),Date.now())
+    // Calling a familiar station again, even from a different player ship,
+    // is still the same posting. Preserve the original journal boundary.
+    const design=JSON.stringify(npc)
+    if (this.query('SELECT 1 FROM postings WHERE session=? AND ship=? AND ended IS NULL AND id=? AND design=? AND vessel IS ? AND faction IS ? AND relation IS ?')
+      .get(this.active,ship,id,design,vessel,faction,relation)) return
+    this.query('INSERT INTO roster(id,name,npc,updated) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,npc=excluded.npc,updated=excluded.updated').run(id,npc.name,design,Date.now())
     const at=this.clock()
     // A ship can change hands within a single clock tick. Journal sequence
     // numbers disambiguate simultaneous posts, orders and hits.
     this.query("UPDATE postings SET fate='reassigned',ended=?,last_event=? WHERE session=? AND ship=? AND ended IS NULL")
       .run(at,this.lastEvent,this.active,ship)
     this.query('INSERT INTO postings(session,id,ship,vessel,faction,at,relation,fate,design,first_event) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(this.active,id,ship,vessel,faction,at,relation,'last seen',JSON.stringify(npc),this.lastEvent+1)
+      .run(this.active,id,ship,vessel,faction,at,relation,'last seen',design,this.lastEvent+1)
   }
   roster(text='',offset=0) {
     // The human editor can bring a character back even from an alternate
@@ -392,7 +408,7 @@ export class Archive {
       .all().map(r=>({mission:r.title,started:r.started,...JSON.parse(r.report)}))
     return {past,roster:this.known()}
   }
-  audio(track,kind,data,speaker='',channel=this.engine?.state.hail?.session,at=this.clock()) {
+  audio(track,kind,data,speaker='',channel=primaryRadio(this.engine)?.session,at=this.clock()) {
     if (!this.active) return
     if (!this.writing) return this.write(()=>this.audio(track,kind,data,speaker,channel,at))
     this.query('INSERT INTO media(session,at,track,kind,channel,speaker,data) VALUES(?,?,?,?,?,?,?)')
@@ -410,23 +426,23 @@ export class Archive {
         this.audio('crew','pcm',pcm.subarray(i,i+2400),speaker,undefined,start+i/48)
     })
   }
-  packet(packet,at=this.clock()) {
+  packet(packet,at=this.clock(),channel=primaryRadio(this.engine)) {
     if (!this.active) return
-    if (!this.writing) return this.write(()=>this.packet(packet,at))
+    if (!this.writing) return this.write(()=>this.packet(packet,at,channel))
     // Provider bursts arrive ahead of the speaker. Keep the original
     // bytes, but never restart an unheard tail after a cut or a new clip.
     if (packet.type==='silence' || packet.type==='clip')
       this.query("UPDATE media SET kind='interrupted' WHERE session=? AND track='character' AND kind='pcm' AND at>?")
         .run(this.active,at)
-    if (packet.type==='silence') return this.audio('character','silence',null)
-    const speaker=this.engine.state.hail?.name || ''
-    if (packet.type==='pcm') return this.audio('character','pcm',Buffer.from(packet.data,'base64'),speaker,undefined,at)
+    if (packet.type==='silence') return this.audio('character','silence',null,'',channel?.session??null,at)
+    const speaker=channel?.name || ''
+    if (packet.type==='pcm') return this.audio('character','pcm',Buffer.from(packet.data,'base64'),speaker,channel?.session??null,at)
     if (packet.type!=='clip') return
     const key=packet.url
     if (key.startsWith('data:')) {
       const [,mime,b64]=key.match(/^data:(audio\/(?:mpeg|wav));base64,(.+)$/) || []
       if (!b64) return
-      return this.audio('character',mime,Buffer.from(b64,'base64'),speaker)
+      return this.audio('character',mime,Buffer.from(b64,'base64'),speaker,channel?.session??null,at)
     }
     if (!/^\/assets\/voice\/[a-z0-9-]+\.mp3$/i.test(key)) return
     if (!this.savedAssets.has(key)) {
@@ -435,7 +451,7 @@ export class Archive {
       this.query('INSERT OR IGNORE INTO clips(id,mime,data) VALUES(?,?,?)').run(digest,'audio/mpeg',bytes)
       this.savedAssets.set(key,digest)
     }
-    this.audio('character','clip',this.savedAssets.get(key),speaker)
+    this.audio('character','clip',this.savedAssets.get(key),speaker,channel?.session??null,at)
   }
   media(id,after,through) {
     return this.query("SELECT * FROM media WHERE session=? AND kind NOT IN ('mirror','interrupted') AND at>? AND at<=? ORDER BY at,seq").all(id,after,through)

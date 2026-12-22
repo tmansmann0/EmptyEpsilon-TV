@@ -19,7 +19,11 @@ Tap the station name to see the current ship and its drive type in a Lua mission
 | **Warp** | Tap a factor. The ship slows to zero impulse before charging. The large number is the actual factor and the arrow points to the requested one. Tap **Off** to return to your throttle setting. |
 | **Impulse only** | Use the throttle and steer with the course slider or by tapping the radar. |
 
-Spread two fingers over a station radar to zoom in. Pinch to zoom out. With a mouse, point at the radar and scroll up or down. The **+** and **−** buttons still double or halve the scale. Each station changes its own view. One finger still steers at Helm or pans the Comms chart. Science zooms from long range to short range, and a linked probe has a fixed range.
+Spread two fingers over a station radar to zoom in. Pinch to zoom out. With a mouse, point at the radar and scroll up or down. The **+** and **−** buttons still double or halve the scale. One finger still steers at Helm or pans the Comms chart. Science zooms from long range to short range, and a linked probe has a fixed range.
+
+The Captain controls the TV zoom while **Tactical**, **Long range** or **Strategic** is on the main screen. Each chart remembers its own magnification, up to 8×. Zooming changes how much of the chart fits on screen. Sensor coverage stays the same. Other stations zoom independently.
+
+In a Lua mission, select a contact at Science and choose **Signal**, **Tactical**, **Systems** or **Frequencies**. On an upright phone the report spans the width below the radar. Tap **Expand** to give it the radar's space, then **Radar** to return. A colored bar and arrows show where you can scroll. Use **More** to page through a long report and **Top** to jump back.
 
 **All stop** clears automatic navigation, throttle and warp. Cancel a running jump using **Abort**. During automatic navigation the ship can hold warp while it turns, avoids an obstruction or arrives near its destination. Set the course or throttle manually to take over.
 
@@ -60,7 +64,13 @@ The optional window surround, graphics quality, volume, alarm, reduced motion, p
 
 Comms shows the ship's faction reputation and elapsed mission clock, including during a call. An unattended incoming hail offers a shortcut to Comms on eligible stations. Switching stations leaves the decision to answer with the player. Open **Relay** during a call to manage alerts, place or move waypoints and launch or link probes. Science can switch back to the ship's own scanner without dropping the linked probe.
 
-Comms can answer with just audio or put a call on the main screen. Only an active on-screen call displays a character on either device. Switch the screen off to keep talking privately at Comms. End the call to stop audio and remove the image. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
+With a ship or station selected, **Add waypoint** keeps **Hail** available. Tap the radar to plot, tap the waypoint control again to cancel, or tap **Hail** to call the selected contact.
+
+Text channels without a caller keep the transcript and reply buttons. **On screen** appears when the mission supplies a portrait, an officer is assigned, or the installed host can create a caller. Player and human GM chats stay text-only. A character appears on Comms and the TV only while the call is on screen. Turn off **Screen** to clear both pictures or **End hail** to close the channel.
+
+For Lua missions on an installed host, configure a provider and turn on **Settings → Enable AI**. Putting a crewed ship or station on screen creates a consistent officer if the mission has no caller. Lua still controls the conversation and the result of each reply. **Read on-screen dialogue aloud** sends the officer's current line to your selected speech provider, which may incur charges. Taking the call off screen stops that narration. Returning to the same line does not read it twice. The GitHub Pages host supports assigned characters and scripted text without provider keys.
+
+During a live voice call, you can switch the picture off and keep talking at Comms. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
 
 You can switch screens during a recorded line or a Live response. The receiving device picks up at the current position, including speech that was still waiting to play. Moving the speaker between Comms and the TV keeps a single copy of the line in the replay. The microphone stays on the input chosen by Comms.
 
@@ -94,7 +104,7 @@ This is a simulation replay with recorded audio. It tracks the playback order of
 
 ## Provider routes
 
-All internet services are opt-in. Set a key for each provider you intend to use in `~/.config/emptyepsilon-tv/.env` on Linux or `bridge/.env` in a checkout. Start from the included `config.env` template. Restart the host and select **The Borrowed Dawn** before enabling AI in Settings. Choose the routes separately. With only one key, the host uses that provider where supported.
+All internet services are opt-in. Set a key for each provider you intend to use in `~/.config/emptyepsilon-tv/.env` on Linux or `bridge/.env` in a checkout. Start from the included `config.env` template. Restart the host, select **The Borrowed Dawn** or a Lua mission, then enable AI in Settings. Choose the routes separately. With only one key, the host uses that provider where supported.
 
 | Function | Direct OpenAI | OpenRouter |
 | --- | --- | --- |

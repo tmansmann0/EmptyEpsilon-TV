@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {science, relay, databaseRows, databasePage} from '../client/ui/classic-sensors.js'
-import {scopeOrigin, radar, tapRadarPoint} from '../client/ui/scope.js'
+import {scopeOrigin, radar, tapRadarPoint, focusContact} from '../client/ui/scope.js'
+import {scrollHint} from '../client/ui/scroll-hints.js'
 import {science as database} from '../legacy/database-data.js'
 
 const player = {id:'player',x:0,y:0,heading:130,course:120,speed:0,probes:5,classicShortRange:50,classicLongRange:300}
@@ -9,6 +10,40 @@ const tango = {id:'tango',name:'Tango',kind:'ship',x:100,y:0,heading:180,relatio
   classicTemplate:'Phobos T3',classicSignature:[.6,-.5,.2],classicScannable:true,classicScanDescription:'',description:'hidden',classicHackable:['impulse']}
 const game = {classic:true,player,objects:[tango],time:21,ranges:{hail:100},alert:'green'}
 const ui = {focus:{science:'tango',comms:'tango'}}
+
+test('list selection pins a detailed contact in crowded sectors without tracking waypoint IDs',()=>{
+  const g={...game,classicMarks:[{id:'other',x:10,y:50}],waypoints:[{id:'wp-1',x:40,y:60}]}
+  for (const role of ['science','comms']) {
+    const view={focus:{}},messages=[],api={send:m=>messages.push(m)}
+    focusContact(g,role,'tango',view,api)
+    assert.equal(view.focus[role],'tango')
+    focusContact(g,role,'wp-1',view,api)
+    assert.equal(view.focus[role],'wp-1')
+    assert.deepEqual(messages,[{type:'classicTrack',id:'tango'}])
+  }
+})
+
+test('Science keeps the report and expansion controls separate and keys the scroll position by contact and tab',()=>{
+  const g={...game,objects:[{...tango,classicScanLevel:'full',classicScannable:false}]}
+  const normal=science(g,ui)
+  assert.match(normal,/data-act="scienceExpand" aria-expanded="false" aria-controls="sensor-report"/)
+  assert.match(normal,/tabindex="0" aria-labelledby="sensor-heading" id="sensor-report" data-key="tango-readings"/)
+  const expanded=science(g,{...ui,scienceExpanded:true,scienceDetails:'tactical'})
+  assert.match(expanded,/data-act="scienceExpand" aria-expanded="true"/)
+  assert.match(expanded,/data-key="tango-tactical"/)
+  assert.match(expanded,/data-act="reportPage"/)
+  assert.equal(expanded.match(/class="bank sensor-data"/g).length,1)
+})
+
+test('scroll cues reflect overflow, the current position and the actual direction, including iOS overscroll',()=>{
+  const measure=(scrollTop,scrollHeight=300,clientHeight=150)=>scrollHint({clientHeight,scrollHeight,scrollTop})
+  assert.equal(measure(0,150),null)
+  assert.equal(measure(0,10,0),null)
+  assert.deepEqual(measure(-11),{direction:'down',start:0,end:61})
+  assert.equal(measure(40).direction,'up down')
+  assert.ok(measure(78).start>measure(40).start)
+  assert.deepEqual(measure(166),{direction:'up',start:61,end:122})
+})
 
 test('1,000 tracked ships share a small set of paths and a distant tap promotes the exact ship',()=>{
   const marks=Array.from({length:872},(_,i)=>({id:'distant-'+i,kind:'ship',relation:i%2?'unknown':'ally',

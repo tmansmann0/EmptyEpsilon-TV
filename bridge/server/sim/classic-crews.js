@@ -7,7 +7,7 @@ export { classicAllowedRoles, classicRoleAllowed, classicNativePositionAllowed }
 // first physical player slot remains stable; every occupied ship has its own
 // station state and the host associates authenticated seats with physical IDs.
 const ROLES = new Set(['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']);
-const SHIP_ONLY_FIELDS = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'alertSince', 'view', 'camera', 'hack', 'damageZones', 'panelBanks', 'classicMessage', 'coolantBudget', 'log', 'choices', 'knownStations'];
+const SHIP_ONLY_FIELDS = ['target', 'scan', 'hail', 'waypoints', 'probes', 'alert', 'alertSince', 'view', 'camera', 'chartZoom', 'hack', 'damageZones', 'panelBanks', 'classicMessage', 'coolantBudget', 'log', 'choices', 'knownStations'];
 
 export const classicMultiCrew = engine => Boolean(engine.state.classic && engine.state.classicMulticrew);
 export const isClassicPlayer = object => object?.classicType === 'PlayerSpaceship';

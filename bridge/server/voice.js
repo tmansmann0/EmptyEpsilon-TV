@@ -343,10 +343,22 @@ export async function transcribe(config,data,{Client=OpenAI,request=fetch}={}) {
   return (await response.json()).text?.slice(0,500) || ''
 }
 
+// Keep each actor's casting consistent between calls. These are timbre
+// matches from the provider's stock voices, not clones of the offline takes.
+const radioVoices={
+  voss:['cedar','Charon'], nera:['marin','Aoede'], sela:['sage','Kore'],
+  flint:['ash','Algenib'], reed:['cedar','Iapetus'], kite:['verse','Puck'],
+  lake:['marin','Achernar'], vale:['sage','Sulafat'], lark:['shimmer','Zephyr'],
+  basalt:['ash','Algenib'], cinder:['sage','Kore'], caper:['verse','Puck'], vespa:['marin','Aoede'],
+  corona:['cedar','Iapetus'], halo:['shimmer','Zephyr'], flintwing:['ash','Algenib'], chitin:['verse','Puck'],
+  parity:['cedar','Charon'], cache:['sage','Achernar'], shoal:['cedar','Iapetus'], brine:['marin','Achernar'],
+  tavi:['verse','Puck'], loren:['sage','Sulafat'],
+}
+
 export async function speak(config,who,text,{render=renderLine,request=fetch}={}) {
   if (config.audioProvider==='openai') return render(config,who,text)
   if (config.audioProvider!=='openrouter') throw Error('Audio provider is not configured.')
-  const voice=({voss:'Charon',nera:'Aoede',sela:'Kore',flint:'Algenib',reed:'Iapetus',kite:'Puck',lake:'Achernar',vale:'Sulafat',lark:'Zephyr'})[who] || 'Puck'
+  const voice=radioVoices[who]?.[1] || 'Puck'
   const response=await audioRequest(config,'speech',{model:config.speechModel,voice,input:text.slice(0,600),response_format:'mp3'},request)
   return Buffer.from(await response.arrayBuffer()).toString('base64')
 }
@@ -377,7 +389,7 @@ export function renderLine(config,who,text,{Client=OpenAI,Socket=OpenAIRealtimeW
     const client=new Client({apiKey:config.liveKey})
     const ws=new Socket({model:config.openAISpeech,options:{maxPayload:1048576,handshakeTimeout:12000}},client)
     const custom=config.speechVoices?.[who]
-    const voice=custom?.startsWith('voice_')?{id:custom}:({voss:'cedar',nera:'marin',sela:'sage',flint:'ash',reed:'cedar',kite:'verse',lake:'marin',vale:'sage',lark:'shimmer'})[who]||'ash'
+    const voice=custom?.startsWith('voice_')?{id:custom}:radioVoices[who]?.[0]||'ash'
     const chunks=[]
     let done=false
     function finish(ok) {

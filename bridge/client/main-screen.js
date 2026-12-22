@@ -5,6 +5,17 @@ export const screenNames = {
 }
 const charts = ['tactical','longRange','strategic']
 export const radarView = view => charts.includes(view)
+// Portraits stay private while the channel is ringing or audio-only. The
+// host advertises availability separately from sending the actual artwork.
+export function hasHailVideo(hail,rules) {
+  if (!hail || hail.classicChat || hail.dialing || rules?.interceptAllComms) return false
+  return !!(hail.npc?.species || (typeof hail.portrait === 'string' && hail.portrait.trim()))
+}
+export const maxChartZoom = 8
+export function chartZoom(game) {
+  const zoom = game.chartZoom?.[game.view]
+  return Number.isFinite(zoom) && zoom >= 1 && zoom <= maxChartZoom ? zoom : 1
+}
 
 // The room's preference is the initial perspective. A Captain's changes
 // stay with their ship, like its bearing, target lock and radar selection.
@@ -27,6 +38,21 @@ export function chartRange(game,view=game.view) {
   if (view==='strategic') return 500
   const p = game.player
   return view==='longRange' ? p.classicLongRange || 300 : p.classicShortRange || 50
+}
+
+// Magnifying a chart changes its framing, never the ship's sensor coverage.
+// Authored missions auto-fit their tactical map to ships, marks and probes.
+export function chartRadius(game, zoom=chartZoom(game)) {
+  if (!game.classic && game.view==='tactical') {
+    const p=game.player
+    let farthest=36
+    for (const group of [game.objects,game.waypoints,game.probes]) {
+      for (const o of group || []) if (o.hull!==0)
+        farthest=Math.max(farthest,Math.hypot(o.x-p.x,o.y-p.y))
+    }
+    return Math.ceil(farthest/9)*10/zoom
+  }
+  return Math.max(.1,chartRange(game)/zoom)
 }
 
 // GuiRadarView's sector grid. Lua uses Y positive south, while flight

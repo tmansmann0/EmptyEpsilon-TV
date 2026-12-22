@@ -1,9 +1,9 @@
-import {sectorAt} from '../main-screen.js'
+import {hasHailVideo, sectorAt} from '../main-screen.js'
 import {screenControls} from './screen-controls.js'
 import {weapons as classicWeapons} from './classic-weapons.js'
 import {helm as classicHelm, engineering as classicEngineering, flightSpeed} from './classic-flight.js'
-import {science as classicScience, relay as classicRelay} from './classic-sensors.js'
-import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, relayReadouts} from './shared.js'
+import {science as classicScience, relay as classicRelay, scienceReport} from './classic-sensors.js'
+import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
 import {bearing, canHail, distance, km, objects, radar, rangeLabel, selection} from './scope.js'
 
@@ -20,7 +20,7 @@ function choices(items, action) {
 }
 
 function toggle(action, label, enabled, symbol) {
-  return `<button class="btn toggle" data-act="${action}" aria-pressed="${!!enabled}">${icon(symbol)} ${label}<b>${enabled ? 'On' : 'Off'}</b></button>`
+  return `<button class="btn toggle" data-act="${action}" aria-pressed="${!!enabled}" data-key="${action}">${icon(symbol)} ${label}<b>${enabled ? 'On' : 'Off'}</b></button>`
 }
 
 function slider(action, key, label, value, min, max, step = 1, unit = '%') {
@@ -139,23 +139,22 @@ function science(g, ui) {
   const scanning = focus && g.scan?.id === focus.id
   const d = focus ? Math.min(...[p, ...(g.probes || [])].map(o => distance(o, focus))) : Infinity
   const tooFar = d > g.ranges.scan
-  return `<section class="instruments science">
+  const command = focus && !focus.scanned ? button('scan', scanning ? 'Scan ' + pct(g.scan.progress) : tooFar ? 'Beyond ' + g.ranges.scan + ' km' : 'Scan', focus.id, tooFar || scanning) : ''
+  const content = `
+    ${focus ? stat('Bearing', bearing(p, focus)) + stat('Range', km(distance(p, focus))) : ''}
+    ${focus?.scanned ? `
+      ${stat('Type', cap(focus.kind))}
+      ${stat('Faction', esc(focus.faction))}
+      ${button('open', 'Database', 'database')}
+    ` : ''}
+    ${frequencies('tune', g.scan ? 'Match band ' + g.scan.band : 'Sensor band', p.sensorBand)}`
+  return `<section class="instruments science science-console">
     <div class="bank left">
       <h3>Contacts</h3>
       ${contacts(g, 'science', focus)}
     </div>
     ${radar(g, false, 'science', ui)}
-    <div class="bank right">
-      ${focus ? `<h3>${esc(focus.name)}</h3>
-        ${stat('Bearing', bearing(p, focus))}${stat('Range', km(distance(p, focus)))}
-        ${focus.scanned ? `
-          ${stat('Type', cap(focus.kind))}
-          ${stat('Faction', esc(focus.faction))}
-          ${button('open', 'Database', 'database')}
-        ` : button('scan', scanning ? 'Scan ' + pct(g.scan.progress) : tooFar ? 'Beyond ' + g.ranges.scan + ' km' : 'Scan', focus.id, tooFar || scanning)}
-      ` : '<p>No signal</p>'}
-      ${frequencies('tune', g.scan ? 'Match band ' + g.scan.band : 'Sensor band', p.sensorBand)}
-    </div>
+    ${scienceReport(ui, focus?.name || 'No signal', focus?.id || 'empty', content, command)}
   </section>`
 }
 
@@ -191,12 +190,11 @@ function relay(g, ui) {
     </div>
     ${radar(g, false, 'comms', ui)}
     <div class="bank right">
-      ${ui.place ? button('place', 'Tap radar · Cancel', '') : `<h3>${esc(focus?.name || 'No contact')}</h3>
-        ${waypoint ? button('moveWaypoint', 'Move waypoint', focus.id) + button('removeWaypoint', 'Remove waypoint', focus.id) : g.hail ? '' :
-          button('hail', out ? 'Beyond ' + g.ranges.hail + ' km' : 'Hail', focus?.id, !focus || !canHail(focus) || out)}
-      `}
-      ${button('place', 'Add waypoint', 'waypoint', false, 'secondary')}
-      ${button('place', 'Probe · ' + (p.probes ?? 4), 'probe', !p.probes, 'secondary')}
+      <h3>${esc(focus?.name || 'No contact')}</h3>
+      ${waypoint ? plotButton(ui.place,'moveWaypoint','Move waypoint',false,focus.id) + button('removeWaypoint', 'Remove waypoint', focus.id) : g.hail ? '' :
+        button('hail', out ? 'Beyond ' + g.ranges.hail + ' km' : 'Hail', focus?.id, !focus || !canHail(focus) || out)}
+      ${plotButton(ui.place,'waypoint','Add waypoint')}
+      ${plotButton(ui.place,'probe','Probe · ' + (p.probes ?? 4),!p.probes)}
       ${selector('Alert', 'alert', [['green','Green alert'],['yellow','Yellow alert'],['red','Red alert']], g.alert)}
     </div>
   </section>`
@@ -208,7 +206,7 @@ function radioContact(g) {
   const known = !g.classic || !contact?.classicScanLevel || ['simple','full'].includes(contact.classicScanLevel)
   const speaker = contact && contact.name === hail.name ? known && contact.faction : hail.name
   return `<div class="radio-contact">
-    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.classicChat ? 'Text channel' : 'Audio only'}</div>
+    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
     <div class="caller">
       <h2>${esc(contact?.name || hail.name)}</h2>
       ${contact && speaker ? `<p>${esc(speaker)}</p>` : ''}
@@ -230,6 +228,7 @@ function comms(s, ui, api) {
   const g = s.game, hail = g.hail
   const map = g.classic ? classicRelay : relay
   if (!hail) return map(g, ui)
+  const video = !hail.classicChat && (hail.canScreen ?? hasHailVideo(hail,g.classicRules))
   if (hail.dialing) return `<section class="comms incoming" data-key="outgoing-${esc(hail.session)}">
     <div class="monitor">${radioContact(g)}${relayReadouts(g)}</div>
     <div class="answers">${button('hangup',icon('close') + ' Cancel hail')}</div>
@@ -237,8 +236,8 @@ function comms(s, ui, api) {
   if (hail.ringing) return `<section class="comms incoming" data-key="incoming-${esc(hail.id)}">
     <div class="monitor">${radioContact(g)}${relayReadouts(g)}</div>
     <div class="answers">
-      ${button('answer', hail.classicChat ? icon('comms') + ' Answer' : icon('volume') + ' Answer audio', 'audio')}
-      ${button('answer', icon('tv') + ' On screen', 'screen')}
+      ${button('answer', hail.classicChat || g.classic || !video ? icon('comms') + ' Answer' : icon('volume') + ' Answer audio', 'audio')}
+      ${video ? button('answer', icon('tv') + ' On screen', 'screen') : ''}
       ${button('hangup', icon('close') + ' Decline')}
     </div>
   </section>`
@@ -248,11 +247,11 @@ function comms(s, ui, api) {
   const live = !hail.classicChat && (api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey))
   return `<section class="comms" data-key="hail-${esc(hail.id)}-${esc(hail.session)}">
     <div class="monitor">
-      ${hail.onScreen ? camera(hail) : radioContact(g)}
+      ${video && hail.onScreen && hasHailVideo(hail,g.classicRules) ? camera(hail) : radioContact(g)}
       ${button('relay', 'Relay ' + icon('right'))}
       ${relayReadouts(g, true)}
       <div class="transport">
-        ${toggle('screen', 'Screen', hail.onScreen, 'tv')}
+        ${video ? toggle('screen', 'Screen', hail.onScreen, 'tv') : ''}
         ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
         <button class="btn" data-act="hangup">End hail</button>
       </div>

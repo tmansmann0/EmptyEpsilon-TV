@@ -1,7 +1,7 @@
 import {bearing, canHail, distance, objects, radar, rangeLabel, scopeOrigin, selection, scienceRadarRange} from './scope.js'
 import {scaleScope} from './scope-zoom.js'
 import {frequencyDamage} from '../classic-ballistics.js'
-import {clock, degrees, disabled, esc, meter, pct, relayReadouts} from './shared.js'
+import {clock, degrees, disabled, esc, meter, pct, plotButton, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
 import {flightVelocity,systemName} from './classic-flight.js'
 
@@ -10,7 +10,7 @@ const control = (type, label, value = '', off = false, pressed) =>
   `<button class="btn" data-sensor="${type}" data-value="${esc(value)}"${pressed === undefined ? '' : ' aria-pressed="' + !!pressed + '"'}${disabled(off)}>${label}</button>`
 const action = (type, label, value = '', off = false) =>
   `<button class="btn" data-act="${type}" data-value="${esc(value)}"${disabled(off)}>${label}</button>`
-const tab = (key, active, pages) => `<div class="segments">${pages.map(([value, name]) =>
+const tab = (key, active, pages) => `<div class="segments" role="group" aria-label="${key==='scienceDetails'?'Contact report':'Hack game'}">${pages.map(([value, name]) =>
   control(key, name, value, false, active === value)).join('')}</div>`
 
 let database
@@ -63,7 +63,11 @@ export function bindSensors(ui, state, send, refresh) {
       case 'relayZoom': case 'scienceZoom':
         scaleScope(g,ui,sensor==='relayZoom'?'comms':'science',value==='in'?2:.5)
         break
-      case 'sciencePage': case 'scienceDetails': case 'hackTarget': case 'hackSystem': case 'hackGame':
+      case 'hackTarget':
+        ui.place = ''
+        ui.hackTarget = value
+        break
+      case 'sciencePage': case 'scienceDetails': case 'hackSystem': case 'hackGame':
         ui[sensor] = value
         break
     }
@@ -156,7 +160,7 @@ function trackList(g, role, focus, ui={}) {
 }
 
 function acquiring(g,p,o) {
-  return `<div class="sensor-data" aria-live="polite">
+  return `<div class="acquiring" aria-live="polite">
     ${stat('Bearing',bearing(p,o))}
     ${stat('Range',rangeLabel(g,distance(p,o)))}
     <small>Acquiring contact…</small>
@@ -233,9 +237,11 @@ function readings(g, p, o) {
   const relative=d>0 ? ((o.x-p.x)*(target.x-observer.x)+(o.y-p.y)*(target.y-observer.y))*6/d : 0
   const level = scanLevel(o)
   const identified = level === 'full' || level === 'simple'
-  return `${stat('Range',rangeLabel(g,d))}
-    ${stat('Bearing',bearing(p,o))}
-    ${stat('Rel. speed',relative.toFixed(1) + ' u/min')}
+  return `<div class="sensor-vector">
+      ${stat('Range',rangeLabel(g,d))}
+      ${stat('Bearing',bearing(p,o))}
+      ${stat('Rel. speed',relative.toFixed(1) + ' u/min')}
+    </div>
     ${level !== 'none' && o.faction ? stat('Faction',esc(o.faction)) : ''}
     ${identified ? stat('Type',esc(o.classicTemplate || o.classicType || o.kind)) : ''}
     ${identified ? integrity(o) : ''}
@@ -297,11 +303,32 @@ function engineeringReport(o) {
   }).join('')
 }
 
+// Keep the target, scan command and view selector in reach while reading.
+// A new contact or view starts at the top. Simulation updates retain the node.
+export function scienceReport(ui, title, key, content, command = '', views = '') {
+  const expanded = !!ui.scienceExpanded
+  return `<div class="bank right science-report">
+    <div class="sensor-heading">
+      <h3 id="sensor-heading" title="${esc(title)}">${esc(title)}</h3>
+      ${command}
+      <button class="sensor-page" data-act="reportPage" aria-controls="sensor-report">
+        <span>More</span><span>Top</span>${icon('down')}
+      </button>
+      <button class="science-expand" data-act="scienceExpand" aria-expanded="${expanded}" aria-controls="sensor-report"
+        aria-label="${expanded ? 'Show radar and contacts' : 'Expand report'}">
+        ${icon(expanded ? 'shrink' : 'fullscreen')}<span>${expanded ? 'Radar' : 'Expand'}</span>
+      </button>
+    </div>
+    ${views}
+    <div class="bank sensor-data" role="region" tabindex="0" aria-labelledby="sensor-heading" id="sensor-report" data-key="${esc(key)}">${content}</div>
+  </div>`
+}
+
 function details(g, ui, o) {
-  if (!o) return '<p>No signal</p>'
+  if (!o) return scienceReport(ui, 'No signal', 'empty', '<p>Select a contact on the radar or in the list.</p>')
   const source = scopeOrigin(g,'science',ui)
-  if(o.markOnly)return '<h3>Radar contact</h3>'+acquiring(g,source,o)
-  if(!o.kind)return `<h3>${esc(o.name)}</h3>${stat('Waypoint',rangeLabel(g,distance(g.player,o)))}${stat('Bearing',bearing(g.player,o))}`
+  if(o.markOnly)return scienceReport(ui,'Radar contact',o.id,acquiring(g,source,o))
+  if(!o.kind)return scienceReport(ui,o.name,o.id,stat('Waypoint',rangeLabel(g,distance(g.player,o)))+stat('Bearing',bearing(g.player,o)))
   const level = scanLevel(o)
   const known = level === 'full' || level === 'simple'
   const scannable = o.classicScannable ?? (!known || level === 'simple')
@@ -311,33 +338,32 @@ function details(g, ui, o) {
   const pages = [['readings','Signal']]
   if (level === 'full' && ['ship','station'].includes(o.kind)) pages.push(['tactical','Tactical'])
   if (o.classicSystemHealth) pages.push(['systems','Systems'])
-  if (level==='full' && hasFrequencyData(g,o)) pages.push(['frequencies','Frequencies'])
+  if (level==='full' && hasFrequencyData(g,o)) pages.push(['frequencies','<span>Frequencies</span><span aria-hidden="true">Freq</span>'])
   const page = pages.some(([key]) => key === ui.scienceDetails) ? ui.scienceDetails : 'readings'
   const description = o.classicScanDescription ?? (known && o.description)
   const label = level === 'simple' ? 'Deep scan' : 'Scan'
-  return `<h3>${esc(o.name)}</h3>
-    ${scannable ? control('scan',!canScan?'No scanner':!inRange?'Outside scanner range':!scannerVisible?'Signal blocked':label,o.id,!canScan||!inRange||!scannerVisible) : ''}
-    ${pages.length > 1 ? tab('scienceDetails',page,pages) : ''}
-    <div class="bank sensor-data" data-key="${esc(o.id)}-${page}">
-      ${page === 'systems' ? engineeringReport(o) : page === 'tactical' ? tactical(g,o) : page==='frequencies' ? frequencyReport(g,o,ui) : readings(g,g.player,o)}
-      ${page==='readings'&&source!==g.player?stat('From probe',rangeLabel(g,distance(source,o))):''}
-      ${page === 'readings' && description ? `<p>${esc(description)}</p>` : ''}
-      ${known && o.classicTemplate ? control('database','Look up ship',o.classicTemplate) : ''}
-    </div>`
+  const lookup = known && o.classicTemplate ? control('database','Look up ship',o.classicTemplate) : ''
+  const command = scannable ? control('scan',!canScan?'No scanner':!inRange?'Outside scanner range':!scannerVisible?'Signal blocked':label,o.id,!canScan||!inRange||!scannerVisible) : lookup
+  const content = `
+    ${page === 'systems' ? engineeringReport(o) : page === 'tactical' ? tactical(g,o) : page==='frequencies' ? frequencyReport(g,o,ui) : readings(g,g.player,o)}
+    ${page==='readings'&&source!==g.player?stat('From probe',rangeLabel(g,distance(source,o))):''}
+    ${page === 'readings' && description ? `<p>${esc(description)}</p>` : ''}
+    ${scannable ? lookup : ''}`
+  return scienceReport(ui, o.name, o.id + '-' + page, content, command, pages.length > 1 ? tab('scienceDetails',page,pages) : '')
 }
 
 export function science(g, ui) {
   if (g.scan?.classic) return scanner(g)
   if (ui.sciencePage === 'database') return databasePage(g,ui)
   const focus = selection(g,'science',ui)
-  return `<section class="instruments classic-sensors classic-science" data-key="science">
+  return `<section class="instruments classic-sensors classic-science science-console" data-key="science">
     <div class="bank left">
       ${control('database',icon('log') + ' Database')}
       ${probePicker(g,ui)}
       ${trackList(g,'science',focus,ui)}
     </div>
     ${radar(g,false,'science',ui)}
-    <div class="bank right">${details(g,ui,focus)}</div>
+    ${details(g,ui,focus)}
   </section>`
 }
 
@@ -411,7 +437,7 @@ function relayActions(g, ui, focus) {
   if (hack && ui.hackTarget === focus.id) return hackSetup(g,ui,focus)
   let contact = ''
   if (focus?.markOnly) contact=acquiring(g,p,focus)
-  else if (waypoint) contact = action('moveWaypoint','Move waypoint',focus.id) + action('removeWaypoint','Remove waypoint',focus.id)
+  else if (waypoint) contact = plotButton(ui.place,'moveWaypoint','Move waypoint',false,focus.id) + action('removeWaypoint','Remove waypoint',focus.id)
   else if (probe) {
     const linked = p.classicRadarLink === focus.id
     const marker = g.probes?.find(o => o.id === focus.id)
@@ -423,9 +449,9 @@ function relayActions(g, ui, focus) {
   return `<div class="bank right">
     <h3>${esc(focus?.name || 'Relay')}</h3>
     ${focus?.faction && ['simple','full'].includes(scanLevel(focus)) ? stat('Faction',esc(focus.faction)) : ''}
-    ${ui.place ? action('place','Tap radar · Cancel') : contact + (hack ? control('hackTarget','Hack system',focus.id) : '')}
-    ${action('place','Add waypoint','waypoint')}
-    ${p.classicProperties?.canLaunchProbe === false ? '' : action('place','Probe · '+(p.probes ?? 0),'probe',!p.probes)}
+    ${contact}${hack ? control('hackTarget','Hack system',focus.id) : ''}
+    ${plotButton(ui.place,'waypoint','Add waypoint')}
+    ${p.classicProperties?.canLaunchProbe === false ? '' : plotButton(ui.place,'probe','Probe · '+(p.probes ?? 0),!p.probes)}
     <select aria-label="Alert level" data-select="alert">
       ${['green','yellow','red'].map(v => `<option value="${v}"${g.alert===v?' selected':''}>${v[0].toUpperCase()+v.slice(1)} alert</option>`).join('')}
     </select>

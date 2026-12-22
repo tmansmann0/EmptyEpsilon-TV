@@ -13,6 +13,39 @@ function comms(patch, ui = {}) {
   return station({game:{...game,...patch},me:{role:'comms'},settings:{},scenarios:[]},ui,{})
 }
 
+test('arming a waypoint or a probe leaves the selected contact available for a hail',()=>{
+  for (const classic of [true,false]) for (const place of ['waypoint','probe']) {
+    const ui={place,focus:{comms:contact.id}}
+    const view=()=>comms({classic},ui)
+    const button=/data-act="hail" data-value="station"/
+    assert.match(view(),button)
+    assert.match(view(),/data-act="place" data-value="" aria-pressed="true"/)
+    const sent=[]
+    tapRadarPoint({x:0,y:-39},'comms',200,game,ui,{send:a=>sent.push(a)})
+    assert.equal(sent[0]?.type,place)
+    assert.equal(ui.focus.comms,contact.id)
+    assert.match(view(),button)
+    assert.doesNotMatch(view(),/Tap radar · Cancel/)
+  }
+})
+
+test('text-only hails offer Answer and replies, and no empty video channel',()=>{
+  for (const extra of [{},{classicChat:'player'},{classicChat:'gm'}]) {
+    const incoming=comms({hail:{...hail,...extra,ringing:true}})
+    assert.match(incoming,/data-act="answer" data-value="audio"/)
+    assert.doesNotMatch(incoming,/On screen|data-value="screen"|class="camera"/)
+    const active=comms({hail:{...hail,...extra,options:[{id:'dock',label:'Dock'}]}})
+    assert.match(active,/data-act="hangup"/)
+    assert.match(active,/data-act="reply"/)
+    assert.doesNotMatch(active,/data-act="screen"|class="camera"/)
+  }
+  const withVideo={...hail,canScreen:true}
+  assert.match(comms({hail:{...withVideo,ringing:true}}),/On screen/)
+  assert.match(comms({hail:withVideo}),/data-act="screen"/)
+  assert.doesNotMatch(comms({hail:withVideo}),/class="camera"/)
+  assert.match(comms({hail:{...withVideo,onScreen:true,portrait:'/assets/portraits/sela.gif'}}),/class="camera"/)
+})
+
 test('Comms keeps ship reputation and mission time on Relay, incoming, outgoing and active calls', () => {
   assert.equal(missionClock(0), '00:00:00')
   assert.equal(missionClock(59.99), '00:00:59')

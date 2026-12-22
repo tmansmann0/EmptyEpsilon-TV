@@ -1,4 +1,5 @@
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
+import { maxChartZoom, radarView } from '../client/main-screen.js'
 import { classicBridge } from '../server/sim/classic-crews.js'
 import { missionCommand } from '../server/sim/mission-commands.js'
 import { Engine } from '../server/engine.js'
@@ -131,6 +132,8 @@ function stateShape(state, initial, allowEnded) {
     ...initial, time: value => number(value) && value >= 0, player,
     outcome: allowEnded ? nullable(matches({ title: text, text, success: boolean })) : null,
     objects: list(objectShape), target: nullable(id), camera: optional(nullable(oneOf(['bridge','chase']))),
+    chartZoom: optional(zooms => record(zooms) && Object.entries(zooms).every(([view,z]) =>
+      radarView(view) && number(z) && z>=1 && z<=maxChartZoom)),
     scan: nullable(matches({ id, progress: number, band: number })), hail: nullable(hailShape),
     choices: list(optionShape), probes: list(matches({ id, ...position, remaining: number })),
     waypoints: list(matches({ id, name: text, ...position }), 9),

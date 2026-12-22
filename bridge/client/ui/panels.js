@@ -96,13 +96,14 @@ function scenario(s) {
 
 function settings(s, ui, api) {
   const st = s.settings
-  const flags = mission(s).ai
+  const {ai:flags,legacy} = mission(s)
   const options = [
     ['ai', 'Enable AI', st.hasKey || st.hasLiveKey, 'No AI key configured'],
     ['gm', 'AI game master', st.hasKey && flags.gm],
     ['gmChat', 'Admin GM chat', st.hasKey && flags.gm],
     ['ships', 'AI ship decisions', st.hasKey && flags.ships],
-    ['voice', 'Voice playback', flags.voice, 'Unavailable for this scenario'],
+    ['voice', legacy ? 'Read on-screen dialogue aloud' : 'Voice playback',
+      legacy ? st.ai && st.hasKey : flags.voice, legacy ? 'Enable AI on the host to use speech' : 'Unavailable for this scenario'],
     ['duplex', 'Live two-way voice', flags.duplex && st.hasLiveKey, !st.hasLiveKey && 'No live key configured'],
     ['wled', 'WLED bridge lights', st.hasWled, 'No lights configured'],
   ]
@@ -123,6 +124,7 @@ function settings(s, ui, api) {
     <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
     ${audioControls(st)}
     <h3>Scenario features</h3>
+    ${legacy && st.hasKey ? '<p>Enable AI to give ships and stations a caller when you put them on screen. With voice playback on, the host sends their scripted lines to your speech provider. Usage may incur charges.</p>' : ''}
     ${options.map(([key, title, available, reason]) => {
       const off = !['ai', 'voice', 'wled'].includes(key) && !st.ai || key === 'gmChat' && !st.gm
       const why = !available ? reason || (!st.hasKey ? 'No AI key configured' : 'Unavailable for this scenario') : ''

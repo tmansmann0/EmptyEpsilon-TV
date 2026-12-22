@@ -45,6 +45,18 @@ export function relayReadouts({player, time}, signal = false) {
   </div>`
 }
 
+// On Relay the plotting key itself becomes Cancel. The selected contact's
+// controls stay put, including Hail, while the next radar tap is armed.
+export function plotButton(place, type, label, off = false, id = '') {
+  const moving = type === 'moveWaypoint'
+  const active = moving ? place?.type === type && place.id === id : place === type
+  const act = moving && !active ? 'moveWaypoint' : 'place'
+  const value = active ? '' : moving ? id : type
+  return `<button class="btn secondary plot" data-act="${act}" data-value="${esc(value)}" aria-pressed="${active}"${disabled(off && !active)}>
+    ${active ? 'Tap radar · Cancel' : label}
+  </button>`
+}
+
 export function joinCard(room) {
   return `<section class="join-card">
     <h2>${icon('phone')} Scan to join</h2>
@@ -93,13 +105,14 @@ export function launchMenu(s) {
 }
 
 export function camera(hail, label = true) {
+  const name = hail.npc?.name && hail.npc.name !== hail.name ? hail.npc.name + ' · ' + hail.name : hail.name
   const portrait = hail.npc || /\.gif($|[?#])/i.test(hail.portrait)
     ? `<canvas class="actor" data-key="${hail.npc ? 'npc-'+hail.session : esc(hail.portrait)}" role="img" aria-label="${esc(hail.name)}"></canvas>`
     : hail.portrait ? `<img src="${esc(hail.portrait)}" alt="${esc(hail.name)}">` : ''
   return `<div class="camera">
     ${icon('comms')}
     ${portrait}
-    ${label ? `<div class="screen-label">${icon('comms')} ${esc(hail.name)}</div>` : ''}
+    ${label ? `<div class="screen-label">${icon('comms')} ${esc(name)}</div>` : ''}
   </div>`
 }
 

@@ -1,12 +1,41 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {scopeZoom} from '../client/ui/scope.js'
-import {scaleScope, wheelScale} from '../client/ui/scope-zoom.js'
+import {scaleScope, scopeController, wheelScale} from '../client/ui/scope-zoom.js'
 import {lossClock,shipDestroyed} from '../client/ship-loss.js'
 import {lossNotice} from '../client/ui/shared.js'
 
 const game={classic:true,player:{classicLongRange:300,classicShortRange:50,classicRadarLink:'probe'},
   objects:[{id:'probe',classicType:'ScanProbe'}]}
+
+test('only the active Captain chart shares zoom, and changing views cancels queued gestures', async()=>{
+  const ui={zoom:3},packets=[]
+  const s={status:'running',game:{...game,view:'front',player:{...game.player,id:'us'}},me:{role:'captain'}}
+  const controller=scopeController(ui,()=>s,a=>packets.push(a))
+  controller.change('captain',2)
+  assert.equal(ui.zoom,6)
+  s.game.view='strategic'
+  controller.change('captain',2)
+  controller.change('captain',1.5)
+  assert.equal(scopeZoom(s.game,ui,'captain').value,3)
+  assert.equal(scopeZoom(s.game,ui,'helm').value,6)
+  s.game.chartZoom={strategic:2}
+  controller.sync()
+  assert.equal(ui.displayZoom,3)
+  s.game.view='tactical'
+  controller.sync()
+  assert.equal(ui.displayZoom,undefined)
+  await new Promise(resolve=>setTimeout(resolve,100))
+  assert.deepEqual(packets,[{type:'chartZoom',view:'strategic',zoom:2}])
+  controller.change('captain',50)
+  assert.equal(packets.at(-1).zoom,8)
+  s.game.chartZoom.tactical=8
+  controller.sync()
+  assert.equal(ui.displayZoom,undefined)
+  s.me.role='helm'
+  controller.change('helm',.5)
+  assert.equal(packets.length,2)
+})
 
 test('wheel and pinch scaling share +/− limits without changing relay position or ship controls',()=>{
   const ui={relayCenter:{x:20,y:1},zoom:1}

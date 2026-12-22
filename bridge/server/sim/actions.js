@@ -1,5 +1,5 @@
 import { screenAllowed } from '../../client/classic-rules.js';
-import { radarView, screenNames } from '../../client/main-screen.js';
+import { maxChartZoom, radarView, screenNames } from '../../client/main-screen.js';
 import { acceptClassicChat, callPlayer, sendClassicChat } from './classic-comms.js';
 import { classicBridge, classicMultiCrew } from './classic-crews.js';
 import { classicWeaponAction } from './classic-weapons.js';
@@ -217,6 +217,14 @@ const handlers = {
       bridge.view = view ?? (radarView(bridge.view) ? 'front' : bridge.view);
       return success();
     },
+    chartZoom: (engine, {view,zoom}, {bridge}) => {
+      // A late pinch packet must never switch the main screen back to a chart.
+      if (!radarView(view) || view !== bridge.view || !screenAllowed(engine.state,view))
+        return failure('Select an available radar on the main screen.');
+      if (!inRange(zoom,1,maxChartZoom)) return failure('Invalid radar zoom.');
+      bridge.chartZoom = {...bridge.chartZoom, [view]:zoom};
+      return success();
+    },
     choose: (engine, action, {player,bridge}) => {
       const option = bridge.choices.find(option => option.id === action.id);
       if (!option) return failure('This decision is no longer available.');
@@ -233,6 +241,8 @@ const handlers = {
     screen: (engine, action, {player,bridge}) => {
       if (!bridge.hail) return failure('No active communications channel.');
       if (typeof action.enabled !== 'boolean') return failure('Select whether the channel is on screen.');
+      if (action.enabled && !engine.prepareHailVideo(bridge.hail))
+        return failure('This channel has no video feed.');
       if (bridge.hail.classicChat) {
         const result = acceptClassicChat(engine,player,bridge.hail);
         if (!result.ok) return result;

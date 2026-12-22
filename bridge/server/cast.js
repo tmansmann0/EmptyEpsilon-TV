@@ -1,4 +1,4 @@
-import { classicPlayerShips, isClassicPlayer } from './sim/classic-crews.js'
+import { classicBridge, classicPlayerShips, isClassicPlayer } from './sim/classic-crews.js'
 import { generateNPC, normalizeNPC, npcKey } from '../client/npc.js'
 import { factionBy, ships } from '../client/peoples/catalog.js'
 
@@ -77,9 +77,54 @@ export function createPosting(engine,{contactId,npc}) {
 }
 
 export function randomCommander(engine,object,brief={}) {
-  const faction=factionBy(object.faction) || factionBy(/osari|tide guard/i.test(object.faction)?'tide':
-    /refuge/i.test(object.faction)?'independent':/human/i.test(object.faction)?'navy':'')
+  const faction=postingFaction(object)
   const npc=generateNPC({...brief,faction:faction?.id,ship:object.model})
   for (const [key,value] of Object.entries(brief)) if (value!=null && Object.hasOwn(npc,key)) npc[key]=value
   return assign(engine,object,npc)
+}
+
+function postingFaction(object) {
+  return factionBy(object.faction) || factionBy(/osari|tide guard/i.test(object.faction)?'tide':
+    /refuge/i.test(object.faction)?'independent':/human/i.test(object.faction)?'navy':'')
+}
+
+// The installed host opts in. Browser rooms and archived playback never
+// contact a provider. Turning AI off releases only the temporary performers.
+export function callersEnabled(scenario,settings) {
+  return !!(settings?.ai && settings.hasKey && (scenario.legacy || scenario.ai?.voice))
+}
+
+export function configureCallers(engine,settings) {
+  engine.autoCast=callersEnabled(engine.scenario,settings)
+  if (engine.autoCast) return
+  for (const ship of classicPlayerShips(engine,{destroyed:true})) {
+    const hail=classicBridge(engine,ship).hail
+    if (!hail?.automatic) continue
+    hail.onScreen=false
+    delete hail.npc
+    delete hail.automatic
+  }
+}
+
+// A script owns the ship, name, dialogue and callbacks. Only give the
+// channel a performer. Never substitute one for another player or a GM.
+export function canCastCaller(engine,hail) {
+  if (!engine.autoCast || !hail || hail.classicChat || hail.dialing ||
+      engine.state.classicRules?.interceptAllComms) return false
+  const o=engine.getObject(hail.id)
+  return !!o && !o.classicDestroyed && !o.uncrewed && !isClassicPlayer(o) &&
+    o!==engine.state.player && (o.kind==='ship' || o.kind==='station')
+}
+
+export function castCaller(engine,hail) {
+  if (!canCastCaller(engine,hail)) return false
+  const o=engine.getObject(hail.id)
+  let seed=5381
+  for (const ch of [engine.scenario.legacySeed ?? engine.scenario.id,o.id,o.faction].join('/'))
+    seed=Math.imul(seed,33)^ch.charCodeAt(0)
+  const npc=generateNPC({seed:(seed&0x7fffffff)||1, faction:postingFaction(o)?.id, ship:o.model})
+  hail.npc=npc
+  hail.automatic=true
+  engine.campaign?.remember(npc,{ship:o.id,vessel:o.name,faction:o.faction,relation:o.relation})
+  return true
 }

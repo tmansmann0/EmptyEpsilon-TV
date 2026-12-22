@@ -1,4 +1,4 @@
-import {chartRange} from '../main-screen.js'
+import {chartRange, chartRadius, chartZoom, maxChartZoom, radarView} from '../main-screen.js'
 import {plotWeapons} from './weapon-traces.js'
 import {radarPixel,radarTerrain,sensorTerrain,traceDiameter,traceTint} from './radar-terrain.js'
 import {degrees, disabled, esc} from './shared.js'
@@ -73,6 +73,8 @@ export function scienceZoomLimit(g,ui={}) {
 // Both touch/scroll and the step keys operate in ship-centred scale units.
 // Relay owns its pan and scale. A linked science probe has a fixed footprint.
 export function scopeZoom(g, ui, role) {
+  if (role==='captain' && radarView(g.view))
+    return {key:'displayZoom',min:1,max:maxChartZoom,value:ui.displayZoom ?? chartZoom(g)}
   const relay=g.classic && role==='comms'
   const key=relay?'relayZoom':'zoom'
   const min=relay ? .25 : 1
@@ -141,13 +143,17 @@ export function radar(g, wide = false, role = '', ui = {}) {
   if (!g.classic) list.push(...(g.probes || []).map(o => ({...o, kind:'probe'})))
   const short = role === 'helm' || role === 'weapons'
   const science = g.classic && role==='science'
-  const auto = science ? scienceRadarRange(g,ui) : g.classic && role==='captain' ? chartRange(g,g.view==='strategic'||g.view==='tactical'?g.view:'longRange') : g.classic
-    ? (short ? p.classicShortRange ?? 50 : p.classicLongRange ?? 300)
-    : Math.ceil(Math.max(36, ...list.map(o => distance(p, o))) / 9) * 10
   const relay = g.classic && role === 'comms'
   const {min:minZoom,max:maxZoom,value:zoom}=scopeZoom(g,ui,role)
-  const radius = Math.max(g.classic ? .1 : 10, auto / zoom)
-  const scaleLabel = g.classic ? rangeLabel(g, radius) : +radius.toFixed(1) + ' km'
+  const projected = role === 'captain' && radarView(g.view)
+  let radius
+  if (projected) radius = chartRadius(g,zoom)
+  else {
+    const auto = science ? scienceRadarRange(g,ui) : g.classic ? chartRange(g,short?'tactical':'longRange')
+      : Math.ceil(Math.max(36, ...list.map(o => distance(p, o))) / 9) * 10
+    radius = Math.max(g.classic ? .1 : 10, auto / zoom)
+  }
+  const scaleLabel = g.classic ? rangeLabel(g, radius) : +radius.toFixed(projected ? 2 : 1) + ' km'
   const scale = 100 / radius
   const pixel=g.classic?radarPixel():1
   const rings = list.filter(o => o.kind === 'probe' || o.classicType === 'ScanProbe').map(o =>
@@ -247,11 +253,31 @@ export function tapScope(event, svg, s, ui, api) {
   tapRadarPoint(point,role,Number(svg.dataset.range),s.game,ui,api)
 }
 
+// A contact picked from the list needs the same detailed track as a radar
+// tap when its ship moves outside the nearest contacts in a crowded sector.
+export function focusContact(game,role,id,ui,api) {
+  const sparse=game.classicMarks
+  if (sparse?.length && (sparse.some(o=>o.id===id) || game.objects.some(o=>o.id===id)))
+    api.send({type:'classicTrack',id})
+  if (role==='weapons') api.send({type:'target',id})
+  else ui.focus[role]=id
+}
+
 export function tapRadarPoint({x,y},role,radius,game,ui,api) {
   // Resolve overlapping hit areas against actual contact centers. Repeated
   // taps in a tight cluster cycle through its ships, even at identical positions.
   const p = scopeOrigin(game, role, ui), k = radius / 100
   const aim = {x: p.x + x * k, y: p.y - y * k}
+  // Plotting is not a selection. In particular, a flag placed over a ship
+  // must not count as the first tap in a cycle through nearby contacts.
+  if (role === 'comms' && ui.place) {
+    if (Math.hypot(x,y) > 100) return
+    const action = typeof ui.place === 'string' ? {type: ui.place} : ui.place
+    ui.place = ''
+    ui.lastTap = null
+    api.send({...action, ...aim})
+    return
+  }
   const sparse=game.classicMarks??[]
   const hits = objects(game, role,ui).concat(sparse)
     .filter(o => (role!=='weapons' || o.kind!=='planet') && distance(o, aim) < 13 * k && distance(o, p) <= 100 * k)
@@ -263,15 +289,8 @@ export function tapRadarPoint({x,y},role,radius,game,ui,api) {
   ui.lastTap = {role, id, x, y, time:performance.now()}
   if (role==='weapons' && game.classic && Number.isFinite(p.classicMissileAim)) {
     api.send({type:'missileAim',heading:Math.round(Math.atan2(x,-y)*180/Math.PI+360)%360})
-  } else if (role === 'comms' && ui.place && Math.hypot(x, y) <= 100) {
-    const action = typeof ui.place === 'string' ? {type: ui.place} : ui.place
-    api.send({...action, ...aim})
-    ui.place = ''
   } else if (id) {
-    if (sparse.length && (sparse.some(o=>o.id===id) || game.objects.some(o=>o.id===id)))
-      api.send({type:'classicTrack',id})
-    if (role === 'weapons') api.send({type:'target', id})
-    else ui.focus[role] = id
+    focusContact(game,role,id,ui,api)
   } else if (role === 'captain') delete ui.focus.captain
   else if (role === 'helm') {
     api.send({type:'course', heading: Math.round(Math.atan2(x, -y) * 180 / Math.PI + 360) % 360})

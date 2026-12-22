@@ -15,8 +15,7 @@ function resumeDirector(room,frame) {
   const {declined,...values}=frame.director
   Object.assign(room.director,values,{declined:new Set(declined)})
   room.speechCount=frame.speechCount
-  room.lastStrike=room.engine.state.hail?.impact?.id
-  room.voiceLine=room.engine.state.hail?.lines.at(-1)
+  room.resetRadio(true,frame.handledRadio)
 }
 
 // Continues always start a new session. The old file remains a playable

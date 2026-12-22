@@ -1,6 +1,7 @@
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
 import { randomUUID } from 'node:crypto'
 import { classicBridge } from './sim/classic-crews.js'
+import { openRadios, primaryRadio, sameTranscript, speechParts } from './radio-lines.js'
 import { boardShip, missionCommand } from './sim/mission-commands.js'
 import { InstalledLibrary } from './mission-library.js'
 import { stationState, stationViews, streamId, syncCrews } from './sim/observations.js'
@@ -18,7 +19,7 @@ import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
 import { specialVoices } from '../client/peoples/catalog.js'
 import { voiceOptions } from '../client/npc.js'
-import { castingPage, createPosting } from './cast.js'
+import { callersEnabled, castingPage, configureCallers, createPosting } from './cast.js'
 import { seatGraceMs, adminGraceMs } from '../client/seat-memory.js'
 
 const missions = [tutorial,dawn]
@@ -60,6 +61,7 @@ export class Room {
     this.gmChat=new GMChat()
     this.tvInputs=[]
     this.speechQueue=[]
+    this.radioLines=new Map()
     this.selected=tutorial.id
     this.status='lobby'
     this.wled=new Wled(config.wled,text=>this.notify(text))
@@ -106,6 +108,7 @@ export class Room {
     }
   }
   createDirector() {
+    configureCallers(this.engine,this.settings)
     const director=new Director(this.engine,this.routes(),this.settings,t=>this.notify(t))
     director.gmChatMemory=()=>this.adminSession()?.client ? this.gmChat.memory() : []
     return director
@@ -215,8 +218,8 @@ export class Room {
           wav.readUInt32LE(40)!==wav.length-44) throw Error('Invalid audio')
       this.archive.dictation(wav.subarray(44),client.member.name,mirrored)
       const text=await (this.config.transcriber || transcribe)(this.routes(),data)
-      if (director===this.director && this.status==='running' && this.engine.state.hail?.session===channel.session &&
-        client.member?.role==='comms') client.send({type:'dictation',text})
+      if (director===this.director && this.status==='running' && primaryRadio(this.engine)?.session===channel.session &&
+        this.primaryComms(client)) client.send({type:'dictation',text})
     } catch { client.error('Transcription failed. Check the voice service.') }
     finally { this.dictating=false }
   }
@@ -312,6 +315,7 @@ export class Room {
         if(!['running','paused'].includes(this.status))return
         const message=missionCommand(this.engine,action)
         if(message)return client.error(message)
+        if (this.status==='running') this.checkAudio()
         break
       }
       case 'select':
@@ -334,12 +338,13 @@ export class Room {
         this.gmChat.clear()
         try {
           const scenario=missions.find(m=>m.id===this.selected)??this.library.build(this.selected)
-          this.engine=new Engine(scenario,{multiCrew:!!scenario.legacy,crew:[...this.sessions.values()].map(m=>scenario.legacy?{id:m.id,role:m.role}:m.role)})
+          this.engine=new Engine(scenario,{autoCast:callersEnabled(scenario,this.settings),multiCrew:!!scenario.legacy,
+            crew:[...this.sessions.values()].map(m=>scenario.legacy?{id:m.id,role:m.role}:m.role)})
         } catch(error) {return client.error(String(error.message).slice(0,500))}
         this.director=this.createDirector()
         this.screens.endCalibration()
         this.status='running'
-        this.voiceLine=this.lastStrike=null
+        this.resetRadio()
         this.speechCount=0
         this.archive.begin(this)
         this.checkAudio()
@@ -382,7 +387,14 @@ export class Room {
       return this.screens.manage(client,a)
     }
     if (a.type==='clipEnd') {
-      if (client===this.playback && this.clip && a.playId===this.clip.playId) this.clip=null
+      if (client===this.playback && this.clip && a.playId===this.clip.playId) {
+        this.clip=null
+        const job=this.radioSpeech
+        if (job?.playId===a.playId) {
+          if (job.parts.length) void this.speakRadio(job)
+          else this.radioSpeech=null
+        }
+      }
       return
     }
     if (['archive','journal','replay','seek','continue'].includes(a.type)) {
@@ -404,14 +416,15 @@ export class Room {
       return
     }
     if (a.type==='envelope') {
-      if (client!==this.playback || this.status!=='running' || this.engine?.state.hail?.session!==a.session ||
+      if (client!==this.playback || this.status!=='running' || primaryRadio(this.engine)?.session!==a.session ||
+          (!this.replay && !client.tv && !this.primaryComms(client)) ||
           !Number.isInteger(a.level) || a.level<0 || a.level>255) return
       const shape=this.settings.rigged && Array.isArray(a.shape) && a.shape.length===4 &&
         a.shape.every(v=>Number.isInteger(v) && v>=0 && v<=255) ? a.shape : undefined
       if (!this.replay) this.vocalPose=a.level ?
         {session:a.session,time:this.engine.state.time,level:a.level,shape} : null
       for (const other of this.clients) {
-        if (client!==other && (other.tv || other.member?.role==='comms'))
+        if (client!==other && (other.tv || this.primaryComms(other)))
           other.send({type:'envelope',session:a.session,level:a.level,shape})
       }
       return
@@ -427,9 +440,10 @@ export class Room {
       if (!job || job.id!==a.id || this.status!=='running' || this.replay) return
       this.pendingDictation=null
       clearTimeout(job.timeout)
-      if (!a.data || job.session!==this.engine.state.hail?.session || job.client.member?.role!=='comms')
+      const channel=primaryRadio(this.engine)
+      if (!a.data || job.session!==channel?.session || !this.primaryComms(job.client))
         return job.client.error('Host microphone unavailable.')
-      return this.dictation(job.client,a.data,this.engine.state.hail,a.mirrored===true)
+      return this.dictation(job.client,a.data,channel,a.mirrored===true)
     }
     if (a.type==='cast' || a.type==='posting') {
       if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
@@ -504,6 +518,7 @@ export class Room {
       if (this.microphone===client) this.stopAudio()
       if (this.pendingDictation?.client===client) this.cancelDictation()
       client.member.role=a.role
+      if (this.status==='running' && !this.replay) this.checkAudio()
       return this.sync()
     }
     if (this.replay) return client.error('This is a recording. Continue from this point to take command.')
@@ -513,6 +528,7 @@ export class Room {
       if (this.microphone===client) this.stopAudio()
       if (this.pendingDictation?.client===client) this.cancelDictation()
       client.member.role=this.engine.classicCrewSeat(client.member.id).role
+      if (this.status==='running') this.checkAudio()
       return this.sync()
     }
     if (this.status!=='running') return client.error('Mission is not running.')
@@ -528,7 +544,7 @@ export class Room {
         return
       }
       if (a.type==='liveStart') {
-        if (!channel || !director.enabled('duplex') || this.live) return client.error('Live link is unavailable or already in use.')
+        if (!channel || channel!==primaryRadio(engine) || !director.enabled('duplex') || this.live) return client.error('Live link is unavailable or already in use.')
         if (this.pendingDictation || (a.tvMic && !this.tvMic)) return client.error('Microphone unavailable. Start the link again.')
         this.microphone=client
         this.audioSource=a.tvMic ? this.tvMic : client
@@ -550,7 +566,7 @@ export class Room {
         return
       }
       if (a.type==='dictate') {
-        if (!channel || !director.enabled('text') || this.dictating || this.live || this.pendingDictation || Date.now()<this.nextDictation) return client.error('Dictation is unavailable.')
+        if (!channel || channel!==primaryRadio(engine) || !director.enabled('text') || this.dictating || this.live || this.pendingDictation || Date.now()<this.nextDictation) return client.error('Dictation is unavailable.')
         if (!a.tvMic) return this.dictation(client,a.data,channel)
         if (!this.tvMic) return client.error('The host microphone is unavailable.')
         const id=randomUUID()
@@ -559,7 +575,7 @@ export class Room {
         return
       }
       if (a.type==='say') {
-        if (!channel || !director.enabled('text') || director.pending || !a.text?.trim?.()) return client.error('No open AI channel.')
+        if (!channel || channel!==primaryRadio(engine) || !director.enabled('text') || director.pending || !a.text?.trim?.()) return client.error('No open AI channel.')
         const text=a.text.trim().slice(0,500)
         const live=this.live
         const answer=await director.converse(text)
@@ -572,7 +588,7 @@ export class Room {
         try {
           client.send({type:'notice',message:'Hailing contact…'})
           if (!await director.accepts(a.id)) return client.error('Contact declined. See ship’s log or retry.')
-          if (this.director!==director || this.status!=='running' || engine.state.hail!==channel || client.member?.role!==role) return
+          if (this.director!==director || this.status!=='running' || classicBridge(engine,shipId).hail!==channel || client.member?.role!==role) return
         } finally { this.dialing=false }
       }
     }
@@ -580,8 +596,7 @@ export class Room {
     const result=engine.act(role,a,{shipId,seatId:client.member.id})
     engine.operator=null
     if (!result.ok) return client.error(result.error)
-    if (role==='comms' && a.type==='screen') this.movePlayback()
-    if (role==='comms' && a.type==='reply') this.live?.scripted(engine.state.hail?.lines.at(-1))
+    if (role==='comms' && a.type==='reply' && this.primaryComms(client)) this.live?.scripted(primaryRadio(engine)?.lines.at(-1))
     this.checkAudio()
     this.sync()
   }
@@ -593,17 +608,23 @@ export class Room {
     this.stopPlayback()
   }
   stopPlayback() {
-    if (this.playback) this.archive.packet({type:'silence'})
+    if (this.playback) this.archive.packet({type:'silence'},undefined,this.playbackChannel)
     this.clip=null
+    this.radioSpeech=null
     this.speechQueue.length=0
     this.vocalPose=null
     this.playback=null
+    this.playbackChannel=null
     for (const c of this.clients) if (c.member || c.tv) c.send({type:'silence'})
   }
+  primaryComms(client) {
+    return client.member?.role==='comms' &&
+      (this.replay || !this.engine?.state.classicMulticrew || this.engine.onTVBridge(client.member.id))
+  }
   speakerDevice() {
-    const screen=this.engine?.state.hail?.onScreen
+    const screen=primaryRadio(this.engine)?.onScreen
     const tv=[...this.clients].find(c=>c.tv)
-    return screen && tv || this.microphone || [...this.clients].find(c=>c.member?.role==='comms') || tv
+    return screen && tv || this.microphone || [...this.clients].find(c=>this.primaryComms(c)) || tv
   }
   expireSpeech(now) {
     while (this.speechQueue.length && this.speechQueue[0].end<=now) this.speechQueue.shift()
@@ -613,10 +634,11 @@ export class Room {
   movePlayback() {
     const now=this.archive.clock()
     this.expireSpeech(now)
-    const session=this.engine.state.hail?.session
+    const session=primaryRadio(this.engine)?.session
     if (!session || session!==(this.clip || this.speechQueue[0])?.session) return
     const next=this.speakerDevice()
-    if (!next || next===this.playback) return
+    if (!next) return this.stopPlayback()
+    if (next===this.playback) return
     this.playback?.send({type:'silence'})
     this.playback=next
     this.vocalPose=null
@@ -634,7 +656,9 @@ export class Room {
     const primary=this.speakerDevice()
     if (this.playback && this.playback!==primary) this.movePlayback()
     this.playback=primary
-    const session=this.engine?.state.hail?.session
+    const channel=primaryRadio(this.engine)
+    const session=channel?.session
+    this.playbackChannel=channel
     const now=this.archive.clock()
     let at=now
     if (packet.type==='pcm') {
@@ -650,19 +674,68 @@ export class Room {
       }
       this.speechQueue.push({session,at,end,data:packet.data})
     } else this.speechQueue.length=0
-    this.archive.packet(packet,at)
+    this.archive.packet(packet,at,channel)
     this.clip=packet.type==='clip' && session ? {session,packet,at,playId:randomUUID()}:null
     primary?.send({...packet,session,...(this.clip && {playId:this.clip.playId})})
   }
+  resetRadio(restored=false,handled) {
+    this.voiceSession=null
+    this.lastStrike=null
+    this.radioLines.clear()
+    if (restored) {
+      const channel=primaryRadio(this.engine)
+      this.voiceSession=channel?.session
+      this.lastStrike=channel?.impact?.id
+      // Continuing from a checkpoint must not repeat dialogue already heard
+      // in the recording, even if the TV later observes another player ship.
+      for (const radio of openRadios(this.engine)) {
+        if (handled ? handled.includes(radio.session) : !this.engine.scenario.legacy)
+          this.radioLines.set(radio.session,{lines:radio.lines.slice(),handled:true})
+      }
+    }
+  }
+  canSpeakOnScreen(channel) {
+    return !!(channel?.onScreen && !channel.ringing && !channel.dialing && !channel.classicChat &&
+      (channel.npc || channel.automatic) && this.settings.ai && this.settings.hasKey && this.settings.voice)
+  }
+  currentSpeech(job) {
+    const channel=primaryRadio(this.engine)
+    return this.radioSpeech===job && job.director===this.director && this.status==='running' && !this.replay &&
+      !this.live && this.settings.voice && this.settings.ai && this.settings.hasKey && channel?.session===job.session &&
+      !channel.ringing && !channel.classicChat && sameTranscript(channel.lines,job.record.lines) &&
+      (!job.screenOnly || this.canSpeakOnScreen(channel))
+  }
+  async speakRadio(job) {
+    if (!this.currentSpeech(job) || this.speechCount>=this.config.cap) return
+    const part=job.parts.shift()
+    if (!part) return
+    this.speechCount++
+    try {
+      const data=await (this.config.speaker || speak)(this.routes(),job.voice,part)
+      if (!this.currentSpeech(job)) return
+      this.play({type:'clip',url:'data:'+job.mime+';base64,'+data})
+      job.playId=this.clip?.playId
+    } catch {
+      if (this.currentSpeech(job) && this.speechCount===1) this.notify('Voice generation unavailable. Captions remain on.')
+    }
+  }
   checkAudio() {
-    const channel=this.engine.state.hail
+    const channel=primaryRadio(this.engine)
     if (this.pendingDictation && this.pendingDictation.session!==channel?.session) this.cancelDictation()
     if (this.live && this.live.channel.session!==channel?.session) this.stopAudio()
     if (!channel || channel.ringing) {
-      if (this.voiceLine || this.playback || this.live) this.stopAudio()
-      this.voiceLine=null
+      if (this.voiceSession!=null || this.playback || this.live) this.stopAudio()
+      this.voiceSession=null
       return
     }
+    if (channel.session!==this.voiceSession) {
+      if (this.voiceSession!=null) this.stopAudio()
+      this.voiceSession=channel.session
+      const sessions=new Set(openRadios(this.engine).map(radio=>radio.session))
+      for (const key of this.radioLines.keys()) if (!sessions.has(key)) this.radioLines.delete(key)
+    }
+    const job=this.radioSpeech
+    if (job?.screenOnly && !this.canSpeakOnScreen(channel)) this.stopPlayback()
     const hit=channel.impact
     this.live?.scene?.()
     if (hit && hit.id!==this.lastStrike) {
@@ -676,26 +749,45 @@ export class Room {
       }
     }
     const line=channel.lines.at(-1)
-    if (!line || line===this.voiceLine) return
-    if (!this.live && this.voiceLine) this.stopPlayback()
-    this.voiceLine=line
-    delete channel.delivery
-    if (this.live && line.announcement) this.live.scripted(line)
-    if (this.live || !this.engine.scenario.ai.voice || line.speaker==='USS Epsilon') return
-    const greeting=channel.voice && voiceNames.includes(channel.voice) && this.engine.scenario.greetings?.[channel.id]
-    const clip=greeting && line.text===greeting ? '/assets/voice/'+channel.voice+'.mp3' : bank.get(channel.voice+'|'+line.text)
-    const marks=clip && this.engine.scenario.performances?.[clip.split('/').at(-1).slice(0,-4)]
+    if (!line) return
+    let record=this.radioLines.get(channel.session)
+    if (!record || !sameTranscript(record.lines,channel.lines)) {
+      if (!this.live && (record || this.playbackChannel?.session!==channel.session && this.playback)) this.stopPlayback()
+      record={lines:channel.lines.slice(),handled:false}
+      this.radioLines.set(channel.session,record)
+      delete channel.delivery
+      if (this.live && line.announcement) this.live.scripted(line)
+    }
+    if (record.handled) {
+      this.movePlayback()
+      return
+    }
+    const scenario=this.engine.scenario
+    const screenOnly=!!(scenario.legacy || channel.automatic || !channel.portrait && !channel.npc && !channel.voice)
+    const player=this.engine.primaryClassicShip()
+    if (this.live || channel.classicChat || line.speaker===player?.name?.trim() || line.speaker==='USS Epsilon' ||
+        (!scenario.legacy && !scenario.ai?.voice)) {
+      record.handled=true
+      return
+    }
+    // Private Lua text and generated callers wait for the crew to put the
+    // current inbound line on the main screen. A previously attempted
+    // take stays handled through screen changes and primary-ship switches.
+    if (screenOnly && !this.canSpeakOnScreen(channel)) return
+    record.handled=true
+    const voice=channel.voice ?? channel.npc?.voice
+    const greeting=voice && voiceNames.includes(voice) && scenario.greetings?.[channel.id]
+    const clip=greeting && line.text===greeting ? '/assets/voice/'+voice+'.mp3' : bank.get(voice+'|'+line.text)
+    const marks=clip && scenario.performances?.[clip.split('/').at(-1).slice(0,-4)]
     if (marks) channel.delivery={at:this.engine.state.time,marks}
     if (!this.settings.voice) return
     if (clip) {
       this.play({type:'clip',url:clip})
-    } else if (this.settings.ai && this.settings.hasKey && this.speechCount++ < this.config.cap) {
-      const director=this.director
+      if (screenOnly) this.radioSpeech={session:channel.session,screenOnly,parts:[],playId:this.clip?.playId}
+    } else if (this.settings.ai && this.settings.hasKey && this.speechCount < this.config.cap) {
       const mime=this.settings.audioProvider==='openai'?'audio/wav':'audio/mpeg'
-      speak(this.routes(),channel.voice,line.text).then(data=>{
-        if (director===this.director && line===this.voiceLine && this.settings.voice && this.settings.ai && !this.live && this.status==='running')
-          this.play({type:'clip',url:'data:'+mime+';base64,'+data})
-      }).catch(()=>{ if (this.speechCount===1) this.notify('Voice generation unavailable. Captions remain on.') })
+      this.radioSpeech={director:this.director,session:channel.session,screenOnly,record,voice,mime,parts:speechParts(line.text)}
+      void this.speakRadio(this.radioSpeech)
     }
   }
   changeMission() {
@@ -705,7 +797,7 @@ export class Room {
       this.library.saveStorage(prior,true)
       const scenario=this.library.next(prior)
       const crew=[...this.sessions.values()].map(m=>({id:m.id,role:m.role,connected:!!m.client}))
-      next=new Engine(scenario,{multiCrew:true,crew})
+      next=new Engine(scenario,{autoCast:callersEnabled(scenario,this.settings),multiCrew:true,crew})
     } catch(error) {
       prior.state.classicScriptError=String(error.message).slice(0,500)
       delete prior.state.classicNextScenario
@@ -721,7 +813,7 @@ export class Room {
     this.engine=next
     this.selected=this.library.select(next.scenario.id,next.scenario.legacySettings,next.state.classicRules)
     this.director=this.createDirector()
-    this.voiceLine=this.lastStrike=null
+    this.resetRadio()
     this.speechCount=0
     this.archive.begin(this,parent)
   }

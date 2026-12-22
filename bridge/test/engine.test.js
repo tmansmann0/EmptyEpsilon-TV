@@ -167,6 +167,7 @@ test('hail and captain decisions reach the scenario, stale replies fail', () => 
   const engine = new Engine(scenario({
     onHail(game, id) {
       game.setHail(id, {
+        portrait: '/assets/portraits/sela.gif',
         lines: [{ speaker: 'contact', text: 'Hello.' }],
         options: [{ id: 'answer', label: 'We are ready' }],
       });

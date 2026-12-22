@@ -143,7 +143,9 @@ const consoleHTML=await consolePage('client/index.html','tv/bridge',await read('
 for (const [mode,title] of [['tv','Host on TV'],['join','Join crew']]) {
   await put(mode+'/index.html',consoleHTML
     .replace('<title>','<title>'+title+' · ')
-    .replace('<body>', '<body data-client="'+mode+'">')
+    .replace('<body>', mode==='tv'
+      ? '<body data-client="tv" data-worker="../scripts/runtime-worker.js">'
+      : '<body data-client="join">')
     .replace('href="./bridge.css"','href="../tv/bridge.css"')
     .replace('Connecting to bridge…',mode==='tv'?'Opening your bridge…':'Preparing your station…'))
 }
@@ -160,7 +162,7 @@ for (const image of ['comms','main-screen','projector','performances','long-port
 const recovery=await read('site/recovery.js')
 for (const doc of ['index.html','cast/index.html','peoples/index.html','npc/index.html','play/index.html','tv/index.html','join/index.html','projector/index.html','screen/index.html']) {
   let html=await readFile(join(output,doc),'utf8')
-  for (const [,url] of html.matchAll(/(?:href|src)="(\.[^"]+\.(?:js|css))"/g)) {
+  for (const [,url] of html.matchAll(/(?:href|src|data-worker)="(\.[^"]+\.(?:js|css))"/g)) {
     const bytes=await readFile(join(output,dirname(doc),url))
     const revision=createHash('sha256').update(bytes).digest('hex').slice(0,12)
     html=html.replace('"'+url+'"','"'+url+'?v='+revision+'"')

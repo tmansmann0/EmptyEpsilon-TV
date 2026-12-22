@@ -237,7 +237,10 @@ test('the GM can impersonate a station on a private text channel, only with the 
   const session=b().hail.session
   const message={id:peer,session,operation:'send',text:'Your docking slot is reserved.'}
   assert.equal(game.r.receive('a',{type:'classicChannel',...message}).ok,false)
-  command('b','screen',{enabled:true})
+  assert.equal(b().hail.canScreen,false)
+  assert.equal(game.r.receive('b',{type:'screen',enabled:true}).ok,false)
+  assert.ok(b().hail.ringing)
+  command('b','screen',{enabled:false})
   command('a','classicChannel',message)
   command('b','classicSend',{text:'Request permission to dock.'})
   assert.equal(b().hail.lines[0].speaker,'Delta Control')

@@ -168,23 +168,11 @@
 .sc-segments [data-sc=tab][aria-pressed=true] { background: var(--lavender); color: var(--ink) }
 .sc-segments :is([data-sc=port], [data-sc=bay])[aria-pressed=true] { background: var(--gold); color: var(--ink) }
 .sc-segments [data-sc=test][aria-pressed=true] { background: var(--coral); color: var(--ink) }
-.sc-scroll { position: relative; flex: 1; min-height: 0; timeline-scope: --settings }
+.sc-scroll { position: relative; flex: 1; min-height: 0 }
 .sc-fields {
   display: grid; gap: calc(var(--pad) * .75); grid-template-columns: 100%; align-content: start;
   height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap);
   scrollbar-width: thin; scrollbar-color: var(--lavender) #10111d;
-}
-/* Touch browsers hide scrollbars until the first swipe. */
-@supports (timeline-scope: --settings) {
-  .sc-fields { scroll-timeline: --settings block; padding-right: calc(var(--gap) + 4px) }
-  .sc-scroll::after {
-    position: absolute; content: ''; right: 0; top: 0; width: 3px; height: 25%; pointer-events: none;
-    animation: sc-rail linear both; animation-timeline: --settings;
-  }
-  @keyframes sc-rail {
-    from { top: 0; background: var(--lavender) }
-    to { top: 75%; background: var(--lavender) }
-  }
 }
 .sc label { display: flex; flex-direction: column; gap: var(--gap); color: var(--muted); min-width: 0 }
 .sc select, .sc input:not([type=range]) {

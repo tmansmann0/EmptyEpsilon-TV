@@ -1,4 +1,4 @@
-import {chartRange,sectorAt} from '../main-screen.js'
+import {chartRadius,chartRange,sectorAt} from '../main-screen.js'
 import {radarShadow,traceTint} from './radar-terrain.js'
 
 const world = o=>['Planet','Nebula','Zone','BlackHole','WormHole'].includes(o.classicType) || o.kind==='planet'
@@ -17,7 +17,7 @@ export function contactColor(o) {
 // Long range sees through the crew's primary scanner. Strategic only
 // shares the immediate surroundings of allied posts, probes and ships.
 export function chartData(game) {
-  const p=game.player, range=chartRange(game), short=chartRange(game,'tactical')
+  const p=game.player, range=chartRadius(game), short=chartRange(game,'tactical')
   const tactical=game.view==='tactical', strategic=game.view==='strategic'
   const sources=[{o:p,r:short}]
   const known=game.objects.filter(o=>o.hull!==0 && !o.outOfRange)

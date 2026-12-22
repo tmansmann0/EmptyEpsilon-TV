@@ -154,6 +154,7 @@
 .transport .btn[data-act=live] { flex: 1 1 auto; padding-inline: .3em }
 .transport .btn:first-child { border-radius: var(--round) 0 0 var(--round) }
 .transport .btn:last-child { background: #fc997d; border-radius: 0 var(--round) var(--round) 0 }
+.transport .btn:only-child { border-radius: var(--round) }
 .console .toggle { background: #2c2841; color: var(--tint) }
 .console .toggle[aria-pressed=true] { background: var(--tint); color: var(--ink) }
 .console .toggle b { font: 700 .8em var(--display) }
@@ -162,15 +163,7 @@
 .console [data-act=live][aria-pressed=true] { background: var(--green) }
 /* Measure the room left for dialogue after the optional transmit bar. */
 .exchange { flex: 1; container-type: size; gap: inherit }
-/* The local covers reveal a violet edge only where more content can scroll in. */
-.transcript, .replies {
-  overflow-y: auto; padding-right: 5px;
-  background:
-    linear-gradient(#030407 0 0) right top / 5px 28px no-repeat local,
-    linear-gradient(#030407 0 0) right bottom / 5px 28px no-repeat local,
-    linear-gradient(var(--tint), transparent) right 1px top 1px / 3px 26px no-repeat,
-    linear-gradient(transparent, var(--tint)) right 1px bottom 1px / 3px 26px no-repeat;
-}
+.transcript, .replies { overflow-y: auto }
 .transcript {
   flex: 1; min-height: min(4lh + 1px, 50%);
   font: 500 clamp(16px, 4.05vmin, 28px)/1.28 Barlow, sans-serif;
@@ -424,6 +417,7 @@
 .weapons .bank [data-act=fire] small { display: block; color: inherit; text-transform: none; margin-top: .15em; font: 600 calc(var(--word) * .76)/1.05 Barlow, sans-serif }
 .weapons .bank.left h3, .science .bank .frequency { margin-top: auto }
 .relay .right .btn { flex: 1 }
+.relay .right .btn.plot[aria-pressed=true] { background: var(--lavender); color: var(--ink) }
 .drive {
   display: grid; min-height: 106px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   flex: 1; gap: var(--gap);
@@ -500,7 +494,6 @@
   .captain .scope { grid-area: 1 / 2 / 2 / 3 }
   .captain .right h3 { grid-column: 1/-1 }
   .captain .left .stat:nth-last-child(2) { margin-top: .2em }
-  .captain .zoom { display: none }
   .captain .choices { margin-top: 0 }
   .captain .choices b { display: none }
   .engineering { grid-template-rows: auto repeat(4, minmax(102px, 1fr)); gap: 6px }
