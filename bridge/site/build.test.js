@@ -14,8 +14,11 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   const run = () => execFileSync(process.execPath, [build, out], {stdio:'pipe'})
   run()
   const files = new Set(await readdir(out, {recursive:true}))
-  assert.deepEqual(await readFile(join(out,'classic/examples/scenario_continuous_battlefield.lua')),
-    await readFile(new URL('../examples/scenario_continuous_battlefield.lua',import.meta.url)))
+  for (const name of ['scenario_continuous_battlefield.lua','scenario_starboard_light.lua']) {
+    assert.deepEqual(await readFile(join(out,'classic/examples',name)),
+      await readFile(new URL('../examples/'+name,import.meta.url)))
+  }
+  assert.ok(![...files].some(name=>name.includes('live-lab')), 'Live Comms Lab stays on the installed host')
   for (const path of files) {
     assert.doesNotMatch(path, /(^|\/)(\.env|node_modules|saves|sessions|\.git|dist)(\/|$)/)
     assert.doesNotMatch(path, /^(server|scenarios|site|client\/connection\.js)(\/|$)/)
@@ -69,7 +72,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(!html.includes('./play/'))
       for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1','./cast/','./peoples/','./npc/#skandar',
         './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023',
-        './tv/?mission=continuous&amp;seed=19023']) assert.ok(html.includes('"'+path+'"'),path)
+        './tv/?mission=continuous&amp;seed=19023','./tv/?mission=starboard-light']) assert.ok(html.includes('"'+path+'"'),path)
       const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url),'utf8'))
       const repository = 'https://github.com/tmansmann0/EmptyEpsilon-TV/releases'
       const release = `${repository}/download/tv-v${version}`

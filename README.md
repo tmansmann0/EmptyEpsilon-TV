@@ -20,15 +20,19 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 
 **[Continuous Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=continuous&seed=19023)** keeps 500 ships on each side by replacing losses for two, five or ten minutes. Choose **EmptyEpsilon missions → Continuous Battlefield** on the TV. On version 0.3.0, download [the standalone Lua file](bridge/examples/scenario_continuous_battlefield.lua) and select **EmptyEpsilon missions → Import Lua** on your TV.
 
+**[Starboard Light](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=starboard-light)** runs a 20-second drill for the TV and paired projectors. Watch three shield patterns lose charge, then compare combustion and plasma explosions. Use **Mission GM controls** to send hits to another wall. See the [Lua example](bridge/examples/scenario_starboard_light.lua) and [shield and explosion settings](bridge/docs/combat-styles.md).
+
 ![Chase view approaching the Human Navy and Exuari fleets](bridge/site/media/battlefield.jpg)
 
 ## Install a local host
 
-[Download version 0.3.5 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.5) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.6 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.6) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
 - **Linux** · The offline archive includes Node and the game dependencies for x86-64 and ARM64. Install Chromium on the TV box and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). To build the archive yourself, use `./bridge/linux/build.sh --offline`.
+
+On the installed host, open **Settings → Live Comms Lab** to rehearse calls with the cast, preview voices or simulate damage. [Lab setup and requirements](bridge/docs/host.md#live-comms-lab) cover the optional online services.
 
 ![Installed host showing the USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)
 
@@ -84,7 +88,7 @@ From Comms, answer a hail and put it on screen to see the caller. The three lead
 
 ![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
 
-The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.5/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
+The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.6/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
 
 [Meet Tavi Kel](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#skandar), a four-armed Skandar. Try the four outfits and the Tavi and Loren voices. Hails use a close-up 3D portrait. The cast kit also includes a [full-body rig for Blender and a GLB model](bridge/docs/peoples/README.md#posing-the-four-armed-skandar).
 

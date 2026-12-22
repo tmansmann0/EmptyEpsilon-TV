@@ -17,7 +17,10 @@ for (const path of files.split('\0')) {
 writeFileSync(join(root,'bridge/legacy/resources.json'),JSON.stringify(inventory,null,2)+'\n')
 // Keep the TV examples separate from the original catalog and the import
 // quota. Only explicitly listed scripts can be shipped as examples.
-const examples = [['continuous','scenario_continuous_battlefield.lua']].map(([id,filename])=>{
+const examples = [
+  ['continuous','scenario_continuous_battlefield.lua'],
+  ['starboard-light','scenario_starboard_light.lua'],
+].map(([id,filename])=>{
   const source=readFileSync(join(root,'bridge/examples',filename))
   return {...readLegacyMetadata(filename,source.toString('utf8')),id,example:true,
     sha256:createHash('sha256').update(source).digest('hex')}

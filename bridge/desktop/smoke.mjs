@@ -72,6 +72,7 @@ try {
   for (const path of ['/tv', '/screen', '/fonts/barlow-condensed-latin-600-normal.woff2', '/three/three.module.js', '/assets/logo.svg',
     '/space/projection.js','/space/projected-camera.js','/space/windows/calibration.js','/window-sound.js','/window-foley.js',
     '/peoples.html','/ui/peoples.js','/ui/posting-search.js','/peoples/catalog.js','/assets/callers/cast-swarm.webp',
+    '/live-lab.html','/ui/live-lab.js','/peoples/live-voice.js','/combat-styles.js',
     '/assets/voice/parity-hail.mp3','/assets/flags/kraylor.svg','/music.js','/mission-audio.js',
     '/classic/resources/music/ambient/Please,%20answer%20me%20my%20friend.ogg','/classic/resources/music/combat/Dream%20Raid.ogg',
     '/classic/resources/audio/scenario/34/sa_34_WelcomeToTiberius.ogg','/classic/resources/sfx/engine.wav',
@@ -81,6 +82,7 @@ try {
     assert.ok((await response.arrayBuffer()).byteLength > 0, path)
   }
   assert.equal((await fetch(`${origin}/.env`)).status, 404)
+  assert.deepEqual(await (await fetch(origin+'/api/live-lab/session')).json(), {hasHostKey:false})
 
   tv = new WebSocket(`${origin.replace('http', 'ws')}/display`, { origin })
   tv.on('error', () => {})
@@ -107,6 +109,11 @@ try {
   }
   // Exercise the bundled interpreter and asset root after extraction. A
   // working tutorial alone cannot catch a missing Lua binary or catalogue.
+  await command({type:'lobby'},s=>s.status==='lobby')
+  await command({type:'select',id:'starboard-light'},s=>s.selected==='starboard-light'&&s.classicOptions)
+  const drill=await command({type:'start'},s=>s.status==='running'&&s.game?.classic)
+  assert.equal(drill.game.player.shieldStyle,'ion')
+  assert.deepEqual(drill.game.objects.map(o=>o.shieldStyle).sort(),['ion','lattice','mottled'])
   await command({type:'lobby'},s=>s.status==='lobby')
   const id='legacy-99_battlefield'
   const chosen=await command({type:'select',id},s=>s.selected===id&&s.classicOptions)
@@ -138,7 +145,7 @@ try {
   const db = new DatabaseSync(join(data, 'recordings', 'campaign.sqlite'), { readOnly: true })
   try {
     const sessions = db.prepare('SELECT scenario, report FROM sessions ORDER BY rowid').all()
-    assert.deepEqual(sessions.map(s=>s.scenario),['tutorial',id,'continuous'])
+    assert.deepEqual(sessions.map(s=>s.scenario),['tutorial','starboard-light',id,'continuous'])
     assert.ok(sessions.every(s=>s.report), 'All missions were saved during shutdown.')
   } finally { db.close() }
   console.log(`Desktop smoke passed on ${process.platform} ${process.arch}.`)
