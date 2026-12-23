@@ -29,8 +29,10 @@ function smooth(lo,hi,x) {
   return a*a*(3-2*a)
 }
 
-// A full lift and a full return to the forward window take the same time.
-const liftDuration=450
+// Opening and closing the dome take a third of a second each. Changing
+// projected feeds uses its own clock while the window stays fully open.
+const liftDuration=1000/3
+const persistence=100
 
 // The light gets a 5% head start. Once the base has spread across the
 // glass the leading edge travels at constant speed between two soft ramps.
@@ -59,7 +61,8 @@ export function projectionOptics(projection,style=defaultProjectionStyle,{bright
   const t=projection.id ? projection.phase : 0
   if (style==='lift') {
     const lift=liftCue(t,projection.peak??(projection.live===false?1:t))
-    const light=lift.drive*(.47+.53*lift.flash)*Math.max(0,Math.min(1,brightness))*(1-.26*stress)
+    const pulse=(projection.exchange?.pulse??0)*(1-lift.flash)
+    const light=lift.drive*(.47+.53*lift.flash+pulse)*Math.max(0,Math.min(1,brightness))*(1-.26*stress)
     return {kind:3, ...lift, light, top:0, middle:0, bottom:0}
   }
   const kind=style==='converge'?1:style==='raster'?2:0
@@ -81,16 +84,15 @@ function clampPhase(value) {
   return value<1e-9 ? 0 : value>1-1e-9 ? 1 : value
 }
 
-// A switch retracts the current picture along its original path
-// before acquiring the next, with no discontinuity on a quick reversal.
-// Wall time lets a paused/replaying bridge finish changing its display.
-export function projectionDrive() {
-  let id='', phase=0, last, peak=0
+// The window mask runs independently of the incoming signal. The new feed
+// owns the entire pane on its first ready frame. Only the old phosphors
+// persist, with a wall-clock deadline even if the TV drops a frame.
+export function projectionDrive(ready=()=>true) {
+  let id='', phase=0, last, peak=0, from='', requestedAt, cutAt
   function reset() {
-    id=''
-    phase=0
-    last=undefined
-    peak=0
+    id=from=''
+    phase=peak=0
+    last=cutAt=undefined
   }
   function step(wanted,ms,reduced,style=defaultProjectionStyle) {
     const dome=style==='lift'
@@ -101,17 +103,34 @@ export function projectionDrive() {
     if (reduced) {
       id=wanted
       phase=wanted?1:0
+      from=''
     } else {
-      if (!id) id=wanted
-      if (id && wanted===id) phase=clampPhase(phase+dt/duration)
-      else if (id) {
-        phase=clampPhase(phase-dt/(wanted?165:release))
-        if (!phase) id=wanted
+      if (!phase) id=wanted
+      if (from && cutAt==null && id!==wanted) {
+        // An unready caller never became visible. Keep the last real
+        // picture when cancelling, folding down or tuning a third source.
+        id=from
+        from=''
       }
+      if (wanted && id!==wanted) {
+        from=id
+        id=wanted
+        requestedAt=ms
+        cutAt=undefined
+      }
+      if (from && cutAt==null && (ready(id) || ms-requestedAt>=1500)) cutAt=ms
+      if (from && cutAt!=null && ms-cutAt>=persistence-1e-6) from=''
+      phase=clampPhase(phase+(wanted?dt/duration:-dt/release))
+      if (!phase && !wanted) id=from=''
     }
-    const frame={id,phase,live:id===wanted,moving:!!id && (phase<1 || id!==wanted)}
+    const frame={id,phase,live:id===wanted,moving:!!id && (!!from || phase<1 || id!==wanted)}
     peak=dome && phase ? Math.max(peak,phase) : 0
     if (dome && phase>0 && phase<1) frame.peak=peak
+    if (from) {
+      const waiting=cutAt==null
+      const age=waiting?1:Math.max(0,(ms-cutAt)/persistence)
+      frame.exchange={from,waiting,age,pulse:.295*(1-age)**2}
+    }
     return frame
   }
   return {step,reset}

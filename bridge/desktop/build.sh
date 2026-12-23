@@ -43,6 +43,10 @@ done
 mkdir "$staging/app"
 cp -R -- "$bridge/client" "$bridge/server" "$bridge/scenarios" "$bridge/legacy" "$staging/app/"
 node "$bridge/tools/stage-classic.mjs" "$staging/app/classic"
+if [[ ! -s "$staging/app/classic/packs/Angryfly.pack" || ! -s "$staging/app/classic/scripts/scenario_08_atlantis.lua" ]]; then
+  echo "Missing classic game assets. Stopping the desktop build." >&2
+  exit 1
+fi
 cp -- "$bridge/package.json" "$bridge/package-lock.json" "$here/launch.mjs" "$here/platform.mjs" "$here/config.env" "$staging/app/"
 node -e '
   const { packages } = require(process.argv[1])

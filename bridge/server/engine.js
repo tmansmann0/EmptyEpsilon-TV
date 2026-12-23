@@ -1,6 +1,7 @@
 import { estimateMusicThreat } from '../client/threat-music.js';
 import { hasHailVideo } from '../client/main-screen.js';
 import { canCastCaller, castCaller } from './cast.js';
+import { styleHail, rememberHail } from './sim/hail-actors.js';
 import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
 import { missionControls } from '../client/classic-roles.js';
 import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
@@ -143,6 +144,11 @@ export class Engine {
       if (!video) state.hail.onScreen = false;
       delete state.hail.automatic;
       delete state.hail.generic;
+      delete state.hail.actorRevision;
+      delete state.hail.actorLine;
+      delete state.hail.inquiry;
+      delete state.hail.questionAsked;
+      delete state.hail.classicIncomingText;
       if (!state.hail.onScreen) {
         delete state.hail.portrait;
         delete state.hail.npc;
@@ -467,6 +473,13 @@ export class Engine {
       ringing, onScreen: !ringing && (dialogue.onScreen ?? previous?.onScreen ?? false),
       generic: dialogue.generic === true,
     };
+    if (this.story.hailCast) {
+      styleHail(this,bridge.hail);
+      if (bridge.hail.autonomy && dialogue.lines?.length) {
+        bridge.hail.actorLine = true;
+        if (!bridge.hail.generic) rememberHail(this,ship,bridge.hail,bridge.hail.lines.at(-1),true);
+      }
+    }
     if (bridge.hail.onScreen && !this.prepareHailVideo(bridge.hail)) bridge.hail.onScreen = false;
     if (!ringing && !bridge.hail.generic) this.logHailLines(ship,bridge.hail,newHailLines(previous,bridge.hail.lines));
     this.record('hail', { id, name, session: bridge.hail.session, lines: bridge.hail.lines, ...(classicMultiCrew(this) && { shipId: ship?.id }) });
@@ -484,6 +497,10 @@ export class Engine {
     const line = { speaker: speaker.trim(), text: text.trim() };
     if (speaker === ship?.name) hail.listening = listenerCue(line.text, this.state.time);
     hail.lines.push(line);
+    if (hail.autonomy) {
+      delete hail.actorLine;
+      rememberHail(this,ship,hail,line,source==='script');
+    }
     if (hail.lines.length > MAX_LINES) hail.lines.shift();
     if (!hail.ringing) this.transmission(ship,line.speaker,line.text,source,hail.name,
       direction ?? (line.speaker === ship.name ? 'out' : 'in'));

@@ -20,9 +20,12 @@ writeFileSync(join(root,'bridge/legacy/resources.json'),JSON.stringify(inventory
 const examples = [
   ['continuous','scenario_continuous_battlefield.lua'],
   ['starboard-light','scenario_starboard_light.lua'],
-].map(([id,filename])=>{
+  ['atlantis-watch','scenario_atlantis_watch.lua',['scenario_08_atlantis.lua']],
+].map(([id,filename,includes])=>{
   const source=readFileSync(join(root,'bridge/examples',filename))
+  for(const name of includes??[])if(!missions.some(m=>m.filename===name))throw Error('Unknown base mission '+name)
   return {...readLegacyMetadata(filename,source.toString('utf8')),id,example:true,
+    ...(includes && {includes}),
     sha256:createHash('sha256').update(source).digest('hex')}
 })
 const list=items=>'[\n'+items.map(m=>'  '+JSON.stringify(m)+',').join('\n')+'\n]\n'

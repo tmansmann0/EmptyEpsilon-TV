@@ -91,11 +91,11 @@ function postingFaction(object) {
 // The installed host opts in. Browser rooms and archived playback never
 // contact a provider. Turning AI off releases only the temporary performers.
 export function callersEnabled(scenario,settings) {
-  return !!(settings?.ai && settings.hasKey && (scenario.legacy || scenario.ai?.voice))
+  return !!(settings?.ai && settings.hasKey && !scenario.hailActors && !scenario.aiChoices && (scenario.legacy || scenario.ai?.voice))
 }
 
 export function configureCallers(engine,settings) {
-  engine.autoCast=callersEnabled(engine.scenario,settings)
+  engine.autoCast=!engine.story.hailCast && !engine.story.scriptChoices && callersEnabled(engine.scenario,settings)
   if (engine.autoCast) return
   for (const ship of classicPlayerShips(engine,{destroyed:true})) {
     const hail=classicBridge(engine,ship).hail

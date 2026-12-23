@@ -34,7 +34,9 @@ export function projectedCamera(renderer) {
     at=time
     previous=ms
     const low=settings.quality==='low'||(settings.quality==='auto' && w<=740)
-    const width=Math.max(1,Math.round(w)),height=Math.max(1,Math.round(h))
+    // The projected camera uses WebGL, even when the main window uses FSR.
+    const scale=settings.quality==='fsr2'?1:(settings.renderScale??100)/100
+    const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale))
     if (!target) target=new T.WebGLRenderTarget(width,height,{
       colorSpace:T.SRGBColorSpace,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
     })

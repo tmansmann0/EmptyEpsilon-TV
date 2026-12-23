@@ -7,6 +7,8 @@ import { ships, raceBy, factionBy } from '../client/peoples/catalog.js'
 import { humanPresets, npcChoices, npcKey, voiceOptions } from '../client/npc.js'
 import { assign, randomCommander } from './cast.js'
 import { hailDecision } from './decisions.js'
+import { HailDirector } from './hail-director.js'
+import { primaryRadio } from './radio-lines.js'
 
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/)
 const relation = z.enum(['ally', 'neutral', 'hostile'])
@@ -285,12 +287,19 @@ export class Director {
     this.cursor = 0
     this.cooldown = 0
     this.declined = new Set()
+    if(engine.scenario.legacy)this.hails=new HailDirector(this)
   }
-  enabled(feature) {
+  enabled(feature,channel) {
+    if(this.hails){
+      if(feature!=='text'&&feature!=='duplex')return false
+      return this.hails.available(channel??primaryRadio(this.engine))&&
+        (feature==='text'||!!this.settings.duplex&&!(channel??primaryRadio(this.engine))?.verbatim)
+    }
     return !!(this.model && this.policy[feature] && this.settings.ai &&
       (feature === 'text' || this.settings[feature]) && !this.engine.state.outcome)
   }
   cancel() {
+    this.hails?.cancel()
     this.epoch.abort()
     this.epoch = new AbortController()
     this.busy = false
@@ -316,9 +325,10 @@ export class Director {
     return this.request(async abortSignal => (await generateText({model:this.model,system:instructions+' '+safety,
       prompt:JSON.stringify(payload),maxRetries:0,abortSignal,maxOutputTokens:1200})).text)
   }
-  async decide(instructions, payload, schema) {
+  async decide(instructions, payload, schema, signal) {
     return this.request(async abortSignal => (await generateText({model:this.model,system:instructions+' '+safety,
-      prompt:JSON.stringify(payload),output:Output.object({schema}),maxRetries:0,abortSignal,maxOutputTokens:1400})).output)
+      prompt:JSON.stringify(payload),output:Output.object({schema}),maxRetries:0,abortSignal,maxOutputTokens:1400})).output,
+      signal?[signal]:[])
   }
   async accepts(shipId) {
     const contact=this.engine.getObject(shipId)
@@ -408,7 +418,9 @@ export class Director {
       if (this.chatPending===token) this.chatPending=null
     }
   }
-  async converse(text,live=false,{signal=null,guard=()=>true,channel=this.engine.state.hail}={}) {
+  async converse(text,live=false,{signal=null,guard=()=>true,channel,shipId}={}) {
+    if(this.hails)return this.hails.converse(text,live,{signal,guard,channel,shipId})
+    channel??=this.engine.state.hail
     if (!sameHail(channel,this.engine.state.hail) || !this.enabled('text') || this.pending || signal?.aborted || !guard()) return
     const epoch=this.epoch
     this.pending=true
@@ -426,7 +438,8 @@ export class Director {
         this.notify('AI radio unavailable. Scripted responses still work.')
     } finally { if (epoch===this.epoch) this.pending=false }
   }
-  update() {
+  update(liveSession) {
+    if(this.hails)return this.hails.update(liveSession)
     const {time,player,objects,hail} = this.engine.state
     if (this.busy || this.pending || this.chatPending || this.remaining <= 0 || time < this.cooldown) return
     let work

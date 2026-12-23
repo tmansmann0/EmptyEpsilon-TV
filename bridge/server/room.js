@@ -1,5 +1,6 @@
 import { defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
+import { graphicsDefaults, configureGraphics } from '../client/graphics-settings.js'
 import { randomUUID } from 'node:crypto'
 import { classicBridge } from './sim/classic-crews.js'
 import { openRadios, primaryRadio, sameTranscript, speechParts } from './radio-lines.js'
@@ -13,7 +14,7 @@ import { Director } from './agents.js'
 import { GMChat } from './gm-chat.js'
 import { Wled } from './wled.js'
 import { ScreenHost } from './screen-host.js'
-import { LiveHail, speak, transcribe } from './voice.js'
+import { LiveHail, speak, transcribe, hailVoiceConfig } from './voice.js'
 import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
 import { recordings } from '../scenarios/recordings.js'
@@ -69,8 +70,9 @@ export class Room {
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
     const provider=hasOpenRouter?'openrouter':'openai'
     this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,projectionStyle:defaultProjectionStyle,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
-      quality:'auto',...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
-      hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
+      ...graphicsDefaults,...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
+      hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,hailLiveModel:config.hailLiveModel||'gpt-live-1.1',
+      provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
     this.screens=new ScreenHost(config.saveDir,invite,config.tls,()=>this.sync(null,true))
   }
@@ -89,7 +91,7 @@ export class Room {
     if (!s.hasKey) s.ai=false
     if (!s.hasWled) s.wled=false
     if (['bridge','chase'].includes(patch.camera)) s.camera=patch.camera
-    if (['high','low','auto','fsr2'].includes(patch.quality)) s.quality=patch.quality
+    configureGraphics(s,patch)
     if (validProjectionStyle(patch.projectionStyle)) s.projectionStyle=patch.projectionStyle
     configureAudio(s,patch)
     for (const k of providers) {
@@ -262,8 +264,16 @@ export class Room {
     const game=this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
     const views=!this.replay && stationViews(this.engine,crew,game)
     const instruments=views?null:stationState(game)
-    if (game?.hail) game.hail.pending=!!this.director?.pending
+    for(const view of [game,...Object.values(views||{})]) {
+      if(view?.hail)view.hail.pending=!!(this.director?.pending||this.director?.hails?.busy(view.hail))
+    }
     const common={...this.library.public(this.selected,catalogue,this.status==='lobby'),selected:this.selected,settings:this.settings,status:this.status,notice:''}
+    // Scripts may register a character in a required helper after startup.
+    if(this.engine?.story.hailCast||this.engine?.story.scriptChoices) {
+      const mission=common.scenarios.find(m=>m.legacy&&m.id===this.selected)
+      if(mission&&this.engine.story.hailCast)Object.assign(mission.ai,{actors:true,text:true,gm:true,voice:true,duplex:true})
+      if(mission&&this.engine.story.scriptChoices)mission.ai.choices=true
+    }
     const screens=this.screens.snapshot()
     for (const client of only?[only]:this.clients) {
       const managesScreens=client.tv || this.joinedAdmin(client)
@@ -297,8 +307,9 @@ export class Room {
         }
       }
       if (action.type==='settings') {
-        const {volume,musicVolume,effectsVolume,missionVolume,reduced,quality,klaxon}=action.patch||{}
-        this.configure({volume,musicVolume,effectsVolume,missionVolume,reduced,quality,klaxon})
+        const {volume,musicVolume,effectsVolume,missionVolume,reduced,klaxon}=action.patch||{}
+        configureGraphics(this.settings,action.patch||{})
+        this.configure({volume,musicVolume,effectsVolume,missionVolume,reduced,klaxon})
       }
       if (action.type!=='lobby') return this.sync()
       this.replay.leave()
@@ -323,7 +334,7 @@ export class Room {
       case 'select':
         if (this.status!=='lobby') return
         if(this.library.get(action.id)) {
-          this.configure({ai:false})
+          this.configure({ai:false,gm:false,gmChat:false,ships:false,duplex:false})
           this.selected=this.library.select(action.id,this.library.options.get(action.id))
           break
         }
@@ -547,6 +558,8 @@ export class Room {
       }
       if (a.type==='liveStart') {
         if (!channel || channel!==primaryRadio(engine) || !director.enabled('duplex') || this.live) return client.error('Live link is unavailable or already in use.')
+        if(director.hails?.busy(channel))return client.error('Wait for the officer to finish replying.')
+        director.hails?.startLive(channel)
         if (this.pendingDictation || (a.tvMic && !this.tvMic)) return client.error('Microphone unavailable. Start the link again.')
         this.microphone=client
         this.audioSource=a.tvMic ? this.tvMic : client
@@ -577,11 +590,16 @@ export class Room {
         return
       }
       if (a.type==='say') {
-        if (!channel || channel!==primaryRadio(engine) || !director.enabled('text') || director.pending || !a.text?.trim?.()) return client.error('No open AI channel.')
+        if (!channel || !director.enabled('text',channel) || director.pending || director.hails?.busy(channel) ||
+            typeof a.text!=='string'||!a.text.trim()) return client.error('No open AI channel.')
         const text=a.text.trim().slice(0,500)
-        const live=this.live
-        const answer=await director.converse(text)
-        if (live && this.live===live && answer?.text) live.written(text,answer.text)
+        const live=this.live?.channel.session===channel.session?this.live:null
+        const member=client.member
+        const guard=()=>this.status==='running'&&this.director===director&&client.member===member&&
+          member.client===client&&member.role==='comms'&&(!shipId||engine.classicCrewShip(member.id)===shipId)
+        const answer=await director.converse(text,false,{channel,shipId,guard})
+        if (live && this.live===live && answer?.text && !primaryRadio(engine)?.actorLine) live.written(text,answer.text)
+        if(guard()){this.checkAudio();this.sync()}
         return
       }
       if (a.type==='hail' && engine.distance(a.id)<=100 && director.enabled('ships')) {
@@ -598,7 +616,8 @@ export class Room {
     const result=engine.act(role,a,{shipId,seatId:client.member.id})
     engine.operator=null
     if (!result.ok) return client.error(result.error)
-    if (role==='comms' && a.type==='reply' && this.primaryComms(client)) this.live?.scripted(primaryRadio(engine)?.lines.at(-1))
+    if (role==='comms' && a.type==='reply' && this.primaryComms(client) && !primaryRadio(engine)?.autonomy)
+      this.live?.scripted(primaryRadio(engine)?.lines.at(-1))
     this.checkAudio()
     this.sync()
   }
@@ -713,7 +732,7 @@ export class Room {
     if (!part) return
     this.speechCount++
     try {
-      const data=await (this.config.speaker || speak)(this.routes(),job.voice,part)
+      const data=await (this.config.speaker || speak)(hailVoiceConfig(this.routes(),this.engine,primaryRadio(this.engine)),job.voice,part)
       if (!this.currentSpeech(job)) return
       this.play({type:'clip',url:'data:'+job.mime+';base64,'+data})
       job.playId=this.clip?.playId
@@ -723,6 +742,7 @@ export class Room {
   }
   checkAudio() {
     const channel=primaryRadio(this.engine)
+    if(channel?.actorLine&&!channel.ringing&&!this.replay)this.director?.hails?.update(this.live?.channel.session)
     if (this.pendingDictation && this.pendingDictation.session!==channel?.session) this.cancelDictation()
     if (this.live && this.live.channel.session!==channel?.session) this.stopAudio()
     if (!channel || channel.ringing) {
@@ -752,6 +772,7 @@ export class Room {
     }
     const line=channel.lines.at(-1)
     if (!line) return
+    if(this.director?.hails?.jobs.get(channel.session)?.kind==='opening')return
     let record=this.radioLines.get(channel.session)
     if (!record || !sameTranscript(record.lines,channel.lines)) {
       if (!this.live && (record || this.playbackChannel?.session!==channel.session && this.playback)) this.stopPlayback()
@@ -765,7 +786,7 @@ export class Room {
       return
     }
     const scenario=this.engine.scenario
-    const screenOnly=!!(scenario.legacy || channel.automatic || !channel.portrait && !channel.npc && !channel.voice)
+    const screenOnly=!channel.autonomy && !!(scenario.legacy || channel.automatic || !channel.portrait && !channel.npc && !channel.voice)
     const player=this.engine.primaryClassicShip()
     if (this.live || channel.classicChat || line.speaker===player?.name?.trim() || line.speaker==='USS Epsilon' ||
         (!scenario.legacy && !scenario.ai?.voice)) {
@@ -779,7 +800,7 @@ export class Room {
     record.handled=true
     const voice=channel.voice ?? channel.npc?.voice
     const greeting=voice && voiceNames.includes(voice) && scenario.greetings?.[channel.id]
-    const clip=greeting && line.text===greeting ? '/assets/voice/'+voice+'.mp3' : bank.get(voice+'|'+line.text)
+    const clip=channel.autonomy ? null : greeting && line.text===greeting ? '/assets/voice/'+voice+'.mp3' : bank.get(voice+'|'+line.text)
     const marks=clip && scenario.performances?.[clip.split('/').at(-1).slice(0,-4)]
     if (marks) channel.delivery={at:this.engine.state.time,marks}
     if (!this.settings.voice) return
@@ -788,7 +809,7 @@ export class Room {
       if (screenOnly) this.radioSpeech={session:channel.session,screenOnly,parts:[],playId:this.clip?.playId}
     } else if (this.settings.ai && this.settings.hasKey && this.speechCount < this.config.cap) {
       const mime=this.settings.audioProvider==='openai'?'audio/wav':'audio/mpeg'
-      this.radioSpeech={director:this.director,session:channel.session,screenOnly,record,voice,mime,parts:speechParts(line.text)}
+      this.radioSpeech={director:this.director,session:channel.session,screenOnly,record,voice,mime,parts:speechParts([line.text,line.aside].filter(Boolean).join(' '))}
       void this.speakRadio(this.radioSpeech)
     }
   }
@@ -838,7 +859,7 @@ export class Room {
       if (this.engine.state.classicNextScenario) this.changeMission()
       else this.engine.tick(dt)
       this.library.saveStorage(this.engine,!!this.engine.state.outcome)
-      this.director.update()
+      this.director.update(this.live?.channel.session)
       this.checkAudio()
       if (this.engine.state.outcome) {
         this.status='ended'

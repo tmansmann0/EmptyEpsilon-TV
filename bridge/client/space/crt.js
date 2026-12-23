@@ -1,5 +1,6 @@
 import { fieldShape, fieldFinish, projectorLight } from './hologram.js'
 import { projectionOptics } from './projection.js'
+import { paintTactical } from '../ui/tactical.js'
 import { driveDistortion } from './drive-effects.js'
 import { radarView, sameHail } from '../main-screen.js'
 import * as T from 'three'
@@ -9,8 +10,8 @@ import * as T from 'three'
 const fragment=`
   varying vec2 screen;
   uniform sampler2D feed, trace;
-  uniform bool linearFeed;
-  uniform vec2 pixels, surface, drive;
+  uniform bool linearFeed, metering;
+  uniform vec2 pixels, surface, drive, change;
   uniform float center, phase;
   uniform float t, stress, fault, brightness, framed, aspect;
   uniform int mode;
@@ -41,7 +42,7 @@ const fragment=`
     vec3 mask=cos(slot*2.094395+vec3(0.,2.094395,4.18879));
     return beam*hum*(vec3(1.)+.12*mask);
   }
-  void main() {
+  void signal() {
     // Measure the light in units of image height, so the phosphor line
     // and its spill keep their weight from a 720p wall to a 4K TV.
     vec2 delta=screen-vec2(.5,center);
@@ -49,6 +50,7 @@ const fragment=`
     vec2 st=delta/surface+.5;
     vec2 p=abs(delta*pixels)/extent.y;
     float aspectRatio=extent.x/extent.y;
+
     ${fieldShape}
     float field=floor(t*24.);
     float line=floor(gl_FragCoord.y*.63);
@@ -63,12 +65,31 @@ const fragment=`
 
     // An empty carrier is only for a missing or still-loading source.
     if(mode==3){
+      if(change.x<0.)discard;
       float wave=.5+.5*cos(relY*rows()*6.283);
       vec3 residue=vec3(.053,.116,.149)*(.84+snow*.96)+rim*(glow+.12*wave+.15*excite);
       gl_FragColor=vec4(residue,transmission*min(1.,max(glow*.82,shape*feedGain*(.29+.19*phase))));
       return;
     }
 
+    // Fields. The new picture is already full size. Its two scan fields
+    // briefly disagree about horizontal sync while the old ones decay.
+    float age=change.y;
+    float parity=mod(floor(st.y*162.),2.);
+    float tail=1.-smoothstep(.45,1.,age);
+    float chromaDrag=0.;
+    if(change.x!=0.){
+      float offsetSign=2.*parity-1.;
+      float errorX=hash(vec2(floor(st.y*288.),82.))-.5;
+      if(change.x<0.){
+        st.x+=offsetSign*(.005+.018*age)+.002*errorX;
+        st.y+=offsetSign*.0019;
+      }else{
+        float lock=exp2(-age*8.)*tail;
+        st.x+=lock*(offsetSign*.0035+.0016*errorX);
+        chromaDrag=.0045*lock;
+      }
+    }
     // Deflection toward the corners bends the raster on the face of
     // the tube. The picture can lose sync independently of the glass.
     vec2 offset=st-.5;
@@ -108,6 +129,7 @@ const fragment=`
     // The luminance channel is sharper than the chroma. Each electron
     // gun converges best near the center. Warm highlights bleed right.
     float shift=(.00092+radius*.0037+fault*.0011+stress*.0038)*(mode==1?1.:.50);
+    shift+=chromaDrag;
     vec2 split=vec2(shift,offset.y*shift*.58);
     vec3 color=texture2D(feed,picture+vec2(jump.g,0.)).rgb;
     vec3 left=texture2D(feed,picture-split+vec2(jump.b,0.)).rgb;
@@ -149,7 +171,28 @@ const fragment=`
     glass+=vec3(.02,.044,.047)*stripe(fract(raster.y+t*.173)-.706,.034);
     glass=glass*brightness*(1.-stress*(.09+dropout*.52)) + snow*snowGain;
     glass+=vec3(.13,.19,.19)*stress*tear*(flutter+.61);
+
+    if(change.x!=0.){
+      float energy=dot(max(glass,vec3(0.)),vec3(.25,.64,.11));
+      if(change.x<0.){
+        float held=exp2(-age*mix(6.5,2.05,parity))*tail*mix(.44,1.28,parity);
+        float amount=held*(1.1*clamp(energy-.068,0.,1.)+.08*energy);
+        vec3 tint=mix(vec3(.39,.89,1.),vec3(.32,1.,.64),parity);
+        float mask=smoothstep(.0,.012,-d)*transmission*feedGain;
+        gl_FragColor=vec4(min(tint*amount*mask,vec3(.95)),0.);
+        return;
+      }
+      float k=exp2(-age*5.1)*tail;
+      glass=mix(glass,vec3(.33,1.22,.83)*energy,.82*k);
+      glass*=1.+k*(.18-.26*parity);
+    }
     ${fieldFinish}
+  }
+  void main() {
+    signal();
+    // Average light in linear space. A few hot lamps on a dark set
+    // would otherwise disappear when the light map is blurred.
+    if(metering)gl_FragColor=sRGBTransferEOTF(clamp(gl_FragColor,0.,1.));
   }
 `
 
@@ -161,16 +204,29 @@ function texture(source) {
   return map
 }
 
+function portrait(actor,img) {
+  if (actor?.rigTexture) return actor.rigTexture
+  if (actor?.drawn!=null || actor?.rigShown) return actor
+  return img?.naturalWidth && img.complete ? img : null
+}
+
+export function feedReady(id) {
+  if (id!=='hail') return true
+  return !!portrait(document.querySelector('.channel .actor'),document.querySelector('.channel img'))
+}
+
 export function createTube(renderer,emitter) {
   const uniforms={
     optics:{value:new T.Vector3()},lift:{value:new T.Vector2()},emitter:{value:new T.Vector3(1,0,0)},lamps:{value:new T.Vector3()},
-    feed:{value:null},linearFeed:{value:false},trace:{value:null},pixels:{value:new T.Vector2()},
+    feed:{value:null},linearFeed:{value:false},metering:{value:false},trace:{value:null},pixels:{value:new T.Vector2()},
     mode:{value:0},framed:{value:1},aspect:{value:16/9},t:{value:0},
-    phase:{value:0},drive:{value:new T.Vector2()},surface:{value:new T.Vector2()},center:{value:.5},
+    change:{value:new T.Vector2()},phase:{value:0},drive:{value:new T.Vector2()},surface:{value:new T.Vector2()},center:{value:.5},
     stress:{value:0},fault:{value:0},brightness:{value:1}
   }
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms,depthWrite:false,transparent:true,
+    blendSrc:T.OneMinusDstColorFactor,blendDst:T.OneFactor,
+    blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
     vertexShader:`varying vec2 screen;
       void main() {
         screen=uv;
@@ -178,9 +234,10 @@ export function createTube(renderer,emitter) {
       }`,
     fragmentShader:fragment
   }))
+  mesh.visible=false
   mesh.frustumCulled=false
   mesh.renderOrder=-1
-  let token,previous,prevTrace
+  let token,previous,prevTrace,chartTime
   function releaseTrace() {
     if (!prevTrace) return
     uniforms.trace.value?.dispose()
@@ -196,6 +253,7 @@ export function createTube(renderer,emitter) {
     if (!previous?.isTexture) uniforms.feed.value?.dispose()
     uniforms.feed.value=null
     previous=token=null
+    chartTime=undefined
     releaseTrace()
   }
   function update(game,state,time,reduced,framed,w,h,projection,rect,eye,optics=projectionOptics(projection,undefined,state)) {
@@ -209,17 +267,29 @@ export function createTube(renderer,emitter) {
     const trace=current ? document.querySelector('.channel #signal') : departing ? prevTrace : null
     const tactical=radarView(id)
     const chart=tactical && (live ? document.querySelector('#tactical-feed') : previous?.id==='tactical-feed' && previous)
+    // Once the UI mounts the next plot, the outgoing canvas still belongs
+    // to this tube. Advance its contacts at most once per simulation tick.
+    if (chart && !live && chart.isConnected===false && game.time!==chartTime) {
+      paintTactical(chart,{...game,view:id},framed)
+      chart.frameChanged=true
+    }
+    if (chart) chartTime=game.time
     const img=hail && !frozen && document.querySelector('.channel img')
     const actor=hail && !frozen && document.querySelector('.channel .actor')
     if (actor) actor.tvRenderer=renderer
-    const source=frozen ? previous : eye || chart || actor?.rigTexture || (actor?.drawn!=null || actor?.rigShown ? actor :
-      img?.naturalWidth && img.complete ? img : null)
+    const source=frozen ? previous : eye || chart || portrait(actor,img)
     const mode=!source?3:hail?1:tactical?2:4
     mesh.visible=!!id && phase>0
     if (eye) {
       const {warp,glitch}=driveDistortion(!reduced && game.classic ? game.player : null)
       uniforms.drive.value.set(warp,glitch)
     }
+    // Screen-blend residual light on top of the new signal without adding
+    // opacity. Keep the active tube's normal blend when the slots swap.
+    const residue=projection.side===-1
+    mesh.renderOrder=residue?-.5:-1
+    mesh.material.blending=residue?T.CustomBlending:T.NormalBlending
+    uniforms.change.value.set(projection.side??0,projection.exchange?.age??1)
     uniforms.phase.value=phase
     uniforms.optics.value.set(optics.kind,optics.progress,optics.settled)
     uniforms.lift.value.set(optics.spread??1,optics.exposure??1)
@@ -247,7 +317,7 @@ export function createTube(renderer,emitter) {
       previous=source
       token=img?.currentSrc
     }
-    if ((live || (departing && !frozen)) && source?.frameChanged) {
+    if ((tactical || live || (departing && !frozen)) && source?.frameChanged) {
       uniforms.feed.value.needsUpdate=true
       source.frameChanged=false
     }

@@ -86,8 +86,7 @@ function allocate(device, pipelines, color, output) {
     const tilesX = Math.ceil(w / 64)
     const tilesY = Math.ceil(h / 64)
     device.queue.writeBuffer(spd.buffer, 0, new Uint32Array([5, tilesX * tilesY, 0, 0, w, h, 0, 0]))
-    // SDK sharpness 0.35, remapped to stops. Only con.x is read in FP32.
-    device.queue.writeBuffer(rcas.buffer, 0, new Float32Array([2 ** (2 * .35 - 2), 0, 0, 0]))
+    let previousSharpness
     const linear = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
     // Fresh WebGPU textures read as zero. Exposure() interprets zero as one.
     // The same texel supplies empty reactive and transparency masks.
@@ -145,6 +144,12 @@ function allocate(device, pipelines, color, output) {
     let frame = 0
 
     function dispatch(params) {
+      // RCAS runs after accumulation. Changing its gain preserves history.
+      const sharpness=Number.isFinite(params.sharpness)?Math.max(0,Math.min(1,params.sharpness)):.35
+      if (sharpness!==previousSharpness) {
+        device.queue.writeBuffer(rcas.buffer,0,new Float32Array([2 ** (2 * sharpness - 2),0,0,0]))
+        previousSharpness=sharpness
+      }
       const encoder = device.createCommandEncoder({ label: 'FSR 2' })
       if (params.reset && frame > 0) {
         // Every texel in the write side is replaced. Clear only the read side.

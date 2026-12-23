@@ -1,5 +1,7 @@
 import { detonateClassicObject } from '../server/sim/collisions.js';
 import { bootstrap } from './bootstrap.js';
+import { acceptBranch, isGMOffer } from '../server/sim/hail-actors.js';
+import { deliverChoices } from '../server/sim/script-choices.js';
 import * as ecs from './ecs-compat.js';
 import { LegacySandbox } from './sandbox.js';
 import { factionRelation, LegacyWorld, SCALE } from './world.js';
@@ -50,7 +52,7 @@ function readKey(type,method,args) {
   const second=keyedArguments.has(method)||method.startsWith('getSystem')||method.startsWith('getBeamWeapon');
   return JSON.stringify([type,method,args[0],...(second&&args.length>1?[args[1]]:[])]);
 }
-const noncriticalEvents=new Set(['hail','reply','closeComms','gm','gmClick','custom','tick','gmCreate','gmOrder','gmEdit','gmRemove','spawnPlayer','destroyed','destruction','damage','shieldDamage','scan','scanStarted','scanCancelled','collision','teleport','arrival','expiration','missileLaunch','probeLaunch','probeLink','probeUnlink']);
+const noncriticalEvents=new Set(['hail','reply','closeComms','hailAction','aiChoice','gm','gmClick','custom','tick','gmCreate','gmOrder','gmEdit','gmRemove','spawnPlayer','destroyed','destruction','damage','shieldDamage','scan','scanStarted','scanCancelled','collision','teleport','arrival','expiration','missileLaunch','probeLaunch','probeLink','probeUnlink']);
 
 function seedNumber(seed) {
   if (typeof seed === 'number' && Number.isFinite(seed)) return seed >>> 0 || 1;
@@ -362,6 +364,7 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
           else world.remove(object);
         }
       }
+      deliverChoices(engine,run);
       run(engine,'tick',delta);
     },
     onHail(engine,targetId,sourceId) {openComms(engine,sourceId);},
@@ -373,6 +376,7 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
       if(action.type==='hail'||action.type==='screen'&&bridge.hail) {
         openComms(engine,source.id);
       } else if(action.type==='reply'&&bridge.hail&&!bridge.hail.classicChat) {
+        if(isGMOffer(action.id))return acceptBranch(engine,source,bridge.hail,action.id);
         run(engine,'reply',world.logicalId(bridge.hail.id),action.id,logical,bridge.hail.session);
       } else if(action.type==='hangup') {
         const session=world.store.commsSessions?.[logical];
@@ -512,6 +516,14 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
     setGMSelection(engine,ids) {
       const world=worldFor(engine);
       if(world&&Array.isArray(ids)&&ids.length<=MAX_GM_SELECTION)engine.state.classicGM.selection=gmIds(world,ids).map(id=>world.physicalId(id));
+    },
+    invokeHailAction(engine,sourceId,targetId,session,key) {
+      const runtime=runtimes.get(engine);
+      if(!runtime||runtime.stopped||runtime.active||engine.state.outcome)return false;
+      const world=runtime.world;
+      const offset=runtime.tape.length;
+      run(engine,'hailAction',world.logicalId(sourceId),world.logicalId(targetId),session,key);
+      return !runtime.stopped&&runtime.tape[offset]?.event==='hailAction'&&!runtime.tape[offset].error;
     },
     invokeGM(engine,id) {if(engine.state.classicGM?.buttons.some(b=>b.id===Number(id)))run(engine,'gm',Number(id));},
     invokeGMClick(engine,x,y) {run(engine,'gmClick',x*SCALE,-y*SCALE);},

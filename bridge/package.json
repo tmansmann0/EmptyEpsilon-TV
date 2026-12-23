@@ -1,6 +1,6 @@
 {
   "name": "emptyepsilon-tv",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "private": true,
   "type": "module",
   "license": "GPL-2.0-or-later",
@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server/main.js",
     "voices:design": "node --env-file-if-exists=.env server/voice-design.js",
+    "play:first-watch": "node --env-file-if-exists=.env tools/play-first-watch.mjs",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {

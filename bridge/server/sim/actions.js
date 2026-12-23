@@ -2,6 +2,7 @@ import { screenAllowed } from '../../client/classic-rules.js';
 import { maxChartZoom, radarView, screenNames } from '../../client/main-screen.js';
 import { acceptClassicChat, callPlayer, sendClassicChat } from './classic-comms.js';
 import { classicBridge, classicMultiCrew } from './classic-crews.js';
+import { isGMOffer, validOffer } from './hail-actors.js';
 import { classicWeaponAction } from './classic-weapons.js';
 import { bandOf, inSensorRange, stations } from './stations.js';
 import { classicPower, classicRepair } from './classic-systems.js';
@@ -190,9 +191,14 @@ function reply(engine, action, { player, bridge }) {
   const hailState = bridge.hail;
   if (!hailState) return failure('Open a communications channel first.');
   const option = hailState.options.find(option => option.id === action.id);
-  if (!option) return failure('That response is no longer available.');
+  if (!option || (isGMOffer(action.id) && !validOffer(engine,player,hailState,action.id))) return failure('That response is no longer available.');
+  delete hailState.suggested;
+  delete hailState.inquiry;
   engine.answerHail(player);
-  engine.addLine(hailState.id, player.name, option.label, player);
+  const prior=hailState.lines.at(-1)
+  if(!hailState.autonomy || prior?.speaker!==player.name ||
+     prior.text.toLowerCase().replace(/[.!]+$/,'')!==option.label.toLowerCase().replace(/[.!]+$/,''))
+    engine.addLine(hailState.id, player.name, option.label, player);
   return success();
 }
 

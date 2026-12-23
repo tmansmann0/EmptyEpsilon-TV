@@ -1,0 +1,78 @@
+.graphics-entry { --tint: var(--blue); margin-bottom: 14px }
+.graphics-entry .btn { justify-content: flex-start; margin-top: 12px }
+.graphics-entry .btn .icon:last-child { margin-left: auto }
+.graphics-entry .select-label select { width: 44%; text-transform: none }
+.graphics-entry > small { color: var(--blue) }
+#sheet:has(.graphics-panel) { width: min(calc(100% - 20px), 850px) }
+[data-key=graphics] #sheet-title { font-size: clamp(19px, 6vw, 30px) }
+.graphics-panel { --tint: var(--blue) }
+.graphics-status {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px;
+  padding: 12px 16px; background: #101e30; border-radius: 14px;
+  font-size: 16px; color: var(--muted);
+}
+.graphics-status span, .graphics-status div { display: flex; align-items: center; gap: 7px }
+.graphics-status span { color: var(--blue); text-transform: uppercase; font: 600 19px var(--display) }
+.graphics-status strong { color: var(--paper) }
+.graphics-status div { font-size: 15px; margin-left: auto; font-variant-numeric: tabular-nums }
+.graphics-status b { color: var(--green) }
+.graphics-columns { display: grid; gap: 32px; grid-template-columns: 1.1fr 1fr }
+.graphics-columns section { min-width: 0 }
+.graphics-columns section + section { --tint: var(--green) }
+.graphics-columns h3 { font-size: 21px; display: flex; align-items: center; gap: 12px }
+.graphics-columns h3::after { content: ''; height: 3px; flex: 1; background: var(--line) }
+.graphics-columns .select-label { gap: 6px }
+.graphics-columns select { text-transform: none; max-width: 56% }
+.graphics-columns small { display: block; line-height: 1.35 }
+.graphics-columns .switch { padding-top: 0; margin-bottom: 14px }
+.graphics-columns .switch small { margin: 4px 0 }
+.graphics-choices { display: flex; gap: 4px; margin: 8px 0 12px }
+.graphics-choices button {
+  flex: 1; border-radius: 0; background: #202a40; color: var(--tint);
+  font: 600 19px/1 var(--display); text-transform: uppercase;
+}
+.graphics-choices button:first-child { border-radius: 28px 0 0 28px }
+.graphics-choices button:last-child { border-radius: 0 28px 28px 0 }
+.graphics-choices button[aria-pressed=true] { background: var(--tint); color: var(--ink) }
+.graphics-tabs { display: none }
+.graphics-tuning, .graphics-position { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 15px }
+.graphics-position .graphics-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 4px }
+.graphics-position .graphics-choices button { display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 0 }
+.graphics-position button[data-value=top-left] { border-top-left-radius: 18px }
+.graphics-position button[data-value=top-right] { border-top-right-radius: 18px }
+.graphics-position button[data-value=bottom-left] { border-bottom-left-radius: 18px }
+.graphics-position button[data-value=bottom-right] { border-bottom-right-radius: 18px }
+.graphics-position button::before {
+  content: ''; width: 11px; height: 11px; border: solid currentColor; border-width: 3px 0 0 3px;
+}
+.graphics-position button[data-value$=right]::before { order: 1; border-width: 3px 3px 0 0 }
+.graphics-position button[data-value^=bottom]::before { transform: scaleY(-1) }
+.graphics-fsr .select-label { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0 0 14px }
+.graphics-fsr select { max-width: none }
+.graphics-preview {
+  background: #060c18; border-radius: 12px; margin-top: 18px; padding: 12px 14px;
+  border: 1px solid var(--line); font: 600 18px var(--display);
+}
+.graphics-preview .perf-line svg { height: 46px }
+.graphics-preview small { margin-top: 5px; font: 500 14px/1.35 Barlow, sans-serif }
+.graphics-tuning + .btn { margin-top: 15px; min-height: 46px; font-size: 18px; padding-block: 8px }
+@media (max-width: 735px) {
+  #sheet:has(.graphics-panel) { max-width: 506px }
+  .graphics-columns { grid-template-columns: 1fr; gap: 0 }
+  .graphics-status { padding: 10px 12px; gap: 5px 11px }
+  .graphics-status div { width: 100%; flex-wrap: wrap; gap: 4px }
+  .graphics-tabs { display: flex; margin: 12px 0 6px; --tint: var(--lavender) }
+  .graphics-tabs button { font-size: clamp(16px,4.6vw,19px) }
+  .graphics-columns h3,
+  [data-section=monitor] .graphics-rendering,
+  [data-section=rendering] .graphics-monitor { display: none }
+  .graphics-columns .switch { padding-top: 6px }
+  .graphics-columns select { padding-inline: 8px }
+  .graphics-columns .select-label { font-size: clamp(14px,4vw,16px) }
+  .graphics-tuning { margin-top: 12px; padding-top: 12px }
+  .graphics-status small { font-size: clamp(12px,3.4vw,14px) }
+}
+@media (max-width: 370px) {
+  .graphics-position .graphics-choices button { font-size: 16px }
+  .graphics-status div { font-size: 13px }
+}

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { roster } from '../../client/ui/shared.js'
 import { BrowserRoom } from './room.js'
+import { graphicsDefaults } from '../../client/graphics-settings.js'
 
 const code = 'AB12CD34'
 const roles = ['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']
@@ -188,6 +189,13 @@ test('admission, reconnect grace, admin transfer, and removing seats are authori
   reject('first', { type: 'settings', patch: { voice: false, ai: true } }, /settings/)
   assert.equal(b.state.settings.voice, true)
   reject('first', { type: 'settings', patch: { volume: 101 } }, /settings/)
+  reject('second', { type: 'settings', patch: { performanceHud: true, resolution: '540' } }, /Admin/)
+  reject('first', { type: 'settings', patch: { renderScale: 0 } }, /settings/)
+  reject('first', { type: 'settings', patch: { fsrPreset: 'constructor' } }, /settings/)
+  reject('first', { type: 'settings', patch: { performanceHud: 1 } }, /settings/)
+  send('first', { type: 'settings', patch: { performanceHud: true, hudPosition: 'bottom-right' } })
+  assert.equal(b.state.settings.performanceHud, true)
+  assert.equal(b.state.settings.hudPosition, 'bottom-right')
   assert.equal(b.state.settings.projectionStyle, 'lift')
   reject('second', { type: 'settings', patch: { projectionStyle: 'raster' } }, /Admin/)
   reject('first', { type: 'settings', patch: { projectionStyle: 'constructor' } }, /settings/)
@@ -311,7 +319,9 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.equal(clips.length, 2)
   send('helm', { type: 'navigate', id: 'veyra' })
   room.step(2)
-  send('tv', { type: 'settings', patch: { volume: 35, quality: 'low', projectionStyle: 'raster' } })
+  const graphics = { performanceHud: true, hudPosition: 'top-right', hudDetail: 'detailed', resolution: '1080',
+    frameLimit: '60', renderScale: 85, fsrPreset: 'balanced', fsrSharpness: 0, antialias: 'on' }
+  send('tv', { type: 'settings', patch: { volume: 35, quality: 'low', projectionStyle: 'raster', ...graphics } })
   const checkpoint = JSON.parse(JSON.stringify(room.checkpoint()))
   const before = b.state.game
 
@@ -330,11 +340,17 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.deepEqual(restored.state.game, before)
   assert.equal(restored.state.settings.volume, 35)
   assert.equal(restored.state.settings.quality, 'low')
+  for (const [key, value] of Object.entries(graphics)) assert.equal(restored.state.settings[key], value, key)
   assert.equal(restored.state.settings.projectionStyle, 'raster')
   const previous = bridge(), legacy = structuredClone(checkpoint)
   delete legacy.settings.projectionStyle
   delete legacy.mission.settings.projectionStyle
+  for (const key of Object.keys(graphics)) {
+    delete legacy.settings[key]
+    delete legacy.mission.settings[key]
+  }
   assert.equal(previous.room.restore(legacy), true)
+  for (const key of Object.keys(graphics)) assert.equal(previous.state.settings[key], graphicsDefaults[key], key)
   assert.equal(previous.state.settings.projectionStyle, 'lift')
   assert.ok(restored.state.crew.every(seat => !seat.connected))
   assert.ok(restored.state.crew.find(seat => seat.id === admin.id).admin)

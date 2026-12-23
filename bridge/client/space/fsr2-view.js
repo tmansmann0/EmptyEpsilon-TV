@@ -1,6 +1,7 @@
 import * as GPU from 'three/webgpu'
 import { mrt, output, texture, vec2, vec4, velocity } from 'three/tsl'
 import { createFSR2 } from './fsr2/index.js'
+import { inputSize } from '../graphics-settings.js'
 import { registerShieldGPU } from './impact-options.js'
 import { registerBlastGPU } from './blast-options.js'
 import { blastMaterial } from './fsr2-blast.js'
@@ -49,24 +50,26 @@ export async function fsrView(canvas,scene,camera) {
   const native=t=>renderer.backend.get(t).texture
   const projection=new GPU.Matrix4()
   const size=new GPU.Vector2()
-  let phase=0,phases=18,lastView,failed=false
+  let phase=0,phases=18,lastView,lastPreset,failed=false
   function onError(event) { failed=event.error || Error('WebGPU validation failed') }
   renderer.backend.device.addEventListener('uncapturederror',onError)
   renderer.backend.device.lost.then(info=>{failed=Error(info.message || 'GPU device lost')})
 
-  function draw(deltaMs,view) {
+  function draw(deltaMs,view,settings) {
     if (failed) throw failed
     const {width:W,height:H}=renderer.getDrawingBufferSize(size)
     if (!W || !H) return
-    const reset=view!==lastView || deltaMs>250 || W!==result.image.width || H!==result.image.height
+    const reset=view!==lastView || deltaMs>250 || W!==result.image.width || H!==result.image.height ||
+      settings.fsrPreset!==lastPreset
     if (reset) {
-      const w=Math.max(1,Math.round(W/1.5)),h=Math.max(1,Math.round(H/1.5))
+      const {width:w,height:h}=inputSize(settings,W,H,true)
       hdr.setSize(w,h)
       result.setSize(W,H)
       renderer.initTexture(result)
       phases=Math.floor(8*(W/w)**2)
       phase=0
       lastView=view
+      lastPreset=settings.fsrPreset
     }
     const jitterX=halton(phase+1,2),jitterY=halton(phase+1,3)
     phase=(phase+1)%phases
@@ -93,7 +96,7 @@ export async function fsrView(canvas,scene,camera) {
     fsr.dispatch({
       color:native(hdr.textures[0]),depth:native(hdr.depthTexture),motion:native(hdr.textures[1]),
       output:native(result),near:camera.near,far:camera.far,fovY:camera.fov*Math.PI/180,
-      jitterX,jitterY,deltaMs,reset
+      jitterX,jitterY,deltaMs,reset,sharpness:(settings.fsrSharpness??35)/100
     })
     pipeline.render()
   }

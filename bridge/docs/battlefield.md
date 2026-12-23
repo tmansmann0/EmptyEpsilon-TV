@@ -17,7 +17,7 @@ Battlefield is an open-ended stress scenario. The Human Navy and the Exuari figh
 
 The admin can open **Mission GM controls → Sector map** to select contacts, move the map, zoom, issue orders and add ships. Drag a box in **Group** mode or choose a faction and tap **Select fleet**. You can order all 1,066 CPU ships at once. **Locate** centers the current selection. Use the player ship controls to launch a replacement, assign crews or choose what the TV follows. For an opposing team, add a player ship of another faction and have the second crew select that ship. The GM map reveals hidden contacts, so ordinary station play uses the station’s radar instead.
 
-During flight, press **Escape** on the TV and open **Settings → TV performance**. The panel shows the current number of computer ships and projectiles in flight, the canvas resolution, and the last four seconds of rendering, simulation speed and TV updates. An update may include several physics steps. The FPS readout counts frames submitted by the exterior renderer. Actual panel refresh can vary.
+During flight, press **Escape** on the TV and open **Settings** for the TV performance readout. Turn on **Performance HUD** and choose **Detailed** in [Advanced graphics](host.md#tv-graphics-and-performance) to keep the ship and projectile counts, frame times, render and output resolutions, simulation speed and TV updates visible during battle. An update may include several physics steps. The FPS readout counts submitted frames over the last four seconds. Actual panel refresh can vary.
 
 ## What the presets create
 

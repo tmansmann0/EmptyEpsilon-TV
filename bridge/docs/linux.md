@@ -24,9 +24,9 @@ On Ubuntu, use its Chromium package (`sudo apt install chromium-browser util-lin
 Once the browser and system utilities are present, you can disconnect from the internet. Copy the `.tar.xz` archive and its `.sha256` file to a Linux directory on the TV box. In that directory, check the transfer, extract the game and install it.
 
 ```sh
-sha256sum -c EmptyEpsilon-TV-0.3.7-linux-offline.tar.xz.sha256
-tar -xJf EmptyEpsilon-TV-0.3.7-linux-offline.tar.xz
-cd EmptyEpsilon-TV-0.3.7-linux-offline
+sha256sum -c EmptyEpsilon-TV-0.3.8-linux-offline.tar.xz.sha256
+tar -xJf EmptyEpsilon-TV-0.3.8-linux-offline.tar.xz
+cd EmptyEpsilon-TV-0.3.8-linux-offline
 ./install.sh --autostart
 ```
 
@@ -79,8 +79,8 @@ This build installs the locked JavaScript dependencies in a clean staging direct
 Transfer the archive to the TV box. Run these commands from the download directory to extract and install it.
 
 ```sh
-tar -xzf EmptyEpsilon-TV-0.3.7-linux.tar.gz
-cd EmptyEpsilon-TV-0.3.7-linux
+tar -xzf EmptyEpsilon-TV-0.3.8-linux.tar.gz
+cd EmptyEpsilon-TV-0.3.8-linux
 ./install.sh --autostart
 ```
 

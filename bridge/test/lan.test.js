@@ -241,11 +241,19 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   assert.equal(masked.game,null)
 
   await helm.command({type:'settings',patch:{volume:5}},isError('Admin access required'))
+  await helm.command({type:'settings',patch:{performanceHud:true,resolution:'720'}},isError('Admin access required'))
   await helm.command({type:'gmChat',text:'Unauthorized'},isError('Joined admin access required'))
   const settings=(await admin.command({type:'settings',patch:{volume:135,quality:'low',wled:true,
+      performanceHud:true,hudDetail:'detailed',resolution:'1080',renderScale:75,fsrSharpness:101,fsrPreset:'balanced',
       voice:false,gmChat:true,frame:false,reduced:true,provider:'openai',privateKey:'spoof-key'}},
     isState(s=>s.settings.volume===100 && s.settings.quality==='low'))).state.settings
   assert.equal(settings.wled,false)
+  assert.equal(settings.performanceHud,true)
+  assert.equal(settings.hudDetail,'detailed')
+  assert.equal(settings.resolution,'1080')
+  assert.equal(settings.renderScale,75)
+  assert.equal(settings.fsrSharpness,35)
+  assert.equal(settings.fsrPreset,'balanced')
   assert.equal(settings.voice,false)
   assert.equal(settings.gmChat,true)
   assert.equal(settings.frame,false)

@@ -1,5 +1,6 @@
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
+import {graphicsEntry,graphicsPanel} from './graphics.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
 import {playerShips,missionShortcut, libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
 import {icon} from './icons.js'
@@ -36,7 +37,7 @@ function admin(s, ui) {
     ${combatEntry(s)}
     ${screenEntry(s)}
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
-    ${s.me?.admin ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
+    ${s.me?.admin && !mission(s).ai?.actors ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
     <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
   </div><h3>Bridge stations</h3>${roster(s)}`
@@ -99,11 +100,14 @@ function settings(s, ui, api) {
   const st = s.settings
   const {ai:flags,legacy} = mission(s)
   const options = [
-    ['ai', 'Enable AI', st.hasKey || st.hasLiveKey, 'No AI key configured'],
-    ['gm', 'AI game master', st.hasKey && flags.gm],
-    ['gmChat', 'Admin GM chat', st.hasKey && flags.gm],
-    ['ships', 'AI ship decisions', st.hasKey && flags.ships],
-    ['voice', legacy ? 'Read on-screen dialogue aloud' : 'Voice playback',
+    ['ai', flags.choices ? flags.actors ? 'AI character hails and branch decisions' : 'AI branch decisions' :
+      flags.actors ? 'AI character hails' : 'Enable AI', st.hasKey || st.hasLiveKey, 'No AI key configured'],
+    ['gm', flags.actors ? 'Agentic GM · review officer requests' : 'AI game master', st.hasKey && flags.gm],
+    ...(flags.actors ? [] : [
+      ['gmChat', 'Admin GM chat', st.hasKey && flags.gm],
+      ['ships', 'AI ship decisions', st.hasKey && flags.ships],
+    ]),
+    ['voice', legacy && !flags.actors ? 'Read on-screen dialogue aloud' : 'Voice playback',
       legacy ? st.ai && st.hasKey : flags.voice, legacy ? 'Enable AI on the host to use speech' : 'Unavailable for this scenario'],
     ['duplex', 'Live two-way voice', flags.duplex && st.hasLiveKey, !st.hasLiveKey && 'No live key configured'],
     ['wled', 'WLED bridge lights', st.hasWled, 'No lights configured'],
@@ -120,14 +124,13 @@ function settings(s, ui, api) {
     <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Off uses 2D portraits and animated calls.</small></span><i></i></button>
     ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
-      <label class="select-label">Graphics quality
-      <select data-setting="quality">${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${q === st.quality ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}</select>
-    </label>
     <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
     ${audioControls(st)}
     <h3>Scenario features</h3>
-    ${legacy && st.hasKey ? '<p>Enable AI to give ships and stations a caller when you put them on screen. With voice playback on, the host sends their scripted lines to your speech provider. Usage may incur charges.</p>' : ''}
-    ${options.map(([key, title, available, reason]) => {
+    ${flags.choices ? '<p>Lua may ask your provider to choose one written outcome. This sends the question and supplied scene details and may incur charges. Offline play uses the authored fallback.</p>' : ''}
+    ${flags.actors ? '<p>Designated officers can answer in character. The GM can approve only actions the mission author allowed. Choose Live during a hail to connect your microphone. Dialogue, scene details and enabled audio go to your providers and may incur charges.</p>' :
+      legacy && st.hasKey && !flags.choices ? '<p>Enable AI to give ships and stations a caller when you put them on screen. With voice playback on, the host sends their scripted lines to your speech provider. Usage may incur charges.</p>' : ''}
+    ${options.filter(([key])=>!flags.choices||flags.actors||['ai','wled'].includes(key)).map(([key, title, available, reason]) => {
       const off = !['ai', 'voice', 'wled'].includes(key) && !st.ai || key === 'gmChat' && !st.gm
       const why = !available ? reason || (!st.hasKey ? 'No AI key configured' : 'Unavailable for this scenario') : ''
       return `<button class="switch" role="switch" aria-checked="${!!(st[key] && available && !off)}" data-act="setting" data-value="${key}"${disabled(!available || off)}>
@@ -141,10 +144,11 @@ function settings(s, ui, api) {
           ${st.hasOpenRouter ? `<option value="openrouter" ${st[key] === 'openrouter' ? 'selected' : ''}>OpenRouter</option>` : ''}
         </select>
       </label>`).join('')}
-      <p class="models">${[st.model, st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}`
+      <p class="models">${[st.model, flags.actors ? st.hailLiveModel : st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}`
   return `<section class="settings">
     ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
     ${renderReadout(s)}
+    ${graphicsEntry(s)}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
     ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
     ${s.tv && globalThis.location?.pathname==='/tv' ? '<a class="btn soft" href="/live-lab.html" target="_blank" rel="noopener">Live Comms Lab ↗</a>' : ''}
@@ -203,6 +207,7 @@ export function panel(s, ui, api) {
       <details><summary>Station controls ${icon('down')}</summary><p>${hints[s.me.role]}</p></details>`],
     gmChat: ['GM chat', gmChat],
     settings: ['Settings', settings],
+    graphics: ['Advanced graphics', graphicsPanel],
     mainScreen: ['Main screen', mainScreenPanel],
     combatStyles: ['Shields &amp; explosions', combatPanel],
     invite: ['Invite crew', invite],

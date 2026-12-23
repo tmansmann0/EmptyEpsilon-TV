@@ -1,5 +1,6 @@
 import {sectorController} from './gm-map.js'
 import {audioDefaults} from '../audio-settings.js'
+import {graphicsValidators,tuningDefaults} from '../graphics-settings.js'
 import {canImport,filterOriginals,importFiles} from './mission-library.js'
 import {bindSensors} from './classic-sensors.js'
 import {bindManeuvers} from './classic-flight.js'
@@ -42,7 +43,7 @@ function notify(message) {
   timeout = setTimeout(() => { toast.textContent = '' }, 5000)
 }
 
-let shipLog
+let shipLog, graphicsRefresh
 const scopeZoom = scopeController(ui,()=>state,action=>api.send(action))
 const api = connect({
   onShipLog(packet) {
@@ -250,6 +251,12 @@ function render() {
 }
 
 function renderPanel() {
+  // Device setup can finish after the last room packet in a lobby or pause.
+  if (graphicsRefresh) {
+    clearTimeout(graphicsRefresh)
+    graphicsRefresh=undefined
+  }
+  if (state.tv && ui.stack.at(-1)==='graphics') graphicsRefresh=setTimeout(renderPanel,500)
   const readingLog = ui.stack.at(-1) === 'log'
   if (shipLog && !readingLog) {
     shipLog.dispose()
@@ -487,6 +494,7 @@ async function perform({act, value, mode, at}) {
       if (state.me?.admin && state.screens) ui.stack.push('screens')
       break
     case 'open':
+      if (value==='graphics') ui.graphicsPage='rendering'
       if(value==='originalSetup')ui.openingMission=null
       if(value==='originals')ui.importError=null
       ui.stack.push(value)
@@ -514,6 +522,15 @@ async function perform({act, value, mode, at}) {
       finally { ui.arming = false; render() }
       return
     case 'setting': return set({[value]: !state.settings[value]})
+    case 'graphicsPage':
+      ui.graphicsPage=value
+      sheet.scrollTop=0
+      break
+    case 'graphics':
+      if ((state.tv || state.me?.admin) && Object.hasOwn(graphicsValidators,mode) && graphicsValidators[mode](value))
+        return set({[mode]:value})
+      return
+    case 'resetGraphics': return set({...tuningDefaults})
     case 'enableGM': return set({ai: true, gm: true, gmChat: true})
     case 'station':
       if (state.me) {
@@ -693,7 +710,7 @@ document.addEventListener('change', ({target}) => {
   const value = Number(target.value)
   if (target.hasAttribute('data-playhead')) return api.send({type:'seek',at:value})
   if (type === 'jumpDistance') {ui.jumpDistance=value;render();return}
-  if (Object.hasOwn(audioDefaults,type)) set({[type]: value})
+  if (Object.hasOwn(audioDefaults,type) || type==='fsrSharpness' || type==='renderScale') set({[type]: value})
   if (type === 'power' || type === 'coolant') api.send({type, system: target.dataset.value, value})
   if (type === 'coolantReserve') api.send({type,value})
   if (type === 'course') api.send({type, heading: value})

@@ -27,5 +27,5 @@ export function resolutionBudget() {
     if (before!==step) reset()
     return before!==step
   }
-  return {observe,reset,width:()=>widths[step]}
+  return {observe,reset,restart(){step=0;reset()},width:()=>widths[step]}
 }

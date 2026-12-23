@@ -1,6 +1,7 @@
 import {screenEntry} from '../../client/ui/screens-ui.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,combatEntry} from '../../client/ui/screen-controls.js'
 import {renderReadout} from '../../client/space/render-stats.js'
+import {graphicsEntry} from '../../client/ui/graphics.js'
 import {missionShortcut, libraryButton} from '../../client/ui/mission-library.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
 import {tv as originalTV} from '../../client/ui/tv.js'
@@ -161,6 +162,7 @@ function settings(s, ui) {
   const toggle = (key, label) => `<button class="switch" role="switch" aria-checked="${!!st[key]}" data-act="setting" data-value="${key}"><span>${label}</span><i></i></button>`
   return `<section class="settings">
     ${renderReadout(s)}
+    ${graphicsEntry(s)}
     ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew · ${esc(pretty(s.room.code))}</button>` : ''}
     ${combatEntry(s)}
     <h3>This device</h3>
@@ -173,9 +175,6 @@ function settings(s, ui) {
       ${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters<small>Off uses 2D portraits and animated calls.</small>')}
       ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
-      <label class="select-label">Graphics quality<select data-setting="quality">
-        ${['auto', 'high', 'low', 'fsr2'].map(q => `<option value="${q}" ${st.quality === q ? 'selected' : ''}>${q === 'fsr2' ? 'FSR 2 · WebGPU' : q}</option>`).join('')}
-      </select></label>
       ${toggle('voice', 'Recorded voices')}${toggle('klaxon', 'Red alert klaxon')}
       ${audioControls(st)}` : ''}
     ${s.tv ? '<button class="btn soft leave" data-crew="close-room">Close room</button>' : ''}

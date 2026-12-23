@@ -121,7 +121,7 @@ async function smoke() {
   }
 
   const odd = inputs(143, 91, 213, 133)
-  async function sequence(depth = 1, motion = 1, discard = false) {
+  async function sequence(depth = 1, motion = 1, discard = false, sharpness, earlier = sharpness) {
     for (let i = 0; i < 13; i++) {
       const jitterX = halton(i + 1, 2), jitterY = halton(i + 1, 3)
       device.queue.writeBuffer(frame, 0, new Float32Array([jitterX, jitterY, i, odd.color.width, depth, motion]))
@@ -130,7 +130,7 @@ async function smoke() {
         pass.setBindGroup(0, bind)
         pass.draw(3)
       })
-      fsr.dispatch({ ...odd, jitterX, jitterY, reset: discard || i === 0 })
+      fsr.dispatch({ ...odd, jitterX, jitterY, reset: discard || i === 0, sharpness: i === 12 ? sharpness : earlier })
     }
     return pixels(odd.output)
   }
@@ -142,17 +142,20 @@ async function smoke() {
   await solid(small, [0, 0, 0, 1], true)
   await solid(odd, hdr)
   const expected = await sequence()
-  for (const [label, depth, motion, discard] of [
+  for (const [label, depth, motion, discard, sharpness, earlier] of [
     ['no motion', 1, 0, false], ['flat depth', 0, 1, false],
-    ['no history', 1, 1, true], ['reset and replay', 1, 1, false],
+    ['no history', 1, 1, true], ['minimum sharpening', 1, 1, false, 0],
+    ['maximum sharpening', 1, 1, false, 1], ['reset and replay', 1, 1, false],
+    ['restore default sharpening', 1, 1, false, .35, 1],
   ]) {
-    const actual = await sequence(depth, motion, discard)
+    const actual = await sequence(depth, motion, discard, sharpness, earlier)
     let changed = 0
     for (let i = 0; i < expected.length; i++) {
       if (Math.abs(expected[i] - actual[i]) > .00001) changed++
     }
     console.log(label, changed, 'changed channels')
-    if (label === 'reset and replay' ? changed !== 0 : changed < 100) {
+    const identical = label === 'reset and replay' || label === 'restore default sharpening'
+    if (identical ? changed !== 0 : changed < 100) {
       throw new Error('Unexpected reconstruction difference for ' + label)
     }
   }
@@ -177,7 +180,7 @@ const software = process.argv.includes('--swiftshader')
 const args = software
   ? ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader']
   : []
-const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true, args })
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true, args: [...args,'--mute-audio'] })
 try {
   const page = await browser.newPage()
   page.on('console', msg => console.log(msg.text()))

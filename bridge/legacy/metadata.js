@@ -65,6 +65,9 @@ export function readLegacyMetadata(filename, source) {
     }
   }
   for (const item of meta.settings) item.default ??= item.options[0]?.value ?? '';
+  // Discovery only. Runtime authorization requires an actual Lua binding.
+  if (/\bEEAI\s*\.\s*giveShipAutonomy\s*\(/.test(source)) meta.hailActors=true;
+  if (/\bEEAI\s*\.\s*choose\s*\(/.test(source)) meta.aiChoices=true;
   return meta;
 }
 

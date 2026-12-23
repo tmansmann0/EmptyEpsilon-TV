@@ -4,11 +4,16 @@ import {beaconSeat} from './bridge-beacons.js'
 // The casing receives light from the live feed, both projector banks and
 // the physical alarm reflectors. Shade only real geometry, never the sky.
 const definitions=`
-  uniform sampler2D uFeed,uWindow;
-  uniform bool uDome;
-  uniform float uTravel,uDrive,uCoverage;
+  uniform sampler2D uProjection,uWindow;
+  uniform bool uDome,uProjecting,uFull;
+  uniform float uTravel,uDrive;
   uniform vec3 uLens,uLipCenter,uLipUp,uSize,uCast;
-  uniform float uBrightness, uMipOffset, uAlarm;
+  uniform float uBrightness,uAlarm;
+  // The light map stores premultiplied linear light. Its uncovered
+  // fraction still sees the sky while the mask moves across the window.
+  vec3 spill(vec4 layer,vec3 windowLight){
+    return layer.rgb+windowLight*(1.-smoothstep(.0,.93,layer.a));
+  }
   uniform vec4 uBulbs[2];
   uniform vec3 uAxes[2], uCells, uCenter, uAcross, uUp;
   uniform vec2 uSeat;
@@ -26,8 +31,18 @@ const definitions=`
 const shade=`
   #include <aomap_fragment>
   vec2 st=vec2(.5,.46)-vViewPosition.xy/vec2(16.,9.);
-  vec3 edge=textureLod(uFeed,mix(st,vec2(.5),.175),2.4+uMipOffset).rgb;
-  vec3 room=textureLod(uFeed,mix(st,vec2(.5),.44),4.+uMipOffset).rgb;
+  vec3 edge=vec3(0.),room=vec3(0.);
+  if(!uFull){
+    edge=textureLod(uWindow,mix(st,vec2(.5),.175),2.4).rgb;
+    room=textureLod(uWindow,mix(st,vec2(.5),.44),4.).rgb;
+  }
+  if(uProjecting){
+    // The pane spans 80% of the aperture. A local reflection and a wider
+    // diffuse sample each follow the real curved, moving edge of the feed.
+    vec2 origin=vec2(.5,.54);
+    edge=spill(textureLod(uProjection,origin+(st-.5)*.648,3.5),edge);
+    room=spill(textureLod(uProjection,origin+(st-.5)*.448,5.6),room);
+  }
   float incidence=max(dot(normal.xy,normalize(vec2(.5)-st)),0.);
   #ifdef USE_BUMPMAP
     float grain=texture2D(bumpMap,vBumpMapUv*.68).r-.5;
@@ -37,11 +52,6 @@ const shade=`
     reflectedLight.indirectDiffuse*=mottling;
   #endif
   vec3 screenLight=edge*.68+room*.32;
-  if(uCoverage<1.){
-    vec3 skyEdge=textureLod(uWindow,mix(st,vec2(.5),.175),2.4).rgb;
-    vec3 skyRoom=textureLod(uWindow,mix(st,vec2(.5),.44),4.).rgb;
-    screenLight=mix(skyEdge*.68+skyRoom*.32,screenLight,uCoverage);
-  }
   float luma=dot(screenLight,vec3(.2126,.7152,.0722));
   vec3 incoming=clamp(mix(vec3(luma),screenLight,1.37)*(2.6/(1.+10.*luma)),0.,.51);
   reflectedLight.indirectDiffuse+=diffuseColor.rgb*incoming*(.36+6.25*incidence)*uBrightness*.91;
@@ -187,11 +197,10 @@ export function lightFrame(wall,desk,feed,beacons,projectors) {
   const uniforms={
     uDome:dome.enabled,uTravel:dome.u.travel,uDrive:dome.u.power,uLens:dome.u.origin,uCast:dome.u.tint,
     uLipCenter:{value:dome.mount.center},uLipUp:{value:dome.mount.up},uSize:{value:dome.size},
-    uWindow:feed.sky.picture,uCoverage:feed.coverage,
+    ...feed.uniforms,
     uAlarm:alarm, uCells:cells, uBulbs:{value:beacons.bulbs}, uAxes:{value:beacons.axes},
     uSeat:{value:new T.Vector2(beaconSeat.x,beaconSeat.y)},
     uCenter:{value:mount.center}, uAcross:{value:mount.across}, uUp:{value:mount.up},
-    uFeed:feed.picture, uBrightness:feed.brightness, uMipOffset:feed.mipOffset,
   }
   function apply(mesh,part) {
     const material=mesh.material

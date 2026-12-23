@@ -11,6 +11,7 @@ import {projectionSetting} from '../client/ui/screen-controls.js'
 
 const styles=Object.keys(projectionStyles)
 const at=(style,phase)=>projectionOptics({id:'hail',phase},style)
+const domeMs=1000/3
 const power=(time,red=false,reduced=false)=>({
   time,alert:red?'red':'green',alertSince:red?1:3,bus:1,alarm:Number(red),flicker:()=>1,reduced
 })
@@ -66,46 +67,46 @@ test('the dome lights first, lifts a stationary feed and keeps its beam until th
   const drive=projectionDrive()
   const sample=(id,ms)=>projectionOptics(drive.step(id,ms,false))
   assert.equal(sample('',0).light,0)
-  const early=sample('hail',20)
+  const early=sample('hail',domeMs/30)
   assert.ok(early.light>0 && early.spread>0)
   assert.equal(early.progress,0)
   assert.equal(early.exposure,0)
   let last=early
-  for(let ms=30;ms<=450;ms+=15){
-    const optics=sample('hail',ms)
+  for(let i=2;i<=30;i++){
+    const optics=sample('hail',i*domeMs/30)
     assert.ok(optics.progress>=last.progress && optics.progress<=1)
-    if(ms===105)assert.ok(optics.spread===1 && optics.progress<.25)
-    if(ms===225)assert.ok(optics.exposure===1 && Math.abs(optics.progress-.5)<.04)
+    if(i===7)assert.ok(optics.spread===1 && optics.progress<.25)
+    if(i===15)assert.ok(optics.exposure===1 && Math.abs(optics.progress-.5)<.04)
     last=optics
   }
   assert.equal(last.progress,1)
   assert.ok(last.light>0 && last.flash===0)
   assert.deepEqual(sample('hail',10000),last)
-  for(let ms=10015;ms<=10450;ms+=15){
-    const optics=sample('',ms)
+  for(let i=1;i<=30;i++){
+    const optics=sample('',10000+i*domeMs/30)
     assert.ok(optics.progress<=last.progress && optics.light<=last.light)
-    const opening=at('lift',(10450-ms)/450)
+    const opening=at('lift',1-i/30)
     for(const key of ['progress','exposure','spread','settled']) {
-      assert.ok(Math.abs(optics[key]-opening[key])<1e-9,`${key} at ${ms-10000} ms`)
+      assert.ok(Math.abs(optics[key]-opening[key])<1e-9,`${key} at step ${i}`)
     }
-    if(ms===10360)assert.ok(optics.exposure>0 && optics.progress>0 && optics.light>0)
-    if(ms===10435)assert.ok(!optics.exposure && !optics.progress && optics.light>0)
+    if(i===24)assert.ok(optics.exposure>0 && optics.progress>0 && optics.light>0)
+    if(i===29)assert.ok(!optics.exposure && !optics.progress && optics.light>0)
     last=optics
   }
   assert.equal(last.light,0)
   assert.equal(last.spread,0)
 })
 
-test('Dome lift opens and closes in 450 ms across refresh rates',()=>{
-  for (const hz of [30,60,90,120,144]) {
+test('Dome lift opens and closes in one third of a second across refresh rates',()=>{
+  for (const hz of [24,30,50,60,90,120,144]) {
     const motor=projectionDrive()
     motor.step('',0,false)
-    for (const [id,start] of [['hail',0],['',450]]) {
-      for (let i=1;i*1000/hz<450;i++) {
+    for (const [id,start] of [['hail',0],['',domeMs]]) {
+      for (let i=1;i*1000/hz<domeMs;i++) {
         const frame=motor.step(id,start+i*1000/hz,false)
         assert.ok(frame.moving && frame.id==='hail',`${hz} Hz, ${start} ms, frame ${i}`)
       }
-      const end=motor.step(id,start+450,false)
+      const end=motor.step(id,start+domeMs,false)
       assert.equal(end.moving,false,`${hz} Hz, ${start} ms`)
       assert.equal(end.id,id)
       assert.equal(end.phase,id?1:0)
@@ -119,13 +120,16 @@ test('reversing a lift mid-travel does not jump the image or flash the lamp',()=
   sample('',0)
   for(let ms=20;ms<=240;ms+=20)sample('tactical',ms)
   const turn=sample('tactical',260)
-  assert.deepEqual(sample('chase/right',260),turn)
-  const retreat=sample('chase/right',290)
+  assert.deepEqual(sample('',260),turn)
+  const retreat=sample('',290)
   assert.ok(retreat.progress<turn.progress)
   assert.deepEqual(sample('tactical',290),retreat)
   const rise=sample('tactical',291)
-  const expected=at('lift',260/450-30/165+1/450)
+  // At 260 ms the lamp has begun to dim. Reversing keeps that peak
+  // while the aperture itself retraces the exact path.
+  const expected=projectionOptics({id:'tactical',phase:231/domeMs,peak:260/domeMs},'lift')
   assert.ok(rise.progress>retreat.progress)
+  assert.equal(rise.flash,turn.flash)
   for(const key of ['progress','exposure','spread','light']){
     assert.ok(Math.abs(expected[key]-rise[key])<1e-9,key)
   }

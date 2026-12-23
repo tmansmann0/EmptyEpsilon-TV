@@ -36,6 +36,12 @@ export function configuration(env = process.env, interfaces = networkInterfaces(
     routes:{provider:env.AI_PROVIDER,liveProvider:env.LIVE_PROVIDER,audioProvider:env.AUDIO_PROVIDER},
     decisionModels:{openai:env.OPENAI_DECISION_MODEL || 'gpt-6-luna',openrouter:env.DECISION_MODEL || 'liquid/d1.2'},
     liveModel: env.LIVE_MODEL || 'gpt-live-1.2', speechModel: env.SPEECH_MODEL || 'google/gemini-2.5-flash-tts',
+    hailLiveModel:env.LUA_LIVE_MODEL || env.LIVE_MODEL || 'gpt-live-1.1',
+    // Scripts may reference an alias. Only the host resolves it to a
+    // project voice, never a URL, filename or arbitrary environment entry.
+    actorVoices:Object.fromEntries(Object.entries(env)
+      .filter(([key,value])=>/^HAIL_VOICE_[A-Z][A-Z0-9_]{0,39}$/.test(key)&&/^voice_[A-Za-z0-9_-]{1,120}$/.test(value))
+      .map(([key,value])=>[key.slice('HAIL_VOICE_'.length).toLowerCase(),value])),
     transcriptionModel: env.TRANSCRIPTION_MODEL || 'openai/whisper-1',
     voices: { voss: env.LIVE_VOSS || 'vesper', nera: env.LIVE_NERA || 'willow', sela: env.LIVE_SELA || 'gleam',
       flint:'stone',reed:'cedar',kite:'verse',lake:'marin',vale:'sage',lark:'shimmer' },

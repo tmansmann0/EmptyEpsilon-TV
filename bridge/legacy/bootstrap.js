@@ -807,6 +807,56 @@ end
 for name,value in rawPairs(fallbackEnv) do
     if rawType(value)=="function" and root[name]==nil and name:sub(1,2)~="__" then root[name]=value end
 end
+-- A mission may cast an existing ship or station without replacing its
+-- comms function. The VM keeps the callbacks. Only data crosses the bridge.
+local hailActions, encodeHail = {}, toJSON
+local function hailWrite(ship,method,value)
+    local id=entityId(ship)
+    assert(id,"Expected an EEAI ship or station")
+    host("write","hailActor",id,method,encodeHail(value))
+    return id
+end
+EEAI={}
+local choices, choiceSerial = {}, 0
+function EEAI.choose(spec,callback)
+    assert(rawType(callback)=="function" and rawType(spec)=="table","EEAI.choose needs a specification and callback")
+    choiceSerial=choiceSerial+1
+    host("write","choiceRequest",choiceSerial,encodeHail(spec))
+    choices[choiceSerial]=callback
+    return choiceSerial
+end
+function EEAI.cancelChoice(token)
+    if choices[token] then
+        choices[token]=nil
+        host("write","choiceCancel",token)
+    end
+end
+function EEAI.giveShipAutonomy(ship,spec)
+    local id=hailWrite(ship,"cast",spec or {})
+    hailActions[id]={}
+    return ship
+end
+function EEAI.stop(ship)
+    local id=hailWrite(ship,"stop",true)
+    hailActions[id]=nil
+end
+function EEAI.setContext(ship,facts) hailWrite(ship,"context",facts) end
+function EEAI.setTestimony(ship,answers) hailWrite(ship,"testimony",answers) end
+function EEAI.setScript(ship,brief) hailWrite(ship,"script",brief) end
+function EEAI.setGMAccess(ship,enabled)
+    assert(rawType(enabled)=="boolean","Expected true or false for GM access")
+    hailWrite(ship,"access",enabled)
+end
+function EEAI.setGMBrief(brief) host("write","hailActor","","brief",encodeHail(brief)) end
+function EEAI.allowGM(ship,spec,callback)
+    assert(rawType(callback)=="function" and rawType(spec)=="table","GM action needs a table and a callback")
+    local id=hailWrite(ship,"allow",spec)
+    hailActions[id][spec.id]=callback
+end
+function EEAI.revokeGM(ship,key)
+    local id=hailWrite(ship,"revoke",key)
+    hailActions[id][key]=nil
+end
 for key,value in rawPairs(root) do base[key]=value end
 base._G=nil
 local function commsContext(sourceId,targetId,session,event)
@@ -939,6 +989,16 @@ return function(event,...)
                 obj:destroy()
             end
         end
+    elseif event=="aiChoice" then
+        local cb=choices[args[1]]
+        choices[args[1]]=nil
+        if cb then cb(args[2]) end
+    elseif event=="hailAction" then
+        local sourceId,targetId,session,key=args[1],args[2],args[3],args[4]
+        local cb=hailActions[targetId] and hailActions[targetId][key]
+        assert(cb,"Expired GM action")
+        hailActions[targetId][key]=nil
+        commsContext(sourceId,targetId,session,cb)
     elseif event=="gm" then
         local cb=gmCallbacks[args[1]]
         if cb then cb() end

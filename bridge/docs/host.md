@@ -39,7 +39,9 @@ The bridge has a physical forward window. The pilot's view continues behind ever
 
 Other directions, third person, charts and calls open inside a light border spanning 80% of the window's width and height. The surround still shows the view ahead. The projection goes dark if Sensors lose all power, the system is destroyed or the ship runs out of energy. The selected feed returns automatically when the ship can power it again.
 
-On the TV or an admin phone, open **Settings → Main screen → Projection animation**. The default, **Dome lift**, lights the lens in the lower window lip and raises the image from its base. The blue beam stays active while the image is on screen. Opening and returning to the forward window each take 450 ms. The closing edge follows the opening path in reverse.
+On the TV or an admin phone, open **Settings → Main screen → Projection animation**. The default, **Dome lift**, lights the lens in the lower window lip and raises the image from its base. The blue beam stays active while the image is on screen. Opening and returning to the forward window each take a third of a second. The closing edge follows the opening path in reverse.
+
+When you switch directly between calls, charts or camera views, the projector stays lit. The next picture appears as soon as it’s ready. A green afterimage fades over 100 ms, and you can switch again immediately. The metal frame reflects the picture and its afterimage as they change. **Front window** closes the projection with the selected animation.
 
 In **Comms**, switch **Screen** off to keep the call connected. The caller and waveform continue moving as the image lowers. **End hail** disconnects immediately and holds the last picture until the image closes. If a chart or another camera was selected, the TV switches back to it automatically.
 
@@ -55,11 +57,30 @@ With the TV menus closed, press **Home** for the forward window. Use the arrow k
 
 Tap **Screens & projectors** in the admin phone lobby, or open it from **Admin** while flying. You can also use Settings on the TV. Copy or share the display link, open it on the projector and tap the matching four letters on your phone. A pending request changes the lobby button to **Pair display**. You can choose a preset, change the camera position, adjust alignment and run the display checks from your phone. Follow the [projection and alignment guide](screens.md) to choose a wall, set up a 1080p projector or try the isolated damage and repair tests.
 
+## TV graphics and performance
+
+On the TV or admin phone, open **Settings → Performance HUD**. The overlay is off by default. It appears on the main TV during a mission. In **Advanced graphics**, choose a corner and **Compact** or **Detailed**. On a phone, open the **Performance HUD** tab inside that panel.
+
+Compact shows frames per second and a rolling four-second graph. Each bar is the longest frame in that slice of time. Tall bars indicate stutters. The dashed line marks 33 ms, roughly the time available for one frame at 30 fps. The HUD measures frames the game submits. Your display may refresh at a different rate.
+
+Detailed adds the frame limit, 95th-percentile frame time, simulation speed, state updates per second, render size, output size and renderer. Lua missions with a world object list also show CPU ships and projectiles. A simulation near 1.00× is running in real time. A single state update can carry several simulation steps. After switching views or resolution, give the HUD a second to collect new frames.
+
+**Settings → Graphics quality** keeps the four quick choices. Auto adapts up to 1920 pixels wide. Low uses up to 960 pixels and targets 30 fps. High allows 3840 pixels. FSR 2 reconstructs up to 1920 pixels wide by default. The presets target 60 fps in flight unless Low or the lower Auto tiers are active.
+
+Use **Advanced graphics → Rendering** to adjust the main TV during play.
+
+- **Output limit** fits the picture within 540p, 720p, 900p, 1080p, 1440p or 2160p while preserving its shape. Native uses the screen’s physical pixels up to a 4K pixel budget. Smaller windows stay at their actual size. Choosing a fixed limit overrides Auto’s adaptive resolution.
+- **Flight limit** caps the forward view and camera feeds at 30, 60 or 120 fps. Settled calls and charts use up to 30 fps. The device and browser determine the rate you can reach.
+- **3D render scale** adjusts the WebGL exterior from 50% to 100% on each axis. The bridge and menus stay sharp. At 1080p, try 75% to render space at 1440×810. **Anti-aliasing** controls multisampling on the forward WebGL camera.
+- **FSR 2** replaces the WebGL controls with a preset and sharpening slider. At 1080p, Quality reconstructs from 1280×720, Balanced from 1129×635, Performance from 960×540 and Ultra performance from 640×360. These follow [AMD’s FSR 2 ratios](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-temporal/). Sharpening defaults to 35%. The forward camera uses depth, motion and previous frames through the unofficial [sp-fidelity port](https://crates.io/crates/sp-fidelity/0.3.5) of FSR 2.3.3. If WebGPU or FSR setup fails, the TV reports the fallback and uses WebGL 2 with the saved render scale.
+- **Reset tuning** restores preset limits, scale, anti-aliasing and FSR tuning. Your selected quality and HUD preferences stay in place. Advanced overrides otherwise persist across quality changes.
+
+The HUD and advanced limits apply only to the main TV. Paired displays set to Auto still follow the host’s quick quality choice. You can change each display’s quality in **Screens & projectors**.
+
 ## Settings and sound
 
 The optional window surround, graphics quality, volume, alarm, reduced motion, providers and lighting controller are in Settings. The TV stays clear of crew controls while flying.
 
-- **Auto** caps the scene at 1920 pixels wide. **Low** cuts it to 960 and lowers the update rate. **High** can reach 3840. **FSR 2** reconstructs up to 1920 pixels wide from a smaller image, using depth, motion vectors and history on WebGPU. It falls back to WebGL if unavailable. This uses the unofficial [sp-fidelity port](https://crates.io/crates/sp-fidelity/0.3.5) of AMD FSR 2.3.3. Software GPU adapters can be slow.
 - The CRT affects projected images only. The physical view stays clear even when the signal breaks up. Power diverted from Sensors, low reserves and hull damage degrade the image and console lights. Hits can briefly knock the feed out of sync. **Reduce motion and flicker** suppresses shaking, flashing and moving interference. It also selects steady WLED scenes.
 - In a browser room, select **Enable sound** on the TV before launching. If you launched from the phone first, click the TV view once. This enables audio and leaves the camera unchanged. Music, ship effects and Lua cues play on the main screen. The auxiliary displays stay silent. For glass and panel effects on the TV speakers, open the paired display’s **Effects** tab and turn on **Sound on main TV**. Adjust **Ship effects** in the TV mix.
 - **Settings → Sound mix** controls master volume, music, ship effects and Lua mission audio. Set any channel to zero to mute it. The soundtrack switches between five ambient and five combat tracks using the mission’s threat estimate. It softens during calls, radio messages and red alert. Lua’s `playSoundFile` uses the mission channel, so quieting the score leaves instructions audible. Engine pitch follows actual impulse, and weapons and explosions are positioned relative to the ship.

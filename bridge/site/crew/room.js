@@ -1,5 +1,6 @@
 import { validProjectionStyle } from '../../client/main-screen.js'
 import { audioDefaults, isVolume } from '../../client/audio-settings.js'
+import { graphicsValidators } from '../../client/graphics-settings.js'
 import { mapSelection } from '../../server/sim/classic-gm.js'
 import { boardShip } from '../../server/sim/mission-commands.js'
 import { stationViews, syncCrews } from '../../server/sim/observations.js'
@@ -69,7 +70,7 @@ const isBoolean = value => typeof value === 'boolean'
 const settingValidators = {
   projectionStyle: validProjectionStyle,
   voice: isBoolean, frame: isBoolean, camera: value => ['bridge', 'chase'].includes(value), flightHud: isBoolean, reduced: isBoolean, rigged: isBoolean, klaxon: isBoolean,
-  quality: value => ['auto', 'high', 'low', 'fsr2'].includes(value),
+  ...graphicsValidators,
   ...Object.fromEntries(Object.keys(audioDefaults).map(key => [key, isVolume])),
 }
 
@@ -393,7 +394,8 @@ export class BrowserRoom {
   restore(data) {
     if (this.session.started || this.seats.size || !record(data) || data.version !== checkpointVersion ||
         data.code !== this.room.code || !validSettings(data.settings) ||
-        Object.keys(settingValidators).some(key => !['camera', 'flightHud', 'projectionStyle'].includes(key) && !Object.hasOwn(data.settings,key)) ||
+        Object.keys(settingValidators).some(key => !['camera', 'flightHud', 'projectionStyle'].includes(key) &&
+          (key === 'quality' || !Object.hasOwn(graphicsValidators,key)) && !Object.hasOwn(data.settings,key)) ||
         !Array.isArray(data.seats) || data.seats.length > maxCrew) return false
     // Check mission and roster before committing either. Restored peers will
     // authenticate on new connections, never inherit a prior transport ID.

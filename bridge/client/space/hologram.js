@@ -102,7 +102,9 @@ export const fieldShape=`
     float aperture=min(max(edge.x,edge.y),0.)+length(max(edge,0.))-r;
     float d=max(aperture,cut);
     float beamCast=dome?0.:throwLight(st,top,bottomField);
-    if((d>.058 && beamCast<.001) || phase<=.001)discard;
+    // One tube owns the luminous border. The departing signal leaves
+    // charge only inside the aperture, never on the physical surround.
+    if((d>.058 && beamCast<.001) || phase<=.001 || (change.x<0. && d>aa))discard;
     // Only the projector throw may bridge the gap to the physical frame.
     // Feather the bright sweep where it meets a curved corner or cut.
     float falloff=1.-smoothstep(.0,.025,d);

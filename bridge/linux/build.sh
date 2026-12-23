@@ -24,6 +24,10 @@ trap 'rm -rf -- "$staging"' EXIT
 mkdir "$staging/$name" "$staging/$name/app"
 cp -R -- "$bridge/client" "$bridge/server" "$bridge/scenarios" "$bridge/legacy" "$staging/$name/app/"
 node "$bridge/tools/stage-classic.mjs" "$staging/$name/app/classic"
+if [[ ! -s "$staging/$name/app/classic/packs/Angryfly.pack" || ! -s "$staging/$name/app/classic/scripts/scenario_08_atlantis.lua" ]]; then
+    echo "Missing classic game assets. Stopping the Linux build." >&2
+    exit 1
+fi
 cp -- "$bridge/package.json" "$bridge/package-lock.json" "$staging/$name/app/"
 cp -- "$here/install.sh" "$here/uninstall.sh" "$here/launch.mjs" "$here/config.env" "$staging/$name/"
 cp -- "$bridge/docs/linux.md" "$bridge/docs/host.md" "$bridge/docs/screens.md" "$bridge/docs/projector.webp" \

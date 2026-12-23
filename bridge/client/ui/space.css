@@ -63,3 +63,29 @@
 @media (prefers-reduced-motion: reduce) {
   .flight-banner span { animation: none; padding: .24em .68em; white-space: normal; max-height: 25vh; overflow: auto }
 }
+
+/* TV diagnostics live above the glass and below the settings dialog. */
+#performance-hud {
+  --perf-x: 1.5vw; --perf-y: 2.5vh;
+  position: fixed; z-index: 5; pointer-events: none; user-select: none;
+  font: 600 clamp(14px,1.6vmin,28px)/1.12 var(--display);
+  font-variant-numeric: tabular-nums; color: var(--paper);
+  padding: .48em .8em .48em .7em; border-radius: .23em .8em .8em .23em;
+  background: #060c18e8; border-left: .26em solid var(--green);
+  box-shadow: 0 0 0 1px #829cb14c, 0 3px 15px #0003;
+}
+#performance-hud[data-framed=true] { --perf-x: 6.5vw; --perf-y: 10vh }
+#performance-hud[data-position^=top] { top: max(var(--perf-y),env(safe-area-inset-top)) }
+#performance-hud[data-position^=bottom] { bottom: max(calc(var(--perf-y) * 1.35),env(safe-area-inset-bottom)) }
+#performance-hud[data-position$=left] { left: max(var(--perf-x),env(safe-area-inset-left)) }
+#performance-hud[data-position$=right] { right: max(var(--perf-x),env(safe-area-inset-right)) }
+.perf-line { display: flex; align-items: center; gap: .38em; color: var(--green) }
+.perf-line.slow { color: var(--gold) }
+.perf-line strong { font: 700 1.65em/1 var(--display); min-width: 1.72em; color: var(--paper) }
+.perf-line span { text-transform: uppercase; letter-spacing: .04em }
+.perf-line svg { flex: 1; margin-left: .38em; width: 6.5em; height: 1.65em }
+#performance-hud dl { margin: .5em 0 0; display:grid; gap: .28em; border-top:1px solid #52658091; padding-top:.42em }
+#performance-hud dl div { display:flex; gap:1em; justify-content:space-between }
+#performance-hud dt { color: #b5c6e1; text-transform:uppercase }
+#performance-hud dd { margin:0 }
+#performance-hud small { display:block; color:var(--blue); margin-top:.42em; text-transform:uppercase; letter-spacing:.04em; font-size:.91em }

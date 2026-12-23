@@ -34,6 +34,7 @@ Use an independent `createFSR2(device)` instance per camera. Submit the scene re
 | `jitterX`, `jitterY` | Displacement of projected geometry in input pixels, right and down positive |
 | `near`, `far`, `fovY` | Finite perspective depth range and vertical field of view in radians |
 | `deltaMs` | Frame interval in milliseconds |
+| `sharpness` | Optional RCAS strength from 0 to 1, default 0.35 |
 | `reset` | Discard temporal history on a cut or projection discontinuity |
 
 The driver allocates new history on either resolution change. Calling `dispose()` frees all internally owned textures and buffers. The caller owns the four external textures and the device.
@@ -43,7 +44,7 @@ The driver allocates new history on either resolution change. Calling `dispose()
 - The renderer supplies fixed exposure. Single Pass Downsampler computes the shading-change luminance mip at 1/32 resolution. No exposure-tail dispatch is needed. The upstream zero-exposure fallback gives unity exposure. Optional external reactive and transparency masks default to zero. Depth clipping still computes motion-dependent reactive masks.
 - Reconstructed depth uses one atomic storage buffer across reconstruction, clipping and the subsequent lock pass. Reversing the order of positive float words makes zero the far value. Atomic maximum then selects the nearest sample. The lock pass clears that buffer for the next frame.
 - New locks use a storage buffer. The port's UNORM quantization stays in place. Other narrow storage textures use wider core formats. The scalar lock luminance retains half precision via `quantizeToF16`.
-- Temporal accumulation ping-pongs dilated motion, upscaled HDR color, lock status and luminance history. RCAS sharpens the presentation image at the SDK setting 0.35. Feedback always uses the unsharpened history.
+- Temporal accumulation ping-pongs dilated motion, upscaled HDR color, lock status and luminance history. Adjusting RCAS sharpening updates the presentation uniform and preserves unsharpened history. Changing a resolution preset restarts jitter and accumulation. The [TV controls](../../docs/host.md#tv-graphics-and-performance) use 35% sharpening by default.
 
 ## GPU smoke test
 

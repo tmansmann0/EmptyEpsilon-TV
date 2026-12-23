@@ -27,7 +27,9 @@ export function correctedSource(filename,source) {
 function descriptor(meta,values) {
   const info=battlefieldFleet(meta.id,values.Enemies)??meta
   return { id:meta.id, title:info.title.slice(0,150), description:info.description.slice(0,1500),
-    category:meta.category.slice(0,80), filename:meta.filename, legacy:true, duration:'Open', ai:{} }
+    category:meta.category.slice(0,80), filename:meta.filename, legacy:true, duration:'Open',
+    ai:{...(meta.hailActors&&{actors:true,text:true,gm:true,duplex:true,voice:true}),
+      ...(meta.aiChoices&&{choices:true})} }
 }
 
 // Only Lua text selected by the person at the TV can override a stock helper.
@@ -185,6 +187,9 @@ export class MissionLibrary {
     if (applyFix)source=correctedSource(meta.filename,source)
     const base=meta.filename.slice(0,meta.filename.lastIndexOf('/')+1)
     const files={...this.helpers,...imported}
+    // Only the release catalogue can name a bundled base mission. Imports
+    // continue to resolve against their own sources and the common library.
+    if(!imported)for(const name of meta.includes??[])files[name]=this.read(name)
     // A directory pick can include a repository root with scripts/ inside.
     // Resolve helpers relative to that mission first, keeping absolute names.
     if(imported && base)for(const [name,content] of Object.entries(imported)) {

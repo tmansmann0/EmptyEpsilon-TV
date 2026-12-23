@@ -1,4 +1,6 @@
 import { validateScriptName } from './metadata.js';
+import { registerHail } from '../server/sim/hail-actors.js';
+import { cancelChoice, queueChoice } from '../server/sim/script-choices.js';
 import { callPlayer, acceptClassicChat, sendClassicChat } from '../server/sim/classic-comms.js';
 import { models, templates } from './catalog-data.js';
 import { ecsHelpers, initialRelations, sectorName, sectorCoordinates } from './ecs-compat.js';
@@ -554,6 +556,16 @@ export class LegacyWorld {
         if(target?.classicType!=='PlayerSpaceship')return [false];
         const targetBridge=classicBridge(e,target);
         const message=clipText(a[1]);
+        // Do not lose a new instruction when this crew keeps the character
+        // on the line. sendCommsMessage still reports that no new call opened.
+        const open=targetBridge.hail;
+        if(open?.autonomy&&!open.ringing&&open.id===physical&&message){
+          e.addLine(physical,o.name,clipText(message,2500),target,'script','in');
+          open.actorLine=true;
+          delete open.suggested;
+          delete open.inquiry;
+          return [false];
+        }
         e.transmission(target,o.name,message,'script');
         e.record('log',{shipId:target.id,text:`${o.name}: ${message}`});
         if(targetBridge.hail)return [false];
@@ -623,6 +635,9 @@ export class LegacyWorld {
     if(method.startsWith('ecs'))return ecsHelpers(this,method,...args);
     const state=e.state;
     switch(method) {
+      case 'hailActor':registerHail(e,id?this.object(id):null,a[0],a[1]);return;
+      case 'choiceRequest':queueChoice(e,id,a[0]);return;
+      case 'choiceCancel':cancelChoice(e,id);return;
       case 'message':this.message(id,null,a[0]);return;
       case 'skybox':if(typeof id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(id))state.skybox=id;return;
       case 'scriptPause':state.classicScriptPaused=!!id;return;

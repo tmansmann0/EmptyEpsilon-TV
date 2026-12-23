@@ -90,6 +90,25 @@ function battlefieldSetup({navy,exuari,neutral,count,sustained}) {
   </div>`
 }
 
+function hailSettings(s) {
+  const st=s.settings
+  const flags=mission(s).ai
+  if(!flags.actors)return `<div class="original-option">
+    <button class="switch" role="switch" aria-checked="${!!st.ai}" data-act="setting" data-value="ai"${disabled(!st.hasKey)}><span>AI branch decisions</span><i></i></button>
+    <p>The script may send a question and scene details to your provider and use one of the written outcomes. Charges may apply. Offline play uses the author's fallback.</p>
+  </div>`
+  if(!st.hasKey)return '<div class="original-option"><p>Written replies are available offline. To speak with the officers and enable GM review, configure an AI provider on the bridge host.</p></div>'
+  const control=(key,label,off=false)=>`<button class="switch" role="switch" aria-checked="${!!st[key]&&!off}"
+      data-act="setting" data-value="${key}"${disabled(off)}><span>${label}</span><i></i></button>`
+  return `<div class="original-option">
+    ${control('ai',flags.choices?'AI character hails and branch decisions':'AI character hails')}
+    ${st.ai ? control('gm','Agentic GM · review officer requests')+control('voice','Voice playback')+
+      control('duplex','Live two-way voice',!st.hasLiveKey) : ''}
+    <p>${st.ai ? 'Only designated officers can improvise. The GM can approve mission actions they request. Hails and scene details go to your providers and may incur charges. Live connects only when you select it in Comms.' :
+      'Use written replies offline, or enable hails to talk to the officers. The original mission objectives stay in force.'}</p>
+  </div>`
+}
+
 export function originalSetup(s,ui={}) {
   const m=ui.openingMission && s.selected!==ui.openingMission ? null : mission(s)
   if(!m?.legacy || !s.classicOptions) return '<p role="status">Opening mission…</p>'
@@ -98,6 +117,7 @@ export function originalSetup(s,ui={}) {
   return `<div class="scenario-setup${fleet?' fleet-setup':''}">
     ${fleet?battlefieldSetup(fleet):`<small>${esc(m.filename)}</small><h2>${esc(m.title)}</h2>
     <p>${esc(m.description)}</p>`}
+    ${m.ai?.actors || m.ai?.choices ? hailSettings(s) : ''}
     ${corrected===undefined?'':`<div class="original-option">
       <label class="select-label">Mission source<select data-classic-rule="corrected" data-mission="${esc(m.id)}">
         <option value="1" ${corrected?'selected':''}>With fixes</option>

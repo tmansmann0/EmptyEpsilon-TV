@@ -2,10 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
-import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises'
+import {mkdtemp, readFile, readdir, rm, symlink} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {exampleMissions} from '../client/classic-missions.js'
+
+test('desktop and Linux staging includes the game when building through a directory link', async t => {
+  const tmp = await mkdtemp(join(tmpdir(), 'epsilon-stage-'))
+  t.after(() => rm(tmp, {recursive:true, force:true}))
+  const linked = join(tmp, 'linked checkout')
+  await symlink(fileURLToPath(new URL('..', import.meta.url)), linked, 'junction')
+  const out = join(tmp, 'app', 'classic')
+  execFileSync(process.execPath, [join(linked,'tools/stage-classic.mjs'), out], {stdio:'pipe'})
+  for (const file of ['packs/License.txt', 'scripts/scenario_08_atlantis.lua']) {
+    assert.deepEqual(await readFile(join(out,file)), await readFile(new URL('../../'+file,import.meta.url)))
+  }
+  for (const {filename} of exampleMissions) {
+    assert.deepEqual(await readFile(join(out,'examples',filename)), await readFile(join(linked,'examples',filename)))
+  }
+})
 
 test('Pages build works under a project URL and keeps the LAN host private', async t => {
   const out = await mkdtemp(join(tmpdir(), 'epsilon-pages-'))
@@ -14,7 +30,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   const run = () => execFileSync(process.execPath, [build, out], {stdio:'pipe'})
   run()
   const files = new Set(await readdir(out, {recursive:true}))
-  for (const name of ['scenario_continuous_battlefield.lua','scenario_starboard_light.lua']) {
+  for (const {filename:name} of exampleMissions) {
     assert.deepEqual(await readFile(join(out,'classic/examples',name)),
       await readFile(new URL('../examples/'+name,import.meta.url)))
   }

@@ -8,6 +8,8 @@ import { changedObserver } from './flight.js'
 import { viewscreen } from './viewscreen.js'
 import { resolutionBudget } from './quality.js'
 import { startRenderStats } from './render-stats.js'
+import { performanceHud } from './performance-hud.js'
+import { adaptive, outputSize, inputSize, frameLimit, lowDetail } from '../graphics-settings.js'
 
 const rad=T.MathUtils.degToRad
 const vec=(...args)=>new T.Vector3(...args)
@@ -29,11 +31,15 @@ async function backend(canvas,scene,camera,mode,antialias) {
   return {renderer,antialias,drive,draw:()=>renderer.render(scene,camera),dispose:()=>{
     drive.dispose()
     renderer.dispose()
+    // A change to MSAA requires a new context. Repeated tuning should not
+    // evict the bridge or portrait contexts while waiting for canvas GC.
+    renderer.forceContextLoss()
   }}
 }
 
 export async function createView(canvas) {
   const stats=startRenderStats()
+  const hud=performanceHud(stats)
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
   const sector=exterior(scene,camera)
@@ -47,59 +53,69 @@ export async function createView(canvas) {
   let needsSync=true,wake=true,next=0,settle=0,projecting=false
   scene.userData.wake=()=>{wake=true}
   let state,received,prev=0,lastDraw=-Infinity,now=0,backendMode,driver,loading=false,dirty=true
-  const warn=message=>{
-    console.warn(message)
-    canvas.title=message
-  }
-  function replace() {
+  let autoLean=false,staged
+  function replacement() {
     const node=canvas.cloneNode(false)
-    canvas.replaceWith(node)
-    canvas=node
+    node.removeAttribute('title')
+    node.style.removeProperty('background')
+    delete node.dataset.backend
+    return node
   }
-  async function prepare(mode) {
+  async function prepare(mode,fallback=false) {
     loading=true
     stats.device(performance.now(),'starting')
     backendMode=mode
-    if (driver) {
-      driver.dispose()
-      driver=null
-      replace()
-    }
+    // Leave the last picture on screen while WebGPU starts and compiles
+    // the FSR passes. Swap canvases on a draw, never on a loading frame.
+    const target=driver || canvas.dataset.backend || fallback ? replacement() : canvas
     try {
-      driver=await backend(canvas,scene,camera,mode,mode!=='low' && (mode!=='auto' || budget.width()>960))
-      if (mode==='fsr2' && canvas.dataset.backend==='webgl') warn('WebGPU unavailable. Using WebGL.')
+      staged=await backend(target,scene,camera,fallback?'webgl':mode,mode!=='webgl')
+      if (mode==='fsr2' && target.dataset.backend==='webgl') {
+        target.title='FSR 2 unavailable. Using WebGL.'
+        console.warn(target.title)
+      }
     } catch (error) {
-      if (mode!=='fsr2') {
+      if (mode==='fsr2' && !fallback) {
+        console.warn(error)
+        return prepare(mode,true)
+      }
+      console.warn('Graphics unavailable',error)
+      if (!driver || canvas.dataset.backend!=='webgl') {
+        driver?.dispose()
+        driver=null
         stats.device(performance.now(),'failed')
-        console.warn('Graphics unavailable',error)
         canvas.style.background='url(/assets/nebula.webp) center/cover'
-        return
-      }
-      console.warn(error)
-      warn('FSR 2 unavailable. Using WebGL.')
-      replace()
-      try { driver=await backend(canvas,scene,camera,'auto',true) }
-      catch (failure) {
-        stats.device(performance.now(),'failed')
-        console.warn('Graphics unavailable',failure)
-        return
-      }
+      } else dirty=true
     }
+    loading=false
+  }
+  function activate() {
+    const target=staged.renderer.domElement
+    if (canvas!==target) canvas.replaceWith(target)
+    canvas=target
+    driver?.dispose()
+    driver=staged
+    staged=null
     driver.renderer.toneMapping=T.ACESFilmicToneMapping
     driver.renderer.toneMappingExposure=1.07
     budget.reset()
     lastDraw=-Infinity
+    next=0
     dirty=true
-    loading=false
   }
   function resize() {
     const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
-    const cap=backendMode==='low'?960:backendMode==='high'?3840:backendMode==='auto'?budget.width():1920
-    driver.renderer.setPixelRatio(Math.min(devicePixelRatio,cap/w,cap*.75/h))
-    driver.renderer.setSize(w,h,false)
-    stats.device(performance.now(),canvas.dataset.backend,canvas.width,canvas.height)
+    const {settings}=state
+    const fsr=canvas.dataset.backend==='webgpu-fsr2'
+    const output=outputSize(settings,w,h,devicePixelRatio,budget.width())
+    const input=inputSize(settings,output.width,output.height,fsr)
+    // WebGL scales only the exterior. The separate bridge, CRT and text
+    // stay sharp. FSR reconstructs into a full output-sized canvas.
+    const size=fsr?output:input
+    driver.renderer.setSize(size.width,size.height,false)
+    stats.device(performance.now(),canvas.dataset.backend,canvas.width,canvas.height,input,output)
     dirty=false
   }
   window.addEventListener('resize',()=>{dirty=true})
@@ -123,27 +139,42 @@ export async function createView(canvas) {
   }
   function frame(ms) {
     requestAnimationFrame(frame)
-    if (!state || document.hidden || loading) return
+    if (!state || document.hidden) return
+    hud(state,ms)
+    if (loading) return
     const {game,settings,status}=state
-    if (backendMode!==settings.quality) { void prepare(settings.quality); return }
+    const aa=settings.antialias==='on' || (settings.antialias!=='off' && settings.quality!=='low' && !autoLean)
+    const mode=settings.quality==='fsr2'?'fsr2':aa?'msaa':'webgl'
+    if (backendMode!==mode) {
+      // A newer selection superseded this one during asynchronous setup.
+      staged?.dispose()
+      staged=null
+      void prepare(mode)
+      return
+    }
+    if (staged) activate()
     if (!driver) return
     const projection=projectionKey(game,settings)
     // The physical window always draws straight ahead. Budget both eyes
     // together on Auto when projecting a live camera or a chart.
-    const low=settings.quality==='low'||(settings.quality==='auto' && budget.width()<=960)
+    const low=lowDetail(settings,budget.width())
     // Let the moving edge travel at the display rate. Once the projection
     // locks, a hail or chart can return to its lower refresh budget.
-    const cap=!game || low || (!projecting && projection && !projection.includes('/')) ? 30 : 60
+    const cap=frameLimit(settings,budget.width(),game,projection,projecting)
     const reduce=reduced.matches||settings.reduced
     const still=game?status!=='running'||state.replay?.hold:reduce
     if (!dirty && !wake && (ms<next-2 || (still && ms>settle))) return
     wake=false
     next=Math.max(next+1000/cap,ms+500/cap)
-    if (settings.quality==='auto' && game && !still && Number.isFinite(lastDraw)) {
+    if (adaptive(settings) && game && !still && Number.isFinite(lastDraw)) {
       if (budget.observe(ms-lastDraw)) {
         // MSAA is a context creation option. Release it once when Auto
         // reaches the low tier, without oscillating between GL contexts.
-        if (budget.width()<=960 && driver.antialias) { void prepare('auto'); return }
+        if (budget.width()<=960 && driver.antialias && settings.antialias!=='on') {
+          autoLean=true
+          void prepare('webgl')
+          return
+        }
         dirty=true
       }
     }
@@ -165,25 +196,38 @@ export async function createView(canvas) {
       {chase:false,still,low,hud:settings.flightHud&&!projection&&projectorPowered(game)})
     try {
       const elapsed=ms-lastDraw
-      driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.player.id,fov].join('/'):'lobby')
+      driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.player.id,fov].join('/'):'lobby',settings)
       if (game?.classic && !low && !reduce) driver.drive?.draw(game.player,time)
-      if(game && !still)stats.drawn(performance.now())
       lastDraw=ms
       const tail=finishLoss(state,dt,reduce)
       projecting=surround(canvas,game,settings,ms,time+tail,reduce,budget.width(),projection,still)
+      if(game && !still)stats.drawn(performance.now(),cap)
       if (projecting || tail>0 && tail<4) settle=ms+130
     } catch (error) {
       console.warn('Graphics backend failed',error)
       if (canvas.dataset.backend.startsWith('webgpu')) {
-        void prepare('auto').then(()=>{backendMode=settings.quality})
+        void prepare('fsr2',true)
       } else {
-        loading=true
+        driver.dispose()
+        driver=null
         stats.device(performance.now(),'failed')
       }
     }
   }
   requestAnimationFrame(frame)
   return snapshot=>{
+    const before=state?.settings, after=snapshot.settings
+    if (before?.quality!==after.quality || before?.resolution!==after.resolution ||
+        before?.antialias!==after.antialias || before?.renderScale!==after.renderScale) {
+      budget.restart()
+      autoLean=false
+      dirty=true
+    }
+    if (before?.fsrPreset!==after.fsrPreset) dirty=true
+    if (dirty || before?.frameLimit!==after.frameLimit || before?.fsrSharpness!==after.fsrSharpness) {
+      wake=true
+      next=0
+    }
     const switchShip=state?.selected!==snapshot.selected || changedObserver(state?.game,snapshot.game)
     const reset=switchShip || state?.replay?.revision!==snapshot.replay?.revision ||
       (state?.game && (!snapshot.game || snapshot.game.time<state.game.time))

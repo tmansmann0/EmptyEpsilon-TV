@@ -44,8 +44,8 @@ export function tv(s, ui, outgoing) {
   const g = s.game
   const lost = g.shipLoss && g.shipLoss.relievedAt==null
   const powered = projectorPowered(g)
-  // Only the video source survives a closing wipe. Routing, controls,
-  // audio and the rest of the TV still use the current game state.
+  // Keep the outgoing portrait while the next chart draws underneath.
+  // Each radar gets its own canvas so a new plot can't repaint the old one.
   const hail = g.hail?.onScreen ? g.hail : powered && outgoing
   const countdown = g.player?.classicSelfDestruct?.countdown
   const message = activeBulletin(g)
@@ -58,9 +58,9 @@ export function tv(s, ui, outgoing) {
     message ? message.text : lines.join('\n')
   const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
   return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}" data-lost="${!!lost}" data-signal="${powered?'on':'off'}">
-    ${hail ? `<section class="channel" data-key="hail-${esc(hail.session ?? hail.id)}">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
-      radarView(g.view) ? `<canvas id="tactical-feed" role="img" aria-label="${screenNames[g.view]} radar, north up"></canvas>` :
-      s.settings.flightHud && powered ? inset(g,!!projectionKey(g,s.settings)) : ''}
+    ${hail ? `<section class="channel" data-key="hail-${esc(hail.session ?? hail.id)}">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` : ''}
+    ${!g.hail?.onScreen && radarView(g.view) ? `<canvas id="tactical-feed" data-key="chart-${g.view}" role="img" aria-label="${screenNames[g.view]} radar, north up"></canvas>` :
+      !hail && s.settings.flightHud && powered ? inset(g,!!projectionKey(g,s.settings)) : ''}
     ${!paused?lossNotice(g,s.settings.reduced):''}
     ${notice && !lost && !paused ? `<div class="flight-notice" role="status">${esc(notice)}</div>` : ''}
     ${banner && !lost && !paused ? `<div class="flight-banner" data-still="${!!s.settings.reduced}">

@@ -60,6 +60,9 @@ async function prepare(id) {
     helpers,
     meta&&!sources.has(meta.filename) ? load((meta.example?'examples/':'scripts/')+encodeURIComponent(meta.filename),'text'):null,
     database?request(transaction('storage').get(id)):null,
+    ...(meta?.includes??[]).filter(name=>!sources.has(name)).map(async name=>{
+      sources.set(name,await load('scripts/'+encodeURIComponent(name),'text'))
+    }),
   ])
   if(source!==null)sources.set(meta.filename,source)
   if(saved)storage.set(id,saved)

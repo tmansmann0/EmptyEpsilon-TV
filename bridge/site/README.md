@@ -12,6 +12,8 @@ In the lobby, select **Lua missions** on the admin phone or open [EmptyEpsilon m
 
 Select **Enable sound** on the TV. In **Settings → Sound mix** on the admin phone or TV you can adjust music, ship effects and Lua transmissions independently. Starting a mission from your phone may still require a click on the TV to enable sound.
 
+On the admin phone or TV, turn on **Settings → Performance HUD** to track the main TV’s FPS and frame times during a mission. **Advanced graphics** includes output and flight limits, WebGL render scale and anti-aliasing, FSR 2 presets and sharpening, and the HUD’s layout and position. See [TV graphics and performance](../docs/host.md#tv-graphics-and-performance) for setup and WebGL fallback behavior.
+
 The forward window stays live behind camera views, tactical charts and calls. Use **Captain → Window**, **Admin → Main screen → Front window** or **Home** on the TV to return to the view ahead. Losing sensor power drops the projection until power returns. For each paired display, **Effects → Sound on main TV** controls test and damage sounds through the TV’s stereo mix.
 
 Open the [NPC editor](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/) from the home page to create a 3D officer. Choose **Cycle expressions**, adjust **Intensity** and try **Voice** to audition the performance. Use **Export JSON** to save your officer or **Use in preview** to see their posting in the [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/). During a mission choose **Admin → NPC editor → Load JSON** to bring them aboard. Web rooms keep the current mission roster. The installed host supports a continuing campaign.

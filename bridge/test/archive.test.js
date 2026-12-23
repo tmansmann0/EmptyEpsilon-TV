@@ -334,7 +334,8 @@ test('continuing from a historical checkpoint restores an unfinished scene and p
   await room.receive(weapons,{type:'fire',weapon:'torpedo'})
   room.engine.addLine(target,npc.name,'The old promise still matters.')
   room.engine.story.truce={accepted:true}
-  await room.receive(admin,{type:'settings',patch:{frame:false,rigged:false,quality:'low',projectionStyle:'converge'}})
+  await room.receive(admin,{type:'settings',patch:{frame:false,rigged:false,quality:'low',projectionStyle:'converge',
+    performanceHud:true,hudPosition:'bottom-right',frameLimit:'60',resolution:'900',antialias:'off',renderScale:80,fsrPreset:'ultra',fsrSharpness:40}})
   room.director.remaining=15
   room.director.declined.add(target)
   room.sync()
@@ -363,6 +364,8 @@ test('continuing from a historical checkpoint restores an unfinished scene and p
   assert.equal(next.room.settings.frame,false)
   assert.equal(next.room.settings.rigged,false)
   assert.equal(next.room.settings.quality,'low')
+  for (const key of ['performanceHud','hudPosition','frameLimit','resolution','antialias','renderScale','fsrPreset','fsrSharpness'])
+    assert.equal(next.room.settings[key],room.settings[key],key)
   assert.equal(next.room.settings.projectionStyle,'converge')
   next.room.configure({projectionStyle:'toString'})
   assert.equal(next.room.settings.projectionStyle,'converge')

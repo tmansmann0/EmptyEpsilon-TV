@@ -176,6 +176,7 @@
 .transcript p + p { margin-top: .6em }
 .transcript span { white-space: pre-line }
 .transcript span + span { display: block; margin-top: .3em }
+.transcript .aside { font-style: italic; color: var(--tint) }
 .replies small { color: #393447; font-size: .76em; margin-left: .08em }
 .choices { display: grid; gap: var(--gap) }
 .choices button {
@@ -192,6 +193,8 @@
 .choices b { width: calc(var(--key) * 1.12); justify-content: center; font-size: 1.13em; font-weight: 700 }
 .choices span { flex: 1; justify-content: space-between; gap: .3em; padding: .36em .8em; border-radius: 0 var(--round) var(--round) 0 }
 .replies .choices span { padding: .12em .6em }
+.replies .choices em { font-size: .73em; font-style: normal; letter-spacing: .05em; text-transform: uppercase; padding: .2em .4em; border-radius: .25em; background: #141322; color: var(--key-color) }
+.replies .choices .suggested span { outline: 2px solid #141322; outline-offset: -4px }
 .choices .icon { width: .86em; stroke-width: 2.5 }
 /* Short calls still fit four touch targets. Keep longer menus in one list. */
 @container (height < 15.4em) {

@@ -1,8 +1,7 @@
 // Installed hosts and Pages must receive the same original data. Copy the
 // original packs together, byte for byte, with their distribution notice.
-import { copyFile, mkdir, readFile, lstat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, lstat, realpath, writeFile } from 'node:fs/promises'
 import { join, dirname, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import paths from '../legacy/resources.json' with {type:'json'}
 import { exampleMissions } from '../client/classic-missions.js'
@@ -35,7 +34,9 @@ export async function stageClassic(output, {web=false}={}) {
   // of individual requests for the bundled API and common library scripts.
   if (web) await writeFile(join(output,'library.json'), JSON.stringify(sources))
 }
-if (import.meta.url===pathToFileURL(process.argv[1]||'').href) {
+// Node resolves symlinks in import.meta.filename but can leave them in argv.
+// On older Node 22 builds without import.meta.main, compare physical paths.
+if (import.meta.main ?? (process.argv[1] && import.meta.filename === await realpath(process.argv[1]).catch(() => null))) {
   if (!process.argv[2]) throw Error('Supply the target asset directory.')
   await stageClassic(resolve(process.argv[2]))
 }

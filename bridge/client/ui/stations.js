@@ -11,11 +11,11 @@ const stat = (name, value) => `<div class="stat"><span>${name}</span><b>${value}
 const button = (act, label, value = '', off = false, style = '') =>
   `<button class="btn ${style}" data-act="${act}" data-value="${esc(value)}"${disabled(off)}>${label}</button>`
 
-function choices(items, action) {
+function choices(items, action, suggested) {
   if (!items?.length) return ''
   const count = action === 'reply' && items.length > 3 ? `<small>/${String(items.length).padStart(2, '0')}</small>` : ''
-  return `<div class="choices">${items.map((opt, i) => `<button data-act="${action}" data-value="${esc(opt.id)}">
-    <b>${String(i + 1).padStart(2, '0')}${count}</b><span>${esc(opt.label)}${icon('right')}</span>
+  return `<div class="choices">${items.map((opt, i) => `<button data-act="${action}" data-value="${esc(opt.id)}"${suggested===opt.id?' class="suggested"':''}>
+    <b>${String(i + 1).padStart(2, '0')}${count}</b><span>${opt.offer?'<em>Offer</em>':''}${esc(opt.label)}${icon('right')}</span>
   </button>`).join('')}</div>`
 }
 
@@ -204,9 +204,9 @@ function radioContact(g) {
   const {hail, objects, player} = g
   const contact = objects.find(o => o.id === hail.id)
   const known = !g.classic || !contact?.classicScanLevel || ['simple','full'].includes(contact.classicScanLevel)
-  const speaker = contact && contact.name === hail.name ? known && contact.faction : hail.name
+  const speaker = hail.officer || (contact && contact.name === hail.name ? known && contact.faction : hail.name)
   return `<div class="radio-contact">
-    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
+    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.autonomy ? 'AI hail' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
     <div class="caller">
       <h2>${esc(contact?.name || hail.name)}</h2>
       ${contact && speaker ? `<p>${esc(speaker)}</p>` : ''}
@@ -219,9 +219,9 @@ function radioContact(g) {
   </div>`
 }
 
-function transcriptLine({speaker, text}) {
+function transcriptLine({speaker, text, aside}) {
   const body = esc(text).split(/\r?\n(?:[ \t]*\r?\n)+/).join('</span><span>')
-  return `<p><b>${esc(speaker)}</b> <span>${body}</span></p>`
+  return `<p><b>${esc(speaker)}</b> <span>${body}</span>${aside?`<span class="aside">${esc(aside)}</span>`:''}</p>`
 }
 
 function comms(s, ui, api) {
@@ -243,8 +243,10 @@ function comms(s, ui, api) {
   </section>`
   if (ui.relay === hail.id) return map(g, ui)
   const flags = s.scenarios.find(m => m.id === s.selected)?.ai
-  const text = hail.classicChat || (s.settings.ai && flags?.text && s.settings.hasKey)
-  const live = !hail.classicChat && (api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey))
+  const assisted = !g.classic || hail.autonomy
+  const primary = !g.classicMulticrew || g.classicPrimaryShip === g.player.id
+  const text = hail.classicChat || (assisted && s.settings.ai && flags?.text && s.settings.hasKey)
+  const live = assisted && primary && !hail.verbatim && !hail.classicChat && (api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey))
   return `<section class="comms" data-key="hail-${esc(hail.id)}-${esc(hail.session)}">
     <div class="monitor">
       ${video && hail.onScreen && hasHailVideo(hail,g.classicRules) ? camera(hail) : radioContact(g)}
@@ -259,11 +261,11 @@ function comms(s, ui, api) {
     <div class="dialogue">
       <div class="exchange">
         <div class="transcript" role="log" tabindex="0" aria-label="Hail transcript">${hail.lines.map(transcriptLine).join('')}</div>
-        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply')}</div>
+        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply', hail.suggested)}</div>
       </div>
       ${text ? `<form id="say">
         <input type="text" id="message" name="message" required placeholder="${hail.pending ? 'Awaiting reply…' : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">
-        ${hail.classicChat ? '' : control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
+        ${hail.classicChat || !primary ? '' : control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
         <button class="round" type="submit" aria-label="Send message"${disabled(hail.pending)}>${icon('send')}</button>
       </form>` : ''}
     </div>
