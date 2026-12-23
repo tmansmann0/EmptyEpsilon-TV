@@ -94,6 +94,7 @@ export function beaconDrive(index) {
         velocity*(maxCoast-.32+.32*Math.sin(at*2.37+index*2.1))
     }
     if (!reduced) sample(time,demand)
+    rotor.moving = velocity>0
     lastDemand = demand
     lastTime = time
     lastSince = alertSince

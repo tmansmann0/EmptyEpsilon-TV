@@ -1,6 +1,6 @@
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
-import {cameraSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
+import {cameraSetting,projectionSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
 import {playerShips,missionShortcut, libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
@@ -115,6 +115,7 @@ function settings(s, ui, api) {
   ]
   const bridge = `<h3>Main screen</h3>
     <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
+    ${projectionSetting(s)}
     <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
     <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Off uses 2D portraits and animated calls.</small></span><i></i></button>
     ${cameraSetting(s)}

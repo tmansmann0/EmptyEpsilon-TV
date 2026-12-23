@@ -44,7 +44,7 @@ export async function createView(canvas) {
   const facing=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(vec(-1,.6,-1.02),vec(),vec(0,1,0))).invert()
   const tilt=new T.Quaternion()
   scene.add(hero)
-  let needsSync=true,wake=true,next=0,settle=0
+  let needsSync=true,wake=true,next=0,settle=0,projecting=false
   scene.userData.wake=()=>{wake=true}
   let state,received,prev=0,lastDraw=-Infinity,now=0,backendMode,driver,loading=false,dirty=true
   const warn=message=>{
@@ -131,7 +131,9 @@ export async function createView(canvas) {
     // The physical window always draws straight ahead. Budget both eyes
     // together on Auto when projecting a live camera or a chart.
     const low=settings.quality==='low'||(settings.quality==='auto' && budget.width()<=960)
-    const cap=!game || low || (projection && !projection.includes('/')) ? 30 : 60
+    // Let the moving edge travel at the display rate. Once the projection
+    // locks, a hail or chart can return to its lower refresh budget.
+    const cap=!game || low || (!projecting && projection && !projection.includes('/')) ? 30 : 60
     const reduce=reduced.matches||settings.reduced
     const still=game?status!=='running'||state.replay?.hold:reduce
     if (!dirty && !wake && (ms<next-2 || (still && ms>settle))) return
@@ -168,7 +170,8 @@ export async function createView(canvas) {
       if(game && !still)stats.drawn(performance.now())
       lastDraw=ms
       const tail=finishLoss(state,dt,reduce)
-      if (surround(canvas,game,settings,ms,time+tail,reduce,budget.width(),projection,still) || tail>0 && tail<4) settle=ms+130
+      projecting=surround(canvas,game,settings,ms,time+tail,reduce,budget.width(),projection,still)
+      if (projecting || tail>0 && tail<4) settle=ms+130
     } catch (error) {
       console.warn('Graphics backend failed',error)
       if (canvas.dataset.backend.startsWith('webgpu')) {
@@ -186,6 +189,7 @@ export async function createView(canvas) {
       (state?.game && (!snapshot.game || snapshot.game.time<state.game.time))
     if(reset) {
       sector.reset()
+      projecting=false
       surround.reset()
     }
     // Hide raw radar/portrait sources before the DOM is reconciled.
@@ -200,6 +204,7 @@ export async function createView(canvas) {
     if (projectorPowered(state?.game)!==projectorPowered(snapshot.game) ||
         switchShip || state?.status!==snapshot.status || state?.game?.view!==snapshot.game?.view ||
         state?.game?.camera!==snapshot.game?.camera || state?.settings.camera!==snapshot.settings.camera || state?.settings.frame!==snapshot.settings.frame ||
+        state?.settings.projectionStyle!==snapshot.settings.projectionStyle ||
         state?.settings.reduced!==snapshot.settings.reduced || state?.settings.flightHud!==snapshot.settings.flightHud ||
         state?.replay?.revision!==snapshot.replay?.revision || !!state?.game?.hail?.onScreen!==!!snapshot.game?.hail?.onScreen) {
       wake=true

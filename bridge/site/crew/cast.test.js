@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {BrowserRoom} from './room.js'
+import {tv} from './ui.js'
 import {characterNPC,generateNPC,normalizeNPC} from '../../client/npc.js'
 import {MissionLibrary} from '../../legacy/library.js'
 import {start as startDevice} from './device.js'
@@ -109,6 +110,28 @@ test('roster and contact pages are bounded, searchable and paginate through curr
     contactsOffset+=page.contacts.length
   }
   assert.equal(new Set(contacts).size,50)
+})
+
+test('the hosted TV keeps the outgoing portrait for the wipe without extending the call',t=>{
+  const {room,states}=setup()
+  t.after(()=>room.session.dispose())
+  const engine=start(room)
+  const contact=vessel(engine,'Local Vessel','test-vessel')
+  const send=action=>assert.ok(room.receive('comms',action).ok)
+  assert.ok(room.receive('admin',{type:'posting',npc:characterNPC('swarm'),contactId:contact.id}).ok)
+  send({type:'hail',id:contact.id})
+  send({type:'screen',enabled:true})
+  const caller=states.at(-1).game.hail
+  assert.ok(caller.onScreen && caller.npc)
+  const visible=tv(states.at(-1),{})
+  assert.match(visible,/class="actor"/)
+  send({type:'screen',enabled:false})
+  assert.equal(states.at(-1).game.hail.npc,undefined)
+  assert.equal(tv(states.at(-1),{},caller),visible)
+  send({type:'hangup'})
+  assert.ok(!states.at(-1).game.hail)
+  assert.equal(tv(states.at(-1),{},caller),visible)
+  assert.doesNotMatch(tv(states.at(-1),{}),/class="channel"/)
 })
 
 test('web checkpoints preserve assigned NPCs and an active on-screen character hail',()=>{

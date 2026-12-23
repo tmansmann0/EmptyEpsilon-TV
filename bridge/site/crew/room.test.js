@@ -188,7 +188,11 @@ test('admission, reconnect grace, admin transfer, and removing seats are authori
   reject('first', { type: 'settings', patch: { voice: false, ai: true } }, /settings/)
   assert.equal(b.state.settings.voice, true)
   reject('first', { type: 'settings', patch: { volume: 101 } }, /settings/)
-  send('first', { type: 'settings', patch: { volume: 40, reduced: true } })
+  assert.equal(b.state.settings.projectionStyle, 'lift')
+  reject('second', { type: 'settings', patch: { projectionStyle: 'raster' } }, /Admin/)
+  reject('first', { type: 'settings', patch: { projectionStyle: 'constructor' } }, /settings/)
+  send('first', { type: 'settings', patch: { volume: 40, reduced: true, projectionStyle: 'converge' } })
+  assert.equal(b.state.settings.projectionStyle, 'converge')
   assert.equal(b.state.settings.volume, 40)
   send('second', { type: 'role', role: 'engineering' })
   assert.equal(member('second').role, 'engineering')
@@ -307,7 +311,7 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.equal(clips.length, 2)
   send('helm', { type: 'navigate', id: 'veyra' })
   room.step(2)
-  send('tv', { type: 'settings', patch: { volume: 35, quality: 'low' } })
+  send('tv', { type: 'settings', patch: { volume: 35, quality: 'low', projectionStyle: 'raster' } })
   const checkpoint = JSON.parse(JSON.stringify(room.checkpoint()))
   const before = b.state.game
 
@@ -326,6 +330,12 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.deepEqual(restored.state.game, before)
   assert.equal(restored.state.settings.volume, 35)
   assert.equal(restored.state.settings.quality, 'low')
+  assert.equal(restored.state.settings.projectionStyle, 'raster')
+  const previous = bridge(), legacy = structuredClone(checkpoint)
+  delete legacy.settings.projectionStyle
+  delete legacy.mission.settings.projectionStyle
+  assert.equal(previous.room.restore(legacy), true)
+  assert.equal(previous.state.settings.projectionStyle, 'lift')
   assert.ok(restored.state.crew.every(seat => !seat.connected))
   assert.ok(restored.state.crew.find(seat => seat.id === admin.id).admin)
   restored.reject('captain', { type: 'resume' }, /Join/)

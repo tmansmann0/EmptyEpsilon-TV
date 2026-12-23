@@ -39,12 +39,14 @@ function lobby(s, ui) {
   </div>`
 }
 
-export function tv(s, ui) {
+export function tv(s, ui, outgoing) {
   if (!s.game || s.status === 'lobby') return lobby(s, ui)
   const g = s.game
   const lost = g.shipLoss && g.shipLoss.relievedAt==null
   const powered = projectorPowered(g)
-  const hail = g.hail?.onScreen && g.hail
+  // Only the video source survives a closing wipe. Routing, controls,
+  // audio and the rest of the TV still use the current game state.
+  const hail = g.hail?.onScreen ? g.hail : powered && outgoing
   const countdown = g.player?.classicSelfDestruct?.countdown
   const message = activeBulletin(g)
   const banner = g.classicBanner
@@ -56,7 +58,7 @@ export function tv(s, ui) {
     message ? message.text : lines.join('\n')
   const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
   return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}" data-lost="${!!lost}" data-signal="${powered?'on':'off'}">
-    ${hail ? `<section class="channel">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
+    ${hail ? `<section class="channel" data-key="hail-${esc(hail.session ?? hail.id)}">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` :
       radarView(g.view) ? `<canvas id="tactical-feed" role="img" aria-label="${screenNames[g.view]} radar, north up"></canvas>` :
       s.settings.flightHud && powered ? inset(g,!!projectionKey(g,s.settings)) : ''}
     ${!paused?lossNotice(g,s.settings.reduced):''}

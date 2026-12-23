@@ -62,9 +62,9 @@ test('the optical aperture leaves a visible perimeter on all four sides',()=>{
   }
 })
 
-test('the projector opens and folds on wall time, never cuts between two feeds',()=>{
+test('the light curtain opens and folds on wall time, never cuts between two feeds',()=>{
   const motor=projectionDrive()
-  const step=(id,ms)=>motor.step(id,ms,false)
+  const step=(id,ms)=>motor.step(id,ms,false,'curtain')
   assert.equal(step('',0).phase,0)
   assert.equal(step('tactical',20).moving,true)
   for(let ms=40;ms<=500;ms+=20)step('tactical',ms)

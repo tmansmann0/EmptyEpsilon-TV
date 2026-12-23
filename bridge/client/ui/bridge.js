@@ -7,7 +7,7 @@ import {bindRangeCommit} from './range-commit.js'
 import {connect} from '/connection.js'
 import {previewTime} from './archive.js'
 import {tv,bindMainScreen} from './tv.js'
-import {radarView} from '../main-screen.js'
+import {radarView, sameHail} from '../main-screen.js'
 import {phone} from './phone.js'
 import {panel} from './panels.js'
 import {bindShipLog} from './log.js'
@@ -206,7 +206,7 @@ function render() {
   const lastLine = display.querySelector('.transcript')?.lastElementChild?.textContent || ''
   if (ui.stack.at(-1) === 'gmChat') ui.unread = false
   if (ui.stack.at(-1) === 'orders') ui.readBulletin = state.game?.classicMessage
-  const html = state.tv ? tv(state, ui) : phone(state, ui, api)
+  const html = state.tv ? tv(state, ui, signal?.projectedHail) : phone(state, ui, api)
   // The 3D world and radio run on their own clocks. Identical bridge markup
   // needs no template parsing, DOM traversal or style work on a new tick.
   if (html !== lastDisplayHTML) {
@@ -239,6 +239,9 @@ function render() {
   if (actor && actor !== nextActor) releasePortrait(actor)
   actor = nextActor
   signal = document.querySelector('#signal')
+  // A paused TV may receive no more state packets after the switch.
+  // Reconcile once the projector has actually finished with this source.
+  if (state.tv && signal) signal.onProjectionEnd = finishProjection
   if (signal && !animating) {
     animating = true
     requestAnimationFrame(waveform)
@@ -289,17 +292,31 @@ function renderPanel() {
   refreshSector(state)
 }
 
+function finishProjection() {
+  if (state?.tv && !state.game?.hail?.onScreen) queueMicrotask(render)
+}
+
 let lastWave = -Infinity
 function waveform(t) {
-  if (!signal) { animating = false; lastWave = -Infinity; return }
+  const picture = signal?.projectedHail
+  const hail = state?.game?.hail
+  // Once the call ends, stop painting both the actor and waveform. The
+  // projector owns their last frame until it releases the signal canvas.
+  if (!signal || (picture && !sameHail(picture,hail))) {
+    animating = false
+    lastWave = -Infinity
+    return
+  }
   // The CRT and character never present faster than 30 Hz. Leave room
   // for small WebKit timestamp rounding errors at display refresh boundaries.
   if (t-lastWave < 1000/30-2) { requestAnimationFrame(waveform); return }
   lastWave = t
   const speaking = state?.status === 'running' && t - lastAudio < 180 && !api.muted
   const recorded=state?.replay?.vocalPose
+  // Off-screen snapshots omit the character design. Keep animating the
+  // same rig with current dialogue, pose and impact data during the wipe.
   animatePortrait(actor, t, recorded ? recorded.level/255 : speaking ? amplitude : 0, state,
-    recorded ? recorded.shape?.map(n=>n/255) : vocalShape)
+    recorded ? recorded.shape?.map(n=>n/255) : vocalShape, hail?.npc ?? picture?.npc)
   // The TV's CRT rasterizes the beam on the GPU from a 1D signal. Phones
   // and the unaccelerated TV fallback still draw a conventional canvas.
   const width = signal.width

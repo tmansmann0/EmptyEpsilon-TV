@@ -103,9 +103,8 @@ function loadRig(canvas,appearance,flat=false) {
     })
 }
 
-export function animatePortrait(canvas, time, level, state, shape) {
+export function animatePortrait(canvas, time, level, state, shape, npc=state?.game?.hail?.npc) {
   if (!canvas) return
-  const npc=state.game?.hail?.npc
   if (npc) {
     const rigged=state.settings.rigged!==false
     if (canvas.npcRigged!==rigged) {

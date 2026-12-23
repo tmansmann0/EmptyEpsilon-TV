@@ -26,7 +26,7 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 
 ## Install a local host
 
-[Download version 0.3.6 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.6) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.7 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.7) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
@@ -63,6 +63,8 @@ Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsi
 
 The forward window stays live. Left, right, rear, target, third person, radar and calls project over it. Choose **Window** on Captain, **Front window** in the admin’s Main screen menu, or press **Home** on the TV. If sensors or power fail, the crew can still see ahead. [Camera controls and sound](bridge/docs/host.md#screens-and-projectors)
 
+The default **Dome lift** opens from a recessed lens below the window. In Comms, switch **Screen** off to keep a caller live as the projection lowers, or choose **End hail** to hold the final frame through the same 450 ms return. Choose another animation under **Settings → Main screen → Projection animation**.
+
 ## Add windows to the room
 
 Open **Settings → Screens & projectors** on the TV or **Admin → Screens & projectors** on the first crew device. Use [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) for a browser room or [epsilon.local:8080/screen](http://epsilon.local:8080/screen) for a local host. Project three portholes or one long window on a side wall, mount two aft TVs or give each porthole its own screen. [Set up the room and test the lights, glass and repairs](bridge/docs/screens.md).
@@ -88,7 +90,7 @@ From Comms, answer a hail and put it on screen to see the caller. The three lead
 
 ![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
 
-The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.6/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
+The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.7/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
 
 [Meet Tavi Kel](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#skandar), a four-armed Skandar. Try the four outfits and the Tavi and Loren voices. Hails use a close-up 3D portrait. The cast kit also includes a [full-body rig for Blender and a GLB model](bridge/docs/peoples/README.md#posing-the-four-armed-skandar).
 

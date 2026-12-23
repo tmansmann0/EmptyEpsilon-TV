@@ -2,7 +2,7 @@ import * as T from 'three'
 
 // The picture sits on z=0. In these units a 16:9 camera sees 16 by 9 at
 // that plane. Sweep the whole wall section around a shallow, asymmetric arch.
-function aperture() {
+export function aperture() {
   const path=new T.Path()
   path.moveTo(0,4.02)
   path.bezierCurveTo(2.2,4.02,5.15,3.87,6.31,3.65)
@@ -70,6 +70,30 @@ function powderCoat() {
   map.magFilter=T.LinearFilter
   map.needsUpdate=true
   return map
+}
+
+// The two trim strips leave the sloping return free for the projectors.
+export function dressFrame(wall,desk) {
+  const edge=aperture()
+  function strip(name,tint,profile,roughness,metalness) {
+    const rail=new T.Mesh(section(edge,profile,tint),new T.MeshStandardMaterial({vertexColors:true,roughness,metalness}))
+    rail.name=name
+    wall.add(rail)
+  }
+  strip('Ferrule',0x979da8,[[.055,.063,.24],[.064,.102,.64],[.079,.118,.96],[.092,.13,.65],[.099,.131,.24],[.117,.147,.27],[.129,.156,.88],[.14,.157,.4]],.3,.66)
+  strip('Pinstripe',0x7a838c,[[.324,.32,.38],[.337,.332,.13],[.348,.336,.16],[.353,.343,1],[.37,.342,.86],[.388,.335,.16],[.41,.334,.21],[.423,.332,.54]],.28,.58)
+  const surface=wall.children[1].material, enamel=desk.children[0].material
+  surface.color.setHex(0x888e9a)
+  surface.roughness=.47
+  surface.metalness=.38
+  surface.bumpScale=.0019
+  enamel.color.copy(surface.color).multiplyScalar(1.18)
+  enamel.bumpMap=surface.bumpMap
+  enamel.bumpScale=.00112
+  enamel.roughness=.47
+  enamel.metalness=.247
+  desk.children[1].material.roughness=.43
+  wall.children[0].material.roughness=.29
 }
 
 export function buildBulkhead() {

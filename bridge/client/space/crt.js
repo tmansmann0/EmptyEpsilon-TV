@@ -1,5 +1,7 @@
+import { fieldShape, fieldFinish, projectorLight } from './hologram.js'
+import { projectionOptics } from './projection.js'
 import { driveDistortion } from './drive-effects.js'
-import { radarView } from '../main-screen.js'
+import { radarView, sameHail } from '../main-screen.js'
 import * as T from 'three'
 
 // The beam scans the picture before the physical frame is lit. The phosphors
@@ -12,6 +14,7 @@ const fragment=`
   uniform float center, phase;
   uniform float t, stress, fault, brightness, framed, aspect;
   uniform int mode;
+  ${projectorLight}
 
   float hash(vec2 p) {
     vec3 p3=fract(vec3(p.xyx)*.1031);
@@ -46,32 +49,7 @@ const fragment=`
     vec2 st=delta/surface+.5;
     vec2 p=abs(delta*pixels)/extent.y;
     float aspectRatio=extent.x/extent.y;
-    float charge=smoothstep(.0,.43,phase);
-    float spread=smoothstep(.18,1.,phase);
-    vec2 halfFrame=.5*vec2(aspectRatio*mix(.012,1.,charge),mix(.004,1.,spread));
-    // A lightly bowed light field with swept corners, inset from the
-    // physical window. The light unfolds in place, without scaling the video.
-    float r=min(.057,min(halfFrame.x,halfFrame.y)*.83);
-    vec2 bow=.014*p.yx*p.yx*vec2(2.1,1.0/(aspectRatio*aspectRatio));
-    vec2 edge=p+bow-halfFrame+r;
-    float d=min(max(edge.x,edge.y),0.)+length(max(edge,0.))-r;
-    if(d>.051 || phase<=.001)discard;
-    float aa=max(.0006,.82/extent.y);
-    float shape=1.-smoothstep(-aa,aa,d);
-    float lip=stripe(d,.0015+aa*1.25);
-    float halo=exp2(-abs(d)*115.);
-    float echo=stripe(d+.0058,.0012+aa);
-    float ignition=1.-spread;
-    float glow=lip*(.74+ignition*.44)+halo*(.26+ignition*.58)+echo*.16;
-    float edgeFlow=sin(t*2.15+st.x*8.+st.y*4.);
-    float flare=pow(.5+.5*edgeFlow,8.);
-    vec3 rim=mix(vec3(.40,.73,1.),vec3(.74,1.,1.),.40+.40*flare);
-    float transmission=smoothstep(.0,.17,phase)*clamp(.27+.91*brightness-.22*fault,.08,1.);
-    float linePower=(.81+.32*flare)*transmission;
-    if (d>aa) {
-      gl_FragColor=vec4(rim,min(.99,glow*linePower));
-      return;
-    }
+    ${fieldShape}
     float field=floor(t*24.);
     float line=floor(gl_FragCoord.y*.63);
     float tracking=fract(st.y+.72*t);
@@ -83,11 +61,11 @@ const fragment=`
     float dropout=smoothstep(.86,1.,hash(vec2(line*.18,field)))*tear;
     float snowGain=.047+.118*fault+stress*(.2+tear*.48);
 
-    // The carrier collapses immediately on hangup. Never retain a
-    // disconnected caller or sample a render target that was released.
+    // An empty carrier is only for a missing or still-loading source.
     if(mode==3){
-      vec3 residue=vec3(.053,.116,.149)*(.84+snow*.96)+rim*glow;
-      gl_FragColor=vec4(residue,transmission*max(glow*.82,shape*.61));
+      float wave=.5+.5*cos(relY*rows()*6.283);
+      vec3 residue=vec3(.053,.116,.149)*(.84+snow*.96)+rim*(glow+.12*wave+.15*excite);
+      gl_FragColor=vec4(residue,transmission*min(1.,max(glow*.82,shape*feedGain*(.29+.19*phase))));
       return;
     }
 
@@ -171,16 +149,7 @@ const fragment=`
     glass+=vec3(.02,.044,.047)*stripe(fract(raster.y+t*.173)-.706,.034);
     glass=glass*brightness*(1.-stress*(.09+dropout*.52)) + snow*snowGain;
     glass+=vec3(.13,.19,.19)*stress*tear*(flutter+.61);
-    // The picture absorbs most of the background. The last few
-    // millimetres feather out to the live sky, leaving a luminous edge.
-    float inset=smoothstep(.000,.026,-d);
-    float beam=glow*linePower;
-    float scan=stripe(raster.y-1.19+1.4*phase,.065)*(1.-smoothstep(.85,1.,phase));
-    glass+=rim*(.46*scan+.096*halo+.075*ignition);
-    float opacity=shape*mix(.54,mode==2?.991:.973,inset)*transmission;
-    opacity*=1.-stress*(.14+dropout*.39);
-    vec3 lit=mix(max(glass,vec3(0.)),rim,clamp(beam,0.,1.));
-    gl_FragColor=vec4(lit,max(opacity,min(.995,beam)));
+    ${fieldFinish}
   }
 `
 
@@ -192,8 +161,9 @@ function texture(source) {
   return map
 }
 
-export function createTube(renderer) {
+export function createTube(renderer,emitter) {
   const uniforms={
+    optics:{value:new T.Vector3()},lift:{value:new T.Vector2()},emitter:{value:new T.Vector3(1,0,0)},lamps:{value:new T.Vector3()},
     feed:{value:null},linearFeed:{value:false},trace:{value:null},pixels:{value:new T.Vector2()},
     mode:{value:0},framed:{value:1},aspect:{value:16/9},t:{value:0},
     phase:{value:0},drive:{value:new T.Vector2()},surface:{value:new T.Vector2()},center:{value:.5},
@@ -211,17 +181,39 @@ export function createTube(renderer) {
   mesh.frustumCulled=false
   mesh.renderOrder=-1
   let token,previous,prevTrace
-  function update(game,state,time,reduced,framed,w,h,projection,rect,eye) {
+  function releaseTrace() {
+    if (!prevTrace) return
+    uniforms.trace.value?.dispose()
+    uniforms.trace.value=null
+    const trace=prevTrace
+    prevTrace=null
+    trace.gpuUntil=0
+    trace.projectedHail=null
+    trace.onProjectionEnd?.()
+  }
+  function reset() {
+    mesh.visible=false
+    if (!previous?.isTexture) uniforms.feed.value?.dispose()
+    uniforms.feed.value=null
+    previous=token=null
+    releaseTrace()
+  }
+  function update(game,state,time,reduced,framed,w,h,projection,rect,eye,optics=projectionOptics(projection,undefined,state)) {
     const {id,phase,live}=projection
-    const hail=id==='hail' && live && game.hail?.onScreen
+    // Keep the actual source canvas (including the rig's GPU target) for
+    // exactly as long as the mask. A terminated call never paints it again.
+    const current=id==='hail' && live && game.hail?.onScreen
+    const departing=id==='hail' && !live && prevTrace?.projectedHail
+    const hail=current || departing
+    const frozen=departing && !sameHail(departing,game.hail)
+    const trace=current ? document.querySelector('.channel #signal') : departing ? prevTrace : null
     const tactical=radarView(id)
     const chart=tactical && (live ? document.querySelector('#tactical-feed') : previous?.id==='tactical-feed' && previous)
-    const img=hail && document.querySelector('.channel img')
-    const actor=hail && document.querySelector('.channel .actor')
+    const img=hail && !frozen && document.querySelector('.channel img')
+    const actor=hail && !frozen && document.querySelector('.channel .actor')
     if (actor) actor.tvRenderer=renderer
-    const source=eye || chart || actor?.rigTexture || (actor?.drawn!=null || actor?.rigShown ? actor :
+    const source=frozen ? previous : eye || chart || actor?.rigTexture || (actor?.drawn!=null || actor?.rigShown ? actor :
       img?.naturalWidth && img.complete ? img : null)
-    const trace=hail && document.querySelector('.channel #signal')
     const mode=!source?3:hail?1:tactical?2:4
     mesh.visible=!!id && phase>0
     if (eye) {
@@ -229,16 +221,24 @@ export function createTube(renderer) {
       uniforms.drive.value.set(warp,glitch)
     }
     uniforms.phase.value=phase
+    uniforms.optics.value.set(optics.kind,optics.progress,optics.settled)
+    uniforms.lift.value.set(optics.spread??1,optics.exposure??1)
+    uniforms.lamps.value.set(optics.bottom,optics.middle,optics.top)
+    if (emitter && framed) {
+      const k=18/(18-emitter.z)
+      uniforms.emitter.value.set(emitter.x*k/(16*rect.width),
+        (.5+emitter.y*k/9-rect.center)/rect.height,.715*k/(9*rect.height))
+    }
     uniforms.surface.value.set(rect.width,rect.height)
     uniforms.center.value=rect.center
     uniforms.mode.value=mode
     uniforms.pixels.value.set(w,h)
-    uniforms.t.value=reduced?0:time
+    if (!frozen) uniforms.t.value=reduced?0:time
     uniforms.stress.value=state.stress
     uniforms.fault.value=state.fault
     uniforms.brightness.value=state.brightness
     uniforms.framed.value=Number(framed)
-    if (source!==previous || token!==img?.currentSrc) {
+    if (!frozen && (source!==previous || token!==img?.currentSrc)) {
       // The character owns the lifetime of its render target.
       if (!previous?.isTexture) uniforms.feed.value?.dispose()
       uniforms.feed.value=source?.isTexture ? source : source ? texture(source) : null
@@ -247,13 +247,12 @@ export function createTube(renderer) {
       previous=source
       token=img?.currentSrc
     }
-    if (live && source?.frameChanged) {
+    if ((live || (departing && !frozen)) && source?.frameChanged) {
       uniforms.feed.value.needsUpdate=true
       source.frameChanged=false
     }
     if (trace!==prevTrace) {
-      uniforms.trace.value?.dispose()
-      uniforms.trace.value=null
+      releaseTrace()
       if (trace) {
         trace.voltages=new Uint8Array(1200).fill(128)
         trace.silent=true
@@ -264,12 +263,16 @@ export function createTube(renderer) {
       }
       prevTrace=trace
     }
+    if (current && trace) {
+      const {id,session,npc,name,portrait}=game.hail
+      trace.projectedHail={id,session,npc,name,portrait}
+    }
     if (trace) trace.gpuUntil=performance.now()+300
-    if (trace?.frameChanged) {
+    if (!frozen && trace?.frameChanged) {
       uniforms.trace.value.needsUpdate=true
       trace.frameChanged=false
     }
     return source
   }
-  return {mesh,update}
+  return {mesh,update,reset}
 }

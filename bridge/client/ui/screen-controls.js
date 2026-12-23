@@ -1,5 +1,5 @@
 import {screenAllowed} from '../classic-rules.js'
-import {flightCameraMode, radarView, screenNames} from '../main-screen.js'
+import {flightCameraMode, radarView, screenNames, defaultProjectionStyle, projectionStyles} from '../main-screen.js'
 import {projectorPowered} from '../space/projection.js'
 import {shieldStyles, explosionStyles, styleNames, shieldStyleFor, explosionStyleFor, shieldPalette} from '../combat-styles.js'
 import {icon} from './icons.js'
@@ -56,6 +56,14 @@ export function combatPanel(s) {
     ${choices(p,'explosionStyle','Destruction',explosionStyles,explosionStyleFor(p))}
     <p>Everyone sees your choices. Auto restores this ship’s default effects.</p>
   </div>`
+}
+
+export function projectionSetting(s) {
+  const style=s.settings.projectionStyle??defaultProjectionStyle
+  return `<label class="select-label">Projection animation
+    <select data-setting="projectionStyle">${Object.entries(projectionStyles).map(([key,label]) =>
+      `<option value="${key}" ${style===key?'selected':''}>${label}</option>`).join('')}</select>
+  </label>`
 }
 
 export function cameraSetting(s) {

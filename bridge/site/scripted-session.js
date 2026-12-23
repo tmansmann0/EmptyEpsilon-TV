@@ -1,5 +1,5 @@
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
-import { maxChartZoom, radarView } from '../client/main-screen.js'
+import { maxChartZoom, radarView, defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
 import { classicBridge } from '../server/sim/classic-crews.js'
 import { missionCommand } from '../server/sim/mission-commands.js'
 import { Engine } from '../server/engine.js'
@@ -228,7 +228,7 @@ export class ScriptedSession {
     this.status = 'lobby'
     this.settings = {
       ai: false, gm: false, gmChat: false, ships: false, duplex: false, voice: true,
-      wled: false, frame: true, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true,
+      wled: false, frame: true, projectionStyle: defaultProjectionStyle, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true,
       quality: 'auto', ...audioDefaults, hasOpenAI: false, hasOpenRouter: false,
       hasKey: false, hasLiveKey: false, hasWled: false,
     }
@@ -269,6 +269,7 @@ export class ScriptedSession {
     }
     if (['bridge', 'chase'].includes(patch.camera)) this.settings.camera = patch.camera
     if (['high', 'low', 'auto', 'fsr2'].includes(patch.quality)) this.settings.quality = patch.quality
+    if (validProjectionStyle(patch.projectionStyle)) this.settings.projectionStyle = patch.projectionStyle
     configureAudio(this.settings,patch)
   }
 
@@ -322,7 +323,7 @@ export class ScriptedSession {
       if (!(classic ? classicCheckpoint(data,allowEnded) : plainData(data)) || !shape(data, {
         version: checkpointVersion, scenario: text, member: { name: value => text(value) && !!value.trim() && value.length <= 20, role: oneOf(roles) },
         settings: { voice: boolean, frame: boolean, rigged: boolean, reduced: boolean, klaxon: boolean,
-          camera: optional(oneOf(['bridge', 'chase'])), flightHud: optional(boolean), volume: number,
+          camera: optional(oneOf(['bridge', 'chase'])), projectionStyle: optional(validProjectionStyle), flightHud: optional(boolean), volume: number,
           musicVolume: optional(number), effectsVolume: optional(number), missionVolume: optional(number), quality: oneOf(['high', 'low', 'auto', 'fsr2']) },
       }) || data.version !== checkpointVersion || data.scenario !== this.selected) return false
       if (classic) {

@@ -1,3 +1,4 @@
+import { defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
 import { randomUUID } from 'node:crypto'
 import { classicBridge } from './sim/classic-crews.js'
@@ -67,7 +68,7 @@ export class Room {
     this.wled=new Wled(config.wled,text=>this.notify(text))
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
     const provider=hasOpenRouter?'openrouter':'openai'
-    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
+    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,projectionStyle:defaultProjectionStyle,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
       quality:'auto',...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
@@ -89,6 +90,7 @@ export class Room {
     if (!s.hasWled) s.wled=false
     if (['bridge','chase'].includes(patch.camera)) s.camera=patch.camera
     if (['high','low','auto','fsr2'].includes(patch.quality)) s.quality=patch.quality
+    if (validProjectionStyle(patch.projectionStyle)) s.projectionStyle=patch.projectionStyle
     configureAudio(s,patch)
     for (const k of providers) {
       if ((s.hasOpenAI && patch[k]==='openai') || (s.hasOpenRouter && patch[k]==='openrouter')) s[k]=patch[k]

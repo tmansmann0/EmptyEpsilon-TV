@@ -3,6 +3,21 @@ export const screenNames = {
   front:'Front', right:'Right', rear:'Rear', left:'Left', target:'Target',
   tactical:'Tactical', longRange:'Long range', strategic:'Strategic'
 }
+// Share the default between TV, controllers, and saves that predate this setting.
+export const defaultProjectionStyle = 'lift'
+export const projectionStyles = Object.freeze({
+  lift: 'Dome lift',
+  curtain: 'Light curtain',
+  converge: 'Twin sweep',
+  raster: 'Raster scan',
+})
+export const validProjectionStyle = value => typeof value === 'string' && Object.hasOwn(projectionStyles,value)
+// Dialogue can update throughout a call. A new session with the same
+// contact must never animate a previous call's closing picture.
+export function sameHail(a,b) {
+  return !!a && !!b && a.session===b.session && a.id===b.id && !b.ringing && !b.dialing
+}
+
 const charts = ['tactical','longRange','strategic']
 export const radarView = view => charts.includes(view)
 // Portraits stay private while the channel is ringing or audio-only. The

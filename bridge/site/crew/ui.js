@@ -1,5 +1,5 @@
 import {screenEntry} from '../../client/ui/screens-ui.js'
-import {cameraSetting,mainScreenEntry,combatEntry} from '../../client/ui/screen-controls.js'
+import {cameraSetting,projectionSetting,mainScreenEntry,combatEntry} from '../../client/ui/screen-controls.js'
 import {renderReadout} from '../../client/space/render-stats.js'
 import {missionShortcut, libraryButton} from '../../client/ui/mission-library.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
@@ -64,9 +64,9 @@ function choose(s) {
   </button>`
 }
 
-export function tv(s, ui) {
+export function tv(s, ui, outgoing) {
   const empty = s.status === 'paused' && !s.crew.some(c => c.connected)
-  if (!empty && s.game && s.status !== 'lobby') return originalTV(s, ui)
+  if (!empty && s.game && s.status !== 'lobby') return originalTV(s, ui, outgoing)
   return `<div class="tv-lobby${empty ? ' crew-return' : ''}">
     ${brand()}
     <div class="tv-controls">
@@ -168,7 +168,9 @@ function settings(s, ui) {
     ${s.tv || s.me?.admin ? `
       ${screenEntry(s)}
       <h3>Main screen</h3>
-      ${toggle('frame', 'Ship window frame')}${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters<small>Off uses 2D portraits and animated calls.</small>')}
+      ${toggle('frame', 'Ship window frame')}
+      ${projectionSetting(s)}
+      ${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters<small>Off uses 2D portraits and animated calls.</small>')}
       ${cameraSetting(s)}
       <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
       <label class="select-label">Graphics quality<select data-setting="quality">

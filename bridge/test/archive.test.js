@@ -334,7 +334,7 @@ test('continuing from a historical checkpoint restores an unfinished scene and p
   await room.receive(weapons,{type:'fire',weapon:'torpedo'})
   room.engine.addLine(target,npc.name,'The old promise still matters.')
   room.engine.story.truce={accepted:true}
-  await room.receive(admin,{type:'settings',patch:{frame:false,rigged:false,quality:'low'}})
+  await room.receive(admin,{type:'settings',patch:{frame:false,rigged:false,quality:'low',projectionStyle:'converge'}})
   room.director.remaining=15
   room.director.declined.add(target)
   room.sync()
@@ -363,6 +363,9 @@ test('continuing from a historical checkpoint restores an unfinished scene and p
   assert.equal(next.room.settings.frame,false)
   assert.equal(next.room.settings.rigged,false)
   assert.equal(next.room.settings.quality,'low')
+  assert.equal(next.room.settings.projectionStyle,'converge')
+  next.room.configure({projectionStyle:'toString'})
+  assert.equal(next.room.settings.projectionStyle,'converge')
   assert.ok(next.room.director.declined.has(target))
   assert.ok(next.room.engine.history.some(event=>event.text==='The old promise still matters.'))
   const past=next.room.archive.encounters(npcKey(npc))

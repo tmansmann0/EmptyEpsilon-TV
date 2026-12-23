@@ -37,7 +37,13 @@ In *Ghost from the Past*, the Atlantis has jump only. The Maverick carries warp.
 
 The bridge has a physical forward window. The pilot's view continues behind every projection. **Front window** (or **Window** on the compact Captain panel) returns to plain glass with a single tap. An on-screen call takes precedence until Comms takes it down.
 
-Other directions, third person, charts and calls open inside a light border spanning 80% of the window's width and height. The surround still shows the view ahead. The border retracts if Sensors lose all power, the system is destroyed or the ship runs out of energy. The selected feed returns automatically when the ship can power it again.
+Other directions, third person, charts and calls open inside a light border spanning 80% of the window's width and height. The surround still shows the view ahead. The projection goes dark if Sensors lose all power, the system is destroyed or the ship runs out of energy. The selected feed returns automatically when the ship can power it again.
+
+On the TV or an admin phone, open **Settings → Main screen → Projection animation**. The default, **Dome lift**, lights the lens in the lower window lip and raises the image from its base. The blue beam stays active while the image is on screen. Opening and returning to the forward window each take 450 ms. The closing edge follows the opening path in reverse.
+
+In **Comms**, switch **Screen** off to keep the call connected. The caller and waveform continue moving as the image lowers. **End hail** disconnects immediately and holds the last picture until the image closes. If a chart or another camera was selected, the TV switches back to it automatically.
+
+The three other styles use projectors in the sloping sides. **Light curtain** opens from a horizontal line, **Twin sweep** brings the two sides together and **Raster scan** draws the picture from the top down. Turn on **Ship window frame** to see the hardware and beams. The two spinning lamps in the upper corners indicate red alert independently.
 
 During flight, use **Captain → Main screen**, open **Admin → Main screen** on the same ship, or press **Escape** on the TV and choose **Main screen**. Clicking, tapping or scrolling the picture leaves the camera alone.
 
