@@ -1,6 +1,7 @@
 import {chartRange, flightCameraMode, keyView, radarView, screenNames} from '../main-screen.js'
 import {projectionKey, projectorPowered} from '../space/projection.js'
 import {brand, icon} from './icons.js'
+import {radioLabel} from './atlantis.js'
 import {activeBulletin, camera, control, esc, joinCard, mission, outcome, lossNotice, roles, stations} from './shared.js'
 
 function crewStrip(s) {
@@ -28,14 +29,27 @@ function lobby(s, ui) {
     ${brand()}
     ${tvControls(ui)}
     <nav class="launch" aria-label="Mission controls">
-      <button data-act="start">${icon('play')} Start mission</button>
+      <button data-act="start"${s.settings.atlantis?.loading?' disabled':''}>${icon('play')} Start mission</button>
       <button data-act="open" data-value="scenario">${icon('mission')}
-        <span><small>${mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}
+        <span><small>${s.settings.atlantis?radioLabel(s.settings.atlantis):mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : mission(s).legacy?'Scripted · Offline':'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}
       </button>
       <button data-act="open" data-value="settings">${icon('settings')} Settings</button>
     </nav>
     ${joinCard(s.room)}
     ${crewStrip(s)}
+  </div>`
+}
+
+function officerCaption(hail) {
+  if (!hail?.onScreen || !hail.autonomy || hail.classicChat) return ''
+  const line = hail.lines?.findLast(l => l.speaker === hail.name)
+  if (!line?.text) return ''
+  // Keep the bridge display on the last incoming transmission. Drafts,
+  // transmitted crew lines and the private Comms controls stay off the TV.
+  const text = line.text.replace(/\s+/g, ' ').trim()
+  const size = text.length > 340 ? 'long' : text.length > 185 ? 'medium' : 'short'
+  return `<div class="officer-caption" data-length="${size}" role="status">
+    <b>${icon('comms')} ${esc(hail.name)}</b><span>${esc(text)}</span>
   </div>`
 }
 
@@ -58,13 +72,17 @@ export function tv(s, ui, outgoing) {
     message ? message.text : lines.join('\n')
   const paused = s.status !== 'running' && (!s.replay || s.replay.at >= s.replay.duration)
   return `<div class="tv-game ${s.settings.frame !== false ? 'window-frame' : ''}" data-alert="${g.alert}" data-lost="${!!lost}" data-signal="${powered?'on':'off'}">
-    ${hail ? `<section class="channel" data-key="hail-${esc(hail.session ?? hail.id)}">${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas></section>` : ''}
+    ${hail ? `<section class="channel" data-key="hail-${esc(hail.session ?? hail.id)}">
+      ${camera(hail, false)}<canvas id="signal" width="1200" height="90" aria-hidden="true"></canvas>
+    </section>` : ''}
+    ${s.selected==='atlantis-plus' && powered && !paused ? officerCaption(g.hail) : ''}
     ${!g.hail?.onScreen && radarView(g.view) ? `<canvas id="tactical-feed" data-key="chart-${g.view}" role="img" aria-label="${screenNames[g.view]} radar, north up"></canvas>` :
       !hail && s.settings.flightHud && powered ? inset(g,!!projectionKey(g,s.settings)) : ''}
     ${!paused?lossNotice(g,s.settings.reduced):''}
     ${notice && !lost && !paused ? `<div class="flight-notice" role="status">${esc(notice)}</div>` : ''}
     ${banner && !lost && !paused ? `<div class="flight-banner" data-still="${!!s.settings.reduced}">
       <span style="animation-duration:${12+banner.length*.14}s">${esc(banner)}</span></div>` : ''}
+    ${s.hostListening ? '<div class="host-listening" role="status">● Comms · Listening</div>' : ''}
     ${paused ? `<div class="interrupt">${tvControls(ui, true)}${outcome(s)}</div>` : ''}
   </div>`
 }

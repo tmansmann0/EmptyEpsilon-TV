@@ -151,6 +151,15 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
           if (state.room.qr===undefined) state.room.qr=inviteQR
           else inviteQR=state.room.qr
           radio.hostAvailable=state.settings.tvMic
+          const local=!!state.settings.atlantis
+          if(local!==!!radio.atlantis){
+            if(tv)radio.clearTVMic()
+            radio.radioInput=undefined
+            radio.atlantis=local
+          }
+          const current=state.status==='running'&&(tv||state.me?.role==='comms')?state.game?.hail?.session:undefined
+          if(current!==radio.hailSession)radio.finish?.('')
+          radio.hailSession=current
           if (tv) radio.updateRecorder(state)
           if (last?.replay && !state.replay) radio.stopMix()
           if ((radio.stream || radio.acquiring) && (!state.game?.hail || state.status!=='running' ||
@@ -177,9 +186,13 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
           if (!message.active) radio.stop()
           if (last) onState(last)
           break
+        case 'releaseTVMic':
+          if(tv)radio.clearTVMic()
+          break
         case 'tvDictate':
           if (tv && radio.armed) radio.dictateForTV(message).catch(error=>{
             send({type:'hostDictation',id:message.id,data:''})
+            if(radio.atlantis&&radio.armed)radio.armTVMic(false)
             onError(error.message)
           })
           break
@@ -207,7 +220,12 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
           session=message.session
           radio.play(message).catch(()=>onError('Unable to play this transmission.'))
           break
-        case 'dictation':radio.finish?.(message.text); break
+        case 'dictationPhase':
+          if(message.session===radio.hailSession)radio.dictationPhase?.(message.phase)
+          break
+        case 'dictation':
+          if(message.session===undefined||message.session===radio.hailSession)radio.finish?.(message.text)
+          break
       }
     }
   }
@@ -254,5 +272,15 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
       request.send(JSON.stringify({scripts}))
     })
   }
-  return Object.assign(radio,{tv,code,importScripts})
+  async function waitForComms(session) {
+    // A native recorder can hide the browser and close its socket.
+    // Restore this same seat before sending an audio note, never a new call.
+    const seat=token, until=Date.now()+5000
+    while(Date.now()<until && (awaiting || socket?.readyState!==WebSocket.OPEN))
+      await new Promise(resolve=>setTimeout(resolve,50))
+    if(!seat||seat!==token||awaiting||socket?.readyState!==WebSocket.OPEN||
+      last?.me?.role!=='comms'||!last?.settings.atlantis?.dictation||
+      !session||radio.hailSession!==session)throw Error('Reconnect as Comms and choose the note again.')
+  }
+  return Object.assign(radio,{tv,code,importScripts,waitForComms})
 }

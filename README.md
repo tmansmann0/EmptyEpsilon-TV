@@ -34,6 +34,8 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
 - **Linux** · The offline archive includes Node and the game dependencies for x86-64 and ARM64. Install Chromium on the TV box and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). To build the archive yourself, use `./bridge/linux/build.sh --offline`.
 
+**[Birth of the Atlantis ++](bridge/docs/atlantis-local.md)** is a six-station flight with two locally voiced officers. Set up Qwen, ZONOS3-Mini and Whisper on the host before selecting ++. The original **Birth of the Atlantis** remains available separately.
+
 On the installed host, open **Settings → Live Comms Lab** to rehearse calls with the cast, preview voices or simulate damage. [Lab setup and requirements](bridge/docs/host.md#live-comms-lab) cover the optional online services.
 
 ![Installed host showing the USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)
@@ -103,6 +105,8 @@ Use **Admin → NPC editor** during a mission to design a supporting officer, au
 - [Windows and macOS installation, configuration and builds](bridge/docs/desktop.md)
 - [Linux installation, updates, autostart and HTTPS](bridge/docs/linux.md)
 - [Host settings, AI, GM chat, microphones and WLED](bridge/docs/host.md)
+- [Birth of the Atlantis and the Lua API for optional AI hails](bridge/docs/agent-hails.md)
+- [Paper Fleet visual encounter editor](bridge/tools/paper-fleet/README.md) exports a playable Lua mission.
 - [Scenario design and research](bridge/docs/design.md) contains story spoilers.
 - [Character style, rigging and performance guide](bridge/docs/style-guide.md)
 - [Original art and voice production](bridge/docs/art.md) and [red alert sound](bridge/docs/red-alert.mp3)

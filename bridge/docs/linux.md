@@ -2,6 +2,8 @@
 
 The TV box runs the game server and a fullscreen Chromium display. Crew members join from their phones over the same local network using the QR code on the TV. A basic game works without an AI account, internet connection during play, or a game server on any other device.
 
+**[Birth of the Atlantis ++](atlantis-local.md)** offers an optional, separately installed local radio. Install the game first, then follow the rehearsal guide before inviting the crew. The standard archives include the scripts and both versions of the mission. They omit the model weights.
+
 ## Requirements
 
 - An amd64 (x86-64) or arm64 (AArch64) TV box running a 64-bit Debian or Ubuntu desktop. Raspberry Pi OS 64-bit with a desktop also fits these requirements.

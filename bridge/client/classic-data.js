@@ -47,7 +47,8 @@ async function directory() {
 export async function asset(name) {
   if (typeof name!=='string' || !name.length || name.includes('..') || name.startsWith('/') ||
       !/^[A-Za-z0-9_./, -]+$/.test(name)) throw Error('Invalid game resource')
-  if (name.startsWith('mesh/')) {
+  // Artifact models ship with both loose OBJ meshes and loose PNG textures.
+  if (name.startsWith('mesh/') || name.startsWith('texture/')) {
     const response=await fetch('/classic/resources/'+name)
     if (!response.ok) throw Error('Missing '+name)
     return new Uint8Array(await response.arrayBuffer())

@@ -5,13 +5,17 @@ import { mix, clamp } from './model.js'
 // Only the decoded sheet is shared. Closing a preview disposes its own
 // GPU texture, without invalidating a performance on another stage.
 let sheet
-export async function portrait() {
+export function prepareSheet() {
   if (typeof document === 'undefined') return null
   sheet ??= new T.ImageLoader().loadAsync(media('/assets/portraits/human.webp')).catch(() => {
     sheet = null
     return null
   })
-  const image = await sheet
+  return sheet
+}
+
+export async function portrait() {
+  const image = await prepareSheet()
   if (!image) return null
   const map = new T.Texture(image)
   map.colorSpace = T.SRGBColorSpace

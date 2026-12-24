@@ -368,13 +368,14 @@ function setCommsMessage(text)
     host("write","commsMessage",activeCommsShip,rawTostring(text))
     replies[activeCommsKey]={}
 end
-function addCommsReply(label,cb)
+function addCommsReply(label,cb,options)
     if not activeCommsShip then return end
     replyCounter=replyCounter+1
     local id="legacy-reply-"..replyCounter
     replies[activeCommsKey]=replies[activeCommsKey] or {}
     replies[activeCommsKey][id]=cb
-    host("write","commsReply",activeCommsShip,id,label)
+    local hint=rawType(options)=="table" and rawGet(options,"hint")
+    host("write","commsReply",activeCommsShip,id,label,rawType(hint)=="string" and hint or nil)
 end
 function getEEVersion() return 20261218 end
 function getGameLanguage() return "en" end
@@ -843,6 +844,10 @@ end
 function EEAI.setContext(ship,facts) hailWrite(ship,"context",facts) end
 function EEAI.setTestimony(ship,answers) hailWrite(ship,"testimony",answers) end
 function EEAI.setScript(ship,brief) hailWrite(ship,"script",brief) end
+function EEAI.setHailEnabled(ship,enabled)
+    assert(rawType(enabled)=="boolean","Expected true or false for hail availability")
+    hailWrite(ship,"enabled",enabled)
+end
 function EEAI.setGMAccess(ship,enabled)
     assert(rawType(enabled)=="boolean","Expected true or false for GM access")
     hailWrite(ship,"access",enabled)
@@ -1022,7 +1027,10 @@ return function(event,...)
                         if type(rawGet(env,"comms"))=="function" then context(env,env.comms,handle(sourceId),handle(id)) end
                     end)
                 elseif explicit then error("Missing communications script: "..file) end
-            elseif explicit then host("write","closeComms",sourceId) end
+            elseif explicit then
+                if hailActions[id] then host("write","actorGreeting",sourceId,id)
+                else host("write","closeComms",sourceId) end
+            end
         end
     elseif event=="reply" then
         local targetId,replyId,sourceId,session=args[1],args[2],args[3],args[4]

@@ -1,5 +1,5 @@
 import { validateScriptName } from './metadata.js';
-import { registerHail } from '../server/sim/hail-actors.js';
+import { hailActor, registerHail } from '../server/sim/hail-actors.js';
 import { cancelChoice, queueChoice } from '../server/sim/script-choices.js';
 import { callPlayer, acceptClassicChat, sendClassicChat } from '../server/sim/classic-comms.js';
 import { models, templates } from './catalog-data.js';
@@ -716,6 +716,18 @@ export class LegacyWorld {
         return;
       }
       case 'closeComms':e.closeHail(this.object(id));return;
+      case 'actorGreeting': {
+        const source=this.object(id),target=this.object(a[0]);
+        if(!source||!target)return;
+        const channel=classicBridge(e,source).hail;
+        if(channel?.id!==target.id)return;
+        const actor=hailActor(e,channel);
+        // Explicitly empty comms scripts are a common way to suppress the
+        // stock menu. A refusing callback still closes the channel above.
+        if(!actor){e.closeHail(source);return;}
+        e.setHail(target.id,{lines:[{speaker:target.name,text:actor.npc.greeting}],options:[],ringing:false},source);
+        return;
+      }
       case 'commsMessage': {
         const source=this.object(id);if(!source)return;const bridge=classicBridge(e,source);
         const hail=bridge.hail;
@@ -735,7 +747,11 @@ export class LegacyWorld {
         // the crew chooses a reply. Do not add fallback dialogue or options.
         if (hail?.generic && bridge.classicCommsOpening)
           hail=e.setHail(hail.id,{lines:[],options:[],ringing:false},source);
-        if(hail){if(hail.options.length>=256)throw Error('Too many communications replies.');hail.options.push({id:a[0],label:clipText(a[1],300)});}
+        if(hail){
+          if(hail.options.length>=256)throw Error('Too many communications replies.');
+          const hint=clipText(a[2],120).trim();
+          hail.options.push({id:a[0],label:clipText(a[1],300),...(hint&&{hint})});
+        }
         return;
       }
     }

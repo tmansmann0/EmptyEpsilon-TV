@@ -5,6 +5,7 @@ import {helm as classicHelm, engineering as classicEngineering, flightSpeed} fro
 import {science as classicScience, relay as classicRelay, scienceReport} from './classic-sensors.js'
 import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
+import {localMic} from './atlantis.js'
 import {bearing, canHail, distance, km, objects, radar, rangeLabel, selection} from './scope.js'
 
 const stat = (name, value) => `<div class="stat"><span>${name}</span><b>${value}</b></div>`
@@ -15,8 +16,24 @@ function choices(items, action, suggested) {
   if (!items?.length) return ''
   const count = action === 'reply' && items.length > 3 ? `<small>/${String(items.length).padStart(2, '0')}</small>` : ''
   return `<div class="choices">${items.map((opt, i) => `<button data-act="${action}" data-value="${esc(opt.id)}"${suggested===opt.id?' class="suggested"':''}>
-    <b>${String(i + 1).padStart(2, '0')}${count}</b><span>${opt.offer?'<em>Offer</em>':''}${esc(opt.label)}${icon('right')}</span>
+    <b>${String(i + 1).padStart(2, '0')}${count}</b><span>${suggested===opt.id?'<em>Confirm</em>':opt.offer?'<em>Offer</em>':''}${esc(opt.label)}${icon('right')}</span>
   </button>`).join('')}</div>`
+}
+
+function hailReplies(hail, ui, canTalk) {
+  const {options = [], hints, suggested} = hail
+  const direct = () => choices(options, 'reply', suggested)
+  if (!canTalk || !hail.autonomy || hail.classicChat || !hints?.length || suggested || options.some(o => o.offer))
+    return direct()
+
+  // A prompt is only for reading. Only the original reply buttons carry
+  // callback IDs. Keep both the guide preference and any draft on this phone.
+  const exact = ui.hailGuide === 'replies' && options.length > 0
+  const showing = !exact && ui.hailGuide !== 'hidden'
+  return `<div class="hail-guide" role="group" aria-label="Conversation help">
+    <button data-act="hailGuide" data-value="${showing ? 'hidden' : 'hints'}" aria-expanded="${showing}">Hints ${icon(showing ? 'down' : 'right')}</button>
+    ${options.length ? `<button data-act="hailGuide" data-value="${exact ? 'hints' : 'replies'}" aria-pressed="${exact}">Replies · ${options.length}</button>` : ''}
+  </div>${exact ? direct() : showing ? `<ul class="hail-hints" tabindex="0" aria-label="Things to say in your own words">${hints.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`
 }
 
 function toggle(action, label, enabled, symbol) {
@@ -204,7 +221,8 @@ function radioContact(g) {
   const {hail, objects, player} = g
   const contact = objects.find(o => o.id === hail.id)
   const known = !g.classic || !contact?.classicScanLevel || ['simple','full'].includes(contact.classicScanLevel)
-  const speaker = hail.officer || (contact && contact.name === hail.name ? known && contact.faction : hail.name)
+  const caller = hail.officer || hail.name
+  const speaker = contact && contact.name === caller ? known && contact.faction : caller
   return `<div class="radio-contact">
     <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.autonomy ? 'AI hail' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
     <div class="caller">
@@ -245,8 +263,11 @@ function comms(s, ui, api) {
   const flags = s.scenarios.find(m => m.id === s.selected)?.ai
   const assisted = !g.classic || hail.autonomy
   const primary = !g.classicMulticrew || g.classicPrimaryShip === g.player.id
-  const text = hail.classicChat || (assisted && s.settings.ai && flags?.text && s.settings.hasKey)
+  const waiting = hail.receiving==='clearance'?'Checking clearance…':hail.receiving==='receiving'?'Receiving transmission…':'Awaiting reply…'
+  const text = hail.classicChat || (assisted && s.settings.ai && flags?.text &&
+    (s.settings.hasKey || s.settings.localOfficers && hail.autonomy))
   const live = assisted && primary && !hail.verbatim && !hail.classicChat && (api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey))
+  const repeat = primary && hail.autonomy && !s.replay && s.settings.atlantis?.voice && s.settings.voice
   return `<section class="comms" data-key="hail-${esc(hail.id)}-${esc(hail.session)}">
     <div class="monitor">
       ${video && hail.onScreen && hasHailVideo(hail,g.classicRules) ? camera(hail) : radioContact(g)}
@@ -254,6 +275,7 @@ function comms(s, ui, api) {
       ${relayReadouts(g, true)}
       <div class="transport">
         ${video ? toggle('screen', 'Screen', hail.onScreen, 'tv') : ''}
+        ${repeat ? `<button class="btn" data-act="repeatOfficer" aria-label="Repeat officer's last transmission"${disabled(hail.pending||ui.dictating||hail.lines.at(-1)?.speaker!==hail.name)}>Repeat</button>` : ''}
         ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
         <button class="btn" data-act="hangup">End hail</button>
       </div>
@@ -261,12 +283,13 @@ function comms(s, ui, api) {
     <div class="dialogue">
       <div class="exchange">
         <div class="transcript" role="log" tabindex="0" aria-label="Hail transcript">${hail.lines.map(transcriptLine).join('')}</div>
-        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply', hail.suggested)}</div>
+        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${hailReplies(hail, ui, text || live)}</div>
       </div>
       ${text ? `<form id="say">
-        <input type="text" id="message" name="message" required placeholder="${hail.pending ? 'Awaiting reply…' : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">
-        ${hail.classicChat || !primary ? '' : control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
-        <button class="round" type="submit" aria-label="Send message"${disabled(hail.pending)}>${icon('send')}</button>
+        <input type="text" id="message" name="message" required placeholder="${hail.pending ? waiting : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">
+        ${hail.classicChat || !primary ? '' : s.settings.atlantis?.dictation ? localMic(s,ui,api) :
+          s.settings.localOfficers ? '' : control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
+        <button class="round" type="submit" aria-label="Send message"${disabled(hail.pending||ui.dictating)}>${icon('send')}</button>
       </form>` : ''}
     </div>
   </section>`

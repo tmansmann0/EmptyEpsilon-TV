@@ -10,13 +10,29 @@ const key=v=>typeof v==='string' && /^[a-z][a-z0-9_-]{0,39}$/i.test(v) && !Objec
 const allowed=o=>o && !o.classicDestroyed && !isClassicPlayer(o) && !o.uncrewed && ['ship','station'].includes(o.kind)
 const tag='gm-offer-'
 export const isGMOffer=id=>typeof id==='string' && id.startsWith(tag)
+const numeric=label=>/^[+-]?\d+(?:[.,]\d+)?$/.test(label.trim())
+export const numericMenu=choices=>choices.length>0&&choices.every(o=>numeric(o.label))
+function publicHint(item){
+  const hint=text(item.hint,120)
+  return hint?{hint}:{}
+}
 
 function testimony(items=[]){
   if(!Array.isArray(items)||items.length>12)throw Error('EEAI testimony needs at most 12 topic and line pairs.')
   return items.map((item,i)=>{
     const topic=text(item?.topic,200),line=text(item?.line,600)
     if(!topic||!line)throw Error('EEAI testimony needs a topic and a line.')
-    return {id:'answer-'+(i+1),topic,line}
+    return {id:'answer-'+(i+1),topic,line,...publicHint(item),...(item.improvise===true&&{improvise:true})}
+  })
+}
+
+function readbacks(items={}){
+  if(!items||typeof items!=='object'||Object.keys(items).length>24)
+    throw Error('Supply at most 24 reply labels and confirmation lines.')
+  return Object.entries(items).map(([label,line])=>{
+    if(!text(label,300)||label.length>300||!text(line,200)||line.length>200)
+      throw Error('Each confirmation needs a reply label and a short line.')
+    return {label,line:line.trim()}
   })
 }
 
@@ -53,7 +69,8 @@ export function registerHail(engine,object,method,raw) {
     state.actors[id]={npc:cast(engine,object,spec),revision:++state.serial,
       script:text(spec.script,1800),background:text(spec.backstory,800),
       voiceRef:key(spec.voiceRef)?spec.voiceRef:null,canAskGM:spec.canAskGM===true,
-      verbatim:spec.verbatim===true,
+      verbatim:spec.verbatim===true,asides:spec.asides!==false,enabled:true,
+      readbacks:readbacks(spec.readbacks),
       refusal:text(spec.refusal,320),followUp:text(spec.followUp,420),testimony:testimony(spec.testimony),
       context:{},actions:{},memory:[],used:actor?.used??0}
   } else {
@@ -70,6 +87,9 @@ export function registerHail(engine,object,method,raw) {
       const next=text(spec,1800)
       if(actor.script===next)return
       actor.script=next
+    } else if(method==='enabled'){
+      if(actor.enabled===spec)return
+      actor.enabled=spec===true
     } else if(method==='access'){
       if(actor.canAskGM===spec)return
       actor.canAskGM=spec===true
@@ -82,7 +102,7 @@ export function registerHail(engine,object,method,raw) {
          spec.veto.some(phrase=>!text(phrase,80)||phrase.length>80)))throw Error('Supply up to 16 literal veto phrases.')
       actor.actions[spec.id]={id:spec.id,mode:spec.mode,brief:text(spec.brief,480),
         request:text(spec.request,180),veto:spec.veto?.map(phrase=>phrase.trim().toLowerCase())??[],
-        label:text(spec.label,140),line:text(spec.line,360)}
+        label:text(spec.label,140),line:text(spec.line,360),...publicHint(spec)}
     } else if(method==='revoke'&&key(spec)){
       if(!Object.hasOwn(actor.actions,spec))return
       delete actor.actions[spec]
@@ -95,7 +115,8 @@ export function registerHail(engine,object,method,raw) {
 export function hailActor(engine,channel) {
   if(!engine.hailPermissions?.actors || !channel || channel.classicChat || channel.dialing ||
       engine.state.classicRules?.interceptAllComms || !allowed(engine.getObject(channel.id)))return
-  return engine.story.hailCast?.actors[channel.id]
+  const actor=engine.story.hailCast?.actors[channel.id]
+  if(actor?.enabled!==false)return actor
 }
 
 export function styleHail(engine,channel) {
@@ -128,6 +149,14 @@ export function styleHail(engine,channel) {
 export function rememberHail(engine,ship,channel,line,authored=false) {
   const actor=channel?.autonomy&&hailActor(engine,channel)
   if(!actor||!line?.text||!ship)return
+  if(authored){
+    channel.dispatch=++engine.story.hailCast.serial
+    delete channel.suggested
+    delete channel.inquiry
+    // A new order can arrive without replacing either the hail or its
+    // original Lua menu. Retire decisions made against the old briefing.
+    if(channel.options.some(o=>isGMOffer(o.id)))refreshHails(engine)
+  }
   actor.memory.push({ship:ship.id,session:channel.session,time:Math.floor(engine.state.time),
     from:line.speaker===ship.name?'crew':'self',text:text(line.text,660),authored})
   if(actor.memory.length>32)actor.memory.shift()
@@ -138,10 +167,38 @@ export function canPetition(engine,actor) {
     engine.story.hailCast.used<12 && !engine.state.outcome)
 }
 
+const commonPrompts=new Map([
+  ['yes','Answer yes'],['no','Answer no'],['back','Return to the previous topic'],
+  ['assist me','Request assistance'],['report status','Ask for a status report'],
+  ['defend a waypoint','Ask for waypoint defense'],
+])
+
+// Only the current public menu and deliberately published prompts are safe
+// to show. Never traverse a Lua callback, reveal an answer or quote a GM brief.
+export function hailHints(engine,channel) {
+  if(!channel.autonomy||channel.ringing||channel.suggested||channel.inquiry?.expires>engine.state.time||
+     channel.options.some(o=>isGMOffer(o.id))||numericMenu(channel.options))return []
+  const actor=hailActor(engine,channel)
+  if(!actor)return []
+  const hints=new Set()
+  for(const {label,hint} of channel.options){
+    if(numeric(label))continue
+    const subject=label.trim().replace(/\s+/g,' ')
+    if(!subject)continue
+    // Preserve unfamiliar labels in full, including costs and conditions.
+    hints.add(hint||commonPrompts.get(subject.toLowerCase().replace(/[.!]$/,''))||subject)
+  }
+  for(const answer of actor.testimony)if(answer.hint)hints.add(answer.hint)
+  if(canPetition(engine,actor))
+    for(const action of Object.values(actor.actions))if(action.hint)hints.add(action.hint)
+  return [...hints]
+}
+
 export function validOffer(engine,ship,channel,id) {
   const state=engine.story.hailCast, offer=state?.offers[id]
   if(!offer || !ship || !channel || channel.session!==offer.session || offer.ship!==ship.id ||
-      channel.id!==offer.contact || engine.state.time>=offer.expires || state.revision!==offer.scene)return false
+      channel.id!==offer.contact || channel.dispatch!==offer.dispatch ||
+      engine.state.time>=offer.expires || state.revision!==offer.scene)return false
   const actor=hailActor(engine,channel)
   return canPetition(engine,actor) && actor.revision===offer.revision &&
     actor.actions[offer.action]?.mode==='offer' && channel.options.some(o=>o.id===id)
@@ -176,7 +233,7 @@ export function proposeBranches(engine,ship,channel,actions) {
   for(const action of actions){
     const id=tag+(++state.serial)
     state.offers[id]={ship:ship.id,contact:channel.id,session:channel.session,action:action.id,
-      revision:actor.revision,scene:state.revision,expires:engine.state.time+120}
+      revision:actor.revision,scene:state.revision,dispatch:channel.dispatch,expires:engine.state.time+120}
     channel.options.push({id,label:action.label,offer:true})
   }
   return true

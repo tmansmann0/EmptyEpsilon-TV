@@ -102,6 +102,9 @@ else
     "$node_bin" "$source_app/tools/stage-classic.mjs" "$stage/app/classic"
 fi
 cp -- "$source_app/package.json" "$source_app/package-lock.json" "$stage/app/"
+mkdir -p -- "$stage/app/tools" "$stage/app/docs"
+cp -- "$source_app/tools/"{setup-atlantis.sh,play-atlantis.mjs,atlantis-pilot.mjs,local-officers.mjs,check-atlantis-gm.mjs} "$stage/app/tools/"
+cp -- "$source_app/docs/atlantis-local.md" "$stage/app/docs/"
 cp -- "$here/launch.mjs" "$here/uninstall.sh" "$icon" "$license" "$stage/app/"
 cd -- "$stage/app"
 if [[ "$offline" == true ]]; then

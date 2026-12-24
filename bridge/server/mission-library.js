@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { seatToken } from '../client/seat-memory.js'
 import { MissionLibrary, validatePackage } from '../legacy/library.js'
 import { commonScripts, scenarioSource } from './original-data.js'
+import { releaseRadio } from './atlantis-host.js'
 
 // Import IDs refer to immutable bundles. Reimporting different code with the
 // same filename cannot change the mission attached to an old recording.
@@ -79,6 +80,7 @@ export async function acceptUpload(req,res,room) {
     if(room.status!=='lobby')return busy()
     const {scripts}=JSON.parse(Buffer.concat(chunks).toString('utf8'))
     const id=room.library.upload(scripts)
+    releaseRadio(room)
     room.selected=room.library.select(id)
     room.configure({ai:false})
     room.sync()

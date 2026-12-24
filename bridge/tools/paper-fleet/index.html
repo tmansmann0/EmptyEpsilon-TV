@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Paper Fleet · Lua encounter editor</title>
+<style>
+:root{--background:#fff;--foreground:#152d2d;--viz-series-1:#0d7063;--viz-series-2:#bd5c0e;--border:#d0d9d4;--muted:#4b6462;--teal:#075f59;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{font:16px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:var(--foreground);background:#f6f5ef;margin:0}
+main{max-width:1290px;margin:auto;padding:24px clamp(18px,3vw,46px) 36px}
+h1,h2,h3,p{margin:0}
+h1,h2{font:400 45px/1.06 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:27px}
+h3{font-size:18px}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0}
+textarea{resize:vertical;line-height:1.3}
+button,select,summary{cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+:is(button,select,input,summary,textarea):focus-visible{outline:3px solid #b66c1f;outline-offset:3px}
+button,.button{background:#fff;border:1px solid var(--border);font-weight:500;border-radius:8px;padding:9px 14px;cursor:pointer;text-align:center}
+button:enabled:hover,.button:hover{border-color:var(--teal);background:#ebf6f2}
+button.primary{background:var(--teal);color:white;border-color:var(--teal)}
+button.primary:enabled:hover{background:#044843;color:white}
+#pf-add{padding:6px 12px;font-size:14px;background:transparent;border-style:dashed;border-color:#769390}
+#pf-add:hover{background:white}
+.page-header,.filebar,.preview-head,.branch-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.page-header{padding:0 0 17px;border-bottom:1px solid var(--border)}
+.filebar{font-size:14px;justify-content:flex-end;gap:8px}
+.filebar .button{position:relative;overflow:hidden}
+.filebar input{height:100%;width:100%;opacity:0;inset:0;position:absolute;cursor:pointer}
+.button:focus-within{outline:3px solid var(--viz-series-2)}
+.kicker,.eyebrow{font:600 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.075em;color:var(--teal)}
+.kicker{margin-bottom:6px}
+.brief{margin:15px 0 18px;font-size:16px;color:var(--muted)}
+.workbench{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,1fr);align-items:start;gap:clamp(17px,3vw,40px)}
+.form-label{display:grid;align-items:start;grid-template-columns:minmax(0,1fr);gap:6px;font-size:14px}
+.form-control,.form-select{background:#fff;border:1px solid #bacac6;border-radius:7px;padding:9px 10px;width:100%;max-width:100%;font-size:16px}
+.form-select{padding-right:18px;font-size:15px;text-overflow:ellipsis}
+.form-control{min-height:42px}
+.viz-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.text-small{font-size:13px}
+.text-muted{color:var(--muted)}
+.text-destructive{color:#a13223}
+.pf-tag,.pf-index{color:color-mix(in srgb,var(--tone) 75%,#192e2b)}
+#pf-script{max-height:430px;overflow:auto;border:1px solid #c6d4d0;border-radius:7px}
+#fleet-branch-lab .pf-head{margin:0 0 16px;justify-content:space-between}
+.pf-source-title{font-size:13px}
+.pf-source-title button{padding:5px 8px}
+#pf-details{border-top:1px solid var(--border)}
+.preview{position:sticky;top:12px}
+.panel{border-radius:14px;padding:24px;background:#102e2d;color:#fff}
+.panel .eyebrow{color:#8fe3cb}
+.panel .preview-head{border-bottom:1px solid #355450;padding-bottom:14px}
+.preview-head .label{font-size:12px;color:#becfc8}
+blockquote{font-size:22px;line-height:1.27;margin:12px 0 19px;overflow-wrap:anywhere}
+.radio{display:flex;align-items:center;gap:10px;margin-top:18px}
+.dot{width:8px;height:8px;border-radius:50%;background:#81e5c5;box-shadow:0 0 0 4px #234943}
+#pf-preview-choices{display:grid;gap:7px;margin:0 0 18px}
+.option{display:flex;text-align:left;gap:10px;border-color:#446561;color:#e8f4ee;background:#183a39;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.option:hover:enabled,.option[aria-pressed=true],.branch-toggle .pick[aria-pressed=true],.branch-toggle .pick:enabled:hover{color:white;background:#26534d;border-color:#79cdb8}
+.option b{color:#8fe3cb;font:600 13px var(--mono);padding-top:3px}
+.step{border-top:1px solid #3f5a55;padding-top:16px}
+#pf-preview-action,#pf-preview-conditions{font-size:15px;color:#ecf5f4;margin-top:9px}
+#pf-preview-conditions{color:#c8dedb}
+.branch-toggle{margin-top:14px;gap:8px}
+.branch-toggle .pick{flex:1;font-size:14px;border:1px solid #456966;background:none}
+.note{margin:18px 6px 0;color:var(--muted);font-size:14px}
+.note h3{color:var(--foreground);margin-bottom:5px}
+.note p+p{margin-top:10px}
+.status{margin-top:8px;font-size:14px;color:var(--teal)}
+.status:empty{display:none}
+#pf-preview-block[hidden],.branch-toggle[hidden]{display:none}
+@media(max-width:910px){.workbench{grid-template-columns:1fr}
+.preview{position:static}
+.filebar{justify-content:flex-start}
+h1{font-size:38px}
+.panel{padding:20px}
+main{max-width:770px}
+}
+@media(max-width:530px){.filebar{gap:6px}
+.filebar button,.button{font-size:13px;padding:8px}
+.viz-controls{grid-template-columns:1fr;gap:7px}
+main{padding:18px 14px}
+.pf-source-title{overflow-wrap:anywhere}
+.panel{padding:17px}
+h1{font-size:34px}
+}
+</style></head>
+<body>
+<main>
+<header class="page-header"><div><p class="kicker">EmptyEpsilon · Lua encounter editor</p><h1>Paper Fleet</h1></div>
+<div class="filebar">
+<label class="button">Open project<input type="file" id="pf-open-project" accept="application/json,.json" aria-label="Open project"></label>
+<button id="pf-save-project">Save project</button>
+<button class="primary" id="pf-export">Export Lua ↓</button>
+</div></header>
+<div id="pf-file-result" class="status" role="status"></div>
+<p class="brief">A damaged freighter carries refugees. Rook wants their names. Write the hail, pick the consequences and test both ways out.</p>
+<div class="workbench"><section id="fleet-branch-lab" aria-label="Paper Fleet mission editor">
+  <div class="pf-head">
+    <h3>Hail and escort</h3>
+    <span class="text-small text-muted">Edit the dialogue tree</span>
+  </div>
+  <div class="pf-node pf-start">
+    <label class="form-label"><span class="pf-tag">Hail Rook · 90 seconds</span>
+      <input class="form-control" id="pf-line" type="text" maxlength="150" aria-label="Rook's opening line" value="The list, or my patrol fires.">
+    </label>
+    <label class="pf-cast"><input id="pf-officer" type="checkbox"> Let Rook recognize replies in the crew’s own words</label>
+  </div>
+  <div class="pf-fork" aria-hidden="true"></div>
+  <div id="pf-choices" class="pf-branches"></div>
+  <div class="pf-mid">
+    <button class="btn" id="pf-add" type="button">+ Add a reply</button>
+  </div>
+  <div class="pf-node pf-decision" id="pf-decision">
+    <div class="pf-heading">
+      <span class="pf-tag">Patrol decision</span>
+      <span class="text-small" id="pf-origin"></span>
+    </div>
+    <div class="viz-controls">
+      <label class="form-label">Default at launch
+        <select class="form-select" id="pf-mode">
+          <option value="Scripted">Scripted</option>
+          <option value="Human GM">Human GM</option>
+          <option value="Ask AI">Ask AI · one choice</option>
+        </select>
+      </label>
+      <label class="form-label"><span id="pf-fallback-label">Scripted response</span>
+        <select class="form-select" id="pf-fallback">
+          <option value="bluff">Rook was bluffing</option>
+          <option value="backup">Send the patrol</option>
+        </select>
+      </label>
+    </div>
+    <div class="pf-result text-small" id="pf-out" aria-live="polite"></div>
+  </div>
+  <div class="pf-stem" aria-hidden="true"></div>
+  <div class="pf-node pf-ending">
+    <div class="pf-heading">
+      <span class="pf-tag">Escort Lark</span>
+      <span class="text-small">Lose either ship → mission fails</span>
+    </div>
+    <div class="viz-controls">
+      <label class="form-label">Time until jump
+        <select class="form-select" id="pf-time">
+          <option value="30">30 seconds</option>
+          <option value="60" selected>60 seconds</option>
+          <option value="90">90 seconds</option>
+        </select>
+      </label>
+      <label class="form-label" id="pf-quantity">If backup arrives
+        <select class="form-select" id="pf-ships">
+          <option value="1">1 Phobos T3</option>
+          <option value="2">2 Phobos T3s</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div role="alert" class="text-small text-destructive" id="pf-error" hidden></div>
+  <details id="pf-details">
+    <summary class="cursor-interaction"><span>Generated Lua</span> <span class="text-muted text-small" id="pf-count"></span></summary>
+    <div class="pf-heading pf-source-title">
+      <code>scenario_paper_fleet.lua</code>
+      <button type="button" class="btn" id="pf-select">Select all Lua</button>
+    </div>
+    <pre id="pf-script" aria-label="Generated mission source"></pre>
+  </details>
+</section><aside class="preview" aria-label="Preview an exchange">
+<section class="panel"><div class="preview-head"><h2>Try a reply</h2><span class="label">Local preview</span></div>
+<div class="radio"><span class="dot"></span><span class="eyebrow">Rook · Adder MK5</span></div>
+<blockquote id="pf-preview-line"></blockquote>
+<div id="pf-preview-hints" hidden>
+  <div class="eyebrow">Comms hints</div>
+  <ul id="pf-prompts"></ul>
+</div>
+<div id="pf-preview-choices"></div>
+<div class="step" id="pf-preview-block" aria-live="polite">
+<span class="eyebrow" id="pf-preview-label">Result</span>
+<div class="branch-toggle" id="pf-preview-fork" hidden>
+<button type="button" class="pick" id="pf-bluff">Bluff</button>
+<button type="button" class="pick" id="pf-backup">Patrol</button>
+</div>
+<p id="pf-preview-action"></p><p id="pf-preview-conditions"></p>
+</div></section>
+<div class="note"><h3>Run it on the bridge</h3>
+<p>Choose <strong>Export Lua</strong>. In the game, open <strong>Lua missions → Import Lua</strong>, select the exported file, then hail Rook from Comms.</p>
+<p>The preview runs locally. To let Rook interpret a hail, check the box above the replies and enable <strong>AI character hails</strong> on an installed host. Rook can only use the written replies. A blank hint uses the reply label.</p>
+<p>Choose <strong>Ask AI</strong> to let the host decide between bluff and backup when challenged. Enable branch decisions in mission settings. With AI off, the script uses your fallback.</p>
+<p><strong>Save project</strong> keeps an editable JSON copy. This editor handles the Paper Fleet encounter only.</p>
+</div></aside></div></main>
+<template id="fleet-header">-- Name: Paper Fleet
+-- Description: Hail Rook within 90 seconds. Decide whether to reveal the passenger list, then protect Lark until its jump drive charges.
+-- Type: Mission
+-- Setting[Patrol]: Who decides if Rook is bluffing, only when challenged?
+-- Patrol[Scripted|Default]: Use the author's fixed response.
+-- Patrol[Human GM]: Give the GM two buttons and 15 seconds to choose.
+-- Patrol[Ask AI]: Request a single decision on a compatible host. Otherwise use the scripted response.</template>
+<template id="fleet-vars">-- The host extension is optional. There is no background AI loop.
+local fallback = "bluff"
+local patrolSize = 1
+local chargeTime = 60
+local player, lark, rook
+local closeVote
+local phase, timer, result = "hail", 90, nil
+
+local function log(text)
+    if player:isValid() then player:addToShipLog(text, "Cyan") end
+end
+
+local function resolve(choice)
+    if phase ~= "waiting" or not player:isValid() or not lark:isValid() then return end
+    if choice ~= "backup" and choice ~= "bluff" then choice = fallback end
+    phase, timer, result = "escort", chargeTime, choice
+    if closeVote then closeVote() end
+    if rook:isValid() then rook:orderFlyTowardsBlind(18000, -12000) end
+    if choice == "backup" then
+        local x, y = lark:getPosition()
+        for i = 1, patrolSize do
+            local offset = i == 1 and 2100 or -4200
+            CpuShip():setTemplate("Phobos T3"):setFaction("Kraylor")
+                :setCallSign("Spike-" .. i):setScanned(true)
+                :setPosition(x + offset, y - 1000):orderAttack(lark)
+        end
+        log("Weapons lock on Lark! Intercept the patrol.")
+    else
+        log("Science found the same engine signature on every channel. Rook was bluffing.")
+    end
+    log("Lark needs " .. chargeTime .. " seconds to jump. Keep both ships alive.")
+end</template>
+<template id="fleet-challenge">local function challenge()
+    if phase ~= "hail" then return end
+    phase, timer = "waiting", 6
+    setCommsMessage("Then listen to the next transmission.")
+    local mode = getScenarioSetting("Patrol")
+    if mode == "Human GM" then
+        timer = 15
+        closeVote = function()
+            removeGMFunction("Rook is bluffing")
+            removeGMFunction("Send the patrol")
+            closeVote = nil
+        end
+        addGMFunction("Rook is bluffing", function() resolve("bluff") end)
+        addGMFunction("Send the patrol", function() resolve("backup") end)
+        addGMMessage("The crew called Rook's bluff. Decide within 15 seconds.")
+        return
+    end
+    -- The optional bridge decision is bounded by the same Lua fallback.
+    if mode == "Ask AI" and type(EEAI) == "table" and type(EEAI.choose) == "function" then
+        EEAI.choose({
+            id = "rook_patrol",
+            question = "Is Rook bluffing about the patrol? Preserve the risk of failure.",
+            options = {"bluff", "backup"},
+            context = {crew = "refused the manifest", patrolSize = patrolSize,
+                       escortHull = player:getHull(), freighterHull = lark:getHull()},
+            fallback = fallback, timeout = 6
+        }, resolve)
+        return
+    end
+    resolve(fallback)
+end</template>
+<template id="fleet-hail">local function hail()
+    if phase ~= "hail" then
+        setCommsMessage("You have my answer.")
+        return true
+    end</template>
+<template id="fleet-manifest">        if phase ~= "hail" then return end
+        phase, timer, result = "escort", chargeTime, "manifest"
+        setCommsMessage("Manifest received. Your convoy may pass.")
+        if rook:isValid() then rook:orderFlyTowardsBlind(18000, -12000) end
+        log("Rook has the passenger names. Guard Lark for " .. chargeTime .. " seconds.")</template>
+<template id="fleet-officer">    if type(EEAI) == "table" and type(EEAI.giveShipAutonomy) == "function" then
+        EEAI.giveShipAutonomy(rook, {
+            name="Rook", race="human", seed=829, verbatim=true, asides=false,
+            script="Demand the manifest. Accept only the crew's chosen reply. Never predict the patrol.",
+            refusal="I need your answer, Captain."
+        })
+    end</template>
+<template id="fleet-world">function init()
+    player = PlayerSpaceship():setTemplate("Atlantis"):setFaction("Human Navy")
+        :setPosition(0, 0):setHeading(0):setCallSign("Meridian")
+    allowNewPlayerShips(false)
+    lark = CpuShip():setTemplate("Personnel Freighter 2"):setFaction("Human Navy")
+        :setPosition(0, -1100):setCallSign("Lark"):setScanned(true):orderIdle()
+        :setHull(40):setShieldsMax(10, 10):setShields(10, 10)
+    rook = CpuShip():setTemplate("Adder MK5"):setFaction("Independent")
+        :setPosition(3300, -2100):setCallSign("Rook"):setScanned(true):orderIdle()
+        :setCommsScript(""):setCommsFunction(hail)
+    -- @officer
+    log("Comms, hail Rook within 90 seconds. Lark is damaged. Its passengers are refugees. Keep their names private if you can.")
+end
+
+function update(delta)
+    if delta &lt;= 0 or phase == "done" then return end
+    local before = timer
+    timer = timer - delta
+    local loss
+    if not lark:isValid() then loss = "Lark was destroyed."
+    elseif not player:isValid() then loss = "Meridian was destroyed."
+    elseif phase == "hail" and (not rook:isValid() or timer &lt;= 0) then
+        loss = "The convoy missed its escape window."
+    end
+    if loss then
+        phase = "done"
+        if closeVote then closeVote() end
+        globalMessage(loss)
+        victory("Kraylor")
+    elseif phase == "waiting" and timer &lt;= 0 then
+        resolve(fallback)
+    elseif phase == "escort" and timer &lt;= 0 then
+        phase = "done"
+        if result == "manifest" then
+            globalMessage("Lark escaped. Rook now knows every passenger's name.")
+        else
+            globalMessage("Lark escaped. The passenger list stayed sealed.")
+        end
+        victory("Human Navy")
+    elseif phase == "escort" and before &gt; 15 and timer &lt;= 15 then
+        log("Lark jumps in 15 seconds.")
+    end
+end</template>
+<style>
+  #fleet-branch-lab {container-type:inline-size; color:var(--foreground); --pf-a:var(--viz-series-1); --pf-b:var(--viz-series-2); --pf-line:color-mix(in srgb,var(--foreground) 32%,transparent); padding:4px 2px; overflow-wrap:anywhere}
+  #fleet-branch-lab .pf-head {display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin:0 80px 14px 0}
+  #fleet-branch-lab .pf-node {--tone:var(--pf-a); display:grid; gap:10px; min-width:0; padding:12px 14px; background:color-mix(in srgb,var(--tone) 5%,var(--background)); border:1px solid color-mix(in srgb,var(--tone) 32%,var(--border)); border-radius:14px}
+  #fleet-branch-lab .pf-start {max-width:560px; margin:auto}
+  .pf-cast {display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer}
+  .pf-cast input {width:17px; height:17px; margin:0; flex:none; accent-color:var(--teal)}
+  #pf-prompts {margin:7px 0 16px; padding-left:18px; color:#c8dedb; font-size:15px}
+  #pf-preview-hints, #pf-preview-line, .option span {overflow-wrap:anywhere}
+  #fleet-branch-lab .pf-tag {display:inline-flex; align-items:center; gap:7px; font-weight:500}
+  #fleet-branch-lab .pf-tag svg {color:color-mix(in srgb,var(--tone) 78%,var(--foreground))}
+  #fleet-branch-lab .pf-heading {display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; justify-content:space-between}
+  #fleet-branch-lab .pf-fork {position:relative;height:27px; margin:0 calc(25% - 3px); background:linear-gradient(var(--pf-line),var(--pf-line)) center top/1.5px 13px no-repeat}
+  #fleet-branch-lab .pf-fork:before {content:"";position:absolute; inset:13px 0 0; border:1.5px solid var(--pf-line);border-bottom:0; border-radius:9px 9px 0 0}
+  #fleet-branch-lab.pf-three .pf-fork {margin-inline:calc(16.667% - 4px); background-size:1.5px 100%}
+  #fleet-branch-lab .pf-branches {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+  #fleet-branch-lab.pf-three .pf-branches {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #fleet-branch-lab .pf-branch {gap:7px}
+  #fleet-branch-lab .pf-branch[data-route="challenge"],#fleet-branch-lab .pf-decision {--tone:var(--pf-b)}
+  #fleet-branch-lab .pf-index {display:inline-flex; align-items:center; gap:6px; font-weight:500}
+  #fleet-branch-lab .pf-mid {display:flex;align-items:center;justify-content:center; padding:6px 0; min-height:24px}
+  #fleet-branch-lab .pf-result {font-weight:500}
+  #fleet-branch-lab .pf-stem {height:18px; border-left:1.5px solid var(--pf-line); width:0; margin:auto}
+  #fleet-branch-lab .pf-ending {--tone:var(--pf-a)}
+  #fleet-branch-lab details {margin-top:12px}
+  #fleet-branch-lab summary {padding:9px 0;font-weight:500}
+  #pf-count {font-weight:400; margin-left:6px}
+  #pf-script {white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; line-height:1.54; margin:12px 0 0; padding:12px; color:var(--foreground); background:color-mix(in srgb,var(--foreground) 4%,var(--background)); border-radius:10px; user-select:text}
+  #pf-error {margin:10px 0}
+  #fleet-branch-lab [hidden] {display:none!important}
+  @container (max-width:619px) {
+    #fleet-branch-lab.pf-three .pf-branches {grid-template-columns:minmax(0,1fr);gap:7px}
+    #fleet-branch-lab.pf-three .pf-fork {height:16px}
+    #fleet-branch-lab.pf-three .pf-fork:before {display:none}
+  }
+  @container (max-width:469px) {
+    #fleet-branch-lab .pf-head {display:grid; gap:0}
+    #fleet-branch-lab .pf-fork {height:16px; background-size:1.5px 100%}
+    #fleet-branch-lab .pf-fork:before {display:none}
+    #fleet-branch-lab .pf-branches {grid-template-columns:minmax(0,1fr);gap:7px}
+    #fleet-branch-lab .pf-node {padding:10px 12px;gap:8px}
+  }
+</style>
+<script id="fleet-compiler">
+// Keep the compiler independent of the DOM so the real Lua VM can test every route.
+const PaperFleet=(()=>{
+  const br=String.fromCharCode(10)
+  const modes=['Scripted','Human GM','Ask AI']
+  const routes={manifest:'Release the names',challenge:'Patrol decision',backup:'Summon backup',bluff:'Expose the bluff'}
+  const base={
+    line:'The list, or my patrol fires.',mode:'Scripted',fallback:'bluff',ships:1,time:60,officer:false,
+    replies:[{label:'Transmit the manifest',route:'manifest',hint:''},{label:'Call the bluff',route:'challenge',hint:''}],
+  }
+  const literal=value=>{
+    const q=String.fromCharCode(34),slash=String.fromCharCode(92)
+    return q+Array.from(value).map(c=>c===q||c===slash?slash+c:c.charCodeAt(0)<32||c.charCodeAt(0)===127?slash+String(c.charCodeAt(0)).padStart(3,'0'):c).join('')+q
+  }
+  function compile(state,t){
+    const {mode,replies,fallback,ships,time,line,officer}=state
+    const needsCall=replies.some(r=>r.route==='challenge')
+    const lines=t.header.split(br)
+    const header=needsCall?t.header.replace('|Default','').replace('['+mode+']','['+mode+'|Default]'):lines.slice(0,3).join(br)
+    let init=t.vars.replace('fallback = "bluff"','fallback = '+literal(fallback)).replace('patrolSize = 1','patrolSize = '+ships).replace('chargeTime = 60','chargeTime = '+time)
+    if(!needsCall) init=init.split(br).filter(s=>!s.includes('host extension')).join(br)
+    const body=[t.hail,'    setCommsMessage('+literal(line)+')']
+    for(const r of replies){
+      const prefix='    addCommsReply('+literal(r.label)+', '
+      const close=officer&&r.hint?.trim()?', {hint='+literal(r.hint.trim())+'})':')'
+      if(r.route==='manifest') body.push(prefix+'function()',t.manifest,'    end'+close)
+      else if(r.route==='challenge') body.push(prefix+'challenge'+close)
+      else body.push(prefix+'function()','        if phase ~= "hail" then return end','        phase = "waiting"','        setCommsMessage('+literal(r.route==='backup'?'Patrol, weapons free.':'Very well. The lane is yours.')+')','        resolve('+literal(r.route)+')','    end'+close)
+    }
+    body.push('    return true','end')
+    const world=t.world.replace('    -- @officer'+br,officer?t.officer+br:'')
+    return [header,init,needsCall?t.challenge:null,body.join(br),world].filter(Boolean).join(br+br)+br
+  }
+  function project(d){
+    const validReply=r=>r&&typeof r.label==='string'&&Object.hasOwn(routes,r.route)&&typeof r.route==='string'&&
+      (r.hint===undefined||typeof r.hint==='string')
+    if(!d||d.version!==1||typeof d.line!=='string'||!modes.includes(d.mode)||
+        !['bluff','backup'].includes(d.fallback)||![1,2].includes(d.ships)||![30,60,90].includes(d.time)||
+        !Array.isArray(d.replies)||![2,3].includes(d.replies.length)||!d.replies.every(validReply)||
+        d.officer!==undefined&&typeof d.officer!=='boolean')throw Error('Invalid Paper Fleet project')
+    return {line:d.line.slice(0,150),mode:d.mode,fallback:d.fallback,ships:d.ships,time:d.time,officer:d.officer===true,
+      replies:d.replies.map(r=>({label:r.label.slice(0,60),route:r.route,hint:(r.hint??'').slice(0,120)}))}
+  }
+  return {base,project,compile,modes,routes}
+})()
+</script>
+<script>
+(()=>{
+  const {base,project,compile,routes}=PaperFleet
+  const root=document.getElementById('fleet-branch-lab')
+  const el=id=>document.getElementById('pf-'+id)
+  const br=String.fromCharCode(10)
+  const chunks=Object.fromEntries([...document.querySelectorAll('template[id^="fleet-"]')]
+    .map(node=>[node.id.slice(6),node.content.textContent]))
+  let state=structuredClone(base)
+  let selectedReply=1,forced=null
+  const preview=(issue)=>{
+    el('export').disabled=!!issue
+    el('preview-line').textContent=state.line||'Write an opening line.'
+    const hints=new Set(state.replies.filter(r=>!/^[+-]?\d+(?:[.,]\d+)?$/.test(r.label.trim()))
+      .map(r=>r.hint?.trim()||r.label.trim()))
+    el('preview-hints').hidden=!state.officer||!!issue||!hints.size
+    el('prompts').replaceChildren(...[...hints].map(text=>{
+      const item=document.createElement('li')
+      item.textContent=text
+      return item
+    }))
+    selectedReply=Math.min(selectedReply,state.replies.length-1)
+    el('preview-choices').replaceChildren()
+    state.replies.forEach((reply,i)=>{
+      const b=document.createElement('button'),n=document.createElement('b'),title=document.createElement('span')
+      b.type='button'
+      b.className='option'
+      b.setAttribute('aria-pressed',String(i===selectedReply))
+      b.disabled=!!issue
+      n.textContent='0'+(i+1)
+      title.textContent=reply.label||'Add a reply'
+      b.append(n,title)
+      b.addEventListener('click',()=>{
+        selectedReply=i
+        forced=null
+        preview('')
+        el('preview-choices').children[i].focus({preventScroll:true})
+      })
+      el('preview-choices').append(b)
+    })
+    const choice=state.replies[selectedReply].route
+    const fork=choice==='challenge'&&state.mode!=='Scripted'
+    const route=choice==='challenge'?(fork&&forced||state.fallback):choice
+    el('preview-label').textContent=issue?'Check the dialogue':fork?state.mode+' · test either outcome':'Result'
+    el('preview-fork').hidden=!fork||!!issue
+    el('bluff').setAttribute('aria-pressed',String(route==='bluff'))
+    el('backup').setAttribute('aria-pressed',String(route==='backup'))
+    el('preview-action').textContent=issue||({
+      manifest:'Rook gets the passenger list and lets the convoy through.',
+      backup:(state.ships===1?'One Phobos T3 attacks':'Two Phobos T3s attack')+' Lark. The passenger list stays sealed.',
+      bluff:'Rook was bluffing. The passenger list stays sealed and no patrol arrives.'
+    })[route]
+    el('preview-conditions').textContent=issue?'':'Protect Meridian and Lark for '+state.time+' seconds to win.'
+  }
+  for(const key of ['bluff','backup'])el(key).addEventListener('click',()=>{forced=key;preview('')})
+  function download(name,body,mime){
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([body],{type:mime}))
+    a.download=name
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+  }
+  el('export').addEventListener('click',()=>{
+    if(!el('script').textContent)return
+    download('scenario_paper_fleet.lua',el('script').textContent,'text/plain;charset=utf-8')
+  })
+  el('save-project').addEventListener('click',()=>download('paper-fleet.json',JSON.stringify({...state,version:1},null,2)+br,'application/json'))
+  el('open-project').addEventListener('change',async ev=>{
+    const file=ev.target.files[0]
+    ev.target.value=''
+    if(!file)return
+    try{
+      if(file.size>20000)throw Error()
+      const record=JSON.parse(await file.text())
+      const next=project(record)
+      selectedReply=1
+      forced=null
+      state=next
+      paint()
+      el('file-result').textContent='Opened '+file.name
+    }catch{el('file-result').textContent='Choose a project saved by this editor. Your current work is unchanged.'}
+  })
+  function update(save){
+    const affected=state.replies.flatMap((r,i)=>r.route==='challenge'?[i+1]:[])
+    el('origin').textContent=(affected.length===1?'Reply ':'Replies ')+affected.join(' + ')
+    el('decision').hidden=!affected.length
+    el('quantity').hidden=!affected.length&&!state.replies.some(r=>r.route==='backup')
+    el('fallback-label').textContent=state.mode==='Scripted'?'Scripted response':'Fallback response'
+    const outcome=state.fallback==='bluff'?'Bluff':'Backup × '+state.ships
+    el('out').textContent=state.mode==='Ask AI'?'One optional call · bluff or backup · 6 s timeout → '+outcome:state.mode==='Human GM'?'Two GM buttons · 15 s timeout → '+outcome:'Fixed patrol response · '+outcome
+    const labels=state.replies.map(r=>r.label.trim().toLowerCase())
+    const issue=!state.line.trim()||labels.includes('')?'Give Rook and each reply a line.':new Set(labels).size!==labels.length?'Each reply needs a distinct label.':''
+    el('error').textContent=issue
+    el('error').hidden=!issue
+    el('details').hidden=!!issue
+    const lua=issue?'':compile(state,chunks)
+    el('script').textContent=lua
+    el('count').textContent=(lua.split(br).length-1)+' lines'
+    if(save){forced=null;el("file-result").textContent=""}
+    preview(issue)
+  }
+  function paint(){
+    el('officer').checked=state.officer
+    for(const key of ['line','mode','fallback','time','ships'])el(key).value=String(state[key])
+    const three=state.replies.length===3
+    root.classList.toggle('pf-three',three)
+    el('add').textContent=three?'Remove reply 3':'+ Add a reply'
+    el('choices').replaceChildren()
+    state.replies.forEach((r,i)=>{
+      const node=document.createElement('div')
+      node.className='pf-node pf-branch'
+      node.dataset.route=r.route
+      const label=document.createElement('label')
+      label.className='form-label'
+      const title=document.createElement('span')
+      title.className='pf-index'
+      title.textContent='Crew reply '+(i+1)
+      const field=document.createElement('input')
+      field.className='form-control'
+      field.value=r.label
+      field.maxLength=60
+      field.addEventListener('input',()=>{r.label=field.value;update(true)})
+      label.append(title,field)
+      const select=document.createElement('select')
+      select.className='form-select'
+      select.setAttribute('aria-label','Consequence of reply '+(i+1))
+      for(const [id,text] of Object.entries(routes))select.add(new Option('→ '+text,id))
+      select.value=r.route
+      select.addEventListener('change',()=>{r.route=select.value;node.dataset.route=select.value;update(true)})
+      node.append(label)
+      if(state.officer){
+        const prompt=document.createElement('label')
+        prompt.className='form-label'
+        prompt.textContent='Comms hint'
+        const hint=document.createElement('textarea')
+        hint.rows=2
+        hint.className='form-control'
+        hint.maxLength=120
+        hint.placeholder='Use the reply label'
+        hint.setAttribute('aria-label','Comms hint for reply '+(i+1))
+        hint.value=r.hint||''
+        hint.addEventListener('input',()=>{r.hint=hint.value;update(true)})
+        prompt.append(hint)
+        node.append(prompt)
+      }
+      node.append(select)
+      el('choices').append(node)
+    })
+    update(false)
+  }
+  paint()
+  el('officer').addEventListener('change',ev=>{
+    state.officer=ev.target.checked
+    forced=null
+    el('file-result').textContent=''
+    paint()
+  })
+  for(const id of ['line','mode','fallback','time','ships']) el(id).addEventListener(id==='line'?'input':'change',ev=>{
+    state[id]=['time','ships'].includes(id)?Number(ev.target.value):ev.target.value
+    update(true)
+  })
+  el('add').addEventListener('click',()=>{
+    if(state.replies.length===2)state.replies.push({label:'Break the blockade',route:'backup',hint:''})
+    else state.replies.pop()
+    paint(); update(true)
+  })
+  el('select').addEventListener('click',()=>{
+    const selection=window.getSelection(),range=document.createRange()
+    range.selectNodeContents(el('script')); selection.removeAllRanges(); selection.addRange(range)
+  })
+})()
+</script>
+
+</body></html>

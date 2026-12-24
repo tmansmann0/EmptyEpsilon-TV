@@ -189,6 +189,10 @@ The story controls the acts, admissible player choices, evidence, clocks and end
 
 ## Scenario authors
 
+Lua authors can [cast an officer, request one decision or grant a limited GM action](agent-hails.md) in a mission script. Select [Birth of the Atlantis ++](atlantis-local.md) for local officers, microphone setup and limited GM assistance. It uses a private local runtime even if this host has provider keys. Select **Birth of the Atlantis** for the original flight. First Watch is a separate example.
+
+### JavaScript scenarios
+
 Register an exported scenario in the host's `server/room.js` mission list. Define the mission clock and consequences in `setup`, `tick` and the scenario action hooks. Use the tutorial as a small example and Dawn for the full story arc.
 
 - In `ai`, set `text`, `gm`, `ships`, `decisions`, `voice`, `duplex` and `assist` independently. The host checks capabilities alongside runtime switches. Use `prompt` and per-act direction for artistic intent. Protect story objects with `protected` and restrict ship movement with `anchored`.

@@ -2,6 +2,7 @@ import {sectorController} from './gm-map.js'
 import {audioDefaults} from '../audio-settings.js'
 import {graphicsValidators,tuningDefaults} from '../graphics-settings.js'
 import {canImport,filterOriginals,importFiles} from './mission-library.js'
+import {radioScales} from './atlantis.js'
 import {bindSensors} from './classic-sensors.js'
 import {bindManeuvers} from './classic-flight.js'
 import {bindRangeCommit} from './range-commit.js'
@@ -15,7 +16,7 @@ import {bindShipLog} from './log.js'
 import {screenControls} from './screens-ui.js'
 import {paintTactical} from './tactical.js'
 import {signalState,remoteImpact,reception} from '../signal.js'
-import {animatePortrait, releasePortrait} from '../portraits.js'
+import {animatePortrait, prepareHumanPortrait, releasePortrait} from '../portraits.js'
 import {focusContact,tapScope} from './scope.js'
 import {bindScopeZoom,scopeController} from './scope-zoom.js'
 import {bindScrollHints} from './scroll-hints.js'
@@ -29,7 +30,7 @@ const ui = {
   stack: [], role: 'captain', muted: false, mics: [],
   loadingMics: false, micMessage: '', linking: false, dictating: false, arming: false,
   unread: false, gmDraft: '',
-  focus: {}, zoom: 1, place: '', relay: '',
+  focus: {}, zoom: 1, place: '', relay: '', hailGuide: 'hints',
 }
 let state, timeout, samples, activeSlider, actor, vocalShape, amplitude = 0, lastAudio = -Infinity
 let currentView = '', signal, animating = false, closeEditor
@@ -121,6 +122,21 @@ const api = connect({
     }
     if(!previous && state.tv && state.status==='lobby' && new URLSearchParams(location.search).get('library')==='1') {
       ui.stack=['originals']
+    }
+    if(state.settings.atlantis&&state.status==='lobby'&&state.settings.rigged!==false&&(state.tv||state.me?.role==='comms'))
+      prepareHumanPortrait()
+    if(state.tv&&state.settings.atlantis&&state.status==='lobby'&&!previous?.settings.atlantis&&ui.stack.at(-1)!=='originalSetup'){
+      // A phone admin can select the mission. Only a gesture on this
+      // computer can ask its browser to enumerate or share an input.
+      ui.stack=['originalSetup']
+    }
+    if(previous?.settings.atlantis&&(!state.settings.atlantis?.dictation||state.status!=='lobby')&&ui.loadingMics){
+      ui.micProbe?.abort()
+    }
+    if(previous?.settings.atlantis&&!state.settings.atlantis){
+      ui.useVoiceFile=false
+      ui.micMessage=''
+      ui.mics=[]
     }
     screens.sync(state)
     if (ui.place?.type==='moveWaypoint' && !state.game?.waypoints?.some(w=>w.id===ui.place.id)) ui.place=''
@@ -405,36 +421,54 @@ document.addEventListener('submit', event => {
 })
 
 async function findMics() {
+  ui.micProbe?.abort()
+  const probe=ui.micProbe=new AbortController()
   ui.loadingMics = true
+  ui.mics=[]
   ui.micMessage = ''
   render()
   try {
-    ui.mics = (await api.devices()).filter(m => m.deviceId)
+    const devices=await api.devices(probe.signal)
+    if(probe.signal.aborted)return
+    ui.mics=devices.filter(m=>m.deviceId)
+    if(api.micId&&!ui.mics.some(m=>m.deviceId===api.micId))api.setMic('')
+    ui.useVoiceFile=false
     if (!ui.mics.length) ui.micMessage = 'No microphone detected. Check this device’s permissions.'
   } catch (error) {
-    ui.micMessage = error.message
+    if(!probe.signal.aborted)ui.micMessage=error.name==='TimeoutError'?'No response to the microphone request. Use Comms or try again.':
+      error.name==='NotAllowedError'?'Microphone blocked. Allow it in this browser or use the Comms device.':error.message
   } finally {
-    ui.loadingMics = false
-    render()
+    if(ui.micProbe===probe){
+      ui.loadingMics = false
+      render()
+    }
   }
 }
 
-async function voice(action) {
+async function voice(action,file) {
   if (ui.linking || ui.dictating) return
   ui.dictating = action === 'dictate'
+  ui.dictationPhase='opening'
   ui.linking = !ui.dictating
   render()
   const input = display.querySelector('#message')
+  const session=state.game?.hail?.session
+  const here=!api.tvMic
   try {
     if (action === 'live') await api.toggleLive()
     else {
-      const words = await api.dictate()
-      if (words && input.isConnected) {
-        input.value = words
+      const words = await api.dictate(file,phase=>{ui.dictationPhase=phase;render()})
+      if (words && input?.isConnected&&session===state.game?.hail?.session) {
+        input.value = [input.value.trim(),words.trim()].filter(Boolean).join(' ').slice(0,500)
         input.focus()
       }
     }
   } catch (error) {
+    if(file)return notify('Could not transcribe that note. Choose up to ten seconds of audio or type instead.')
+    if(state.settings.atlantis&&here&&['NotAllowedError','NotFoundError','NotReadableError','NotSupportedError','OverconstrainedError'].includes(error.name)){
+      ui.useVoiceFile=true
+      return notify('Microphone unavailable. Choose an audio note, switch to the host or type.')
+    }
     notify(error.message)
   } finally {
     ui.dictating = ui.linking = false
@@ -507,6 +541,10 @@ async function perform({act, value, mode, at}) {
       else await document.documentElement.requestFullscreen()
       break
     case 'mics': return findMics()
+    case 'radioMode':return set({radioMode:value})
+    case 'swapMic':
+      api.setInput(api.tvMic?'device':'host')
+      break
     case 'roomMic':
       if (!state.tv || ui.arming) return
       ui.arming=true
@@ -518,7 +556,16 @@ async function perform({act, value, mode, at}) {
       if (!state.tv || ui.arming) return
       ui.arming = true
       render()
-      try { await api.armTVMic(!state.settings.tvMic) }
+      try { await api.armTVMic(!state.settings.tvMic);ui.micMessage='' }
+      catch(error){
+        ui.micMessage=error.message
+        if(state.settings.atlantis){
+          ui.mics=[]
+          ui.micMessage='Cannot open this input. Reconnect it or use the Comms device.'
+          return
+        }
+        throw error
+      }
       finally { ui.arming = false; render() }
       return
     case 'setting': return set({[value]: !state.settings[value]})
@@ -541,8 +588,9 @@ async function perform({act, value, mode, at}) {
     case 'original':
       if (!canImport(state)) return
       ui.openingMission=value
-      api.send({type:'select',id:value,mode:'scripted'})
-      ui.stack.push('originalSetup')
+      api.send({type:'select',id:value,mode:value==='atlantis-plus'?'local':'scripted'})
+      if(ui.stack.at(-1)!=='originalSetup')ui.stack.push('originalSetup')
+      if(value==='atlantis-plus'&&state.tv&&state.atlantisMic)return findMics()
       break
     case 'classicLaunch': return api.send({type:'classicSpawn',id:'Atlantis',x:0,y:24})
     case 'classicObserve': case 'classicTransfer': case 'classicCustom': return api.send({type:act,id:value})
@@ -582,6 +630,7 @@ async function perform({act, value, mode, at}) {
     }
     case 'place': ui.place = value; break
     case 'moveWaypoint': ui.place = {type:act, id:value}; break
+    case 'hailGuide': ui.hailGuide = value; break
     case 'relay':
       ui.relay = ui.relay ? '' : state.game.hail?.id
       ui.place = ''
@@ -614,6 +663,7 @@ async function perform({act, value, mode, at}) {
     case 'warp': return api.send({type: act, enabled: !state.game.player.warp})
     case 'shields': return api.send({type: act, enabled: !state.game.player.shieldsUp})
     case 'answer': return api.send({type:'screen', enabled:value==='screen'})
+    case 'repeatOfficer': return api.send({type:act,session:state.game.hail?.session})
     case 'screen': return api.send({type: act, enabled: !state.game.hail?.onScreen})
     case 'fire': return api.send({type: act, weapon: value})
     case 'repair': return api.send({type: act, system: value || null})
@@ -636,6 +686,15 @@ document.addEventListener('click', event => {
 })
 
 document.addEventListener('input', ({target}) => {
+  const scale=target.dataset.radioScale
+  if(Object.hasOwn(radioScales,scale)){
+    activeSlider=target
+    const [,labels,tips]=radioScales[scale],label=target.closest('label')
+    label.querySelector('output').textContent=labels[target.value]
+    label.querySelector('small').textContent=tips[target.value]
+    target.setAttribute('aria-valuetext',labels[target.value])
+    return
+  }
   if (target.id === 'original-search') {
     filterOriginals(target)
     return panelHints()
@@ -649,6 +708,15 @@ document.addEventListener('input', ({target}) => {
 })
 
 document.addEventListener('change', ({target}) => {
+  if(target.hasAttribute('data-audio-note')){
+    const file=target.files?.[0]
+    target.value=''
+    if(file)return voice('dictate',file)
+  }
+  if(Object.hasOwn(radioScales,target.dataset.radioScale)){
+    activeSlider=null
+    return set({[target.dataset.radioScale]:Number(target.value)})
+  }
   if (target.dataset.classicRule) {
     if (!target.checkValidity()) return target.reportValidity()
     return api.send({type:'classicOption',id:target.dataset.mission,key:target.dataset.classicRule,

@@ -100,7 +100,7 @@ export function launchMenu(s) {
   return `<div class="launch-menu">
     <button class="btn" data-act="open" data-value="scenario">${icon('mission')}
       <span><small>${mission(s).legacy ? 'EmptyEpsilon' : mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}</button>
-    <button class="btn" data-act="start">${icon('play')} Start mission</button>
+    <button class="btn" data-act="start"${disabled(s.settings?.atlantis?.loading)}>${icon('play')} Start mission</button>
   </div>`
 }
 

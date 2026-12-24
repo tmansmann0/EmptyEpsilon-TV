@@ -314,7 +314,8 @@ export class Director {
   }
   async request(fn, additionalSignals=[]) {
     if (this.remaining <= 0) throw Error('Turn limit')
-    const signal = AbortSignal.any([this.epoch.signal,AbortSignal.timeout(22000),...additionalSignals])
+    const timeout = this.hails && this.model?.localCPU ? 40000 : 22000
+    const signal = AbortSignal.any([this.epoch.signal,AbortSignal.timeout(timeout),...additionalSignals])
     signal.throwIfAborted()
     this.remaining--
     const result = await fn(signal)
@@ -326,7 +327,13 @@ export class Director {
       prompt:JSON.stringify(payload),maxRetries:0,abortSignal,maxOutputTokens:1200})).text)
   }
   async decide(instructions, payload, schema, signal) {
+    // Local Atlantis officers have a small, task-specific prompt budget.
+    // Enforce the same result schema, cancellation and turn limit.
+    if (this.hails && this.model?.decideHail)
+      return this.request(async abortSignal=>schema.parse(await this.model.decideHail(
+        payload, schema, this.settings, abortSignal)), signal?[signal]:[])
     return this.request(async abortSignal => (await generateText({model:this.model,system:instructions+' '+safety,
+      providerOptions:{openai:{store:false}},
       prompt:JSON.stringify(payload),output:Output.object({schema}),maxRetries:0,abortSignal,maxOutputTokens:1400})).output,
       signal?[signal]:[])
   }

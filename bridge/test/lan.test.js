@@ -12,7 +12,7 @@ const TIMEOUT=3000
 const isState=(predicate)=>packet=>packet.type==='state' && predicate(packet.state)
 const isError=(text)=>packet=>packet.type==='error' && packet.message.includes(text)
 
-async function localHost(t) {
+async function localHost(t,overrides={}) {
   const config=configuration({
     BIND:'127.0.0.1',LAN_IP:'127.0.0.1',JOIN_HOST:'127.0.0.1',
     LAN_NAME:'epsilon-test',MDNS:'0',SAVE_DIR:':memory:',
@@ -22,7 +22,7 @@ async function localHost(t) {
   })
   let instance
   try {
-    instance=await host({...config,port:0})
+    instance=await host({...config,port:0,...overrides})
   } catch (error) {
     if (['EPERM','EACCES'].includes(error.code)) {
       t.skip('This execution sandbox prohibits a loopback listener.')
@@ -354,6 +354,53 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   const livePeers=[tv,restoredHelm,visitor,movedAdmin]
   await site.close()
   await Promise.all(livePeers.map(peer=>peer.closed))
+})
+
+test('a TV and six stations can launch Atlantis ++ and return to the unmodified mission without a provider',async t=>{
+  let activations=0
+  const site=await localHost(t,{prepareRadio:async()=>{
+    activations++
+    return {
+      model:{async decideHail({answers}){
+        assert.ok(answers.length)
+        return {decision:answers[0].id,reason:'power requirements'}
+      }},
+      speaker:{async *stream(){yield Buffer.alloc(4800)}},
+      transcribe:async()=>'Which systems need full power?'
+    }
+  }})
+  if(!site)return
+  const tv=new Peer(site,'/display',{deltas:true})
+  const {room:{code}}=await tv.ready()
+  const roles=['captain','helm','weapons','engineering','science','comms']
+  const crew=[]
+  for(const role of roles){
+    const client=new Peer(site,'/crew',{deltas:true})
+    await client.ready()
+    await join(client,role,role,code)
+    crew.push(client)
+  }
+  const comms=crew.at(-1)
+  const selected=await tv.command({type:'select',id:'atlantis-plus'},isState(s=>s.settings.atlantis?.ready))
+  assert.equal(selected.state.crew.length,6)
+  assert.equal(selected.state.settings.tvMic,false)
+  assert.equal(activations,1)
+  await tv.command({type:'start'},isState(s=>s.status==='running'))
+  await comms.wait(isState(s=>s.game?.hail?.ringing))
+  const {state:answered}=await comms.command({type:'screen',enabled:true},isState(s=>s.game?.hail?.onScreen))
+  const {session}=answered.game.hail
+  assert.ok(answered.game.hail.hints.some(h=>h.includes('remote power check')))
+  await tv.wait(p=>p.type==='pcm'&&p.session===session)
+  await comms.command({type:'say',text:'What does Engineering need to power?'},isState(s=>
+    s.game?.hail?.lines.some(line=>line.text.includes('both shields'))))
+  assert.ok(!crew.some(c=>c.packets.some(p=>p.type==='pcm')))
+  await tv.command({type:'lobby'},isState(s=>s.status==='lobby'))
+  await tv.command({type:'select',id:'legacy-08_atlantis'},isState(s=>s.selected==='legacy-08_atlantis'))
+  assert.ok(!tv.latest.settings.atlantis&&!tv.latest.settings.ai&&!tv.latest.settings.localOfficers)
+  assert.equal(activations,1)
+  for(const client of [tv,...crew]){
+    assert.ok(client.packets.every(packet=>!JSON.stringify(packet).includes(ROUTER_MARKER)&&!JSON.stringify(packet).includes(DIRECT_MARKER)))
+  }
 })
 
 test('imported Huge Battlefield runs over the LAN with both full and delta clients',async t=>{

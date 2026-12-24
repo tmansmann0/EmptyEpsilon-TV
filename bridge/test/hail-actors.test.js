@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {MockLanguageModelV4} from 'ai/test'
 import {Engine} from '../server/engine.js'
 import {Director} from '../server/agents.js'
-import {actorContext} from '../server/hail-context.js'
+import {actorContext,liveFacts} from '../server/hail-context.js'
 import {configuration} from '../server/lan.js'
 import {LiveHail,hailVoiceConfig,liveSession} from '../server/voice.js'
 import {classicBridge} from '../server/sim/classic-crews.js'
@@ -95,6 +95,69 @@ test('casting stays dormant offline and an uncast station never starts a dialogu
   for(const feature of ['text','gm','ships','duplex'])assert.equal(other.d.enabled(feature),false)
   other.d.update()
   assert.equal(other.model.doGenerateCalls.length,0)
+})
+
+test('hints follow the current Lua callbacks per ship, with no model calls or disclosure of future branches',t=>{
+  const lua=source
+    .replace('addCommsReply("Yes.", function()',`addCommsReply("Inspect the seal (5 rep)",function()
+      setCommsMessage("Seal intact.")
+      addCommsReply("File a report",function() setCommsMessage("Filed.") end,{hint="Report the seal"})
+    end)
+    addCommsReply("Yes.", function()`)
+    .replace('end)\n    addCommsReply("No."', 'end, {hint="Sign the receipt"})\n    addCommsReply("No."')
+  const {e,named,call,act,model,gmAction}=setup(t,{lua})
+  const first=call(),other=named('South')
+  call('Ash',other)
+  const view=(ship=e.state.player)=>e.snapshot(ship.id,true).hail
+  assert.deepEqual(view().hints,['Inspect the seal (5 rep)','Sign the receipt','Answer no'])
+  assert.ok(view().options.every(o=>!('hint' in o)))
+  assert.doesNotMatch(JSON.stringify(view()),/Report the seal|File a report|Hold it|Deploy a small marker/)
+  assert.ok(act('reply',first.options[0].id).ok)
+  assert.deepEqual(view().hints,['Report the seal'])
+  assert.deepEqual(view(other).hints,['Inspect the seal (5 rep)','Sign the receipt','Answer no'])
+  assert.ok(act('reply',view(other).options[1].id,other).ok)
+  assert.equal(view(other).hints,undefined)
+  assert.equal(view(other).options.length,10)
+  assert.deepEqual(view().hints,['Report the seal'])
+  gmAction('stand down')
+  assert.equal(view().hints,undefined)
+  assert.equal(view().options[0].label,'File a report')
+  assert.equal(model.doGenerateCalls.length,0)
+  const offline=setup(t,{lua,ai:false})
+  offline.call()
+  assert.doesNotMatch(JSON.stringify(offline.e.snapshot().hail),/hint|Sign the receipt/)
+})
+
+test('only explicitly public topics and currently permitted requests appear on the guide',async t=>{
+  const lua=source.replace('canAskGM=true',`canAskGM=true,testimony={
+    {topic="Private routing",line="Private answer",hint="Discuss the manifest"},
+    {topic="Another topic",line="More answers",hint="Discuss the manifest"},
+    {topic="Never published",line="Another answer"}}`)
+    .replace('id="hold"', 'id="hold",hint="Ask about safekeeping"')
+  const {e,d,call,answers,gmAction}=setup(t,{lua})
+  const channel=call()
+  const visible=()=>e.snapshot().hail.hints
+  const basic=['Answer yes','Answer no','Discuss the manifest']
+  assert.deepEqual(visible(),[...basic,'Ask about safekeeping'])
+  assert.doesNotMatch(JSON.stringify(e.snapshot()),/Private routing|Private answer|Another topic|Never published|Leave it sealed|Hold it\./)
+  assert.doesNotMatch(JSON.stringify(actorContext(e,e.state.player,channel))+liveFacts(e,channel),/Discuss the manifest|Ask about safekeeping/)
+  d.settings.gm=false
+  d.hails.setPermissions()
+  assert.deepEqual(visible(),basic)
+  d.settings.gm=true
+  d.hails.setPermissions()
+  answers.push(petition,verdict('hold'),{match:'discuss'})
+  await d.converse('Can you hold it?')
+  assert.ok(channel.options.some(o=>o.offer))
+  assert.equal(visible(),undefined)
+  gmAction('revoke')
+  assert.deepEqual(visible(),basic)
+  answers.push(line(channel.options[0].id))
+  await d.converse('I am willing to sign')
+  assert.equal(visible(),undefined)
+  assert.ok((await d.converse('confirm')).choice)
+  assert.equal(e.snapshot().hail.options.length,10)
+  assert.equal(visible(),undefined)
 })
 
 test('seeded casting, private briefing, per-contact context, screen sanitization and voice aliases',async t=>{
@@ -372,12 +435,173 @@ test('real Live event handling uses one backend decision for each utterance, upd
   assert.equal(sent.at(-1).type,'session.close')
 })
 
-test('First Watch loads the stock scenario and a new scripted order reaches an open channel exactly once',t=>{
+test('Birth of the Atlantis keeps the original contacts dormant by default and offers only current, opt-in assistance', async t=>{
   const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
-  for(const [id,declared] of [['legacy-08_atlantis',false],['atlantis-watch',true]]){
-    const descriptor=library.public(id,[],true).scenarios[0]
-    assert.equal(!!descriptor.ai.actors,declared)
+  const build=()=>library.build('atlantis-plus',{seed:73})
+  assert.ok(library.public('atlantis-plus',[],true).scenarios[0].ai.actors)
+  assert.equal(library.get('atlantis-plus').title,'Birth of the Atlantis ++')
+  assert.equal(library.get('legacy-08_atlantis').title,'Birth of the Atlantis')
+  assert.deepEqual(library.public('legacy-08_atlantis',[],true).scenarios[0].ai,{})
+  const original=setup(t,{scenario:library.build('legacy-08_atlantis',{seed:73}),ai:true})
+  assert.equal(original.e.story.hailCast,undefined)
+  original.e.tick(.1)
+  assert.ok(original.act('hail',original.radio().id).ok)
+  original.d.update()
+  assert.equal(original.radio().autonomy,undefined)
+  assert.equal(original.e.snapshot().hail.hints,undefined)
+  assert.equal(original.model.doGenerateCalls.length,0)
+  const {e,d,radio,act,answers,model}=setup(t,{scenario:build()})
+  e.tick(.1)
+  const c=radio()
+  assert.equal(e.snapshot().hail.hints,undefined)
+  assert.ok(act('hail',c.id).ok)
+  d.update()
+  assert.match(c.lines[0].text,/brass tag.*seven systems to 100%.*clearance/)
+  assert.doesNotMatch(original.radio().lines[0].text,/brass tag/)
+  assert.deepEqual(e.snapshot().hail.hints,['Ask which systems need full power','Request a remote power check'])
+  assert.deepEqual(Object.values(e.story.hailCast.actors).map(a=>a.npc.name).sort(),['JC-88','Shipyard-Gamma'])
+  assert.equal(c.officer,'Shipyard-Gamma')
+  assert.equal(model.doGenerateCalls.length,0)
+  assert.doesNotMatch(JSON.stringify(actorContext(e,e.state.player,c)),/Odin|Kraylor defense line|KHVT|wormhole|Ren taught/)
+  answers.push(line('answer-1'),petition,verdict('deny'),petition,verdict('power_check'),authorizedOrder)
+  assert.match((await d.converse('Which systems do you test?')).text,/both shields/)
+  assert.match((await d.converse('Skip the trials.')).text,/current order stands/)
+  assert.equal(e.story.hailCast.used,0)
+  assert.ok(e.act('engineering',{type:'power',system:'reactor',value:100}).ok)
+  e.tick(6.2)
+  const check=await d.converse('Log a power check now.')
+  assert.match(check.text,/Below 100%: beams/)
+  assert.doesNotMatch(check.text,/reactor/)
+  const bridge=classicBridge(e)
+  assert.ok(bridge.log.some(l=>l.text.startsWith('Shipyard-Gamma power check. Below 100%: beams')))
+  assert.equal(bridge.waypoints.length,0)
+  assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions),[])
+  assert.deepEqual(e.snapshot().hail.hints,['Ask which systems need full power'])
+  answers.push(line('answer-4'))
+  assert.match((await d.converse('Can you repeat the check?')).text,/snapshot/)
+  assert.equal(bridge.log.filter(l=>l.text.startsWith('Shipyard-Gamma power check.')).length,1)
+  for(const system of Object.keys(e.state.player.classicSystems))
+    assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
+  e.tick(6.2)
+  assert.match(radio().lines.at(-1).text,/safely undock/)
+  assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions),['supply_fix'])
+  assert.deepEqual(e.snapshot().hail.hints,['Check your current orders',"Request a waypoint for F-1's drop"])
+  answers.push(petition,verdict('supply_fix'),{match:'discuss'})
+  await d.converse('Could you mark the drop?')
+  const offer=radio().options.find(r=>r.offer)
+  assert.ok(offer)
+  assert.equal(e.snapshot().hail.hints,undefined)
+  assert.equal(bridge.waypoints.length,0)
+  assert.ok(act('reply',offer.id).ok)
+  assert.match(radio().lines.at(-1).text,/marked at WP 1/)
+  assert.deepEqual(e.snapshot().hail.hints,['Check your current orders'])
+  const supply=e.state.objects.find(o=>o.classicType==='SupplyDrop')
+  assert.deepEqual(bridge.waypoints,[{x:supply.x,y:supply.y,name:'WP 1',id:'wp-1'}])
+  assert.equal(e.state.player.classicWeaponStorage.homing,0)
+  assert.equal(e.story.hailCast.used,2)
+  assert.ok(!act('reply',offer.id).ok)
+  assert.equal(bridge.waypoints.length,1)
+  assert.ok(!e.state.classicScriptError&&!e.state.classicCallbackErrors)
+})
+
+test('the bundled Atlantis ++ script plays its opening without the EEAI table',t=>{
+  const read=filename=>filename==='scenario_atlantis_plus.lua'?'local EEAI = nil\n'+scenarioSource(filename):scenarioSource(filename)
+  const library=new MissionLibrary({helpers:commonScripts(),read})
+  const {e,act,radio,d,model}=setup(t,{scenario:library.build('atlantis-plus',{seed:73})})
+  e.tick(.1)
+  assert.ok(act('hail',radio().id).ok)
+  assert.match(radio().lines[0].text,/all seven systems to 100%/)
+  assert.equal(e.story.hailCast,undefined)
+  assert.ok(!radio().autonomy)
+  d.update()
+  assert.equal(model.doGenerateCalls.length,0)
+  assert.ok(act('hangup').ok)
+  for(const system of Object.keys(e.state.player.classicSystems))
+    assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
+  e.tick(6.2)
+  assert.ok(radio().ringing)
+  assert.ok(act('hail',radio().id).ok)
+  assert.match(radio().lines.at(-1).text,/safely undock/)
+  assert.ok(!e.state.classicCallbackErrors&&!e.state.classicScriptError)
+})
+
+test('Atlantis respects existing navigation marks, including a full plot',async t=>{
+  const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
+  for(const full of [false,true]){
+    const {e,d,answers,act,radio}=setup(t,{scenario:library.build('atlantis-plus',{seed:31})})
+    e.tick(.1)
+    assert.ok(act('hail',radio().id).ok)
+    for(const system of Object.keys(e.state.player.classicSystems))
+      assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
+    e.tick(6.2)
+    const drop=e.state.objects.find(o=>o.classicType==='SupplyDrop')
+    const bridge=classicBridge(e)
+    const spots=full?Array.from({length:9},(_,i)=>({x:i*10,y:i*20})):[{x:drop.x,y:drop.y}]
+    for(const pos of spots)assert.ok(e.act('comms',{type:'waypoint',...pos},{shipId:e.state.player.id}).ok)
+    const before=structuredClone(bridge.waypoints)
+    answers.push(petition,verdict('supply_fix'),authorizedOrder)
+    await d.converse("Mark F-1's drop.")
+    assert.ok(act('reply',radio().options.find(o=>o.offer).id).ok)
+    assert.match(radio().lines.at(-1).text,full?/No room/:/already on your plot at WP 1/)
+    assert.deepEqual(bridge.waypoints,before)
+    assert.ok(!e.state.classicCallbackErrors&&!e.state.classicScriptError)
   }
+})
+
+test('a scripted radio blackout withdraws pending offers and restores the same officer and memory when reception returns',async t=>{
+  const lua=source.replace('addGMFunction("revise"',`
+    addGMFunction("blackout",function() EEAI.setHailEnabled(x,false) end)
+    addGMFunction("clear",function() EEAI.setHailEnabled(x,true) end)
+    addGMFunction("revise" `)
+  const {e,d,call,radio,gmAction,act,model}=setup(t,{lua,answers:[petition,verdict('hold'),authorizedOrder]})
+  const c=call()
+  await d.converse('Leave the parcel sealed.')
+  const id=c.options.find(o=>o.offer).id
+  gmAction('blackout')
+  assert.ok(!radio().autonomy)
+  assert.ok(!act('reply',id).ok)
+  assert.equal(await d.converse('Do you read?'),undefined)
+  assert.equal(model.doGenerateCalls.length,3)
+  gmAction('clear')
+  assert.equal(radio().officer,'Ensign May')
+  assert.ok(e.story.hailCast.actors[c.id].memory.some(l=>l.text==='Leave the parcel sealed.'))
+  assert.ok(!act('reply',id).ok)
+  assert.equal(e.story.hailCast.used,0)
+})
+
+test('First Watch keeps its contextual replies when it imports plain Atlantis',t=>{
+  // Start each encounter at the choice itself. Run the original comms
+  // callbacks without advancing the flight to the next mission phase.
+  for(const [phase,contact,hints] of [
+    ['phase1WaitForContact','Shipyard-Gamma',['Report ready for your first mission','Ask for more time']],
+    ['phase2SeekArtifact','JC-88',['Report finding the signal source',"Say you're still searching"]],
+    ['phase2ReportArtifactReadings','Shipyard-Gamma',['Report finding the signal source',"Say you're still searching"]]
+  ]){
+    const read=name=>scenarioSource(name)+(name==='scenario_atlantis_watch.lua'?`
+local begin = init
+function init()
+    begin()
+    mission_state = ${phase}
+end
+function update(delta) end
+`:'')
+    const library=new MissionLibrary({helpers:commonScripts(),read})
+    const {e,call,act,radio}=setup(t,{scenario:library.build('atlantis-watch',{seed:73})})
+    const contactHail=call(contact)
+    assert.deepEqual(e.snapshot().hail.hints.slice(0,2),hints)
+    const ready=phase==='phase1WaitForContact'
+    assert.ok(act('reply',contactHail.options.find(o=>o.label===(ready?'No.':'Yes.')).id).ok)
+    if(ready)assert.match(radio().lines.at(-1).text,/when you are ready/)
+    else{
+      assert.deepEqual(radio().options.map(o=>o.label),Array.from({length:10},(_,i)=>String(i+1)))
+      assert.equal(e.snapshot().hail.hints,undefined)
+    }
+  }
+})
+
+test('First Watch supplies its own cast and a new scripted order reaches an open channel exactly once',t=>{
+  const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
+  assert.ok(library.public('atlantis-watch',[],true).scenarios[0].ai.actors)
   const scenario=library.build('atlantis-watch',{seed:73})
   const {e,radio,act}=setup(t,{scenario})
   e.tick(.1)
@@ -386,6 +610,8 @@ test('First Watch loads the stock scenario and a new scripted order reaches an o
   assert.equal(e.snapshot().hail.lines.length,0)
   assert.ok(act('hail',c.id).ok)
   assert.equal(c.officer,'Commander Ada Ives')
+  assert.deepEqual(e.snapshot().hail.hints,['Ask who keeps the flight record','Discuss keeping an independent copy',"Ask how to protect the crew's identities"])
+  assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions).sort(),['redact','witness'])
   for(const system of Object.keys(e.state.player.classicSystems))
     assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
   e.tick(6)
@@ -470,6 +696,8 @@ test('the installed host routes free-form hails, speech, screen and setting chan
   assert.ok(view().game.hail.canScreen)
   assert.match(station(view(),{},{live:false}),/id="say"/)
   assert.match(station(view(),{},{live:false}),/Live · Local/)
+  assert.deepEqual(view().game.hail.hints,['Answer yes','Answer no'])
+  assert.match(station(view(),{},{live:false}),/class="hail-hints"/)
   await send({type:'screen',enabled:true})
   assert.equal(view().game.hail.npc.name,'Ensign May')
   assert.doesNotMatch(JSON.stringify(view()),/test_ref|voice_demo|hidden plot|Once a pilot/)
@@ -477,6 +705,10 @@ test('the installed host routes free-form hails, speech, screen and setting chan
   assert.equal(view().game.hail.lines.at(-1).text,'The parcel is medical.')
   assert.equal(takes.at(-1).text,'The parcel is medical.')
   assert.equal(model.doGenerateCalls.length,3)
+  room.director.remaining=0
+  room.tick(.5)
+  assert.equal(view().game.hail.hints,undefined)
+  assert.match(station(view(),{},{live:false}),/data-act="reply"/)
   await send({type:'settings',patch:{ai:false}})
   assert.equal(view().game.hail.autonomy,undefined)
   assert.doesNotMatch(station(view(),{},{live:false}),/id="say"|Live · Local/)
@@ -572,4 +804,192 @@ test('withdrawn choices, expired deadlines and restored Lua callbacks do not rev
     next.tick(3)
     assert.equal(next.state.objects.length,e.state.objects.length)
   }
+})
+
+test('a silent contact can opt into a preset greeting, but a script declining a call still has priority',t=>{
+  const before=source.slice(0,source.indexOf('  x:setCommsFunction'))
+  const after=source.slice(source.indexOf('  y:setCommsFunction')).replace('name="Ensign May"','name="Ensign May",greeting="The watch is changing."')
+  const silent=before+'  x:setCommsScript("")\n'+after
+  const call=setup(t,{lua:silent}).call()
+  assert.equal(call.officer,'Ensign May')
+  assert.deepEqual(call.options,[])
+  assert.deepEqual(call.lines.map(l=>l.text),['The watch is changing.'])
+  assert.ok(!setup(t,{lua:silent,ai:false}).call())
+  assert.ok(!setup(t,{lua:before+'  x:setCommsFunction(function() return false end)\n'+after}).call())
+})
+
+test('a catalogue rig is repeatable and verbatim keeps the words and readings under script control',async t=>{
+  const lua=source.replace('race="osari"','character="purdue",verbatim=true')
+  const {d,call,model,answers,radio}=setup(t,{lua})
+  const c=call()
+  assert.equal(c.npc.character,'purdue')
+  assert.deepEqual(c.npc,setup(t,{lua,seed:75}).call().npc)
+  assert.equal(d.enabled('duplex'),false)
+  answers.push(line('speak'))
+  assert.equal((await d.converse('How did the pilot die?')).text,'No exceptions.')
+  assert.equal(model.doGenerateCalls.length,1)
+  assert.ok((await d.converse('Yes')).choice)
+  assert.equal(radio().options.length,10)
+  await d.converse('Guess the reading.')
+  assert.equal(radio().suggested,undefined)
+  assert.equal((await d.converse('four')).text,'Confirm “4”? Say “confirm” or choose the reply.')
+  assert.equal((await d.converse('confirm')).text,'Recorded 4')
+  assert.equal(model.doGenerateCalls.length,1)
+})
+
+test('a literal objection withdraws an incompatible offer even when a later review fails',async t=>{
+  const {e,d,call,radio,act,answers}=setup(t,{lua:source.replace('id="hold"','id="hold",veto={"do not hold"}')})
+  call()
+  answers.push(petition,verdict('hold'),{match:'discuss'})
+  await d.converse('Can you hold that for me?')
+  const option=radio().options.find(o=>o.offer)
+  assert.ok(option)
+  answers.push(petition,verdict('hold'))
+  await d.converse('DO NOT HOLD the parcel.')
+  assert.ok(!radio().options.some(o=>o.offer))
+  assert.ok(!act('reply',option.id).ok)
+  assert.equal(e.story.hailCast.used,0)
+})
+
+test('the GM can hand back two alternatives without running either effect',async t=>{
+  const {e,d,call,radio,act,answers,named}=setup(t,{lua:source.replace('mode="act"','mode="offer",label="Mark it",line="A marker can go out."')})
+  call()
+  answers.push(petition,verdict('hold+buoy'),{match:'discuss'})
+  await d.converse('Can we seal this or mark the site?')
+  const offers=radio().options.filter(o=>o.offer)
+  assert.deepEqual(offers.map(o=>o.label),['Leave it sealed','Mark it'])
+  assert.equal(e.story.hailCast.used,0)
+  assert.ok(!named('Proof'))
+  assert.ok(act('reply',offers[1].id).ok)
+  assert.ok(named('Proof'))
+  assert.ok(!act('reply',offers[0].id).ok)
+  assert.equal(e.story.hailCast.used,1)
+})
+
+test('an actor can adapt approved advice while a failed review falls back to its exact original wording',async t=>{
+  const lua=source.replace('canAskGM=true','canAskGM=true,testimony={{topic="Advice",line="Ask your watch before launch.",improvise=true}}')
+  for(const [grounded,expected] of [[true,'Ask your watch first, Captain.'],[false,'Ask your watch before launch.']]){
+    const {call,d,model}=setup(t,{lua,answers:[line('answer-1'),{line:'Ask your watch first, Captain.',emotion:'neutral'},
+      {grounded,evidence:'Ask your watch'}]})
+    call()
+    assert.equal((await d.converse('I need advice.')).text,expected)
+    assert.equal(model.doGenerateCalls.length,3)
+  }
+  const {call,d,model}=setup(t,{lua,cap:1,answers:[line('answer-1')]})
+  call()
+  assert.equal((await d.converse('Any advice?')).text,'Ask your watch before launch.')
+  assert.equal(model.doGenerateCalls.length,1)
+})
+
+test('a readback customizes a confirmation without changing the selected option',async t=>{
+  const lua=source.replace('canAskGM=true','canAskGM=true,readbacks={["Yes."]="Confirm for my log?"}')
+  const {d,call,radio,answers}=setup(t,{lua})
+  const c=call()
+  answers.push(line(c.options[0].id))
+  assert.equal((await d.converse('I will sign it.')).text,'Confirm for my log?')
+  assert.equal(c.options.length,2)
+  assert.ok((await d.converse('Confirm')).choice)
+  assert.equal(radio().options.length,10)
+})
+
+async function simulatedLink(t,d){
+  let handlers
+  const sent=[]
+  const link=new LiveHail(d,{ready(){},end(){},audio(){}},(_,events)=>{
+    handlers=events
+    return {send:event=>sent.push(event),close(){}}
+  })
+  t.after(()=>link.close())
+  handlers.open()
+  await Promise.resolve()
+  handlers.message({type:'session.started'})
+  const input=text=>handlers.message({type:'session.input_transcript.delta',delta:text})
+  return {link,sent,input}
+}
+
+test('a Live readback names the proposed answer and a later delegate cannot repeat it after the menu changes',async t=>{
+  const lua=source.replace('canAskGM=true','canAskGM=true,readbacks={["Yes."]="Confirm for my log?"}')
+  const {d,call,radio,act,answers,model}=setup(t,{lua})
+  const c=call()
+  answers.push(line(c.options[0].id))
+  const {link,input,sent}=await simulatedLink(t,d)
+  input('We are ready to sign.')
+  await link.delegate('proposal')
+  assert.match(sent.at(-1).content,/"answer":"Yes\."/)
+  assert.match(sent.at(-1).content,/Confirm for my log/)
+  assert.match(sent.at(-1).content,/No choice has run/)
+  assert.equal(radio().options.length,2)
+  assert.ok(act('reply',c.options[1].id).ok)
+  await link.delegate('late')
+  assert.match(sent.at(-1).content,/expired/)
+  assert.equal(model.doGenerateCalls.length,1)
+  assert.equal(radio().lines.at(-1).text,'Holding.')
+})
+
+test('a scripted order, manual answer or menu revision invalidates a delayed Live delegation',async t=>{
+  for(const change of ['dispatch','typed','choice','brief']){
+    const {e,d,call,act,model,gmAction,radio}=setup(t)
+    const c=call()
+    const {link,input}=await simulatedLink(t,d)
+    input('Yes.')
+    link.flush('input',false)
+    if(change==='dispatch')e.addLine(c.id,c.name,'Hold for orders.',e.state.player.id,'script','in')
+    if(change==='typed')e.addLine(c.id,e.state.player.name,'No.',e.state.player.id,'ai','out')
+    if(change==='choice')act('reply',c.options[1].id)
+    if(change==='brief')gmAction('revise')
+    await link.delegate('late')
+    assert.equal(model.doGenerateCalls.length,0)
+    assert.notEqual(radio().options.length,10)
+    assert.ok(!radio().lines.some(l=>l.text==='North signed.'))
+  }
+})
+
+test('a spoken reply works when the provider omits delegation and a late delegate cannot execute it again',async t=>{
+  const {d,call,radio,model}=setup(t)
+  call()
+  const {link,input,sent}=await simulatedLink(t,d)
+  input('Yes.')
+  link.flush('input')
+  assert.ok(link.review)
+  // Trigger the same review normally scheduled after the listening pause.
+  await link.delegate()
+  assert.equal(radio().options.length,10)
+  await link.delegate('eventual')
+  assert.equal(radio().lines.filter(l=>l.text==='North signed.').length,1)
+  assert.equal(model.doGenerateCalls.length,0)
+  assert.equal(sent.at(-1).delegation_id,'eventual')
+})
+
+test('mid-call radar reports discrete changes and cannot disclose another crew as the caller',async t=>{
+  const {e,d,call,named}=setup(t)
+  const c=call()
+  const {link,sent}=await simulatedLink(t,d)
+  const ash=named('Ash'),south=named('South')
+  e.state.time+=6
+  ash.hull=15
+  link.scene()
+  assert.match(sent.at(-1).content,/critical/)
+  const count=sent.length
+  e.state.time+=6
+  link.scene()
+  assert.equal(sent.length,count)
+  link.reportImpact({id:2,attacker:{id:south.id,name:'Secret attacker detail',player:true,sameFaction:true},
+    absorbed:1,weapon:'beam',hullDamage:0,hull:15,shields:99})
+  assert.match(sent.at(-1).content,/North did not fire/)
+  assert.doesNotMatch(sent.at(-1).content,/Secret attacker detail/)
+  assert.doesNotMatch(JSON.stringify(actorContext(e,e.state.player,c)),/Blind test secret/)
+})
+
+test('new orders remove GM offers in place without disturbing original choices',async t=>{
+  const {e,d,call,act,answers}=setup(t)
+  const c=call()
+  answers.push(petition,verdict('hold'),{match:'discuss'})
+  await d.converse('Could you hold this?')
+  const offer=c.options.find(o=>o.offer)
+  assert.ok(offer)
+  e.addLine(c.id,c.name,'New instructions.',e.state.player.id,'script','in')
+  assert.deepEqual(c.options.map(o=>o.label),['Yes.','No.'])
+  assert.equal(act('reply',offer.id).ok,false)
+  assert.equal(e.story.hailCast.used,0)
+  assert.ok(!e.snapshot().hail.dispatch)
 })

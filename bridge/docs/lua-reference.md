@@ -4,6 +4,10 @@ The bridge runs mission Lua against its JavaScript simulation using a sandboxed 
 
 The simulation approximates the native game engine and provides its own rendering and crew interfaces. Compatibility varies with the mechanics and engine features a mission requires. The integration tests exercise all bundled mission entries, representative native gameplay actions, selected mission endings, and checkpoint restoration. Complete playthroughs of every branch of every mission have yet to be verified.
 
+For optional AI, see [Lua character hails and branching decisions](agent-hails.md). `EEAI` is an extension of the Web bridge. Existing scripts can keep using the standard communications functions.
+
+During assisted hails, Comms can show [hints from the active reply menu](agent-hails.md#hints-on-comms). Use `addCommsReply(label, callback, {hint="Ask for more time"})` to give a short public cue for an ambiguous label.
+
 ## Importing a mission
 
 In the lobby, open **Lua missions** on the admin phone or **EmptyEpsilon missions** on the TV. Search for a bundled title or filename, or tap **Import Lua**. Select the UTF-8 `.lua` mission and any custom helpers together. Use **Folder** for a directory tree so relative `require()` and `Script():run()` references can resolve. Only Lua files are transferred. You can select up to 160 files totaling 24 MiB. Keep the phone connected until the mission settings appear, then choose the options and tap **Start mission**.

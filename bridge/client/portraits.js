@@ -30,6 +30,18 @@ export class TalkingFrames {
 }
 
 let cached
+// The TV and Comms have a few seconds in the ++ lobby while the local
+// officers rehearse. Load the human rig and its shared sheet there. No GL
+// context, private character data or animation is needed until a call.
+let preparing
+export function prepareHumanPortrait(){
+  preparing??=Promise.all([
+    import('./space/cast/stage.js'),
+    import('./space/cast/human.js'),
+    import('./space/cast/human/portrait.js').then(({prepareSheet})=>prepareSheet())
+  ]).catch(()=>{preparing=null})
+}
+
 export async function decodePortrait(url) {
   const [{decode, decodeFrames}, response] = await Promise.all([import('modern-gif'), fetch(url)])
   if (!response.ok) throw Error('No portrait available')

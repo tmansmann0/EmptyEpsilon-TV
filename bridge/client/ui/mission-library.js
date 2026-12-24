@@ -4,6 +4,7 @@ import { classicMissions, exampleMissions } from '../classic-missions.js'
 import { battlefieldFleet } from '../battlefield.js'
 import { activeBulletin, esc, mission, missionClock, lossNotice, disabled, stations } from './shared.js'
 import { icon } from './icons.js'
+import { radioSetup } from './atlantis.js'
 
 export function canImport(s) {
   return !!(s.status==='lobby' && !s.replay && !s.loading && (s.tv || s.me?.admin))
@@ -22,14 +23,17 @@ export function libraryButton(s) {
     <span>${icon('mission')}</span><span>EmptyEpsilon missions
     <small>${classicMissions.length+exampleMissions.length} built in${s.imports?.length?' · '+s.imports.length+' imported':''}${canImport(s)?' · Import Lua':''}</small></span>
     ${icon('right')}
-  </button>${current?`<button class="scenario current-original" data-act="open" data-value="originalSetup">
+  </button>${!s.browserCrew&&s.selected!=='atlantis-plus'?`<button class="scenario radio-pick" data-act="original" data-value="atlantis-plus">
+    <span>Six stations · Local officers</span><h3>Birth of the Atlantis ++ ${icon('right')}</h3>
+    <p>${s.atlantisMic?'Choose a host microphone when prompted or use Comms.':'A first flight with Gamma and JC-88. Written replies always work.'}</p>
+  </button>`:''}${current?`<button class="scenario current-original" data-act="open" data-value="originalSetup">
     <span>Selected · Mission settings</span><h3>${esc(mission(s).title)} ${icon('check')}</h3></button>`:''}`
 }
 function row(m,s,idx) {
   return `<button class="library-row" data-act="original" data-value="${esc(m.id)}" aria-pressed="${s.selected===m.id}"
     data-search="${esc([m.filename,m.title,m.category].join(' ').toLowerCase())}">
     <b>${esc(/^scenario_(\d+)/i.exec(m.filename)?.[1]??String(idx+1).padStart(2,'0'))}</b>
-    <span>${esc(m.title)}<small>${esc(m.filename)}</small></span>
+    <span>${esc(m.title)}<small>${m.id==='atlantis-plus'&&s.atlantisMic?'Local radio · Checks host microphone':esc(m.filename)}</small></span>
     ${icon(s.selected===m.id?'check':'right')}
   </button>`
 }
@@ -93,31 +97,33 @@ function battlefieldSetup({navy,exuari,neutral,count,sustained}) {
 function hailSettings(s) {
   const st=s.settings
   const flags=mission(s).ai
+  const available=st.hasKey||st.localOfficers
   if(!flags.actors)return `<div class="original-option">
-    <button class="switch" role="switch" aria-checked="${!!st.ai}" data-act="setting" data-value="ai"${disabled(!st.hasKey)}><span>AI branch decisions</span><i></i></button>
-    <p>The script may send a question and scene details to your provider and use one of the written outcomes. Charges may apply. Offline play uses the author's fallback.</p>
+    <button class="switch" role="switch" aria-checked="${!!st.ai}" data-act="setting" data-value="ai"${disabled(!available)}><span>AI branch decisions</span><i></i></button>
+    <p>${st.localOfficers?'The model on this Mac can select one of the written outcomes.':'The script may send a question and scene details to your provider and use one of the written outcomes. Charges may apply.'} With AI off, the script uses its fallback.</p>
   </div>`
-  if(!st.hasKey)return '<div class="original-option"><p>Written replies are available offline. To speak with the officers and enable GM review, configure an AI provider on the bridge host.</p></div>'
+  if(!available)return '<div class="original-option"><p>Written replies are available offline. To speak with the officers and enable GM review, configure an AI provider on the bridge host.</p></div>'
   const control=(key,label,off=false)=>`<button class="switch" role="switch" aria-checked="${!!st[key]&&!off}"
       data-act="setting" data-value="${key}"${disabled(off)}><span>${label}</span><i></i></button>`
   return `<div class="original-option">
     ${control('ai',flags.choices?'AI character hails and branch decisions':'AI character hails')}
     ${st.ai ? control('gm','Agentic GM · review officer requests')+control('voice','Voice playback')+
-      control('duplex','Live two-way voice',!st.hasLiveKey) : ''}
-    <p>${st.ai ? 'Only designated officers can improvise. The GM can approve mission actions they request. Hails and scene details go to your providers and may incur charges. Live connects only when you select it in Comms.' :
+      (st.localOfficers?'':control('duplex','Live two-way voice',!st.hasLiveKey)) : ''}
+    <p>${st.localOfficers ? 'On this Mac, type a hail in Comms. The officers, GM and voices run locally. Only designated characters can respond.' :
+      st.ai ? 'Only designated officers can improvise. The GM can approve mission actions they request. Hails and scene details go to your providers and may incur charges. Live connects only when you select it in Comms.' :
       'Use written replies offline, or enable hails to talk to the officers. The original mission objectives stay in force.'}</p>
   </div>`
 }
 
-export function originalSetup(s,ui={}) {
+export function originalSetup(s,ui={},api={}) {
   const m=ui.openingMission && s.selected!==ui.openingMission ? null : mission(s)
   if(!m?.legacy || !s.classicOptions) return '<p role="status">Opening mission…</p>'
   const {settings,values,rules,seed,corrected}=s.classicOptions
   const fleet=m.id==='continuous'?{sustained:true,navy:500,exuari:500,count:'1,000'}:battlefieldFleet(m.id,values.Enemies)
   return `<div class="scenario-setup${fleet?' fleet-setup':''}">
-    ${fleet?battlefieldSetup(fleet):`<small>${esc(m.filename)}</small><h2>${esc(m.title)}</h2>
+    ${fleet?battlefieldSetup(fleet):`<small>${s.settings?.atlantis?'FIRST FLIGHT  /  SIX STATIONS':esc(m.filename)}</small><h2>${esc(m.title)}</h2>
     <p>${esc(m.description)}</p>`}
-    ${m.ai?.actors || m.ai?.choices ? hailSettings(s) : ''}
+    ${s.settings?.atlantis?radioSetup(s,ui,api):m.ai?.actors || m.ai?.choices ? hailSettings(s) : ''}
     ${corrected===undefined?'':`<div class="original-option">
       <label class="select-label">Mission source<select data-classic-rule="corrected" data-mission="${esc(m.id)}">
         <option value="1" ${corrected?'selected':''}>With fixes</option>
@@ -154,7 +160,7 @@ export function originalSetup(s,ui={}) {
     ${fleet&&s.browserCrew&&!s.crew.some(c=>c.connected!==false)?'<p class="fleet-invite">Scan the TV code with a phone to enable Start mission.</p>':''}
     <footer>
       <button class="btn soft" data-act="close">Back to lobby</button>
-      <button class="btn" data-act="start" ${disabled(s.loading || s.browserCrew&&!s.crew.some(c=>c.connected!==false))}>
+      <button class="btn" data-act="start" ${disabled(s.loading || s.settings?.atlantis?.loading || s.browserCrew&&!s.crew.some(c=>c.connected!==false))}>
         ${icon('play')} ${s.loading?'Starting…':'Start mission'}
       </button>
     </footer>

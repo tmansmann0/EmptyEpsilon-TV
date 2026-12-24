@@ -18,6 +18,7 @@ test('desktop and Linux staging includes the game when building through a direct
   for (const file of ['packs/License.txt', 'scripts/scenario_08_atlantis.lua']) {
     assert.deepEqual(await readFile(join(out,file)), await readFile(new URL('../../'+file,import.meta.url)))
   }
+  assert.ok(exampleMissions.some(m=>m.id==='atlantis-plus'&&m.includes?.includes('scenario_08_atlantis.lua')))
   for (const {filename} of exampleMissions) {
     assert.deepEqual(await readFile(join(out,'examples',filename)), await readFile(join(linked,'examples',filename)))
   }
