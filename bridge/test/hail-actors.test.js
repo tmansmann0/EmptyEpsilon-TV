@@ -437,9 +437,13 @@ test('real Live event handling uses one backend decision for each utterance, upd
 
 test('Birth of the Atlantis keeps the original contacts dormant by default and offers only current, opt-in assistance', async t=>{
   const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
-  const build=()=>library.build('legacy-08_atlantis',{seed:73})
-  assert.ok(library.public('legacy-08_atlantis',[],true).scenarios[0].ai.actors)
-  const original=setup(t,{scenario:build(),ai:false})
+  const build=()=>library.build('atlantis-plus',{seed:73})
+  assert.ok(library.public('atlantis-plus',[],true).scenarios[0].ai.actors)
+  assert.equal(library.get('atlantis-plus').title,'Birth of the Atlantis ++')
+  assert.equal(library.get('legacy-08_atlantis').title,'Birth of the Atlantis')
+  assert.deepEqual(library.public('legacy-08_atlantis',[],true).scenarios[0].ai,{})
+  const original=setup(t,{scenario:library.build('legacy-08_atlantis',{seed:73}),ai:true})
+  assert.equal(original.e.story.hailCast,undefined)
   original.e.tick(.1)
   assert.ok(original.act('hail',original.radio().id).ok)
   original.d.update()
@@ -452,7 +456,8 @@ test('Birth of the Atlantis keeps the original contacts dormant by default and o
   assert.equal(e.snapshot().hail.hints,undefined)
   assert.ok(act('hail',c.id).ok)
   d.update()
-  assert.equal(c.lines[0].text,original.radio().lines[0].text)
+  assert.match(c.lines[0].text,/brass tag.*seven systems to 100%.*clearance/)
+  assert.doesNotMatch(original.radio().lines[0].text,/brass tag/)
   assert.deepEqual(e.snapshot().hail.hints,['Ask which systems need full power','Request a remote power check'])
   assert.deepEqual(Object.values(e.story.hailCast.actors).map(a=>a.npc.name).sort(),['JC-88','Shipyard-Gamma'])
   assert.equal(c.officer,'Shipyard-Gamma')
@@ -472,6 +477,9 @@ test('Birth of the Atlantis keeps the original contacts dormant by default and o
   assert.equal(bridge.waypoints.length,0)
   assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions),[])
   assert.deepEqual(e.snapshot().hail.hints,['Ask which systems need full power'])
+  answers.push(line('answer-4'))
+  assert.match((await d.converse('Can you repeat the check?')).text,/snapshot/)
+  assert.equal(bridge.log.filter(l=>l.text.startsWith('Shipyard-Gamma power check.')).length,1)
   for(const system of Object.keys(e.state.player.classicSystems))
     assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
   e.tick(6.2)
@@ -496,13 +504,13 @@ test('Birth of the Atlantis keeps the original contacts dormant by default and o
   assert.ok(!e.state.classicScriptError&&!e.state.classicCallbackErrors)
 })
 
-test('the bundled Atlantis script plays its opening unchanged without the EEAI table',t=>{
-  const read=filename=>filename==='scenario_08_atlantis.lua'?'local EEAI = nil\n'+scenarioSource(filename):scenarioSource(filename)
+test('the bundled Atlantis ++ script plays its opening without the EEAI table',t=>{
+  const read=filename=>filename==='scenario_atlantis_plus.lua'?'local EEAI = nil\n'+scenarioSource(filename):scenarioSource(filename)
   const library=new MissionLibrary({helpers:commonScripts(),read})
-  const {e,act,radio,d,model}=setup(t,{scenario:library.build('legacy-08_atlantis',{seed:73})})
+  const {e,act,radio,d,model}=setup(t,{scenario:library.build('atlantis-plus',{seed:73})})
   e.tick(.1)
   assert.ok(act('hail',radio().id).ok)
-  assert.match(radio().lines[0].text,/power up all systems to 100%/)
+  assert.match(radio().lines[0].text,/all seven systems to 100%/)
   assert.equal(e.story.hailCast,undefined)
   assert.ok(!radio().autonomy)
   d.update()
@@ -520,7 +528,7 @@ test('the bundled Atlantis script plays its opening unchanged without the EEAI t
 test('Atlantis respects existing navigation marks, including a full plot',async t=>{
   const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
   for(const full of [false,true]){
-    const {e,d,answers,act,radio}=setup(t,{scenario:library.build('legacy-08_atlantis',{seed:31})})
+    const {e,d,answers,act,radio}=setup(t,{scenario:library.build('atlantis-plus',{seed:31})})
     e.tick(.1)
     assert.ok(act('hail',radio().id).ok)
     for(const system of Object.keys(e.state.player.classicSystems))

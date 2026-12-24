@@ -34,6 +34,8 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
 - **Linux** · The offline archive includes Node and the game dependencies for x86-64 and ARM64. Install Chromium on the TV box and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). To build the archive yourself, use `./bridge/linux/build.sh --offline`.
 
+**[Birth of the Atlantis ++](bridge/docs/atlantis-local.md)** is a six-station flight with two locally voiced officers. Set up Qwen, ZONOS3-Mini and Whisper on the host before selecting ++. The original **Birth of the Atlantis** remains available separately.
+
 On the installed host, open **Settings → Live Comms Lab** to rehearse calls with the cast, preview voices or simulate damage. [Lab setup and requirements](bridge/docs/host.md#live-comms-lab) cover the optional online services.
 
 ![Installed host showing the USS Epsilon, mission selection and crew stations](bridge/docs/lobby.webp)

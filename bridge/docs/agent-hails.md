@@ -2,19 +2,21 @@
 
 **Lua owns the mission.** A writer can ask for a single choice or cast one officer on a ship or station. Nothing here starts a roaming captain, gives a model helm control or lets it run code. AI hails and GM review both start off. The standard radio menus still work.
 
-## Play Birth of the Atlantis
+## Play Birth of the Atlantis ++
 
-The bundled [Birth of the Atlantis](../../scripts/scenario_08_atlantis.lua) uses its two existing radio contacts, Shipyard-Gamma and JC-88. Every objective, mandatory transmission, reply and victory condition still runs in the same Lua file. The mission works with both switches off.
+The [original Birth of the Atlantis](../../scripts/scenario_08_atlantis.lua) is unchanged. [Birth of the Atlantis ++](../examples/scenario_atlantis_plus.lua) loads it and adds a distinct radio story for Shipyard-Gamma and JC-88. Both use the original flight and victory checks.
 
-1. From `bridge`, run `npm ci` if dependencies are missing. Choose one host below.
-2. Join the crew as **Comms**. The first crew member is the admin. Open **Lua missions** and select **Birth of the Atlantis**. If already selected, tap the mission title, then **Mission settings**. Enable **AI character hails** and optionally **Agentic GM**. Keep **Voice playback** on to hear the officers.
+1. Follow [local radio setup and the six-station rehearsal](atlantis-local.md). Run `npm start` in `bridge/`.
+2. Choose **Birth of the Atlantis ++** on the TV and join as **Comms**. The first crew member is the admin. Wait for **Officers ready**. Open **Tune the radio** to adjust pace, voice and GM assistance.
 3. Answer Gamma. **Hints** shows what you can talk about. Ask “Which systems do we need at full power?” With GM review enabled, ask “Run a power check now and send the list to our log.” The check reads the same seven systems as the undocking gate. Engineering still has to power them up.
 4. After clearance, ask Gamma for a waypoint to F-1's drop. Accept **Mark F-1's drop** to add it to the plot. Ask JC-88 how the docking couplers work. At the end of the trials, try “We need another minute.” Confirm the suggested reply or choose one yourself.
 5. Later, when Gamma reestablishes contact behind the defense line, hail JC-88 for a pickup waypoint. The carrier can mark its rendezvous. Your crew has to find a way through. Directions, sensor values, flying and fighting remain crew responsibilities.
 
 The [playtest notes](atlantis-playtest.md) include spoilers, comparisons and limitations. Run `npm run play:atlantis -- --full` from `bridge` to repeat both flights offline. [First Watch](../examples/scenario_atlantis_watch.lua) is a separate example with additional characters and a disputed flight record. It installs its own actors and permissions.
 
-### Installed host with a provider
+### Installed host with a provider for other missions
+
+These controls apply to other scripts with opted-in actors. The ++ mission on the normal installed host always uses its local radio or written replies.
 
 Run `npm start`. Add `OPENAI_API_KEY` or `OPENROUTER_API_KEY` to the host's ignored `bridge/.env` file before starting. Choose the text, playback and Live providers in **Settings**. See the [host and recording guide](host.md) for the complete configuration and data retention details.
 
@@ -28,7 +30,7 @@ A provider may receive dialogue, actor instructions, authorized facts, recent ob
 
 ### Local Mac playtest
 
-Run `npm run start:local-officers`. Open [the TV](http://127.0.0.1:8091/tv) and the crew URL printed in the terminal in a second tab on this Mac. Birth of the Atlantis is preselected. Use **Settings** to switch on the two features, or open the mission settings from the title. Stop the host with Control-C.
+Run `npm run start:local-officers`. Open [the TV](http://127.0.0.1:8091/tv) and the crew URL printed in the terminal in a second tab on this Mac. Birth of the Atlantis ++ is preselected. This special development command substitutes the Apple runtime for Qwen. Use **Settings** to switch on the two features, or open the mission settings from the title. Stop the host with Control-C.
 
 This optional development host uses Apple Intelligence through the Foundation Models framework and macOS speech voices. It needs an available system model and Swift command-line tools. It binds to loopback, ignores cloud keys and offers typed dialogue with voice playback. Its two stock speech voices are stand-ins. Dictation and Live are unavailable here. The ordinary installed host and browser edition do not need Swift.
 

@@ -152,6 +152,11 @@
 .transport { display: flex; gap: var(--gap) }
 .transport .btn { width: auto; padding: .25em .45em; gap: .3em; flex: 1 0 auto; background: var(--rose); font-size: var(--word) }
 .transport .btn[data-act=live] { flex: 1 1 auto; padding-inline: .3em }
+.transport .btn[data-act=repeatOfficer] { background:var(--tint); flex:1 1 auto }
+@media (max-width: 410px) {
+  .transport:has([data-act=repeatOfficer]) .btn { font-size:15px; padding-inline:.25em }
+  .transport:has([data-act=repeatOfficer]) .icon { display:none }
+}
 .transport .btn:first-child { border-radius: var(--round) 0 0 var(--round) }
 .transport .btn:last-child { background: #fc997d; border-radius: 0 var(--round) var(--round) 0 }
 .transport .btn:only-child { border-radius: var(--round) }
@@ -240,6 +245,16 @@
 #say [data-act=dictate] { color: var(--tint); background: #322e4e }
 #say [data-act=dictate].active { background: var(--green); color: var(--ink) }
 #say [type=submit] { width: calc(var(--key) * 1.32); border-radius: 0 var(--round) var(--round) 0; padding-right: .25em }
+#say:has(.local-mic) input {min-width:0}
+.local-mic {display:flex;gap:2px;flex:none}
+.local-mic button,.local-mic label {
+  display:flex;align-items:center;justify-content:center;padding:0 .5em;gap:.25em;
+  font:650 clamp(14px,3.5vmin,20px)/1 var(--display);background:#322e4e;color:var(--tint);cursor:pointer
+}
+.local-mic svg {width:1.15em;height:1.15em}
+.local-mic .mic-swap {min-width:36px;padding:0}
+.local-mic .note-mic:has(:disabled) {opacity:.55}
+.local-mic label:focus-visible {outline:2px solid var(--paper)}
 
 /* Vertical consoles keep the same top and bottom controls around a stacked work area. */
 @media (max-aspect-ratio: 1/1), (max-width: 619px) {

@@ -189,7 +189,7 @@ The story controls the acts, admissible player choices, evidence, clocks and end
 
 ## Scenario authors
 
-Lua authors can [cast an officer, request one decision or grant a limited GM action](agent-hails.md) in a mission script. In **Birth of the Atlantis**, enable **AI character hails** to talk to Shipyard-Gamma and JC-88. **Agentic GM** separately enables their requests for a power check or a navigation fix. Both switches start off. These installed-host controls are independent of the general ship AI and private GM chat described here.
+Lua authors can [cast an officer, request one decision or grant a limited GM action](agent-hails.md) in a mission script. Select [Birth of the Atlantis ++](atlantis-local.md) for local officers, microphone setup and limited GM assistance. It uses a private local runtime even if this host has provider keys. Select **Birth of the Atlantis** for the original flight. First Watch is a separate example.
 
 ### JavaScript scenarios
 

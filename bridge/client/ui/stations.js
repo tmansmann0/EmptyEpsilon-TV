@@ -5,6 +5,7 @@ import {helm as classicHelm, engineering as classicEngineering, flightSpeed} fro
 import {science as classicScience, relay as classicRelay, scienceReport} from './classic-sensors.js'
 import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
+import {localMic} from './atlantis.js'
 import {bearing, canHail, distance, km, objects, radar, rangeLabel, selection} from './scope.js'
 
 const stat = (name, value) => `<div class="stat"><span>${name}</span><b>${value}</b></div>`
@@ -266,6 +267,7 @@ function comms(s, ui, api) {
   const text = hail.classicChat || (assisted && s.settings.ai && flags?.text &&
     (s.settings.hasKey || s.settings.localOfficers && hail.autonomy))
   const live = assisted && primary && !hail.verbatim && !hail.classicChat && (api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey))
+  const repeat = primary && hail.autonomy && !s.replay && s.settings.atlantis?.voice && s.settings.voice
   return `<section class="comms" data-key="hail-${esc(hail.id)}-${esc(hail.session)}">
     <div class="monitor">
       ${video && hail.onScreen && hasHailVideo(hail,g.classicRules) ? camera(hail) : radioContact(g)}
@@ -273,6 +275,7 @@ function comms(s, ui, api) {
       ${relayReadouts(g, true)}
       <div class="transport">
         ${video ? toggle('screen', 'Screen', hail.onScreen, 'tv') : ''}
+        ${repeat ? `<button class="btn" data-act="repeatOfficer" aria-label="Repeat officer's last transmission"${disabled(hail.pending||ui.dictating||hail.lines.at(-1)?.speaker!==hail.name)}>Repeat</button>` : ''}
         ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
         <button class="btn" data-act="hangup">End hail</button>
       </div>
@@ -284,8 +287,9 @@ function comms(s, ui, api) {
       </div>
       ${text ? `<form id="say">
         <input type="text" id="message" name="message" required placeholder="${hail.pending ? waiting : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">
-        ${hail.classicChat || !primary || s.settings.localOfficers ? '' : control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
-        <button class="round" type="submit" aria-label="Send message"${disabled(hail.pending)}>${icon('send')}</button>
+        ${hail.classicChat || !primary ? '' : s.settings.atlantis?.dictation ? localMic(s,ui,api) :
+          s.settings.localOfficers ? '' : control('dictate', 'mic', ui.dictating ? 'Listening' : 'Dictate message', '', ui.dictating ? 'active' : '').replace('<button', '<button type="button"')}
+        <button class="round" type="submit" aria-label="Send message"${disabled(hail.pending||ui.dictating)}>${icon('send')}</button>
       </form>` : ''}
     </div>
   </section>`

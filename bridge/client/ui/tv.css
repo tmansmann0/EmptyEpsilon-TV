@@ -155,6 +155,29 @@
 .channel .camera { width: 100%; height: 100% }
 .channel .camera :is(img,.actor) { object-fit: cover }
 .channel #signal { width: 100%; height: 6.5%; position: absolute; bottom: 4.5%; left: 0; background: #000d }
+.officer-caption {
+  position:absolute; z-index:3; inset:auto 0 11%; padding:5vh 4vw 2vh;
+  background:linear-gradient(transparent, #030812e0 42%, #020409f5); color:#fff7eb;
+  font:500 min(1.85vw, 3.2vh)/1.19 Barlow, sans-serif; text-shadow:0 1px 4px #000;
+  overflow-wrap:anywhere; text-wrap:pretty; pointer-events:none
+}
+.officer-caption b {
+  display:flex; align-items:center; gap:.4em; color:#8df1cb;
+  font:700 .76em/1 var(--display); text-transform:uppercase; letter-spacing:.075em; margin-bottom:.35em
+}
+.officer-caption b svg { width:1.15em; height:1.15em }
+.officer-caption[data-length=medium] { font-size:min(1.6vw, 2.85vh) }
+.officer-caption[data-length=long] { font-size:min(1.35vw, 2.4vh) }
+.window-frame .officer-caption { inset:auto 4% 17.8% }
+/* The projector hides the source canvas. Caption the visible glass
+   instead, just above the waveform, after the lift is complete. */
+.tv-capture .officer-caption { inset:auto 10.2% 15.35%; opacity:0; padding-inline:2.3vw }
+.tv-capture .window-frame .officer-caption { inset:auto 13.45% 25.1% }
+.tv-capture.tv-feed-ready .officer-caption { opacity:1 }
+@media (orientation:portrait) {
+  .officer-caption { padding-inline:6vw; font-size:3.5vw }
+  .officer-caption:is([data-length=medium],[data-length=long]) { font-size:2.95vw }
+}
 .interrupt { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: #010512ae; backdrop-filter: blur(12px); padding: 24px; overflow: auto }
 .interrupt .tv-controls { position: absolute; top: 3%; right: 3% }
 .interrupt .outcome { margin-top: 0; text-align: center; font-size: max(18px, 1.6vw); max-width: 38em }

@@ -78,7 +78,7 @@ function checkpoint(room,copy=true) {
     ...pick(engine,engineFields),npcs:[...engine.npcs],
     vocalPose:voice?.session===primaryRadio(engine)?.session && voice && engine.state.time-voice.time<.18 ? voice : null,
     director:{...pick(director,directorFields),declined:[...director.declined]},speechCount:room.speechCount,handledRadio,
-    settings:pick(room.settings,choices),status:room.status,
+    settings:pick(room.settings,room.settings.atlantis?[...choices,'radioLoad','radioStyle','radioFocus']:choices),status:room.status,
     crew:[...room.sessions.values()].map(({name,role,client})=>({name,role,connected:!!client}))
   }
   return copy?structuredClone(frame):frame

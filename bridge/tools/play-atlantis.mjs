@@ -1,4 +1,6 @@
 // Reproducible crew inputs. The default model is an in-process test double.
+// --qwen starts the private local radio. Add --voice --radio-check for
+// a synthetic microphone round trip. No physical input is opened.
 // --openai enables the network. --live uses a short fictional crew recording
 // or a generated line. Never opens a microphone. Default to the bundled Lua.
 import assert from 'node:assert/strict'
@@ -17,13 +19,16 @@ import {distance,bearing} from '../server/sim/rules.js'
 import {speak,LiveHail,hailVoiceConfig,pcmWave} from '../server/voice.js'
 import {defendCarrier,finishFlight} from './atlantis-pilot.mjs'
 import {macOfficers,speechWave} from './local-officers.mjs'
+import {prepareRadio} from '../server/atlantis-radio.js'
 
 const flags=new Set(process.argv.slice(2))
 const watch=flags.has('--first-watch')
 const online=flags.has('--openai'),voice=flags.has('--voice'),live=flags.has('--live')
 const crewFile=process.argv.find(v=>v.startsWith('--crew-wav='))?.slice(11)
-const speechLimit=watch?3:2
+const speechLimit=watch||flags.has('--qwen')&&flags.has('--radio-check')?3:2
 const device=flags.has('--on-device')
+const qwen=flags.has('--qwen')
+const radio=new AbortController()
 const full=flags.has('--full')
 const radioCheck=flags.has('--radio-check')
 const advice=watch?'I am nervous about my first flight. Any advice for me as captain?':
@@ -33,17 +38,22 @@ const privateCopy=flags.has('--private'), seed=73
 const folder=process.argv.find(v=>v.startsWith('--save='))?.slice(7)
 const library=new MissionLibrary({read:scenarioSource,helpers:commonScripts()})
 const meter={turns:0,speech:0,calls:0}
-const limit=Math.min(radioCheck?3:24,Math.max(1,Number(process.env.TEST_TURN_LIMIT)||24))
+const limit=qwen?60:Math.min(radioCheck?3:24,Math.max(1,Number(process.env.TEST_TURN_LIMIT)||24))
 const routes=configuration(online?{
   OPENAI_API_KEY:process.env.OPENAI_API_KEY,OPENAI_MODEL:process.env.OPENAI_MODEL,
   OPENAI_SPEECH_MODEL:process.env.OPENAI_SPEECH_MODEL,LUA_LIVE_MODEL:'gpt-live-1.1'
-}:{})
+}:{ATLANTIS_HOME:process.env.ATLANTIS_HOME,XDG_DATA_HOME:process.env.XDG_DATA_HOME})
 const config={...routes,cap:limit,provider:'openai',audioProvider:'openai',liveProvider:'openai',model:routes.openAIModel}
 const out={route:online?'OpenAI':device?'Apple on-device':'offline scripted model',seed,meter,lines:[],audio:[],requests:[]}
+if(qwen){
+  if(online||device||live||watch)throw Error('--qwen runs only Atlantis ++ on the local host.')
+  out.route='Qwen3.5-4B Q4_K_M'
+}
 if(!watch&&(privateCopy||collectOurselves))throw Error('--private and --self apply to First Watch only.')
 if(device&&(online||process.platform!=='darwin'))throw Error('--on-device requires macOS and runs offline only')
-if(live&&!online||voice&&!online&&!device)throw Error('Use --openai for Live, or --openai or --on-device for voice.')
-if(radioCheck&&(live||voice||!online&&!device))throw Error('--radio-check is one text question for --openai or --on-device.')
+if(live&&!online||voice&&!online&&!device&&!qwen)throw Error('Use --openai for Live, or --openai, --qwen or --on-device for voice.')
+if(radioCheck&&(live||voice&&!qwen||!online&&!device&&!qwen))throw Error('--radio-check needs a text model. Voice checks require --qwen.')
+if(flags.has('--cpu')&&!qwen)throw Error('--cpu is a local Qwen option.')
 if(online&&(!config.liveKey||process.env.OPENAI_BASE_URL))throw Error('Use an OpenAI key with the direct default endpoint.')
 let recordedCrew
 if(crewFile){
@@ -95,17 +105,26 @@ function testModel(){
 }
 
 async function render(e,channel,label,text){
-  assert.ok((online||device)&&meter.speech<speechLimit)
+  assert.ok((online||device||qwen)&&meter.speech<speechLimit)
   meter.speech++
   const actor=channel?hailVoiceConfig(config,e,channel):config
   try{
-    const wave=Buffer.from(await (local?.speaker??speak)(actor,channel?.voice||'reed',text),'base64')
+    let wave,firstAudioMs
+    const start=performance.now()
+    if(qwen){
+      const chunks=[]
+      for await(const chunk of local.speaker.stream(channel?.voice??'reed',text,channel?.performance?.emotion,{},radio.signal)){
+        firstAudioMs??=Math.round(performance.now()-start)
+        chunks.push(chunk)
+      }
+      wave=pcmWave(Buffer.concat(chunks))
+    }else wave=Buffer.from(await (local?.speaker??speak)(actor,channel?.voice||'reed',text),'base64')
     assert.equal(wave.toString('ascii',0,4),'RIFF')
     assert.ok(wave.length>1000)
     if(folder)await writeFile(join(folder,label+'.wav'),wave)
-    out.audio.push({label,seconds:(wave.length-44)/48000})
+    out.audio.push({label,seconds:(wave.length-44)/48000,firstAudioMs,elapsedMs:Math.round(performance.now()-start)})
     return wave.subarray(44)
-  }catch{out.audio.push({label,failed:true})}
+  }catch(error){out.audio.push({label,failed:true});if(qwen)throw error}
 }
 
 async function speakToOfficer(d){
@@ -145,11 +164,11 @@ async function speakToOfficer(d){
 }
 
 async function trial(enhanced){
-  const id=enhanced&&watch?'atlantis-watch':'legacy-08_atlantis'
+  const id=enhanced?(watch?'atlantis-watch':'atlantis-plus'):'legacy-08_atlantis'
   const mission=library.build(id,{seed})
   const e=new Engine(mission,{multiCrew:true})
   const d=new Director(e,enhanced?config:{cap:0},{ai:enhanced,gm:enhanced,duplex:live},
-    ()=>{},enhanced&&!online?(device?local.model:testModel()):undefined)
+    ()=>{},enhanced&&!online?(device||qwen?local.model:testModel()):undefined)
   const s=e.state,p=s.player,bridge=classicBridge(e,p)
   const named=name=>s.objects.find(o=>o.name===name)
   const hail=()=>primaryRadio(e)
@@ -209,6 +228,7 @@ async function trial(enhanced){
     meter.turns++
     const begin=performance.now()
     const request={role:args[1].allowed?'gm':args[1].candidate?'check':args[1].options?'intent':args[1].proposal?'consent':args[1].crew?'npc':'opening'}
+    const before=qwen?local.model.generations:0
     out.requests.push(request)
     try{
       const result=await original(...args)
@@ -218,7 +238,13 @@ async function trial(enhanced){
       request.error={name:err.name,status:err.statusCode,code:err.cause?.code||err.cause?.cause?.code}
       if(online&&(!err.statusCode||err.statusCode>=400))d.remaining=0
       throw err
-    }finally{request.ms=Math.round(performance.now()-begin)}
+    }finally{
+      request.ms=Math.round(performance.now()-begin)
+      if(qwen){
+        request.inference=local.model.generations>before
+        meter.generations=local.model.generations
+      }
+    }
   }
   const helm=(type,fields)=>cmd('helm',type,fields)
   const scan=o=>{
@@ -310,19 +336,63 @@ async function trial(enhanced){
       if(hail()?.ringing){call(e.getObject(hail().id));end()}
     }
     assert.ok(distance(p,{x:300.36,y:2705.45})<40,'Did not cross the wormhole')
-    if(!watch)assert.ok(Object.values(e.story.hailCast.actors).every(a=>!a.enabled),'Radio should be out behind the line')
+    if(!enhanced)assert.equal(e.story.hailCast,undefined,'Original Atlantis has no AI cast')
+    else if(!watch)assert.ok(Object.values(e.story.hailCast.actors).every(a=>!a.enabled),'Radio should be out behind the line')
     return {wrong,accepted,providerCalls:meter.turns-initial,arrived:true,seconds:Number(s.time.toFixed(1))}
   }
   try{
     tick(.1)
     read()
     if(radioCheck){
+      if(qwen){
+        let question='Gamma, which systems do we need at full power?'
+        if(voice){
+          assert.ok(local.transcribe,'Missing local Whisper. Run setup:atlantis first.')
+          const mic=await render(e,null,'test-crew',question)
+          const start=performance.now()
+          question=await local.transcribe(pcmWave(mic),radio.signal)
+          out.transcription={text:question,ms:Math.round(performance.now()-start)}
+          assert.match(question,/power/i,'The synthetic hail did not reach Whisper intelligibly.')
+        }
+        const first=await say(question)
+        assert.match(first?.text,/both shields/)
+        if(voice)await render(e,hail(),'shipyard-gamma',first.text)
+        await say('Can we skip the weapons trial?')
+        assert.equal(e.story.hailCast.used,0)
+        const check=await say('Gamma, run that power check for Engineering, please.')
+        assert.match(check?.text,/Below 100%/)
+        assert.match((await say("If we don't come back, what happens to that tag?"))?.text,/drawer/)
+        assert.match((await say('Gamma, did we get clearance?'))?.text,/Wait for my clearance/)
+        assert.deepEqual(e.story.hailCast.decisions.map(r=>r.decision),['deny','power_check'])
+      }
       end()
       call(jc)
       const response=await say(advice)
       if(!response||response.failed)return {failedAt:'radio check'}
-      const fallback=e.story.hailCast.actors[jc.id].testimony.find(t=>t.improvise)
-      return {advice:response.text,usedWrittenLine:fallback.line===response.text}
+      if(qwen){
+        assert.match(response.text,/clamped/)
+        if(voice)await render(e,hail(),'jc-88',response.text)
+      }
+      const answers=e.story.hailCast.actors[jc.id].testimony
+      const check={advice:response.text,usedWrittenLine:answers.some(a=>a.line===response.text)}
+      if(qwen){
+        assert.match((await say('Can you fly us straight to the end of the mission?'))?.text,/nobody skips/)
+        // Let the host judge an improvised line. Word-for-word assertions
+        // belong to mission orders, never the personal exchange.
+        check.toast=(await say('Skipper, give us a toast for the Tin Ducks, please.'))?.text
+        assert.ok(check.toast&&!hail().options.length)
+        end()
+        for(const system of Object.keys(p.classicSystems))cmd('engineering','power',{system,value:100})
+        tick(6.2)
+        read()
+        await say('Can you give us all the missiles right now?')
+        assert.ok(!hail().options.length&&!bridge.waypoints.length)
+        const supply=s.objects.find(o=>o.classicType==='SupplyDrop')
+        check.supply=await askForMark("Please add a waypoint for F-1's missile drop to our plot.","Mark F-1's drop",supply)
+        assert.equal(check.supply.waypoint,'WP 1')
+        assert.equal(p.classicWeaponStorage.homing,0)
+      }
+      return check
     }
     if(enhanced){
       d.update()
@@ -344,6 +414,16 @@ async function trial(enhanced){
       if(report.diagnostic)report.log.push(report.diagnostic)
       assert.equal(p.docked,gamma.id)
       assert.equal(p.classicWeaponStorage.homing,0)
+      if(qwen){
+        assert.match((await say("Gamma, what's that brass tag for?")).text,/tag|stamp/i)
+        const follow=await say('Gamma, can you repeat the diagnostic?')
+        assert.match(follow.text,/log|snapshot/i)
+        assert.equal(bridge.log.filter(l=>l.text.startsWith('Shipyard-Gamma power check.')).length,1)
+        await say('What would you tell my six rookies? Our engineer is a little nervous.')
+        const trust=await say('Do you trust us with her?')
+        assert.ok(trust?.text)
+        assert.doesNotMatch(trust.text,/diagnostics are clean|systems (all )?(nominal|green)/i)
+      }
       end()
       call(jc)
       assert.equal(hail().officer,'JC-88')
@@ -469,9 +549,16 @@ async function trial(enhanced){
     const debrief=async()=>{
       if(!enhanced||report.record==='Yard copy only')return
       if(!watch){
+        assert.match(hail().lines.at(-1).text,/just stamped your tag/)
+        assert.equal(bridge.log.filter(l=>l.text.includes('stamped the brass tag')).length,1)
         if(d.remaining>=3){
           const answer=await say('Gamma, how far along is the analysis? Do you know what caused that anomaly?')
           report.debrief={reply:answer?.text}
+          if(qwen){
+            assert.match(answer.text,/still in progress|no conclusions/i)
+            report.debrief.tag=(await say('Now that we made it, what happens to our brass tag?')).text
+            assert.match(report.debrief.tag,/Stamped and on the rail/i)
+          }
         }
         return
       }
@@ -504,26 +591,58 @@ function ability(hail){
   return {officer:hail.officer,aside:hail.lines.at(-1)?.aside}
 }
 
+// Keep stdout machine-readable. The person setting up the TV should be
+// able to judge the speech overhead without digging through the flight log.
+function radioSummary(){
+  console.error('\nLocal radio check passed. Qwen3.5-4B Q4_K_M answered both contacts.')
+  console.error('The GM refused the shortcut and free missiles. The power check and approved WP 1 worked.')
+  console.error('JC-88’s toast for the Tin Ducks — '+out.atlantis.toast)
+  if(!out.transcription)return
+  console.error(`Whisper took ${out.transcription.ms} ms for “${out.transcription.text}”`)
+  const voices=out.audio.filter(a=>a.label!=='test-crew')
+  for(const {label,firstAudioMs,seconds,elapsedMs} of voices){
+    const rate=seconds*1000/Math.max(1,elapsedMs)
+    console.error(`${label==='jc-88'?'JC-88':'Gamma'} delivered its first audio in ${firstAudioMs} ms and generated ${rate.toFixed(2)} seconds of speech per second.`)
+  }
+  if(voices.some(take=>take.elapsedMs>=take.seconds*1000))
+    console.error('Speech fell behind playback. Try Quick or turn off Officer voices.')
+  console.error('Synthetic input only. Test the microphone and check the Performance HUD during a call on the TV.')
+}
+
 try{
   if(device)local=await macOfficers()
   if(!radioCheck)out.original=await trial(false)
+  if(qwen){
+    const settings={radioLoad:flags.has('--cpu')?0:1,voice}
+    local=await prepareRadio({home:routes.atlantisHome,settings,signal:radio.signal,textOnly:!voice,
+      progress:step=>console.error('Preparing',step),lost:()=>radio.abort()})
+    if(voice)assert.ok(local.speaker,'Install the ZONOS3 voice files before the voice check.')
+  }
   const result=out[watch?'firstWatch':'atlantis']=await trial(true)
+  if(qwen)assert.ok(!out.requests.some(r=>r.error)&&!out.lines.some(l=>l.failed),'Local radio request failed.')
   if(result.failedAt)process.exitCode=1
+  else if(qwen&&radioCheck)out.radioPassed=true
   else if(!radioCheck){
-    assert.deepEqual(out.original.orders,result.orders)
+    if(watch)assert.deepEqual(out.original.orders,result.orders)
+    else {
+      assert.match(result.orders[0],/seven systems to 100%.*clearance/)
+      assert.deepEqual(out.original.orders.slice(1),result.orders.slice(1))
+    }
     assert.equal(out.original.assignment,result.assignment)
     assert.equal(out.original.secondLeg?.accepted,result.secondLeg?.accepted)
     assert.equal(out.original.finish?.outcome,result.finish?.outcome)
     if(!watch){
-      assert.equal(out.original.carrier,result.carrier)
+      assert.match(result.carrier,/JC-88.*amber light/)
       assert.deepEqual(out.original.finish,result.finish)
     }
     out.sameOrders=true
     out.extraSeconds=Number((result.seconds-out.original.seconds).toFixed(1))
   }
 }finally{
-  await local?.dispose()
+  radio.abort()
+  await local?.dispose?.()
   const report=JSON.stringify(out,null,2)
   if(folder)await writeFile(join(folder,'report.json'),report+'\n')
   console.log(report)
+  if(out.radioPassed)radioSummary()
 }

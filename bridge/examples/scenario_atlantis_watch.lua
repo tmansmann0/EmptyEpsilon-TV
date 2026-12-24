@@ -198,7 +198,7 @@ local function redact(source, target)
 end
 
 function init()
-    originalInit(true) -- This edition supplies its own cast and GM permissions.
+    originalInit()
     record = "Yard copy only"
     EEAI.giveShipAutonomy(shipyard_gamma, {
         name="Commander Ada Ives", race="human", sex="female", background="navy", seed=805,

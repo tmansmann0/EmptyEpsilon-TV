@@ -61,12 +61,8 @@ Rundown of the mission:
 
 --]]
 
-local trialSystems = {"reactor", "beamweapons", "missilesystem", "maneuver", "impulse", "frontshield", "rearshield"}
-local pickupX, pickupY = 10000, -210000
-local installRadio, refreshRadio
-
 -- Init is run when the scenario is started. Create your initial world.
-function init(customRadio)
+function init()
     -- Create the main ship for the players.
     player = PlayerSpaceship():setFaction("Human Navy"):setTemplate("Atlantis")
     allowNewPlayerShips(false)
@@ -300,11 +296,6 @@ Doppler instability: %i]]),
 
     -- Set the initial mission state
     mission_state = phase1MessagePowerup
-    -- Hosts without the optional bridge extension use the original comms as-is.
-    refreshRadio = nil
-    if not customRadio and type(EEAI) == "table" and EEAI.giveShipAutonomy and EEAI.setHailEnabled then
-        refreshRadio = installRadio()
-    end
 
     defeat_timeout = 2.0 -- The defeat timeout means it takes 2 seconds before a defeat is actually done. This gives some missiles and explosions time to impact.
 
@@ -343,7 +334,7 @@ First, have your engineer power up all systems to 100%, as you are currently in 
 end
 
 function phase1WaitForPowerup(delta)
-    for idx, system in ipairs(trialSystems) do
+    for idx, system in ipairs({"reactor", "beamweapons", "missilesystem", "maneuver", "impulse", "frontshield", "rearshield"}) do
         if player:getSystemPower(system) < 1.0 then
             return
         end
@@ -518,14 +509,14 @@ function phase3FindHoleInTheKraylorDefenseLine(delta)
             )
         end
 
-        jc88:orderFlyTowardsBlind(pickupX, pickupY)
+        jc88:orderFlyTowardsBlind(10000, -210000)
         mission_state = phase3EscapeTheKraylorDefenseLine
         player:addReputationPoints(5)
     end
 end
 
 function phase3EscapeTheKraylorDefenseLine(delta)
-    if handleJumpCarrier(jc88, pickupX, pickupY, 24000, 125000, _("JumpCarrier-incCall", [[Hold on tight, heading for Shipyard-Gamma.]])) then
+    if handleJumpCarrier(jc88, 10000, -210000, 24000, 125000, _("JumpCarrier-incCall", [[Hold on tight, heading for Shipyard-Gamma.]])) then
         -- Good, continue.
         jc88:sendCommsMessage(
             player,
@@ -775,16 +766,13 @@ function shipyardGammaComms()
             function()
                 setCommsMessage(string.format(_("station-comms", "Good. Your first mission is to identify odd readings coming from the nebula cloud near sector %s.\n\nYour ship is not equipped to travel this distance by itself, so we have tasked jump carrier JC-88 to take you there.\n\nDock with JC-88 and it will handle the rest."),nebula_reference:getSectorName()))
                 mission_state = phase2WaitForJump
-                if refreshRadio then refreshRadio() end
-            end,
-            {hint="Report ready for your first mission"}
+            end
         )
         addCommsReply(
             _("station-comms", "No."),
             function()
                 setCommsMessage(_("station-comms", [[Then hail us again when you are ready.]]))
-            end,
-            {hint="Ask for more time"}
+            end
         )
         return
     end
@@ -800,7 +788,6 @@ We've downloaded all the data you collected thanks to the short-range quantum-en
 We're working through the data and will contact you when we have more details.]]))
         mission_state = phase3AnalyzingData
         phase3AnalyzingData_timeout = 60.0
-        if refreshRadio then refreshRadio() end
         return
     end
 
@@ -875,15 +862,13 @@ Can you move close to the object and get a second readings? The nebula might be 
                     end
                 )
             end
-        end,
-        {hint="Report finding the signal source"}
+        end
     )
     addCommsReply(
         _("artifact-comms", "No."),
         function()
             setCommsMessage(_("artifact-comms", [[Then continue looking for it. Try launching some probes or asking the Science Officer if they notice any odd radar signatures.]]))
-        end,
-        {hint="Say you're still searching"}
+        end
     )
 end
 
@@ -991,169 +976,5 @@ function update(delta)
 
     if mission_state ~= nil then
         mission_state(delta)
-        if refreshRadio then refreshRadio() end
     end
-end
-
--- The two existing radio contacts. The host separately opts in to dialogue and
--- GM review. These callbacks can report or mark a position, never advance a test.
-local function powerReport(source, target)
-    if source ~= player or target ~= shipyard_gamma or mission_state ~= phase1WaitForPowerup then
-        setCommsMessage("That power check is no longer available.")
-        return
-    end
-    local labels = {beamweapons="beams", missilesystem="missiles", maneuver="maneuvering",
-        frontshield="forward shield", rearshield="aft shield"}
-    local low = {}
-    for _, system in ipairs(trialSystems) do
-        if source:getSystemPower(system) < 1 then
-            table.insert(low, labels[system] or system)
-        end
-    end
-    local message = #low > 0 and ("Below 100%: " .. table.concat(low, ", ") .. ".") or "All seven systems read at least 100%."
-    source:addToShipLog("Shipyard-Gamma power check. " .. message, "Cyan")
-    setCommsMessage(message .. " I've sent the check to your log. Wait for clearance before undocking.")
-end
-
-local function markPosition(source, x, y, name)
-    local count = source:getWaypointCount()
-    for i = 1, count do
-        local wx, wy = source:getWaypoint(i)
-        if math.abs(wx - x) < 1 and math.abs(wy - y) < 1 then
-            setCommsMessage(name .. " is already on your plot at WP " .. source:getWaypointID(i) .. ".")
-            return
-        end
-    end
-    source:commandAddWaypoint(x, y)
-    if source:getWaypointCount() == count then
-        setCommsMessage("No room on your plot. Your existing waypoints are intact.")
-        return
-    end
-    local message = name .. " marked at WP " .. source:getWaypointID(count + 1) .. "."
-    source:addToShipLog(message, "Cyan")
-    setCommsMessage(message .. " Helm, the course is yours.")
-end
-
-installRadio = function()
-    local readbacks = {["Yes."]="I copy affirmative. Confirm, Atlantis-1?", ["No."]="I copy negative. Confirm, Atlantis-1?"}
-    EEAI.giveShipAutonomy(shipyard_gamma, {
-        name="Shipyard-Gamma", race="human", sex="female", background="navy", seed=801, voice="lake", voiceRef="gamma",
-        persona="Shipyard test control. Exact, warm, happiest when a new crew catches its own mistakes.",
-        goal="See Atlantis-1 through its first trials and bring the ship home.",
-        script="Answer as Gamma. Explain the current order. Never certify a test, volunteer readings or anticipate a result. Refer requests for practical help while available.",
-        refusal="I can't clear you on that basis, Atlantis-1. The current order stands.",
-        canAskGM=true, asides=false, readbacks=readbacks
-    })
-    EEAI.giveShipAutonomy(jc88, {
-        name="JC-88", rig="human", sex="male", background="tsn", seed=880, voice="reed", voiceRef="jc88",
-        persona="Jump carrier flight deck. Calm, direct, with a dry sense of humor. Keep calls short under fire.",
-        goal="Get Atlantis-1 aboard and bring the crew back safely.",
-        script="Answer as JC-88. Explain docking or relay the current order. Never guess sensor data, start a jump by radio or promise a safe route.",
-        refusal="I can't do that from the carrier. Stay with your orders.",
-        canAskGM=true, asides=false, readbacks=readbacks
-    })
-    EEAI.setGMBrief("Protect the trials, scans and combat. Never waive a test, change power, fly the ship, disclose readings or grant supplies. Only return a requested diagnostic or offer a known position. The crew must accept any mark.")
-    local boarding = {topic="Boarding, docking and how to travel with the jump carrier", improvise=true,
-        hint="Ask how to dock for a jump",
-        line="When you're assigned to us, dock and stay coupled. We handle the jump. Come loose and we'll have to come back for you."}
-    local approach = {topic="Reassurance for a shaken crew or a frightened helm during the pickup", improvise=true,
-        hint="Ask for advice for a nervous helm",
-        line="Helm, give me one turn at a time. When you get here, put your ship against mine. I'll take the long leg home."}
-    local tests = {topic="Which systems need power for the initial check? What is the threshold?",
-        hint="Ask which systems need full power",
-        line="Bring the reactor, beams, missiles, maneuvering, impulse and both shields to 100%. Wait for my clearance."}
-    local search = "Our sensors are inconclusive. Use probes or Science to find the source. Only your crew can report the readings."
-    local decrypting = "Gamma is decrypting the documents. Wait for the next report."
-    local orders = {
-        [phase1MessagePowerup]="Stand by for Shipyard-Gamma's initial call.",
-        [phase1WaitForPowerup]="Bring the reactor, beams, missiles, maneuvering, impulse and both shields to 100%. Shipyard-Gamma handles clearance.",
-        [phase1WaitForSupplyPickup]="Cleared to undock. Pick up the missile supplies left by F-1.",
-        [phase1ScanDummyShips]="Science must identify Dummy-1 and Dummy-2 before weapons fire.",
-        [phase1DestroyDummyShips]="Beams on Dummy-1. Use a homing missile on Dummy-2. Its shields will stop beams.",
-        [phase1WaitForContact]="Trials complete. Contact Gamma when ready. Supply-6 can restock you.",
-        [phase2WaitForJump]="Dock with JC-88 for transport to investigate the odd readings.",
-        [phase2SeekArtifact]=search, [phase2ReportArtifactReadings]=search,
-        [phase2WaitTillAwayFromObject]="Readings received. Move away from the unstable object.",
-        [phase2WaitTillNearObject]="Close on the object for a second reading. The nebula may be interfering.",
-        [phase2WaitTillWormholeWarpedPlayer]="Gravity surge. Get clear!",
-        [phase3EscapeTheKraylorDefenseLine]="Avoid the Kraylor. JC-88 is on pickup duty. Head for sector " .. target_sector .. ".",
-        [phase3ReportBackToShipyard]="Recharge at Supply-6 and report to Shipyard-Gamma.",
-        [phase3AnalyzingData]="Gamma has your data. Analysis is still in progress. We have no conclusions yet.",
-        [phase4JumpBackToKraylorLine]="Go back with JC-88, intercept a transport and recover the cargo. Avoid the bases.",
-        [phase4DestroyTheTransport]="Expect retaliation. Recover the cargo and dock with JC-88.",
-        [phase4JumpBackToShipyard]="Cargo recovered. Get back to the carrier immediately!",
-        [phase5DockWithShipyard]="Dock with Gamma to deliver the documents.",
-        [phase5Cracking1]=decrypting, [phase5Cracking2]=decrypting,
-        [phase5Cracking3]=decrypting, [phase5Cracking4]=decrypting,
-        [phase5CrackingDone]="Decryption complete. Stay on Gamma's frequency.",
-        [phase5OdinAttack]="Evacuate non-essential personnel. Save what you can!"
-    }
-
-    local previous, inTransit
-    local function refresh()
-        local phase = mission_state
-        local jumping = jumping_state ~= "wait_for_dock"
-        if phase == previous and inTransit == jumping then return end
-        local blackout = phase3FindHoleInTheKraylorDefenseLine
-        local last = previous
-        previous, inTransit = phase, jumping
-        if phase == blackout or last == blackout then
-            for _, contact in ipairs({shipyard_gamma, jc88}) do
-                if contact:isValid() then EEAI.setHailEnabled(contact, phase ~= blackout) end
-            end
-        end
-        if phase == blackout then return end
-        local order = orders[phase] or "Stand by for orders."
-        if jumping then order = "Carrier transfer in progress. Stay docked with JC-88." end
-        local status = {topic="Current orders, status or progress of the analysis", line=order, hint="Check your current orders"}
-        if order == search then
-            status.hint = "Ask how to locate the signal"
-            status.topic = "Can you supply or verify the sensor readings? How do we find the source of the signal?"
-        end
-        if shipyard_gamma:isValid() then
-            EEAI.setContext(shipyard_gamma, {orders=order})
-            EEAI.setTestimony(shipyard_gamma, {phase == phase1WaitForPowerup and tests or status})
-            if last == phase1WaitForPowerup then EEAI.revokeGM(shipyard_gamma, "power_check") end
-            if last == phase1WaitForSupplyPickup then EEAI.revokeGM(shipyard_gamma, "supply_fix") end
-            if phase == phase1WaitForPowerup then
-                EEAI.allowGM(shipyard_gamma, {id="power_check", mode="act",
-                    hint="Request a remote power check",
-                    request="Run a remote power check and send the list of systems below 100% to the ship's log.",
-                    brief="Only on a direct request, log the actual low systems once. Do not adjust them."}, powerReport)
-            elseif phase == phase1WaitForSupplyPickup then
-                EEAI.allowGM(shipyard_gamma, {id="supply_fix", mode="offer", label="Mark F-1's drop",
-                    hint="Request a waypoint for F-1's drop",
-                    request="Mark F-1's missile drop as a waypoint.",
-                    brief="Offer the location of the existing supply drop. No delivery or restock.",
-                    line="I can put F-1's drop on your plot. You'll still have to fly out and collect it."},
-                    function(source, target)
-                        if source ~= player or target ~= shipyard_gamma or mission_state ~= phase or not supply_drop:isValid() then
-                            setCommsMessage("That drop is no longer available.") return
-                        end
-                        local x, y = supply_drop:getPosition()
-                        markPosition(source, x, y, "F-1's drop")
-                    end)
-            end
-        end
-        if jc88:isValid() then
-            EEAI.setContext(jc88, {orders=order})
-            local rescue = phase == phase3EscapeTheKraylorDefenseLine and not jumping
-            EEAI.setTestimony(jc88, {boarding, status, rescue and approach or nil})
-            if last == phase3EscapeTheKraylorDefenseLine then EEAI.revokeGM(jc88, "rescue_fix") end
-            if rescue then
-                EEAI.allowGM(jc88, {id="rescue_fix", mode="offer", label="Mark the pickup point",
-                    hint="Request a pickup waypoint",
-                    request="Mark JC-88's rescue rendezvous as a waypoint.",
-                    brief="Show the assigned pickup point only. No safe route or changes to the carrier's orders.",
-                    line="I can mark our pickup point. I can't see a safe course through those defenses for you."},
-                    function(source, target)
-                        if source ~= player or target ~= jc88 or mission_state ~= phase or jumping_state ~= "wait_for_dock" then
-                            setCommsMessage("That pickup window has closed.") return
-                        end
-                        markPosition(source, pickupX, pickupY, "JC-88 rendezvous")
-                    end)
-            end
-        end
-    end
-    return refresh
 end

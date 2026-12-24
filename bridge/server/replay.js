@@ -1,5 +1,6 @@
 import { Engine } from './engine.js'
 import { restore } from './archive.js'
+import { isAtlantis, releaseRadio, startRadio } from './atlantis-host.js'
 
 function locate(room,missions,id,at) {
   const record=room.archive.session(id)
@@ -32,6 +33,7 @@ export function continueFrom(room,missions,id,at) {
   engine.history=room.archive.history(id,cursor.at)
   room.stopAudio()
   room.replay?.leave()
+  releaseRadio(room)
   room.selected=record.scenario
   room.engine=null
   room.configure(cursor.frame.settings)
@@ -39,6 +41,7 @@ export function continueFrom(room,missions,id,at) {
   room.director=room.createDirector()
   resumeDirector(room,cursor.frame)
   room.status='paused'
+  if(isAtlantis(room))startRadio(room,!!cursor.frame.settings.ai,cursor.frame.settings)
   room.gmChat.clear()
   room.archive.begin(room,{id,at:cursor.at})
   room.sync()
@@ -51,8 +54,9 @@ export class Replay {
     this.record=record
     this.cursor=cursor
     this.revision=0
-    this.before={...room.settings}
     room.stopAudio()
+    releaseRadio(room)
+    this.before={...room.settings}
     room.gmChat.clear()
     room.selected=record.scenario
     room.engine=new Engine(scenario,{restoring:!!scenario.legacy})
@@ -160,5 +164,6 @@ export class Replay {
     const {room}=this
     Object.assign(room.settings,this.before)
     room.replay=null
+    if(isAtlantis(room))startRadio(room,false)
   }
 }

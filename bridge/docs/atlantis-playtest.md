@@ -1,8 +1,10 @@
-# Birth of the Atlantis — radio playtest
+# Birth of the Atlantis — earlier provider comparison
+
+For the current **Birth of the Atlantis ++** mission, use the [local radio guide](atlantis-local.md). The observations below cover the earlier provider and Apple experiments, before the two versions were split. They do not measure Qwen or ZONOS3-Mini.
 
 **Keep the original buttons and offer AI hails as an option.** Talking to the carrier during the rescue added something the original channel lacked. For routine answers, the buttons were quicker. Review delays were noticeable under fire.
 
-Both runs used the bundled [scenario_08_atlantis.lua](../../scripts/scenario_08_atlantis.lua), ID `legacy-08_atlantis`, seed 73. The comparison switched on AI hails and GM review for Shipyard-Gamma and JC-88. First Watch, its named officers and its record dispute were absent. See [how to play](agent-hails.md).
+Both runs used an earlier version of the bundled [scenario_08_atlantis.lua](../../scripts/scenario_08_atlantis.lua), ID `legacy-08_atlantis`, seed 73. The comparison switched on AI hails and GM review for Shipyard-Gamma and JC-88. First Watch, its named officers and its record dispute were absent. See [how to play](agent-hails.md).
 
 ## What happened
 
@@ -41,6 +43,6 @@ The pilot waits for model calls between simulation advances. Equal simulation ti
 
 ## Repeat the comparison
 
-From `bridge`, `npm run play:atlantis -- --full` runs both modes with an in-process fixture and no network. Omit `--full` for the initial trials or use `--through-jump` to include the puzzle and wormhole. `--save=/path/to/folder` writes a JSON report and any generated clips. On a supported Mac use `--on-device` for local inference.
+From `bridge`, `npm run play:atlantis -- --full` runs the original and ++ with an in-process fixture and no network. Omit `--full` for the initial trials or use `--through-jump` to include the puzzle and wormhole. `--save=/path/to/folder` writes a JSON report and any generated clips. Use `--qwen` for the local Q4 radio. On a supported Mac use `--on-device` for local inference.
 
 The optional `--openai` flag enables billable calls with the host key. `--voice` adds speech, `--live` adds one short Live call, and `--crew-wav=/path/to/crew.wav` uses an existing short mono 24 kHz 16-bit PCM clip as crew input. Supply fictional speech only. Without a recording the harness generates the crew line as part of its speech cap. The direct mission allows at most 24 structured requests, two generated speech lines and one Live call under a minute per invocation. Those are playtest limits, independent of provider quotas. The default comparison makes no billable calls.

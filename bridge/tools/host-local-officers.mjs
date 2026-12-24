@@ -9,7 +9,7 @@ const config=configuration({PORT:process.env.PORT||8091,SAVE_DIR:process.env.SAV
 const localOfficers=await macOfficers()
 try{
   const {room,close}=await host({...config,localOfficers})
-  room.selected=room.library.select('legacy-08_atlantis')
+  room.selected=room.library.select('atlantis-plus')
   console.log('TV      http://127.0.0.1:'+config.port+'/tv')
   console.log('Crew    '+room.invite.url)
   console.log('Choose Comms, enable AI character hails and optionally Agentic GM. Written replies always work.')

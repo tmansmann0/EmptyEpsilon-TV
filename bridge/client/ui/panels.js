@@ -129,17 +129,19 @@ function settings(s, ui, api) {
     ${audioControls(st)}
     <h3>Scenario features</h3>
     ${flags.choices && !st.localOfficers ? '<p>Lua may ask your provider to choose one written outcome. This sends the question and supplied scene details and may incur charges. Offline play uses the authored fallback.</p>' : ''}
-    ${assisted && st.localOfficers ? '<p>The model and voices run on this Mac. Type in Comms to talk with designated officers. The GM can approve only actions the mission author allowed.</p>' :
+    ${st.atlantis?`<p>${st.atlantis.ready?'Local officers answer on Comms. The GM can approve only help allowed by the current orders.':'Written replies are available.'}</p>${s.status==='lobby'?'<button class="btn soft" data-act="open" data-value="originalSetup">Radio setup</button>':''}`:
+      assisted && st.localOfficers ? '<p>The model and voices run on this Mac. Type in Comms to talk with designated officers. The GM can approve only actions the mission author allowed.</p>' :
       flags.actors ? '<p>Designated officers can answer in character. The GM can approve only actions the mission author allowed. Choose Live during a hail to connect your microphone. Dialogue, scene details and enabled audio go to your providers and may incur charges.</p>' :
       legacy && st.hasKey && !flags.choices ? '<p>Enable AI to give ships and stations a caller when you put them on screen. With voice playback on, the host sends their scripted lines to your speech provider. Usage may incur charges.</p>' : ''}
-    ${options.filter(([key])=>(!st.localOfficers||key!=='duplex')&&(!flags.choices||flags.actors||['ai','wled'].includes(key))).map(([key, title, available, reason]) => {
+    ${options.filter(([key])=>st.atlantis?key==='wled'||st.atlantis.ready&&(key==='gm'||key==='voice'&&st.atlantis.voice):
+      (!st.localOfficers||key!=='duplex')&&(!flags.choices||flags.actors||['ai','wled'].includes(key))).map(([key, title, available, reason]) => {
       const off = !['ai', 'voice', 'wled'].includes(key) && !st.ai || key === 'gmChat' && !st.gm
       const why = !available ? reason || (!st.hasKey ? 'No AI key configured' : 'Unavailable for this scenario') : ''
       return `<button class="switch" role="switch" aria-checked="${!!(st[key] && available && !off)}" data-act="setting" data-value="${key}"${disabled(!available || off)}>
         <span>${title}${why ? `<small>${why}</small>` : ''}</span><i></i>
       </button>`
     }).join('')}
-    ${st.hasOpenAI || st.hasOpenRouter ? `<h3>AI providers</h3>
+    ${!st.atlantis&&(st.hasOpenAI || st.hasOpenRouter) ? `<h3>AI providers</h3>
       ${providers.map(([key, label]) => `<label class="select-label">${label}
         <select data-setting="${key}">
           ${st.hasOpenAI ? `<option value="openai" ${st[key] === 'openai' ? 'selected' : ''}>OpenAI</option>` : ''}
@@ -162,11 +164,11 @@ function settings(s, ui, api) {
       <select id="mic-source"${disabled(api.live || ui.dictating)}>
         <option value="device" ${!api.tvMic ? 'selected' : ''}>This device</option>
         <option value="host" ${api.tvMic && api.hostIndex<0 ? 'selected' : ''}${disabled(!st.tvMic)}>Host · ${st.tvMic?'Selected input':'Not shared'}</option>
-        ${(s.hostInputs||[]).map((name,i)=>`<option value="host-${i}" ${api.tvMic && api.hostIndex===i ? 'selected' : ''}>Host · ${esc(name)}</option>`).join('')}
+        ${(st.atlantis?[]:s.hostInputs||[]).map((name,i)=>`<option value="host-${i}" ${api.tvMic && api.hostIndex===i ? 'selected' : ''}>Host · ${esc(name)}</option>`).join('')}
       </select></label>
       <p>${st.tvMic?'Use the selected input for live hails and dictation.':'Enable microphone sharing in TV settings to use a host input.'} Calls and dictation are saved with the mission.</p>` : ''}
     <label class="select-label">${s.tv?'Host microphone':'Local input'}
-      <select id="mic"${disabled(api.roomArmed || api.live || ui.dictating || (s.tv && s.callMic))}>
+      <select id="mic"${disabled(api.roomArmed || api.live || ui.dictating || (s.tv && (s.callMic||st.atlantis&&st.tvMic)))}>
         <option value="">System default</option>
         ${api.micId && !ui.mics.length ? `<option value="${esc(api.micId)}" selected>Saved microphone</option>` : ''}
         ${ui.mics.map((mic, i) => `<option value="${esc(mic.deviceId)}" ${mic.deviceId === api.micId ? 'selected' : ''}>${esc(mic.label || 'Microphone ' + (i + 1))}</option>`).join('')}
@@ -174,8 +176,8 @@ function settings(s, ui, api) {
     </label>
     <button class="btn soft" data-act="mics"${disabled(ui.loadingMics)}>${icon('mic')} ${ui.loadingMics ? 'Checking inputs…' : 'Find microphones'}</button>
     ${ui.micMessage ? `<p>${esc(ui.micMessage)}</p>` : ''}
-    ${s.tv ? `<button class="switch" role="switch" aria-checked="${!!st.tvMic}" data-act="tvMic"${disabled(ui.arming)}>
-      <span>Share host microphones<small>Comms may choose an input for live calls or dictation. Access ends on reload.</small></span><i></i>
+    ${s.tv ? `<button class="switch" role="switch" aria-checked="${!!st.tvMic}" data-act="tvMic"${disabled(ui.arming||st.atlantis&&!st.atlantis.dictation)}>
+      <span>${st.atlantis?'Share selected microphone<small>Comms can request a short clip for each draft. Stop sharing before changing inputs.</small>':'Share host microphones<small>Comms may choose an input for live calls or dictation. Access ends on reload.</small>'}</span><i></i>
     </button>
     <button class="switch" role="switch" aria-checked="${!!api.roomArmed}" data-act="roomMic"${disabled(ui.arming || s.replay || s.storageWarning)}>
       <span>Record bridge conversation<small>Use the selected host mic while this mission runs. Everyone in the room should know audio is kept on this host indefinitely. No AI receives this room track.</small></span><i></i>

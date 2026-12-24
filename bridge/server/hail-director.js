@@ -91,7 +91,10 @@ export class HailDirector {
     if(pending && (kind==='opening'||pending.kind==='reply'&&pending.current()))return
     pending?.controller.abort()
     const controller=new AbortController(),epoch=director.epoch
-    const signals=[controller.signal,epoch.signal,AbortSignal.timeout(kind==='opening'?8000:20000)]
+    // A CPU-only referee and its independent check run in sequence on
+    // the host. Hangup, changed orders and session changes still win.
+    const budget=kind==='opening'?8000:director.model?.localCPU?60000:20000
+    const signals=[controller.signal,epoch.signal,AbortSignal.timeout(budget)]
     if(opts.signal)signals.push(opts.signal)
     const signal=AbortSignal.any(signals)
     const menu=menuKey(channel),dispatch=channel.dispatch,job={kind,controller}

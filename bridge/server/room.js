@@ -2,6 +2,10 @@ import { defaultProjectionStyle, validProjectionStyle } from '../client/main-scr
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
 import { graphicsDefaults, configureGraphics } from '../client/graphics-settings.js'
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { isAtlantis, radioSettings, startRadio, releaseRadio } from './atlantis-host.js'
+import { installedRadio } from './atlantis-radio.js'
+import { officerMood } from './atlantis-audio.js'
 import { classicBridge } from './sim/classic-crews.js'
 import { openRadios, primaryRadio, sameTranscript, speechParts } from './radio-lines.js'
 import { boardShip, missionCommand } from './sim/mission-commands.js'
@@ -62,6 +66,8 @@ export class Room {
     this.library=new InstalledLibrary(this.archive.db)
     this.gmChat=new GMChat()
     this.tvInputs=[]
+    const installed=installedRadio(config.atlantisHome)
+    this.atlantisMic=!config.localOfficers&&installed.text&&installed.dictation
     this.speechQueue=[]
     this.radioLines=new Map()
     this.selected=tutorial.id
@@ -71,13 +77,14 @@ export class Room {
     const provider=hasOpenRouter?'openrouter':'openai'
     this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,projectionStyle:defaultProjectionStyle,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
       ...graphicsDefaults,...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
-      localOfficers:!!config.localOfficers,
+      localOfficers:!!config.localOfficers,radioLoad:1,radioStyle:1,radioFocus:1,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,hailLiveModel:config.hailLiveModel||'gpt-live-1.1',
       provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
     this.screens=new ScreenHost(config.saveDir,invite,config.tls,()=>this.sync(null,true))
   }
   routes() {
+    if(isAtlantis(this))return {cap:this.config.atlantisCap??this.config.cap,interval:this.config.interval}
     const {provider,liveProvider,audioProvider}=this.settings
     return {...this.config,provider,liveProvider,audioProvider,model:this.settings.model}
   }
@@ -90,6 +97,7 @@ export class Room {
       if (typeof patch[key]==='boolean') s[key]=patch[key]
     }
     if (!s.hasKey && !s.localOfficers) s.ai=false
+    radioSettings(this,patch)
     if (!s.hasWled) s.wled=false
     if (['bridge','chase'].includes(patch.camera)) s.camera=patch.camera
     configureGraphics(s,patch)
@@ -114,7 +122,8 @@ export class Room {
   }
   createDirector() {
     configureCallers(this.engine,this.settings)
-    const local=this.engine.scenario.legacy?this.config.localOfficers?.model:undefined
+    const local=isAtlantis(this)?this.atlantis?.services?.model:
+      this.engine.scenario.legacy?this.config.localOfficers?.model:undefined
     const director=new Director(this.engine,this.routes(),this.settings,t=>this.notify(t),local)
     director.gmChatMemory=()=>this.adminSession()?.client ? this.gmChat.memory() : []
     return director
@@ -169,7 +178,7 @@ export class Room {
     this.clients.delete(client)
     if (client===this.playback) this.stopPlayback()
     if (client===this.roomSource) this.roomSource=null
-    if (client===this.pendingDictation?.client) this.cancelDictation()
+    this.cancelDictation(client)
     if (client===this.tvMic) this.armTV(client,false)
     if (client===this.microphone) this.stopAudio()
     const session=client.member
@@ -185,6 +194,9 @@ export class Room {
   }
   armTV(client,enabled,inputs=[]) {
     if (!client.tv || typeof enabled!=='boolean') return
+    if(enabled&&(this.replay||isAtlantis(this)&&!this.settings.atlantis?.dictation))return
+    if(!enabled&&this.tvMic&&client!==this.tvMic)return
+    if(enabled&&isAtlantis(this))inputs=['Host microphone']
     if (this.audioSource===this.tvMic && this.live) this.stopAudio()
     this.cancelDictation()
     this.tvMic=enabled?client:null
@@ -192,13 +204,19 @@ export class Room {
     this.settings.tvMic=enabled
     this.sync()
   }
-  cancelDictation() {
+  cancelDictation(client) {
+    const active=this.dictating
+    if(active&&(!client||client===active.client)){
+      this.dictating=null
+      active.controller.abort()
+      active.client.send({type:'dictation',session:active.session,text:''})
+    }
     const job=this.pendingDictation
-    if (!job) return
+    if (!job || client&&client!==job.client) return
     this.pendingDictation=null
     clearTimeout(job.timeout)
     this.tvMic?.send({type:'tvCapture',active:false})
-    job.client.send({type:'dictation',text:''})
+    job.client.send({type:'dictation',session:job.session,text:''})
   }
   // Mic streams are never broadcast live to other browsers. Room capture
   // is available only from a locally authorized display and stays local.
@@ -213,8 +231,10 @@ export class Room {
   }
   async dictation(client,data,channel,mirrored=false) {
     const director=this.director
-    this.dictating=true
-    this.nextDictation=Date.now()+8000
+    const controller=new AbortController()
+    const local=isAtlantis(this)
+    this.dictating={controller,client,session:channel.session}
+    this.nextDictation=Date.now()+(local?1000:8000)
     try {
       if (typeof data!=='string' || data.length>800000) throw Error('Input too large.')
       const wav=Buffer.from(data,'base64')
@@ -223,15 +243,19 @@ export class Room {
           wav.readUInt32LE(24)!==24000 || wav.readUInt16LE(34)!==16 || wav.toString('ascii',36,40)!=='data' ||
           wav.readUInt32LE(40)!==wav.length-44) throw Error('Invalid audio')
       this.archive.dictation(wav.subarray(44),client.member.name,mirrored)
-      const text=await (this.config.transcriber || transcribe)(this.routes(),data)
-      if (director===this.director && this.status==='running' && primaryRadio(this.engine)?.session===channel.session &&
-        this.primaryComms(client)) client.send({type:'dictation',text})
-    } catch { client.error('Transcription failed. Check the voice service.') }
-    finally { this.dictating=false }
+      if(local)client.send({type:'dictationPhase',phase:'writing',session:channel.session})
+      const text=local?await this.atlantis.services.transcribe(wav,controller.signal):
+        await (this.config.transcriber || transcribe)(this.routes(),data)
+      if (!controller.signal.aborted && director===this.director && this.status==='running' &&
+        primaryRadio(this.engine)?.session===channel.session && this.primaryComms(client))
+        client.send({type:'dictation',text,session:channel.session})
+    } catch {
+      if(!controller.signal.aborted)client.error(local?'No transcript. Try again or type your message.':'Transcription failed. Check the voice service.')
+    } finally { if(this.dictating?.controller===controller)this.dictating=null }
   }
   leave(client) {
     if (this.microphone===client) this.stopAudio()
-    if (this.pendingDictation?.client===client) this.cancelDictation()
+    this.cancelDictation(client)
     if (client.member) {
       const wasAdmin=this.joinedAdmin(client)
       if (wasAdmin) {
@@ -257,7 +281,7 @@ export class Room {
           const next=crew[i++]
           if(member.role===next.role)continue
           if(member.client&&this.microphone===member.client)this.stopAudio()
-          if(member.client&&this.pendingDictation?.client===member.client)this.cancelDictation()
+          if(member.client)this.cancelDictation(member.client)
           member.role=next.role
         }
       }
@@ -290,10 +314,12 @@ export class Room {
       const admitted=!!me || client.tv
       const room=admitted ? this.invite : {code:'',url:'',address:'',local:'',qr:''}
       client.send({type:'state',state:{...common,room,me,tv:client.tv,
+        ...(client.tv&&this.status==='lobby'&&this.atlantisMic?{atlantisMic:true}:{}),
         crew:admitted ? crew : crew.map(()=>({})),game:client.tv ? game : admitted ? (views ? views[streamId(me)] : instruments) : null,
         replay:admitted ? this.replay?.summary : undefined, recording:!!this.archive.active,
         storageWarning:this.storageWarning,
-        roomMic:!!this.roomSource, callMic:!!this.pendingDictation || !!this.live?.ready,
+        roomMic:!!this.roomSource, callMic:!!this.live?.ready || (isAtlantis(this)?!!this.pendingDictation?.listening:!!this.pendingDictation),
+        ...(this.pendingDictation?.listening?{hostListening:true}:{}),
         hostInputs:me?.role==='comms'?this.tvInputs:undefined,
         ...(managesScreens ? {screens} : {}),
         ...(this.joinedAdmin(client) ? {gmChat:this.gmChat.snapshot()} : {})}})
@@ -342,20 +368,24 @@ export class Room {
       case 'select':
         if (this.status!=='lobby') return
         if(this.library.get(action.id)) {
+          releaseRadio(this)
           this.configure({ai:false,gm:false,gmChat:false,ships:false,duplex:false})
           this.selected=this.library.select(action.id,this.library.options.get(action.id))
+          if(isAtlantis(this))startRadio(this)
           break
         }
         if (!missions.some(m=>m.id===action.id)) return
+        if (action.mode==='assisted'&&(action.id!==dawn.id || !this.settings.hasKey))return client.error('Add an OpenAI or OpenRouter key to use AI-assisted play.')
+        if (action.mode!==undefined&&!['assisted','scripted'].includes(action.mode))return client.error('Select a valid mission mode.')
+        releaseRadio(this)
+        this.selected=action.id
         if (action.mode==='assisted') {
-          if (action.id!==dawn.id || !this.settings.hasKey) return client.error('Add an OpenAI or OpenRouter key to use AI-assisted play.')
           this.configure({ai:true,gm:true,ships:true})
         } else if (action.mode==='scripted') this.configure({ai:false})
-        else if (action.mode!==undefined) return client.error('Select a valid mission mode.')
-        this.selected=action.id
         break
       case 'start':
         if (this.status!=='lobby') return
+        if(this.settings.atlantis?.loading)return client.error('The officers are preparing. Wait or choose written replies in Mission settings.')
         this.gmChat.clear()
         try {
           const scenario=missions.find(m=>m.id===this.selected)??this.library.build(this.selected)
@@ -391,6 +421,7 @@ export class Room {
         this.library.saveStorage(this.engine,true)
         this.engine?.scenario.dispose?.(this.engine)
         this.engine=this.director=null
+        if(this.atlantis)startRadio(this,false)
         break
     }
     this.sync()
@@ -456,6 +487,15 @@ export class Room {
       else if (client===this.roomSource) this.roomSource=null
       return this.sync()
     }
+    if(a.type==='hostListening'&&client===this.tvMic&&isAtlantis(this)){
+      const job=this.pendingDictation
+      if(job&&job.id===a.id&&!job.listening){
+        job.listening=true
+        job.client.send({type:'dictationPhase',phase:'listening',session:job.session})
+        this.sync()
+      }
+      return
+    }
     if (a.type==='hostDictation' && client===this.tvMic) {
       const job=this.pendingDictation
       if (!job || job.id!==a.id || this.status!=='running' || this.replay) return
@@ -463,7 +503,7 @@ export class Room {
       clearTimeout(job.timeout)
       const channel=primaryRadio(this.engine)
       if (!a.data || job.session!==channel?.session || !this.primaryComms(job.client))
-        return job.client.error('Host microphone unavailable.')
+        return job.client.error('No host audio. Try the Comms microphone or type your message.')
       return this.dictation(job.client,a.data,channel,a.mirrored===true)
     }
     if (a.type==='cast' || a.type==='posting') {
@@ -537,7 +577,7 @@ export class Room {
       if(!this.replay&&this.engine?.state.classicMulticrew&&!this.engine.selectClassicCrewRole(client.member.id,a.role))
         return client.error('That station is disabled on your ship.')
       if (this.microphone===client) this.stopAudio()
-      if (this.pendingDictation?.client===client) this.cancelDictation()
+      this.cancelDictation(client)
       client.member.role=a.role
       if (this.status==='running' && !this.replay) this.checkAudio()
       return this.sync()
@@ -547,7 +587,7 @@ export class Room {
       const message=boardShip(this.engine,client.member.id,a)
       if(message)return client.error(message)
       if (this.microphone===client) this.stopAudio()
-      if (this.pendingDictation?.client===client) this.cancelDictation()
+      this.cancelDictation(client)
       client.member.role=this.engine.classicCrewSeat(client.member.id).role
       if (this.status==='running') this.checkAudio()
       return this.sync()
@@ -560,6 +600,23 @@ export class Room {
     if (role==='comms') {
       const channel=classicBridge(engine,shipId).hail
       if (channel?.ringing && ['liveStart','dictate','say','reply'].includes(a.type)) return client.error('Answer the hail first.')
+      if (a.type==='repeatOfficer' && isAtlantis(this)) {
+        // A screen can reconnect partway through a transmission. Re-read
+        // only the current inbound line. Never re-run the GM or Lua action.
+        const record=this.radioLines.get(channel?.session)
+        if (!this.primaryComms(client) || !channel?.autonomy || channel!==primaryRadio(engine) ||
+            a.session!==channel.session || channel.ringing || channel.classicChat || director.hails?.busy(channel) ||
+            this.pendingDictation || this.dictating || this.live || !this.settings.voice || !this.canRender(channel) ||
+            !record?.handled || !sameTranscript(channel.lines,record.lines) ||
+            channel.lines.at(-1)?.speaker!==channel.name) return
+        if (record.repeatedAt && Date.now()-record.repeatedAt<2000) return
+        if (this.speechCount>=director.config.cap) return client.error('Voice limit reached. Read the transcript instead.')
+        this.stopPlayback()
+        record.repeatedAt=Date.now()
+        record.handled=false
+        this.checkAudio()
+        return
+      }
       if (a.type==='liveStop') {
         if (this.microphone===client) this.stopAudio()
         return
@@ -588,13 +645,33 @@ export class Room {
         },this.config.liveTransport)
         return
       }
+      if (a.type==='startDeviceDictation' && isAtlantis(this)) {
+        // Stop the officer before a nearby phone can record its own answer.
+        if(channel&&!channel.ringing&&channel===primaryRadio(engine)&&channel.session===a.session&&
+          this.atlantis?.services?.transcribe&&director.enabled('text'))this.stopPlayback()
+        return
+      }
       if (a.type==='dictate') {
         if (!channel || channel!==primaryRadio(engine) || !director.enabled('text') || this.dictating || this.live || this.pendingDictation || Date.now()<this.nextDictation) return client.error('Dictation is unavailable.')
+        if(isAtlantis(this)){
+          if(!this.atlantis?.services?.transcribe)return client.error('Local dictation unavailable. Type your message.')
+          if(a.session!==channel.session)return client.error('That call has ended.')
+          this.stopPlayback()
+        }
         if (!a.tvMic) return this.dictation(client,a.data,channel)
         if (!this.tvMic) return client.error('The host microphone is unavailable.')
         const id=randomUUID()
-        this.pendingDictation={client,id,session:channel.session,timeout:setTimeout(()=>this.cancelDictation(),10000)}
-        this.tvMic.send({type:'tvDictate',input:a.input,id})
+        // Permission and input acquisition can take 15 seconds before
+        // the 6.5-second capture starts. Never extend the capture itself.
+        this.pendingDictation={client,id,session:channel.session,timeout:setTimeout(()=>{
+          this.cancelDictation()
+          if(isAtlantis(this)&&this.tvMic){
+            this.tvMic.send({type:'releaseTVMic'})
+            this.armTV(this.tvMic,false)
+            client.error('Host input timed out. Use this device or type your message.')
+          }
+        },isAtlantis(this)?25000:10000)}
+        this.tvMic.send({type:'tvDictate',input:isAtlantis(this)?undefined:a.input,id})
         return
       }
       if (a.type==='say') {
@@ -638,7 +715,10 @@ export class Room {
   }
   stopPlayback() {
     if (this.playback) this.archive.packet({type:'silence'},undefined,this.playbackChannel)
+    const cue=this.radioSpeech?.localCue
+    if(cue&&this.playbackChannel?.performance===cue)delete this.playbackChannel.performance
     this.clip=null
+    this.radioSpeech?.controller?.abort()
     this.radioSpeech=null
     this.speechQueue.length=0
     this.vocalPose=null
@@ -735,9 +815,11 @@ export class Room {
       (!job.screenOnly || this.canSpeakOnScreen(channel))
   }
   canRender(channel) {
+    if(isAtlantis(this))return !!(channel?.autonomy&&this.settings.atlantis?.voice&&this.atlantis?.services?.speaker)
     return this.settings.hasKey || !!(channel?.autonomy && this.config.localOfficers?.speaker)
   }
   async speakRadio(job) {
+    if(isAtlantis(this))return this.speakLocal(job)
     if (!this.currentSpeech(job) || this.speechCount>=this.config.cap) return
     const part=job.parts.shift()
     if (!part) return
@@ -752,10 +834,39 @@ export class Room {
       if (this.currentSpeech(job) && this.speechCount===1) this.notify('Voice generation unavailable. Captions remain on.')
     }
   }
+  async speakLocal(job){
+    job.controller=new AbortController()
+    const {signal}=job.controller
+    try{
+      const speaker=this.atlantis.services.speaker
+      // Repeat keeps the original direction, even after a cue has expired.
+      const mood=job.record.emotion??=job.emotion??officerMood(job.parts.join(' '))
+      while(this.currentSpeech(job)&&job.parts.length&&this.speechCount<this.director.config.cap){
+        this.speechCount++
+        const stream=speaker.stream(job.voice,job.parts.shift(),mood,this.settings,signal)
+        for await(const data of stream){
+          while((this.speechQueue.at(-1)?.end??0)-this.archive.clock()>1500)
+            await delay(60,undefined,{signal})
+          if(!this.currentSpeech(job))return
+          this.play({type:'pcm',data:data.toString('base64')})
+          // A generated line can outlast the original five-second cue.
+          // Follow the PCM actually queued, with a short release at the end.
+          const channel=this.playbackChannel,end=this.speechQueue.at(-1)?.end
+          if(channel&&end!=null&&mood!=='neutral'){
+            const until=this.engine.state.time+Math.max(0,end-this.archive.clock())/1000+.35
+            job.localCue=channel.performance={emotion:mood,intensity:.75,until}
+          }
+        }
+      }
+    }catch{
+      if(this.currentSpeech(job)&&!signal.aborted)this.notify('Voice interrupted. Read the transmission on Comms.')
+    }
+  }
   checkAudio() {
     const channel=primaryRadio(this.engine)
     if(channel?.actorLine&&!channel.ringing&&!this.replay)this.director?.hails?.update(this.live?.channel.session)
-    if (this.pendingDictation && this.pendingDictation.session!==channel?.session) this.cancelDictation()
+    const input=this.pendingDictation||this.dictating
+    if (input && input.session!==channel?.session) this.cancelDictation()
     if (this.live && this.live.channel.session!==channel?.session) this.stopAudio()
     if (!channel || channel.ringing) {
       if (this.voiceSession!=null || this.playback || this.live) this.stopAudio()
@@ -824,9 +935,10 @@ export class Room {
     if (clip) {
       this.play({type:'clip',url:clip})
       if (screenOnly) this.radioSpeech={session:channel.session,screenOnly,parts:[],playId:this.clip?.playId}
-    } else if (this.settings.ai && this.canRender(channel) && this.speechCount < this.config.cap) {
+    } else if (this.settings.ai && this.canRender(channel) && this.speechCount < this.director.config.cap) {
       const mime=this.settings.audioProvider==='openai'?'audio/wav':'audio/mpeg'
       this.radioSpeech={director:this.director,session:channel.session,screenOnly,record,voice,mime,
+        emotion:channel.performance?.until>this.engine.state.time?channel.performance.emotion:undefined,
         aside:!!line.aside,parts:speechParts([line.text,line.aside].filter(Boolean).join(' '))}
       void this.speakRadio(this.radioSpeech)
     }
@@ -852,6 +964,7 @@ export class Room {
     this.archive.end(this,'completed')
     prior.scenario.dispose(prior)
     this.engine=next
+    releaseRadio(this)
     this.selected=this.library.select(next.scenario.id,next.scenario.legacySettings,next.state.classicRules)
     this.director=this.createDirector()
     this.resetRadio()
@@ -895,6 +1008,7 @@ export class Room {
     this.gmChat.clear()
     this.director?.cancel()
     this.stopAudio()
+    releaseRadio(this)
     this.archive.end(this)
     if(!this.replay)this.library.saveStorage(this.engine,true)
     this.engine?.scenario.dispose?.(this.engine)

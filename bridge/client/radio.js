@@ -5,6 +5,7 @@ import {WindowSound} from './window-sound.js'
 import {Music} from './music.js'
 import {MissionAudio} from './mission-audio.js'
 import {audioLevel} from './audio-settings.js'
+import {captureMedia} from './capture-media.js'
 
 function requireMic() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
@@ -266,22 +267,25 @@ export class Radio {
     if (!this.unlock() || !this.ctx.audioWorklet?.addModule || typeof AudioWorkletNode!=='function')
       throw Error('Microphone input is unavailable in this browser. Use text on this connection.')
   }
-  async devices() {
+  async devices(signal=new AbortController().signal, selected='') {
     this.prepareInput()
-    const stream=await navigator.mediaDevices.getUserMedia({audio:true})
-    stream.getTracks().forEach(t=>t.stop())
-    return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')
+    const stream=await captureMedia({audio:selected?{deviceId:{exact:selected}}:true},signal)
+    try {
+      // Some browsers expose labels only while the grant is active.
+      return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')
+    }finally{stream.getTracks().forEach(t=>t.stop())}
   }
   async capture(consume,input=this.micId) {
     this.prepareInput()
     if (this.stream || this.acquiring) throw Error('The microphone is already in use.')
     this.acquiring=true
+    const controller=this.captureRequest=new AbortController()
     const generation=this.captureEpoch || 0
     try {
       this.worklet ||= this.ctx.audioWorklet.addModule('/mic.js')
       await this.worklet
-      const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,
-        ...(input && {deviceId:{exact:input}})}})
+      const stream=await captureMedia({audio:{echoCancellation:true,noiseSuppression:true,
+        ...(input && {deviceId:{exact:input}})}},controller.signal)
       if (generation!==(this.captureEpoch||0)) {
         stream.getTracks().forEach(t=>t.stop())
         throw Error('Capture cancelled.')
@@ -292,9 +296,11 @@ export class Radio {
       this.source.connect(this.processor).connect(this.ctx.destination)
       this.processor.port.onmessage=({data})=>consume(data)
     } catch (e) { this.stop(); throw e }
-    finally { this.acquiring=false }
+    finally { this.acquiring=false;this.captureRequest=null }
   }
   stop() {
+    this.captureRequest?.abort()
+    this.endCollection?.()
     this.captureEpoch=(this.captureEpoch||0)+1
     this.live=false
     this.confirmed=false
@@ -312,16 +318,22 @@ export class Radio {
     this.armed=this.roomArmed=this.recordedRoom=false
     this.sharedInputs=[]
     this.updateRecorder(null)
+    this.finish?.('')
     this.stop()
   }
   setInput(value) {
+    if(this.atlantis){
+      this.radioInput=value==='device'?'device':'host'
+      return
+    }
     this.inputSource=value
     localStorage.setItem('epsilon-input',value)
   }
-  get tvMic(){return this.hostAvailable && this.inputSource!=='device'}
-  get hostIndex(){return this.inputSource.startsWith('host-') ? Number(this.inputSource.slice(5)) : -1}
+  get tvMic(){return this.hostAvailable && (this.atlantis?this.radioInput:this.inputSource)!=='device'}
+  get hostIndex(){return !this.atlantis&&this.inputSource.startsWith('host-') ? Number(this.inputSource.slice(5)) : -1}
   hostDevice(index) {
     if (!this.tv || !this.armed) throw Error('Host mic access is off.')
+    if(this.atlantis)return this.selectedMic
     if (index===-1 || index===undefined) return this.micId
     if (!Number.isInteger(index) || !this.sharedInputs?.[index]) throw Error('Host mic no longer available.')
     return this.sharedInputs[index].deviceId
@@ -330,16 +342,34 @@ export class Radio {
     if (!this.tv) return
     const epoch=++this.shareEpoch
     if (enabled) {
-      const inputs=(await this.devices()).slice(0,16)
+      const requested=this.atlantis?this.micId:''
+      const inputs=await this.devices(undefined,requested)
       if (epoch!==this.shareEpoch)return
-      this.sharedInputs=inputs
+      if(this.atlantis){
+        const chosen=requested?inputs.find(d=>d.deviceId===requested):inputs[0]
+        if(!chosen?.deviceId)
+          throw Error('Microphone unavailable. Choose a connected input or use the Comms device.')
+        // Chromium exposes aliases as well as the real microphone. Bind
+        // sharing to the physical input when the browser identifies it.
+        const alias=['default','communications'].includes(chosen.deviceId)
+        const actual=alias&&chosen.groupId&&inputs.find(d=>d.deviceId&&d.groupId===chosen.groupId&&
+          !['default','communications'].includes(d.deviceId))
+        this.selectedMic=actual?.deviceId||chosen.deviceId
+        this.sharedInputs=[]
+      }else this.sharedInputs=inputs.slice(0,16)
     }
     else {
-      this.sharedInputs=[]
-      this.stop()
+      this.clearTVMic()
     }
     this.armed=enabled
     this.send({type:'armTV',enabled,inputs:this.sharedInputs.map((d,i)=>d.label||'Mic '+(i+1))})
+  }
+  clearTVMic(){
+    this.shareEpoch++
+    this.armed=false
+    this.selectedMic=''
+    this.sharedInputs=[]
+    this.stop()
   }
   async captureForTV(input) {
     await this.capture(chunk=>{
@@ -352,6 +382,7 @@ export class Radio {
     const epoch=this.shareEpoch
     let mirrored=false
     const data=await this.collect(this.hostDevice(input),()=>{
+      if(this.atlantis)this.send({type:'hostListening',id})
       mirrored=sameInput(this.stream?.getAudioTracks()[0],this.roomInput?.stream?.getAudioTracks()[0])
     })
     if (this.armed && epoch===this.shareEpoch) this.send({type:'hostDictation',id,data,mirrored})
@@ -413,24 +444,58 @@ export class Radio {
   }
   async collect(input,onStart) {
     const chunks=[]
-    await this.capture(chunk=>chunks.push(chunk),input)
+    // A worklet packet is 50 ms. Keep brief pauses, then let go of the
+    // microphone automatically. Always keep the 6.5 second hard limit.
+    let voiced=0,quiet=0
+    await this.capture(chunk=>{
+      // Rendering can delay the wall timer. Bound the clip in samples too.
+      if(chunks.length>=130)return
+      chunks.push(chunk)
+      if(chunks.length===130)this.endCollection?.()
+      if(!this.atlantis)return
+      let energy=0
+      for(const sample of chunk)energy+=sample*sample
+      if(energy>chunk.length*350**2){voiced++;quiet=0}
+      else quiet++
+      if(voiced>=4&&quiet>=16)this.endCollection?.()
+    },input)
     onStart?.()
     const epoch=this.captureEpoch
     this.listening=true
-    await new Promise(resolve=>setTimeout(resolve,6500))
+    await new Promise(resolve=>{
+      const timer=setTimeout(resolve,6500)
+      this.endCollection=()=>{clearTimeout(timer);resolve()}
+    })
+    this.endCollection=null
     if (!this.listening || epoch!==this.captureEpoch) return ''
     this.stop()
-    return wave(chunks)
+    return chunks.length&&(!this.atlantis||voiced>=2)?wave(chunks):''
   }
-  async dictate() {
+  async recordedNote(file) {
+    if(!file||file.size>4*1024*1024||!this.unlock())throw Error('Choose a short audio recording under 4 MB.')
+    const clip=await this.ctx.decodeAudioData(await file.arrayBuffer())
+    if(clip.duration>10||!clip.duration)throw Error('Record up to ten seconds.')
+    const context=new OfflineAudioContext(1,Math.ceil(24000*clip.duration),24000)
+    const source=context.createBufferSource()
+    source.buffer=clip
+    source.connect(context.destination)
+    source.start()
+    const mono=(await context.startRendering()).getChannelData(0)
+    return wave([Int16Array.from(mono,v=>Math.max(-1,Math.min(1,v))*32767)])
+  }
+  async dictate(file,onPhase) {
     if (this.live) throw Error('End the live link before dictating a message.')
-    const tvMic=this.tvMic
-    const data=tvMic ? undefined : await this.collect(this.micId)
-    if (!tvMic && !data) return ''
+    const session=this.hailSession,tvMic=!file&&this.tvMic
+    if(this.atlantis&&!file&&!tvMic)this.send({type:'startDeviceDictation',session})
+    const data=tvMic ? undefined : file?await this.recordedNote(file):await this.collect(this.micId,()=>onPhase?.('listening'))
+    if(file)await this.waitForComms?.(session)
+    if(this.hailSession!==session)return ''
+    if (!tvMic && !data)throw Error('No speech detected. Try again or type your message.')
     return new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>{ this.finish=null; reject(Error('Transcription timed out.')) },31000)
-      this.finish=text=>{ clearTimeout(timeout); this.finish=null; resolve(text) }
-      this.send({type:'dictate',tvMic,input:this.hostIndex,data})
+      this.dictationPhase=onPhase
+      const timeout=setTimeout(()=>{ this.finish=null;this.dictationPhase=null;reject(Error('Transcription timed out.')) },this.atlantis?57000:31000)
+      this.finish=text=>{clearTimeout(timeout);this.finish=null;this.dictationPhase=null;resolve(text)}
+      this.send({type:'dictate',tvMic,input:this.hostIndex,data,session})
     })
   }
 }

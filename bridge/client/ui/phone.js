@@ -57,7 +57,7 @@ function header(s, ui, playing) {
       ${meter('Energy', p.energy, 'gold')}
     </div>` : '<i class="stripe"></i>'}
     ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin">${icon('tv')} ${s.replay?'Replay':'Admin'}${ui.unread ? '<i aria-label="New GM message"></i>' : ''}${playing && s.screens?.pending.length ? '<i class="pairing-dot" aria-label="Display waiting to pair"></i>' : ''}</button>` : ''}
-    ${s.roomMic || s.callMic || ui.dictating ? '<span class="mic-record" role="status" title="Microphone recording">● REC</span>' : ''}
+    ${s.roomMic || s.callMic || (ui.dictating && (!s.settings.atlantis || ui.dictationPhase==='listening')) ? '<span class="mic-record" role="status" title="Microphone recording">● REC</span>' : ''}
     ${control('open', 'settings', 'Settings', 'settings')}
   </header>`
 }

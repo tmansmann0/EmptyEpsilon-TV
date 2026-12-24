@@ -24,18 +24,20 @@ trap 'rm -rf -- "$staging"' EXIT
 mkdir "$staging/$name" "$staging/$name/app"
 cp -R -- "$bridge/client" "$bridge/server" "$bridge/scenarios" "$bridge/legacy" "$staging/$name/app/"
 node "$bridge/tools/stage-classic.mjs" "$staging/$name/app/classic"
-if [[ ! -s "$staging/$name/app/classic/packs/Angryfly.pack" || ! -s "$staging/$name/app/classic/scripts/scenario_08_atlantis.lua" ]]; then
+if [[ ! -s "$staging/$name/app/classic/packs/Angryfly.pack" || ! -s "$staging/$name/app/classic/scripts/scenario_08_atlantis.lua" ||
+      ! -s "$staging/$name/app/classic/examples/scenario_atlantis_plus.lua" ]]; then
     echo "Missing classic game assets. Stopping the Linux build." >&2
     exit 1
 fi
 cp -- "$bridge/package.json" "$bridge/package-lock.json" "$staging/$name/app/"
 cp -- "$here/install.sh" "$here/uninstall.sh" "$here/launch.mjs" "$here/config.env" "$staging/$name/"
-cp -- "$bridge/docs/linux.md" "$bridge/docs/host.md" "$bridge/docs/screens.md" "$bridge/docs/projector.webp" \
+cp -- "$bridge/docs/linux.md" "$bridge/docs/atlantis-local.md" "$bridge/docs/host.md" "$bridge/docs/screens.md" "$bridge/docs/projector.webp" \
     "$bridge/docs/long-port.webp" "$bridge/client/assets/logo.svg" "$bridge/../LICENSE" "$staging/$name/"
 # Keep the guide, its examples and authored asset sources beside the
 # installer. Only runtime modules and assets are copied to the TV box.
 mkdir "$staging/$name/app/tools"
 cp -- "$bridge"/tools/*.py "$staging/$name/app/tools/"
+cp -- "$bridge/tools/"{setup-atlantis.sh,play-atlantis.mjs,atlantis-pilot.mjs,local-officers.mjs,check-atlantis-gm.mjs} "$staging/$name/app/tools/"
 cp -R -- "$bridge/test" "$bridge/docs" "$staging/$name/app/"
 
 if [[ "$offline" == true ]]; then

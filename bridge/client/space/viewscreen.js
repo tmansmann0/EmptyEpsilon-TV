@@ -87,9 +87,9 @@ function createStage(quality) {
     prev=ms
     if (node.width!==w || node.height!==h) renderer.setSize(w,h,false)
     const signal=reception(state,remoteImpact(game,time,reduced))
-    // The small optional flight radar belongs inside the projected image.
+    // The optional flight radar and radio captions sit inside the projected image.
     // Wait for its top corner to clear the moving edge before showing it.
-    document.body.classList.toggle('tv-feed-ready',view.includes('/') && projection.live && projection.phase>.88 && !projection.exchange?.waiting)
+    document.body.classList.toggle('tv-feed-ready',(view.includes('/')||view==='hail') && projection.live && projection.phase>.88 && !projection.exchange?.waiting)
     const rect=projectionRect(frame)
     const optics=projectionOptics(projection,projectionStyle,signal)
     feeds.draw(game,signal,settings,ms,time,reduced,still,w,h,projection,rect,optics)

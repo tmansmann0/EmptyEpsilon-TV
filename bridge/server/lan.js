@@ -24,10 +24,13 @@ export function configuration(env = process.env, interfaces = networkInterfaces(
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.')
   const hostname = name + '.local'
   const joinHost = (env.JOIN_HOST || ip).toLowerCase()
+  const dataHome=join(env.XDG_DATA_HOME || join(env.HOME || homedir(),'.local','share'),'emptyepsilon-tv')
   if (!/^[a-z0-9.-]+$/.test(joinHost)) throw new Error('Set JOIN_HOST to just a DNS name or IPv4 address.')
   return {
     ip, port, hostname, tls, bind: env.BIND || '0.0.0.0', mdns: env.MDNS !== '0' && ip !== '127.0.0.1',
-    saveDir:env.SAVE_DIR || join(env.XDG_DATA_HOME || join(env.HOME || homedir(),'.local','share'),'emptyepsilon-tv','recordings'),
+    saveDir:env.SAVE_DIR || join(dataHome,'recordings'),
+    atlantisHome:env.ATLANTIS_HOME || join(dataHome,'atlantis'),
+    atlantisCap:Math.max(1, Number(env.AGENT_TURNS) || 320),
     joinHost, wled: env.WLED_URL, key: env.OPENROUTER_API_KEY,
     liveKey: env.OPENAI_API_KEY, model: env.GM_MODEL || 'openai/gpt-6.2-sol',
     openAIModel:env.OPENAI_MODEL || 'gpt-6.2-sol',
