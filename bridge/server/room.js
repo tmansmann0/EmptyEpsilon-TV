@@ -268,6 +268,8 @@ export class Room {
     const instruments=views?null:stationState(game)
     for(const view of [game,...Object.values(views||{})]) {
       if(view?.hail){
+        if(view.hail.hints && (!this.director?.hails?.available(view.hail)||this.director.remaining<=0))
+          delete view.hail.hints
         view.hail.pending=!!(this.director?.pending||this.director?.hails?.busy(view.hail))
         if(view.hail.pending&&view.hail.autonomy)
           view.hail.receiving=this.director?.hails?.jobs.get(view.hail.session)?.phase

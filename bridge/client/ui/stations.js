@@ -19,6 +19,22 @@ function choices(items, action, suggested) {
   </button>`).join('')}</div>`
 }
 
+function hailReplies(hail, ui, canTalk) {
+  const {options = [], hints, suggested} = hail
+  const direct = () => choices(options, 'reply', suggested)
+  if (!canTalk || !hail.autonomy || hail.classicChat || !hints?.length || suggested || options.some(o => o.offer))
+    return direct()
+
+  // A prompt is only for reading. Only the original reply buttons carry
+  // callback IDs. Keep both the guide preference and any draft on this phone.
+  const exact = ui.hailGuide === 'replies' && options.length > 0
+  const showing = !exact && ui.hailGuide !== 'hidden'
+  return `<div class="hail-guide" role="group" aria-label="Conversation help">
+    <button data-act="hailGuide" data-value="${showing ? 'hidden' : 'hints'}" aria-expanded="${showing}">Hints ${icon(showing ? 'down' : 'right')}</button>
+    ${options.length ? `<button data-act="hailGuide" data-value="${exact ? 'hints' : 'replies'}" aria-pressed="${exact}">Replies · ${options.length}</button>` : ''}
+  </div>${exact ? direct() : showing ? `<ul class="hail-hints" tabindex="0" aria-label="Things to say in your own words">${hints.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`
+}
+
 function toggle(action, label, enabled, symbol) {
   return `<button class="btn toggle" data-act="${action}" aria-pressed="${!!enabled}" data-key="${action}">${icon(symbol)} ${label}<b>${enabled ? 'On' : 'Off'}</b></button>`
 }
@@ -204,7 +220,8 @@ function radioContact(g) {
   const {hail, objects, player} = g
   const contact = objects.find(o => o.id === hail.id)
   const known = !g.classic || !contact?.classicScanLevel || ['simple','full'].includes(contact.classicScanLevel)
-  const speaker = hail.officer || (contact && contact.name === hail.name ? known && contact.faction : hail.name)
+  const caller = hail.officer || hail.name
+  const speaker = contact && contact.name === caller ? known && contact.faction : caller
   return `<div class="radio-contact">
     <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.autonomy ? 'AI hail' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
     <div class="caller">
@@ -263,7 +280,7 @@ function comms(s, ui, api) {
     <div class="dialogue">
       <div class="exchange">
         <div class="transcript" role="log" tabindex="0" aria-label="Hail transcript">${hail.lines.map(transcriptLine).join('')}</div>
-        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${choices(hail.options, 'reply', hail.suggested)}</div>
+        <div class="replies" data-key="${esc(hail.options?.map(o => o.id).join(' '))}">${hailReplies(hail, ui, text || live)}</div>
       </div>
       ${text ? `<form id="say">
         <input type="text" id="message" name="message" required placeholder="${hail.pending ? waiting : 'Transmit a message'}" maxlength="500" aria-label="Message" enterkeyhint="send">

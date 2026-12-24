@@ -46,6 +46,45 @@ test('text-only hails offer Answer and replies, and no empty video channel',()=>
   assert.match(comms({hail:{...withVideo,onScreen:true,portrait:'/assets/portraits/sela.gif'}}),/class="camera"/)
 })
 
+test('assisted Comms shows non-interactive prompts with a local switch to the original reply IDs',()=>{
+  const options=[{id:'yes',label:'Ready & able'},{id:'no',label:'No.'}]
+  const call={...hail,autonomy:true,hints:['Ask about <launch>','Wait & listen'],options}
+  const view=(patch={},ui={},settings={},live=false)=>station({
+    game:{...game,hail:{...call,...patch}},me:{role:'comms'},selected:'demo',
+    settings:{ai:true,hasKey:true,...settings},scenarios:[{id:'demo',ai:{text:true,duplex:true}}],
+  },ui,{live})
+  const prompts=view()
+  assert.match(view({officer:contact.name}),/<h2>Stakhanov<\/h2>\s*<p>Human Navy<\/p>/)
+  assert.match(view({officer:'Lieutenant Rae'}),/<p>Lieutenant Rae<\/p>/)
+  assert.match(prompts,/class="hail-hints"/)
+  assert.match(prompts,/<li>Ask about &lt;launch&gt;<\/li><li>Wait &amp; listen<\/li>/)
+  assert.match(prompts,/Replies · 2/)
+  assert.doesNotMatch(prompts,/data-act="reply"|Ready &amp; able|<launch>/)
+  const menu=view({},{hailGuide:'replies'})
+  assert.match(menu,/data-act="reply" data-value="yes"/)
+  assert.match(menu,/Ready &amp; able/)
+  assert.doesNotMatch(menu,/Ask about/)
+  const hidden=view({},{hailGuide:'hidden'})
+  assert.match(hidden,/aria-expanded="false">Hints/)
+  assert.match(hidden,/Replies · 2/)
+  assert.doesNotMatch(hidden,/Ask about|data-act="reply"/)
+  assert.match(view({options:[]},{hailGuide:'replies'}),/Ask about/)
+  assert.doesNotMatch(view({options:[]}),/Replies ·/)
+  assert.match(view({},{},{hasKey:false,localOfficers:true}),/Ask about/)
+  assert.match(view({},{},{hasKey:false},true),/Ask about/)
+  assert.match(view({suggested:'no'},{hailGuide:'hidden'}),/<em>Confirm<\/em>No\./)
+  assert.match(view({options:[{...options[0],offer:true}]}),/<em>Offer<\/em>Ready/)
+  for(const patch of [{autonomy:false},{classicChat:'player'},{classicChat:'gm'},{hints:undefined}]){
+    assert.doesNotMatch(view(patch),/hail-guide|Ask about/)
+    assert.match(view(patch),/data-act="reply"/)
+  }
+  for(const patch of [{ringing:true},{dialing:true}])assert.doesNotMatch(view(patch),/hail-guide|Ask about/)
+  for(const settings of [{ai:false},{hasKey:false}]){
+    assert.doesNotMatch(view({},{},settings),/hail-guide/)
+    assert.match(view({},{},settings),/data-act="reply"/)
+  }
+})
+
 test('Comms keeps ship reputation and mission time on Relay, incoming, outgoing and active calls', () => {
   assert.equal(missionClock(0), '00:00:00')
   assert.equal(missionClock(59.99), '00:00:59')

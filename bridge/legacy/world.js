@@ -747,7 +747,11 @@ export class LegacyWorld {
         // the crew chooses a reply. Do not add fallback dialogue or options.
         if (hail?.generic && bridge.classicCommsOpening)
           hail=e.setHail(hail.id,{lines:[],options:[],ringing:false},source);
-        if(hail){if(hail.options.length>=256)throw Error('Too many communications replies.');hail.options.push({id:a[0],label:clipText(a[1],300)});}
+        if(hail){
+          if(hail.options.length>=256)throw Error('Too many communications replies.');
+          const hint=clipText(a[2],120).trim();
+          hail.options.push({id:a[0],label:clipText(a[1],300),...(hint&&{hint})});
+        }
         return;
       }
     }

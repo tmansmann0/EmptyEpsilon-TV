@@ -178,6 +178,29 @@
 .transcript span + span { display: block; margin-top: .3em }
 .transcript .aside { font-style: italic; color: var(--tint) }
 .replies small { color: #393447; font-size: .76em; margin-left: .08em }
+.hail-guide {
+  display: flex; align-items: center; gap: .45em; background: var(--ink);
+  position: sticky; top: 0; z-index: 1;
+}
+.hail-guide::after { content: ''; flex: 1; height: 2px; background: #38344e }
+.hail-guide button {
+  display: flex; align-items: center; justify-content: center; gap: .3em;
+  min-height: clamp(36px, 10vmin, 48px); padding: .22em .9em;
+  background: #28243c; color: var(--tint); border-radius: var(--round);
+  font: 600 clamp(16px, 3.8vmin, 23px)/1 var(--display); text-transform: uppercase; letter-spacing: .035em;
+}
+.hail-guide button:last-child:not(:first-child) { order: 1 }
+.hail-guide button:is([aria-expanded=true],[aria-pressed=true]) { background: var(--tint); color: var(--ink) }
+.hail-guide .icon { width: .92em; height: .92em; stroke-width: 2.5 }
+.hail-guide + .choices { margin-top: var(--gap) }
+.hail-hints {
+  list-style: none; padding: .35em 0 .1em; margin: 0;
+  font: 500 clamp(16px, 4vmin, 25px)/1.24 Barlow, sans-serif; color: #dfddf7;
+}
+.hail-hints li { display: flex; gap: .6em; overflow-wrap: anywhere }
+.hail-hints li::before { content: ''; flex: none; margin-top: .51em; width: .64em; height: .2em; background: var(--tint) }
+.hail-hints li + li { margin-top: .23em }
+.replies:has(.hail-guide) .choices span { min-width: 0; overflow-wrap: anywhere }
 .choices { display: grid; gap: var(--gap) }
 .choices button {
   --key-color: var(--gold);

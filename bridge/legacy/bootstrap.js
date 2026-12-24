@@ -368,13 +368,14 @@ function setCommsMessage(text)
     host("write","commsMessage",activeCommsShip,rawTostring(text))
     replies[activeCommsKey]={}
 end
-function addCommsReply(label,cb)
+function addCommsReply(label,cb,options)
     if not activeCommsShip then return end
     replyCounter=replyCounter+1
     local id="legacy-reply-"..replyCounter
     replies[activeCommsKey]=replies[activeCommsKey] or {}
     replies[activeCommsKey][id]=cb
-    host("write","commsReply",activeCommsShip,id,label)
+    local hint=rawType(options)=="table" and rawGet(options,"hint")
+    host("write","commsReply",activeCommsShip,id,label,rawType(hint)=="string" and hint or nil)
 end
 function getEEVersion() return 20261218 end
 function getGameLanguage() return "en" end

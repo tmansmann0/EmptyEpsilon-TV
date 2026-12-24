@@ -1,7 +1,7 @@
 import { estimateMusicThreat } from '../client/threat-music.js';
 import { hasHailVideo } from '../client/main-screen.js';
 import { canCastCaller, castCaller } from './cast.js';
-import { styleHail, rememberHail } from './sim/hail-actors.js';
+import { styleHail, rememberHail, hailHints } from './sim/hail-actors.js';
 import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
 import { missionControls } from '../client/classic-roles.js';
 import { classicWeaponFields, tickClassicProjectiles, tickClassicWeapons } from './sim/classic-weapons.js';
@@ -139,6 +139,9 @@ export class Engine {
       return object;
     });
     if (state.hail) {
+      const hints = hailHints(this,state.hail);
+      if (hints.length) state.hail.hints = hints;
+      for (const option of state.hail.options ?? []) delete option.hint;
       const video = hasHailVideo(state.hail,this.state.classicRules);
       state.hail.canScreen = video || canCastCaller(this,state.hail);
       if (!video) state.hail.onScreen = false;

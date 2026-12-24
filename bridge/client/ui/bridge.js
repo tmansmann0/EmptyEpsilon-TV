@@ -29,7 +29,7 @@ const ui = {
   stack: [], role: 'captain', muted: false, mics: [],
   loadingMics: false, micMessage: '', linking: false, dictating: false, arming: false,
   unread: false, gmDraft: '',
-  focus: {}, zoom: 1, place: '', relay: '',
+  focus: {}, zoom: 1, place: '', relay: '', hailGuide: 'hints',
 }
 let state, timeout, samples, activeSlider, actor, vocalShape, amplitude = 0, lastAudio = -Infinity
 let currentView = '', signal, animating = false, closeEditor
@@ -582,6 +582,7 @@ async function perform({act, value, mode, at}) {
     }
     case 'place': ui.place = value; break
     case 'moveWaypoint': ui.place = {type:act, id:value}; break
+    case 'hailGuide': ui.hailGuide = value; break
     case 'relay':
       ui.relay = ui.relay ? '' : state.game.hail?.id
       ui.place = ''

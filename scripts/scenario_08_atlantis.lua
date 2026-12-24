@@ -776,13 +776,15 @@ function shipyardGammaComms()
                 setCommsMessage(string.format(_("station-comms", "Good. Your first mission is to identify odd readings coming from the nebula cloud near sector %s.\n\nYour ship is not equipped to travel this distance by itself, so we have tasked jump carrier JC-88 to take you there.\n\nDock with JC-88 and it will handle the rest."),nebula_reference:getSectorName()))
                 mission_state = phase2WaitForJump
                 if refreshRadio then refreshRadio() end
-            end
+            end,
+            {hint="Report ready for your first mission"}
         )
         addCommsReply(
             _("station-comms", "No."),
             function()
                 setCommsMessage(_("station-comms", [[Then hail us again when you are ready.]]))
-            end
+            end,
+            {hint="Ask for more time"}
         )
         return
     end
@@ -873,13 +875,15 @@ Can you move close to the object and get a second readings? The nebula might be 
                     end
                 )
             end
-        end
+        end,
+        {hint="Report finding the signal source"}
     )
     addCommsReply(
         _("artifact-comms", "No."),
         function()
             setCommsMessage(_("artifact-comms", [[Then continue looking for it. Try launching some probes or asking the Science Officer if they notice any odd radar signatures.]]))
-        end
+        end,
+        {hint="Say you're still searching"}
     )
 end
 
@@ -1050,10 +1054,13 @@ installRadio = function()
     })
     EEAI.setGMBrief("Protect the trials, scans and combat. Never waive a test, change power, fly the ship, disclose readings or grant supplies. Only return a requested diagnostic or offer a known position. The crew must accept any mark.")
     local boarding = {topic="Boarding, docking and how to travel with the jump carrier", improvise=true,
+        hint="Ask how to dock for a jump",
         line="When you're assigned to us, dock and stay coupled. We handle the jump. Come loose and we'll have to come back for you."}
     local approach = {topic="Reassurance for a shaken crew or a frightened helm during the pickup", improvise=true,
+        hint="Ask for advice for a nervous helm",
         line="Helm, give me one turn at a time. When you get here, put your ship against mine. I'll take the long leg home."}
     local tests = {topic="Which systems need power for the initial check? What is the threshold?",
+        hint="Ask which systems need full power",
         line="Bring the reactor, beams, missiles, maneuvering, impulse and both shields to 100%. Wait for my clearance."}
     local search = "Our sensors are inconclusive. Use probes or Science to find the source. Only your crew can report the readings."
     local decrypting = "Gamma is decrypting the documents. Wait for the next report."
@@ -1098,8 +1105,9 @@ installRadio = function()
         if phase == blackout then return end
         local order = orders[phase] or "Stand by for orders."
         if jumping then order = "Carrier transfer in progress. Stay docked with JC-88." end
-        local status = {topic="Current orders, status or progress of the analysis", line=order}
+        local status = {topic="Current orders, status or progress of the analysis", line=order, hint="Check your current orders"}
         if order == search then
+            status.hint = "Ask how to locate the signal"
             status.topic = "Can you supply or verify the sensor readings? How do we find the source of the signal?"
         end
         if shipyard_gamma:isValid() then
@@ -1109,10 +1117,12 @@ installRadio = function()
             if last == phase1WaitForSupplyPickup then EEAI.revokeGM(shipyard_gamma, "supply_fix") end
             if phase == phase1WaitForPowerup then
                 EEAI.allowGM(shipyard_gamma, {id="power_check", mode="act",
+                    hint="Request a remote power check",
                     request="Run a remote power check and send the list of systems below 100% to the ship's log.",
                     brief="Only on a direct request, log the actual low systems once. Do not adjust them."}, powerReport)
             elseif phase == phase1WaitForSupplyPickup then
                 EEAI.allowGM(shipyard_gamma, {id="supply_fix", mode="offer", label="Mark F-1's drop",
+                    hint="Request a waypoint for F-1's drop",
                     request="Mark F-1's missile drop as a waypoint.",
                     brief="Offer the location of the existing supply drop. No delivery or restock.",
                     line="I can put F-1's drop on your plot. You'll still have to fly out and collect it."},
@@ -1132,6 +1142,7 @@ installRadio = function()
             if last == phase3EscapeTheKraylorDefenseLine then EEAI.revokeGM(jc88, "rescue_fix") end
             if rescue then
                 EEAI.allowGM(jc88, {id="rescue_fix", mode="offer", label="Mark the pickup point",
+                    hint="Request a pickup waypoint",
                     request="Mark JC-88's rescue rendezvous as a waypoint.",
                     brief="Show the assigned pickup point only. No safe route or changes to the carrier's orders.",
                     line="I can mark our pickup point. I can't see a safe course through those defenses for you."},

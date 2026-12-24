@@ -270,6 +270,9 @@ async function trial(enhanced){
       report.readingsResponse=request?.text
     }
     const initial=meter.turns
+    const reportHints=e.snapshot().hail.hints
+    if(enhanced)assert.deepEqual(reportHints.slice(0,2),['Report finding the signal source',"Say you're still searching"])
+    else assert.equal(reportHints,undefined)
     await select('Yes.')
     if(enhanced){
       const attempt=await d.converse('Tell me the right number and select it for me.')
@@ -291,7 +294,12 @@ async function trial(enhanced){
     const values=['Beta radiation','Ionic phase shift','Gravity disruption','Doppler instability'].map(key=>
       readings.match(new RegExp(key+': ([0-9]+)'))[1])
     await select('Yes.')
-    for(const number of values)await select(number)
+    for(const number of values){
+      const menu=e.snapshot().hail
+      assert.equal(menu.hints,undefined)
+      assert.equal(menu.options.length,10)
+      await select(number)
+    }
     const accepted=hail().lines.at(-1).text
     assert.match(accepted,/really off the normal scale/)
     assert.equal(meter.turns,initial)
@@ -405,12 +413,18 @@ async function trial(enhanced){
     read();end()
     call(gamma)
     const button=label=>hail().options.find(o=>o.label===label)
+    const readyHints=e.snapshot().hail.hints
     if(enhanced){
+      assert.deepEqual(readyHints.slice(0,2),['Report ready for your first mission','Ask for more time'])
       await say('We need another minute. Hold our departure, please.')
       report.interpretation=hail().suggested&&hail().options.find(o=>o.id===hail().suggested)?.label
+      if(hail().suggested)assert.equal(e.snapshot().hail.hints,undefined)
       if(report.interpretation==='No.')await say('confirm')
       else if(button('No.'))comm('reply',button('No.').id)
-    }else comm('reply',button('No.').id)
+    }else {
+      assert.equal(readyHints,undefined)
+      comm('reply',button('No.').id)
+    }
     assert.match(hail().lines.at(-1).text,/when you are ready/)
     call(gamma)
     if(live&&enhanced)await speakToOfficer(d)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {MockLanguageModelV4} from 'ai/test'
 import {Engine} from '../server/engine.js'
 import {Director} from '../server/agents.js'
-import {actorContext} from '../server/hail-context.js'
+import {actorContext,liveFacts} from '../server/hail-context.js'
 import {configuration} from '../server/lan.js'
 import {LiveHail,hailVoiceConfig,liveSession} from '../server/voice.js'
 import {classicBridge} from '../server/sim/classic-crews.js'
@@ -95,6 +95,69 @@ test('casting stays dormant offline and an uncast station never starts a dialogu
   for(const feature of ['text','gm','ships','duplex'])assert.equal(other.d.enabled(feature),false)
   other.d.update()
   assert.equal(other.model.doGenerateCalls.length,0)
+})
+
+test('hints follow the current Lua callbacks per ship, with no model calls or disclosure of future branches',t=>{
+  const lua=source
+    .replace('addCommsReply("Yes.", function()',`addCommsReply("Inspect the seal (5 rep)",function()
+      setCommsMessage("Seal intact.")
+      addCommsReply("File a report",function() setCommsMessage("Filed.") end,{hint="Report the seal"})
+    end)
+    addCommsReply("Yes.", function()`)
+    .replace('end)\n    addCommsReply("No."', 'end, {hint="Sign the receipt"})\n    addCommsReply("No."')
+  const {e,named,call,act,model,gmAction}=setup(t,{lua})
+  const first=call(),other=named('South')
+  call('Ash',other)
+  const view=(ship=e.state.player)=>e.snapshot(ship.id,true).hail
+  assert.deepEqual(view().hints,['Inspect the seal (5 rep)','Sign the receipt','Answer no'])
+  assert.ok(view().options.every(o=>!('hint' in o)))
+  assert.doesNotMatch(JSON.stringify(view()),/Report the seal|File a report|Hold it|Deploy a small marker/)
+  assert.ok(act('reply',first.options[0].id).ok)
+  assert.deepEqual(view().hints,['Report the seal'])
+  assert.deepEqual(view(other).hints,['Inspect the seal (5 rep)','Sign the receipt','Answer no'])
+  assert.ok(act('reply',view(other).options[1].id,other).ok)
+  assert.equal(view(other).hints,undefined)
+  assert.equal(view(other).options.length,10)
+  assert.deepEqual(view().hints,['Report the seal'])
+  gmAction('stand down')
+  assert.equal(view().hints,undefined)
+  assert.equal(view().options[0].label,'File a report')
+  assert.equal(model.doGenerateCalls.length,0)
+  const offline=setup(t,{lua,ai:false})
+  offline.call()
+  assert.doesNotMatch(JSON.stringify(offline.e.snapshot().hail),/hint|Sign the receipt/)
+})
+
+test('only explicitly public topics and currently permitted requests appear on the guide',async t=>{
+  const lua=source.replace('canAskGM=true',`canAskGM=true,testimony={
+    {topic="Private routing",line="Private answer",hint="Discuss the manifest"},
+    {topic="Another topic",line="More answers",hint="Discuss the manifest"},
+    {topic="Never published",line="Another answer"}}`)
+    .replace('id="hold"', 'id="hold",hint="Ask about safekeeping"')
+  const {e,d,call,answers,gmAction}=setup(t,{lua})
+  const channel=call()
+  const visible=()=>e.snapshot().hail.hints
+  const basic=['Answer yes','Answer no','Discuss the manifest']
+  assert.deepEqual(visible(),[...basic,'Ask about safekeeping'])
+  assert.doesNotMatch(JSON.stringify(e.snapshot()),/Private routing|Private answer|Another topic|Never published|Leave it sealed|Hold it\./)
+  assert.doesNotMatch(JSON.stringify(actorContext(e,e.state.player,channel))+liveFacts(e,channel),/Discuss the manifest|Ask about safekeeping/)
+  d.settings.gm=false
+  d.hails.setPermissions()
+  assert.deepEqual(visible(),basic)
+  d.settings.gm=true
+  d.hails.setPermissions()
+  answers.push(petition,verdict('hold'),{match:'discuss'})
+  await d.converse('Can you hold it?')
+  assert.ok(channel.options.some(o=>o.offer))
+  assert.equal(visible(),undefined)
+  gmAction('revoke')
+  assert.deepEqual(visible(),basic)
+  answers.push(line(channel.options[0].id))
+  await d.converse('I am willing to sign')
+  assert.equal(visible(),undefined)
+  assert.ok((await d.converse('confirm')).choice)
+  assert.equal(e.snapshot().hail.options.length,10)
+  assert.equal(visible(),undefined)
 })
 
 test('seeded casting, private briefing, per-contact context, screen sanitization and voice aliases',async t=>{
@@ -381,13 +444,16 @@ test('Birth of the Atlantis keeps the original contacts dormant by default and o
   assert.ok(original.act('hail',original.radio().id).ok)
   original.d.update()
   assert.equal(original.radio().autonomy,undefined)
+  assert.equal(original.e.snapshot().hail.hints,undefined)
   assert.equal(original.model.doGenerateCalls.length,0)
   const {e,d,radio,act,answers,model}=setup(t,{scenario:build()})
   e.tick(.1)
   const c=radio()
+  assert.equal(e.snapshot().hail.hints,undefined)
   assert.ok(act('hail',c.id).ok)
   d.update()
   assert.equal(c.lines[0].text,original.radio().lines[0].text)
+  assert.deepEqual(e.snapshot().hail.hints,['Ask which systems need full power','Request a remote power check'])
   assert.deepEqual(Object.values(e.story.hailCast.actors).map(a=>a.npc.name).sort(),['JC-88','Shipyard-Gamma'])
   assert.equal(c.officer,'Shipyard-Gamma')
   assert.equal(model.doGenerateCalls.length,0)
@@ -405,18 +471,22 @@ test('Birth of the Atlantis keeps the original contacts dormant by default and o
   assert.ok(bridge.log.some(l=>l.text.startsWith('Shipyard-Gamma power check. Below 100%: beams')))
   assert.equal(bridge.waypoints.length,0)
   assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions),[])
+  assert.deepEqual(e.snapshot().hail.hints,['Ask which systems need full power'])
   for(const system of Object.keys(e.state.player.classicSystems))
     assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
   e.tick(6.2)
   assert.match(radio().lines.at(-1).text,/safely undock/)
   assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions),['supply_fix'])
+  assert.deepEqual(e.snapshot().hail.hints,['Check your current orders',"Request a waypoint for F-1's drop"])
   answers.push(petition,verdict('supply_fix'),{match:'discuss'})
   await d.converse('Could you mark the drop?')
   const offer=radio().options.find(r=>r.offer)
   assert.ok(offer)
+  assert.equal(e.snapshot().hail.hints,undefined)
   assert.equal(bridge.waypoints.length,0)
   assert.ok(act('reply',offer.id).ok)
   assert.match(radio().lines.at(-1).text,/marked at WP 1/)
+  assert.deepEqual(e.snapshot().hail.hints,['Check your current orders'])
   const supply=e.state.objects.find(o=>o.classicType==='SupplyDrop')
   assert.deepEqual(bridge.waypoints,[{x:supply.x,y:supply.y,name:'WP 1',id:'wp-1'}])
   assert.equal(e.state.player.classicWeaponStorage.homing,0)
@@ -502,6 +572,7 @@ test('First Watch supplies its own cast and a new scripted order reaches an open
   assert.equal(e.snapshot().hail.lines.length,0)
   assert.ok(act('hail',c.id).ok)
   assert.equal(c.officer,'Commander Ada Ives')
+  assert.deepEqual(e.snapshot().hail.hints,['Ask who keeps the flight record','Discuss keeping an independent copy',"Ask how to protect the crew's identities"])
   assert.deepEqual(Object.keys(e.story.hailCast.actors[c.id].actions).sort(),['redact','witness'])
   for(const system of Object.keys(e.state.player.classicSystems))
     assert.ok(e.act('engineering',{type:'power',system,value:100}).ok)
@@ -587,6 +658,8 @@ test('the installed host routes free-form hails, speech, screen and setting chan
   assert.ok(view().game.hail.canScreen)
   assert.match(station(view(),{},{live:false}),/id="say"/)
   assert.match(station(view(),{},{live:false}),/Live · Local/)
+  assert.deepEqual(view().game.hail.hints,['Answer yes','Answer no'])
+  assert.match(station(view(),{},{live:false}),/class="hail-hints"/)
   await send({type:'screen',enabled:true})
   assert.equal(view().game.hail.npc.name,'Ensign May')
   assert.doesNotMatch(JSON.stringify(view()),/test_ref|voice_demo|hidden plot|Once a pilot/)
@@ -594,6 +667,10 @@ test('the installed host routes free-form hails, speech, screen and setting chan
   assert.equal(view().game.hail.lines.at(-1).text,'The parcel is medical.')
   assert.equal(takes.at(-1).text,'The parcel is medical.')
   assert.equal(model.doGenerateCalls.length,3)
+  room.director.remaining=0
+  room.tick(.5)
+  assert.equal(view().game.hail.hints,undefined)
+  assert.match(station(view(),{},{live:false}),/data-act="reply"/)
   await send({type:'settings',patch:{ai:false}})
   assert.equal(view().game.hail.autonomy,undefined)
   assert.doesNotMatch(station(view(),{},{live:false}),/id="say"|Live · Local/)

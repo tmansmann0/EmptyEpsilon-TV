@@ -7,6 +7,7 @@ import {hailActor} from './sim/hail-actors.js'
 const clip=(s,n=160)=>typeof s==='string'?s.slice(0,n):undefined
 const position=o=>({x:Math.round(o.x*100),y:Math.round(-o.y*100)})
 const condition=o=>o.classicDestroyed?'lost':o.hull<25?'critical':o.hull<70?'damaged':'operational'
+const testimonyForModel=actor=>actor.testimony.map(({hint,...answer})=>answer)
 
 // Never pass engine.context(), arbitrary object properties, raw Lua, secret
 // scan results, inventory, private admin notes or other ships' radio logs.
@@ -41,7 +42,7 @@ export function actorContext(engine,ship,channel) {
       order:clip(self.legacyOrder,60),dockedWith:clip(dock?.name,64),
       shields:Math.round(self.shields||0),damaged:damaged.length?damaged:undefined,lastHit},
     caller:{callSign:clip(ship.name,64),dockedHere:ship.docked===self.id,...(sees(ship)?{track:contact(ship)}:{})},
-    local,script:actor.script,facts:actor.context,testimony:actor.testimony,
+    local,script:actor.script,facts:actor.context,testimony:testimonyForModel(actor),
     transmissions:actor.memory.filter(m=>m.authored&&m.from==='self'&&m.ship===ship.id).slice(-3)
       .map(m=>({time:m.time,text:m.text})),
     prior:actor.memory.filter(m=>m.session!==channel.session&&m.ship===ship.id).slice(-6)
@@ -56,7 +57,7 @@ export function actorContext(engine,ship,channel) {
 export function liveFacts(engine,channel) {
   const actor=hailActor(engine,channel)
   if(!actor)return
-  return JSON.stringify({script:actor.script,facts:actor.context,testimony:actor.testimony,choices:channel.options.map(o=>o.label)})
+  return JSON.stringify({script:actor.script,facts:actor.context,testimony:testimonyForModel(actor),choices:channel.options.map(o=>o.label)})
 }
 
 // Ignore traffic jitter and changing distances. Only announce meaningful

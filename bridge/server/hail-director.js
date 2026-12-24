@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {emotions} from '../client/performance.js'
 import {actorContext,roleInstructions} from './hail-context.js'
 import {classicBridge,classicPlayerShips,primaryClassicShip} from './sim/classic-crews.js'
-import {canPetition,enactBranch,hailActor,isGMOffer,proposeBranches,refreshHails} from './sim/hail-actors.js'
+import {canPetition,enactBranch,hailActor,isGMOffer,numericMenu,proposeBranches,refreshHails} from './sim/hail-actors.js'
 
 const performance=z.object({line:z.string(),emotion:z.enum(emotions)}).strict()
 const check=z.object({grounded:z.boolean(),evidence:z.string()}).strict()
@@ -232,7 +232,7 @@ export class HailDirector {
       let selected=safeMatch
       // A numeric menu can be a puzzle, a price or a quantity. Never ask a
       // model to supply or recommend a value on behalf of the crew.
-      if(!selected&&choices.length&&choices.every(o=>/^\d+(?:\.\d+)?$/.test(o.label.trim()))){
+      if(!selected&&numericMenu(choices)){
         const number=digits.indexOf(normalized(input))
         const spoken=choices.filter(o=>o.label===String(number))
         if(spoken.length!==1)return send('Please read back a single value or use the list.')

@@ -8,7 +8,7 @@ The bundled [Birth of the Atlantis](../../scripts/scenario_08_atlantis.lua) uses
 
 1. From `bridge`, run `npm ci` if dependencies are missing. Choose one host below.
 2. Join the crew as **Comms**. The first crew member is the admin. Open **Lua missions** and select **Birth of the Atlantis**. If already selected, tap the mission title, then **Mission settings**. Enable **AI character hails** and optionally **Agentic GM**. Keep **Voice playback** on to hear the officers.
-3. Answer Gamma. Ask “Which systems do we need at full power?” With GM review enabled, ask “Run a power check now and send the list to our log.” The check reads the same seven systems as the undocking gate. Engineering still has to power them up.
+3. Answer Gamma. **Hints** shows what you can talk about. Ask “Which systems do we need at full power?” With GM review enabled, ask “Run a power check now and send the list to our log.” The check reads the same seven systems as the undocking gate. Engineering still has to power them up.
 4. After clearance, ask Gamma for a waypoint to F-1's drop. Accept **Mark F-1's drop** to add it to the plot. Ask JC-88 how the docking couplers work. At the end of the trials, try “We need another minute.” Confirm the suggested reply or choose one yourself.
 5. Later, when Gamma reestablishes contact behind the defense line, hail JC-88 for a pickup waypoint. The carrier can mark its rendezvous. Your crew has to find a way through. Directions, sensor values, flying and fighting remain crew responsibilities.
 
@@ -69,6 +69,7 @@ EEAI.giveShipAutonomy(carrier, {
     script = "Offer only the current route. Refer requests for a recovery marker.",
     testimony = {{
         topic = "Who trained the launch crew?",
+        hint = "Ask about the launch crew's training",
         line = "I did. They still count heads twice before they leave."
     }},
     voiceRef = "survey", canAskGM = true,
@@ -92,6 +93,24 @@ For a custom voice, set a host alias like `HAIL_VOICE_SURVEY=voice_…` to an ap
 
 Exact reply labels go through the existing Lua callback. A paraphrase is a suggestion until the crew confirms it or taps the actual reply. Numeric-only menus accept the crew's value directly and ask for confirmation of spoken English digits. They never send a request to infer a puzzle answer.
 
+## Hints on Comms
+
+During an assisted hail, read **Hints** and speak or type in your own words. Tap **Hints** again to hide them. **Replies** opens the current Lua buttons. Switching views is local to the phone. It keeps the draft, sends nothing and makes no model request. The original buttons appear automatically for confirmations, approved GM offers and numeric readings. Scripted play keeps its existing menu.
+
+The guide reads only currently available reply labels. It recognizes common commands such as “Report status” and keeps unfamiliar labels intact, including prices. When two menus say “Yes” and “No” in different situations, give each reply a short public hint. The optional third argument leaves the callback and its label unchanged.
+
+```lua
+setCommsMessage("Are you ready for departure?")
+addCommsReply("Yes.", function()
+    setCommsMessage("Stand by for the departure signal.")
+end, {hint = "Report ready for departure"})
+addCommsReply("No.", function()
+    setCommsMessage("Hail us when you're ready.")
+end, {hint = "Ask for more time"})
+```
+
+An officer can also publish a `hint` on an entry in `testimony` or `EEAI.allowGM`. This works even on a channel with no menu. A GM request appears only while the officer has permission, review is enabled and the action is available. A hint grants no permission. Keep the wording public and within 120 characters. The guide never reads the contents of a callback, a private topic, an answer or a GM brief. Replace testimony and revoke actions as the situation changes.
+
 ## Grant a GM a specific power
 
 The host switch, the officer's permission and an active registration must all agree. Register only safe actions, near the phase that allows them. The private brief goes to the GM only. Use `request` for the public scope the NPC should recognize.
@@ -100,6 +119,7 @@ The host switch, the officer's permission and an active registration must all ag
 EEAI.setGMBrief("Protect the survey. No gifts, shortcuts or changes to the objective.")
 EEAI.allowGM(carrier, {
     id = "mark_site", mode = "offer",
+    hint = "Ask for a recovery marker",
     request = "Arrange a marker for the recovery team.",
     brief = "One marker at the approved recovery site. Never waive a scan.",
     veto = {"no marker", "without a marker"},
