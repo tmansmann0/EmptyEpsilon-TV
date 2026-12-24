@@ -95,6 +95,8 @@ Exact reply labels go through the existing Lua callback. A paraphrase is a sugge
 
 ## Hints on Comms
 
+To try this visually, use the [Paper Fleet encounter editor](../tools/paper-fleet/README.md) and open the included `rook.json` project.
+
 During an assisted hail, read **Hints** and speak or type in your own words. Tap **Hints** again to hide them. **Replies** opens the current Lua buttons. Switching views is local to the phone. It keeps the draft, sends nothing and makes no model request. The original buttons appear automatically for confirmations, approved GM offers and numeric readings. Scripted play keeps its existing menu.
 
 The guide reads only currently available reply labels. It recognizes common commands such as “Report status” and keeps unfamiliar labels intact, including prices. When two menus say “Yes” and “No” in different situations, give each reply a short public hint. The optional third argument leaves the callback and its label unchanged.

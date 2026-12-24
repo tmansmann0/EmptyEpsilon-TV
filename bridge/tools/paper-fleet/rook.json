@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "line": "The list, or my patrol fires.",
+  "officer": true,
+  "mode": "Scripted",
+  "fallback": "bluff",
+  "ships": 2,
+  "time": 60,
+  "replies": [
+    {
+      "label": "Transmit the manifest",
+      "route": "manifest",
+      "hint": "Offer the passenger list"
+    },
+    {
+      "label": "Call the bluff",
+      "route": "challenge",
+      "hint": "Question whether the patrol exists"
+    },
+    {
+      "label": "Break the blockade",
+      "route": "backup",
+      "hint": "Refuse the demand and run"
+    }
+  ]
+}

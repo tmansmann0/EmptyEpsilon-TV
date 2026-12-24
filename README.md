@@ -104,6 +104,7 @@ Use **Admin → NPC editor** during a mission to design a supporting officer, au
 - [Linux installation, updates, autostart and HTTPS](bridge/docs/linux.md)
 - [Host settings, AI, GM chat, microphones and WLED](bridge/docs/host.md)
 - [Birth of the Atlantis and the Lua API for optional AI hails](bridge/docs/agent-hails.md)
+- [Paper Fleet visual encounter editor](bridge/tools/paper-fleet/README.md) exports a playable Lua mission.
 - [Scenario design and research](bridge/docs/design.md) contains story spoilers.
 - [Character style, rigging and performance guide](bridge/docs/style-guide.md)
 - [Original art and voice production](bridge/docs/art.md) and [red alert sound](bridge/docs/red-alert.mp3)
