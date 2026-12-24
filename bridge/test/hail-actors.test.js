@@ -569,6 +569,36 @@ test('a scripted radio blackout withdraws pending offers and restores the same o
   assert.equal(e.story.hailCast.used,0)
 })
 
+test('First Watch keeps its contextual replies when it imports plain Atlantis',t=>{
+  // Start each encounter at the choice itself. Run the original comms
+  // callbacks without advancing the flight to the next mission phase.
+  for(const [phase,contact,hints] of [
+    ['phase1WaitForContact','Shipyard-Gamma',['Report ready for your first mission','Ask for more time']],
+    ['phase2SeekArtifact','JC-88',['Report finding the signal source',"Say you're still searching"]],
+    ['phase2ReportArtifactReadings','Shipyard-Gamma',['Report finding the signal source',"Say you're still searching"]]
+  ]){
+    const read=name=>scenarioSource(name)+(name==='scenario_atlantis_watch.lua'?`
+local begin = init
+function init()
+    begin()
+    mission_state = ${phase}
+end
+function update(delta) end
+`:'')
+    const library=new MissionLibrary({helpers:commonScripts(),read})
+    const {e,call,act,radio}=setup(t,{scenario:library.build('atlantis-watch',{seed:73})})
+    const contactHail=call(contact)
+    assert.deepEqual(e.snapshot().hail.hints.slice(0,2),hints)
+    const ready=phase==='phase1WaitForContact'
+    assert.ok(act('reply',contactHail.options.find(o=>o.label===(ready?'No.':'Yes.')).id).ok)
+    if(ready)assert.match(radio().lines.at(-1).text,/when you are ready/)
+    else{
+      assert.deepEqual(radio().options.map(o=>o.label),Array.from({length:10},(_,i)=>String(i+1)))
+      assert.equal(e.snapshot().hail.hints,undefined)
+    }
+  }
+})
+
 test('First Watch supplies its own cast and a new scripted order reaches an open channel exactly once',t=>{
   const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
   assert.ok(library.public('atlantis-watch',[],true).scenarios[0].ai.actors)

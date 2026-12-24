@@ -8,9 +8,26 @@
 require("scenario_08_atlantis.lua")
 local originalInit, originalUpdate = init, update
 local originalGamma = shipyardGammaComms
+local originalReply = addCommsReply
 local record, recorder, boat, boatLost, note, previousPhase
 local closed, finding, correction
 local rx, ry = 27600, 122800
+
+-- The original mission has plain Yes/No buttons. Give First Watch its
+-- own hints without touching the callbacks or the four numeric menus.
+function addCommsReply(label, callback, options)
+    if not options and (label == "Yes." or label == "No.") then
+        local yes = label == "Yes."
+        if mission_state == phase1WaitForContact and comms_target == shipyard_gamma then
+            options = {hint=yes and "Report ready for your first mission" or "Ask for more time"}
+        elseif (mission_state == phase2SeekArtifact or mission_state == phase2ReportArtifactReadings)
+            and (comms_target == jc88 or comms_target == shipyard_gamma) then
+            options = {hint=yes and "Report finding the signal source" or "Say you're still searching"}
+        end
+    end
+    return originalReply(label, callback, options)
+end
+
 local ivesAccount = {
     hint="Ask who keeps the flight record",
     topic="Who keeps the trial record? What happened to Ren, the fitter, at the last inquiry?",
