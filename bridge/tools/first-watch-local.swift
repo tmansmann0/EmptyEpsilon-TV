@@ -3,6 +3,11 @@
 import Foundation
 import FoundationModels
 
+if CommandLine.arguments.contains("--check") {
+    guard case .available = SystemLanguageModel.default.availability else { exit(1) }
+    exit(0)
+}
+
 let raw=FileHandle.standardInput.readDataToEndOfFile()
 struct Descriptor:Decodable { let type:String?; let `enum`:[String]?; let const:String? }
 struct Job:Decodable { let instructions:String; let prompt:String; let schema:[String:Descriptor] }

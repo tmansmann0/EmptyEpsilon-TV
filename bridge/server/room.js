@@ -71,6 +71,7 @@ export class Room {
     const provider=hasOpenRouter?'openrouter':'openai'
     this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,projectionStyle:defaultProjectionStyle,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
       ...graphicsDefaults,...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
+      localOfficers:!!config.localOfficers,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,hailLiveModel:config.hailLiveModel||'gpt-live-1.1',
       provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
@@ -88,7 +89,7 @@ export class Room {
     for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','flightHud','rigged','reduced','klaxon']) {
       if (typeof patch[key]==='boolean') s[key]=patch[key]
     }
-    if (!s.hasKey) s.ai=false
+    if (!s.hasKey && !s.localOfficers) s.ai=false
     if (!s.hasWled) s.wled=false
     if (['bridge','chase'].includes(patch.camera)) s.camera=patch.camera
     configureGraphics(s,patch)
@@ -113,7 +114,8 @@ export class Room {
   }
   createDirector() {
     configureCallers(this.engine,this.settings)
-    const director=new Director(this.engine,this.routes(),this.settings,t=>this.notify(t))
+    const local=this.engine.scenario.legacy?this.config.localOfficers?.model:undefined
+    const director=new Director(this.engine,this.routes(),this.settings,t=>this.notify(t),local)
     director.gmChatMemory=()=>this.adminSession()?.client ? this.gmChat.memory() : []
     return director
   }
@@ -265,7 +267,11 @@ export class Room {
     const views=!this.replay && stationViews(this.engine,crew,game)
     const instruments=views?null:stationState(game)
     for(const view of [game,...Object.values(views||{})]) {
-      if(view?.hail)view.hail.pending=!!(this.director?.pending||this.director?.hails?.busy(view.hail))
+      if(view?.hail){
+        view.hail.pending=!!(this.director?.pending||this.director?.hails?.busy(view.hail))
+        if(view.hail.pending&&view.hail.autonomy)
+          view.hail.receiving=this.director?.hails?.jobs.get(view.hail.session)?.phase
+      }
     }
     const common={...this.library.public(this.selected,catalogue,this.status==='lobby'),selected:this.selected,settings:this.settings,status:this.status,notice:''}
     // Scripts may register a character in a required helper after startup.
@@ -722,9 +728,12 @@ export class Room {
   currentSpeech(job) {
     const channel=primaryRadio(this.engine)
     return this.radioSpeech===job && job.director===this.director && this.status==='running' && !this.replay &&
-      !this.live && this.settings.voice && this.settings.ai && this.settings.hasKey && channel?.session===job.session &&
+      !this.live && this.settings.voice && this.settings.ai && this.canRender(channel) && channel?.session===job.session &&
       !channel.ringing && !channel.classicChat && sameTranscript(channel.lines,job.record.lines) &&
       (!job.screenOnly || this.canSpeakOnScreen(channel))
+  }
+  canRender(channel) {
+    return this.settings.hasKey || !!(channel?.autonomy && this.config.localOfficers?.speaker)
   }
   async speakRadio(job) {
     if (!this.currentSpeech(job) || this.speechCount>=this.config.cap) return
@@ -732,7 +741,8 @@ export class Room {
     if (!part) return
     this.speechCount++
     try {
-      const data=await (this.config.speaker || speak)(hailVoiceConfig(this.routes(),this.engine,primaryRadio(this.engine)),job.voice,part)
+      const speaker=this.config.localOfficers?.speaker || this.config.speaker || speak
+      const data=await speaker(hailVoiceConfig(this.routes(),this.engine,primaryRadio(this.engine)),job.voice,part)
       if (!this.currentSpeech(job)) return
       this.play({type:'clip',url:'data:'+job.mime+';base64,'+data})
       job.playId=this.clip?.playId
@@ -772,7 +782,6 @@ export class Room {
     }
     const line=channel.lines.at(-1)
     if (!line) return
-    if(this.director?.hails?.jobs.get(channel.session)?.kind==='opening')return
     let record=this.radioLines.get(channel.session)
     if (!record || !sameTranscript(record.lines,channel.lines)) {
       if (!this.live && (record || this.playbackChannel?.session!==channel.session && this.playback)) this.stopPlayback()
@@ -782,6 +791,12 @@ export class Room {
       if (this.live && line.announcement) this.live.scripted(line)
     }
     if (record.handled) {
+      // Start the authored transmission immediately. An optional, checked
+      // aside can join its queue only while this exact take is still active.
+      if(job?.record===record && line.aside && !job.aside && this.currentSpeech(job)){
+        job.parts.push(line.aside)
+        job.aside=true
+      }
       this.movePlayback()
       return
     }
@@ -807,9 +822,10 @@ export class Room {
     if (clip) {
       this.play({type:'clip',url:clip})
       if (screenOnly) this.radioSpeech={session:channel.session,screenOnly,parts:[],playId:this.clip?.playId}
-    } else if (this.settings.ai && this.settings.hasKey && this.speechCount < this.config.cap) {
+    } else if (this.settings.ai && this.canRender(channel) && this.speechCount < this.config.cap) {
       const mime=this.settings.audioProvider==='openai'?'audio/wav':'audio/mpeg'
-      this.radioSpeech={director:this.director,session:channel.session,screenOnly,record,voice,mime,parts:speechParts([line.text,line.aside].filter(Boolean).join(' '))}
+      this.radioSpeech={director:this.director,session:channel.session,screenOnly,record,voice,mime,
+        aside:!!line.aside,parts:speechParts([line.text,line.aside].filter(Boolean).join(' '))}
       void this.speakRadio(this.radioSpeech)
     }
   }

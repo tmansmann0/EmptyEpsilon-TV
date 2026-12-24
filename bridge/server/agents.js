@@ -327,6 +327,7 @@ export class Director {
   }
   async decide(instructions, payload, schema, signal) {
     return this.request(async abortSignal => (await generateText({model:this.model,system:instructions+' '+safety,
+      providerOptions:{openai:{store:false}},
       prompt:JSON.stringify(payload),output:Output.object({schema}),maxRetries:0,abortSignal,maxOutputTokens:1400})).output,
       signal?[signal]:[])
   }

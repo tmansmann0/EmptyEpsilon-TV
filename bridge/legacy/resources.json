@@ -785,7 +785,7 @@
   "scripts/scenario_05_beacon.lua": "da20ddf90cffcfe194398115b35387b1ef54f449b65716adc41da8bd2708a94b",
   "scripts/scenario_06_edgeofspace.lua": "c42782adf6c7a6a797db39dfacaf412acacdb24e243e961dec81c664501acd6c",
   "scripts/scenario_07_gftp.lua": "5202f4f114902de2d9824bb400f5de04fa5bc57c9444dd61e1efc93c1bb205d0",
-  "scripts/scenario_08_atlantis.lua": "b1d74e0a567faba3504c1148a84268080ba7c56404b47acc7110ab926939a561",
+  "scripts/scenario_08_atlantis.lua": "359b5faca3401ca0271e6c2a96f4e64b8c114d98134fe94cbca1d2802eb046fd",
   "scripts/scenario_10_empty.lua": "9559c1062cc426ae271e9ac826a063d8d403db68f4d1e086222ddde4ccfb54b7",
   "scripts/scenario_20_training1.lua": "dec85b72830ce35a72359ec25808bef6612835006c7b0b316abbacef696fbd66",
   "scripts/scenario_22_rescue.lua": "f075e1ea4cd471ec04c2c16804148b289b823c4958706c13d71c8477b4429c4f",

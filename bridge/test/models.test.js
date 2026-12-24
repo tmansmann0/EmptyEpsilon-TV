@@ -1,9 +1,23 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import * as THREE from 'three'
+import { asset, meshVertices } from '../client/classic-data.js'
+import { models } from '../legacy/catalog-data.js'
 import { createModel, disposeModels } from '../client/space/models.js'
 
 const fleet = ['epsilon', 'crown', 'lantern', 'hearthline', 'collector', 'patrol']
+
+test('the Atlantis anomaly loads its original mesh and texture outside the ship packs', async t => {
+  const {mesh,texture}=models.artifact3.mesh_render
+  const paths=[mesh,texture].map(name=>'/classic/resources/'+name)
+  t.mock.method(globalThis,'fetch',async path=>{
+    assert.ok(paths.includes(path),path)
+    return new Response(await readFile(new URL('../..'+path.slice('/classic'.length),import.meta.url)))
+  })
+  assert.ok(meshVertices(mesh,await asset(mesh)).length>0)
+  assert.deepEqual([...(await asset(texture)).subarray(0,4)],[137,80,78,71])
+})
 
 test('the fleet builds in Node with centered, unit-sized and finite meshes', () => {
   for (const key of fleet) {

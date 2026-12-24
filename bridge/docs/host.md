@@ -189,6 +189,10 @@ The story controls the acts, admissible player choices, evidence, clocks and end
 
 ## Scenario authors
 
+Lua authors can [cast an officer, request one decision or grant a limited GM action](agent-hails.md) in a mission script. In **Birth of the Atlantis**, enable **AI character hails** to talk to Shipyard-Gamma and JC-88. **Agentic GM** separately enables their requests for a power check or a navigation fix. Both switches start off. These installed-host controls are independent of the general ship AI and private GM chat described here.
+
+### JavaScript scenarios
+
 Register an exported scenario in the host's `server/room.js` mission list. Define the mission clock and consequences in `setup`, `tick` and the scenario action hooks. Use the tutorial as a small example and Dawn for the full story arc.
 
 - In `ai`, set `text`, `gm`, `ships`, `decisions`, `voice`, `duplex` and `assist` independently. The host checks capabilities alongside runtime switches. Use `prompt` and per-act direction for artistic intent. Protect story objects with `protected` and restrict ship movement with `anchored`.

@@ -146,6 +146,7 @@ export class Engine {
       delete state.hail.generic;
       delete state.hail.actorRevision;
       delete state.hail.actorLine;
+      delete state.hail.dispatch;
       delete state.hail.inquiry;
       delete state.hail.questionAsked;
       delete state.hail.classicIncomingText;
@@ -613,6 +614,8 @@ export class Engine {
       hull: target.hull, shields: target.shields,
       ...(absorbed > 0 && {shieldStyle:shieldStyleFor(target,playerHit)}),
     });
+    const actor = this.hailPermissions?.actors && this.story.hailCast?.actors[id];
+    if (actor) actor.lastHit = { time: this.state.time, weapon, hullDamage, attackerId: attacker.id };
     if (playerHit) {
       markHull(victimBridge, this.state.classic ? { ...impact, hullDamage: hullDamage * 100 / Math.max(.001,target.classicHullMax ?? 100) } : impact, undefined, target.id);
       updateShieldStrain(this,target);

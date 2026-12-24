@@ -99,16 +99,17 @@ function scenario(s) {
 function settings(s, ui, api) {
   const st = s.settings
   const {ai:flags,legacy} = mission(s)
+  const assisted=st.hasKey||st.localOfficers&&legacy&&(flags.actors||flags.choices)
   const options = [
     ['ai', flags.choices ? flags.actors ? 'AI character hails and branch decisions' : 'AI branch decisions' :
-      flags.actors ? 'AI character hails' : 'Enable AI', st.hasKey || st.hasLiveKey, 'No AI key configured'],
-    ['gm', flags.actors ? 'Agentic GM · review officer requests' : 'AI game master', st.hasKey && flags.gm],
+      flags.actors ? 'AI character hails' : 'Enable AI', assisted || st.hasLiveKey, 'No AI key configured'],
+    ['gm', flags.actors ? 'Agentic GM · review officer requests' : 'AI game master', assisted && flags.gm],
     ...(flags.actors ? [] : [
       ['gmChat', 'Admin GM chat', st.hasKey && flags.gm],
       ['ships', 'AI ship decisions', st.hasKey && flags.ships],
     ]),
     ['voice', legacy && !flags.actors ? 'Read on-screen dialogue aloud' : 'Voice playback',
-      legacy ? st.ai && st.hasKey : flags.voice, legacy ? 'Enable AI on the host to use speech' : 'Unavailable for this scenario'],
+      legacy ? st.ai && assisted : flags.voice, legacy ? 'Enable AI on the host to use speech' : 'Unavailable for this scenario'],
     ['duplex', 'Live two-way voice', flags.duplex && st.hasLiveKey, !st.hasLiveKey && 'No live key configured'],
     ['wled', 'WLED bridge lights', st.hasWled, 'No lights configured'],
   ]
@@ -127,10 +128,11 @@ function settings(s, ui, api) {
     <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
     ${audioControls(st)}
     <h3>Scenario features</h3>
-    ${flags.choices ? '<p>Lua may ask your provider to choose one written outcome. This sends the question and supplied scene details and may incur charges. Offline play uses the authored fallback.</p>' : ''}
-    ${flags.actors ? '<p>Designated officers can answer in character. The GM can approve only actions the mission author allowed. Choose Live during a hail to connect your microphone. Dialogue, scene details and enabled audio go to your providers and may incur charges.</p>' :
+    ${flags.choices && !st.localOfficers ? '<p>Lua may ask your provider to choose one written outcome. This sends the question and supplied scene details and may incur charges. Offline play uses the authored fallback.</p>' : ''}
+    ${assisted && st.localOfficers ? '<p>The model and voices run on this Mac. Type in Comms to talk with designated officers. The GM can approve only actions the mission author allowed.</p>' :
+      flags.actors ? '<p>Designated officers can answer in character. The GM can approve only actions the mission author allowed. Choose Live during a hail to connect your microphone. Dialogue, scene details and enabled audio go to your providers and may incur charges.</p>' :
       legacy && st.hasKey && !flags.choices ? '<p>Enable AI to give ships and stations a caller when you put them on screen. With voice playback on, the host sends their scripted lines to your speech provider. Usage may incur charges.</p>' : ''}
-    ${options.filter(([key])=>!flags.choices||flags.actors||['ai','wled'].includes(key)).map(([key, title, available, reason]) => {
+    ${options.filter(([key])=>(!st.localOfficers||key!=='duplex')&&(!flags.choices||flags.actors||['ai','wled'].includes(key))).map(([key, title, available, reason]) => {
       const off = !['ai', 'voice', 'wled'].includes(key) && !st.ai || key === 'gmChat' && !st.gm
       const why = !available ? reason || (!st.hasKey ? 'No AI key configured' : 'Unavailable for this scenario') : ''
       return `<button class="switch" role="switch" aria-checked="${!!(st[key] && available && !off)}" data-act="setting" data-value="${key}"${disabled(!available || off)}>
