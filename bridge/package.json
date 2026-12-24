@@ -14,7 +14,7 @@
     "play:atlantis": "node --env-file-if-exists=.env tools/play-atlantis.mjs",
     "play:first-watch": "node --env-file-if-exists=.env tools/play-first-watch.mjs",
     "start:local-officers": "node tools/host-local-officers.mjs",
-    "test": "node --test test/*.test.js"
+    "test": "node --test --test-concurrency=4 test/*.test.js"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.141",
