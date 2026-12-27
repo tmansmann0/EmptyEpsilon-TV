@@ -245,7 +245,7 @@ export function buildDome(parent,wall) {
   group.add(fitting,halo,beam)
   parent.add(group)
   const enabled={value:false}
-  return {mount,size,enabled,u,
+  return {mount,size,enabled,u,group,
     update(optics,time){
       group.visible=enabled.value=optics.kind===3
       u.power.value=group.visible?optics.light:0

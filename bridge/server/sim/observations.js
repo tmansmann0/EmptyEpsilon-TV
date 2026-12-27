@@ -3,6 +3,9 @@ import {gmRadio} from './classic-comms.js'
 import { classicAllowedRoles, classicBridge, classicObserverView, classicMultiCrew, classicPlayerShips, primaryClassicShip } from './classic-crews.js'
 import { classicVisibility, classicScanState } from './classic-science.js'
 import { canClassicDock } from './classic-flight.js'
+import { clearance, inTransit, laneBusy } from './hangars.js'
+import { hangarView, observerBerth, exitView } from './hangar-view.js'
+import { glassOrder } from './glaziers.js'
 import { driveSet } from '../../client/classic-rules.js'
 const missileKinds = new Map([['HomingMissile','homing'],['Nuke','nuke'],['EMPMissile','emp'],['HVLI','hvli']])
 // Scan availability is calculated in the same visibility pass as the radar.
@@ -31,6 +34,7 @@ function contact(o,visible=true,observer,relation=o.relation,display=false) {
   if(o.classicEntityId && o.classicEntityId!==id)item.classicEntityId=o.classicEntityId
   radarDimensions(item,o)
   if(o.z!==undefined)item.z=o.z
+  if(display&&o.apronExit)item.apronExit=exitView(o.apronExit)
   if(o.classicModel)item.classicModel=o.classicModel
   if(o.radius)item.radius=o.radius
   if(o.speed!==undefined||o.velocity!==undefined)item.speed=o.classicType==='PlayerSpaceship'?o.speed:o.velocity??0
@@ -78,7 +82,23 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
   const observer=multi && shipId ? engine.getObject(shipId) : primaryClassicShip(engine)
   const ship=observer??classicObserverView(engine)
   const bridge=classicBridge(engine,ship)
-  const {classicProperties,classicStationState,classicScanStates,classicDescriptions,legacyOrder,classicComponents,...player}=ship
+  const {classicProperties,classicStationState,classicScanStates,classicDescriptions,legacyOrder,classicComponents,
+    hangarCrew,hangarVisits,hangarManualEntry,traffic,apronFlight,apronExit,berth,...player}=ship
+  if(apronExit&&!stationOnly)player.apronExit=exitView(apronExit)
+  if (apronFlight) {
+    const {host,altitude,ceiling,ahead,vY,lift,lastHit}=apronFlight
+    player.manual={host,altitude,ceiling,ahead,vY,lift}
+    if(lastHit&&state.time-lastHit.at<4)player.manual.lastHit={label:lastHit.label,speed:lastHit.speed}
+    if(!stationOnly)player.berth=observerBerth(ship)
+  }
+  if (berth) player.berth=stationOnly ? {host:berth.host,phase:berth.phase,lane:berth.lane,bay:berth.bay} : observerBerth(ship)
+  if (berth?.phase==='parked') {
+    const order=glassOrder(ship,bridge,state.time)
+    if(order)player.berth.windows=order
+  }
+  if (berth?.phase==='parked' && inTransit(engine.getObject(berth.host))) player.berth.launchBlocked='Carrier in transit'
+  else if (berth?.phase==='parked' && laneBusy(engine,{id:berth.host},berth.lane)) player.berth.launchBlocked='Approach in use'
+  if (ship.hangar && !stationOnly) Object.assign(player,hangarView(state,ship,ship))
   if(classicProperties) {
     const {autoCoolant,autoRepair,maxCoolant,canScan,canHack,canDock,canCombatManeuver,canSelfDestruct,canLaunchProbe}=classicProperties
     player.classicProperties={autoCoolant,autoRepair,maxCoolant,canScan,canHack,canDock,canCombatManeuver,canSelfDestruct,canLaunchProbe}
@@ -103,7 +123,8 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
     // Ship-only visible contacts already pass the range check on the client.
     // Record exceptions and, when a probe is linked, each scanner's result.
     if(visible&&mask!==null&&(canSee.linkedProbe||!(mask&1)))scanMasks.set(o.id,mask&3)
-    if(stationOnly&&!visible&&o.id!==bridge.hail?.id&&o.id!==ship.docked)continue
+    const ownBay=berth?.host===o.id || apronFlight?.host===o.id
+    if(stationOnly&&!visible&&!ownBay&&o.id!==bridge.hail?.id&&o.id!==ship.docked)continue
     // Lua can build a missile from components without ever using a tube.
     // It still produces the same trace, exhaust and radar blip.
     const missile=missileKinds.get(o.classicType)
@@ -115,6 +136,12 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
       if(!o.classicModel)continue
     }
     const item=contact(o,visible,player.faction,multi?relation(o.faction):o.relation,display)
+    if (o.hangar && (visible || ownBay || !stationOnly)) {
+      if (!stationOnly) Object.assign(item,hangarView(state,o,ship))
+      else item.hangar=o.hangar
+      if (visible && item.relation!=='hostile' && !berth) item.bayRestriction=clearance(engine,ship,o).reason
+    }
+    if ((o.berth || o.apronFlight) && !stationOnly) item.bayHost=o.berth?.host??o.apronFlight.host
     if (visible && (o.kind==='ship' || o.kind==='station') && canClassicDock(engine,ship,o)) item.classicDockable=true
     if (o.classicType==='ScanProbe')item.classicCanLinkProbe=o.classicProbeOwner===ship.id || ship.classicRadarLink===o.id
     objects.push(item)
@@ -185,7 +212,7 @@ function sparseMarks(objects,pinned,player,time,engine) {
 export function stationState(game,engine,{instrumentsOnly=false}={}) {
   if(!game?.classic)return game
   const {legacyScenery,objects,player,classicTracks,...rest}=game
-  const pinned=new Set([game.target,player.destination,player.docked,player.classicRadarLink,game.scan?.id,game.hail?.id,game.hack?.id,
+  const pinned=new Set([game.target,player.destination,player.docked,player.manual?.host,player.classicRadarLink,game.scan?.id,game.hail?.id,game.hack?.id,
     ...Object.values(classicTracks??{})].filter(Boolean))
   const distance=o=>(player.x-o.x)**2+(player.y-o.y)**2
   // Keep mission targets and stations ahead of decorative terrain. Preserve
@@ -217,6 +244,7 @@ export function stationState(game,engine,{instrumentsOnly=false}={}) {
     if (!o)continue
     const details=contact(o,true,player.faction,item.relation)
     if(item.classicDockable)details.classicDockable=true
+    if(item.hangar) { details.hangar=item.hangar; details.bayRestriction=item.bayRestriction }
     if(!details.scanned) {
       details.description='Unscanned contact.'
       delete details.beamFrequency

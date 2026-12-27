@@ -41,12 +41,15 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   }
   for (const path of ['.nojekyll','LICENSE.txt','scripts/LICENSE.txt','client/assets/voice/sela.mp3',
     'vendor/three/LICENSE.txt','vendor/qrcode/LICENSE.txt','tv/index.html','join/index.html','client/ui/bridge.js','client/ui/cast.js','projector/check.js',
-    'peoples/index.html','peoples/peoples.css','client/ui/peoples.js','client/assets/flags/kraylor.svg',
+    'deck/index.html','peoples/index.html','peoples/peoples.css','client/ui/peoples.js','client/assets/flags/kraylor.svg',
     'client/assets/callers/cast-juggler.webp','client/assets/voice/tavi-hail.mp3','client/assets/voice/loren-hail.mp3',
     'client/assets/portraits/ktlitan.webp','client/assets/voice/parity-hail.mp3','client/assets/callers/cast-swarm.webp',
     'classic/resources/music/ambient/Please, answer me my friend.ogg','classic/resources/music/combat/Dream Raid.ogg',
     'classic/resources/audio/scenario/34/sa_34_WelcomeToTiberius.ogg','classic/resources/sfx/engine.wav']) {
     assert.ok(files.has(path), path)
+  }
+  for (const name of await readdir(new URL('../client/assets/hangar/',import.meta.url))) {
+    if (/\.(glb|jpg|png|webp)$/.test(name)) assert.ok(files.has('client/assets/hangar/'+name),name)
   }
   // Verify the split modules, including lazy 3D entry points, stay within
   // the project. The browser must never need a host's socket client.
@@ -88,7 +91,8 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(!html.includes('./play/'))
       for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1','./cast/','./peoples/','./npc/#skandar',
         './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023',
-        './tv/?mission=continuous&amp;seed=19023','./tv/?mission=starboard-light']) assert.ok(html.includes('"'+path+'"'),path)
+        './tv/?mission=continuous&amp;seed=19023','./tv/?mission=starboard-light','./tv/?mission=open-berth',
+        './tv/?mission=docked','./deck/']) assert.ok(html.includes('"'+path+'"'),path)
       const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url),'utf8'))
       const repository = 'https://github.com/tmansmann0/EmptyEpsilon-TV/releases'
       const release = `${repository}/download/tv-v${version}`
@@ -102,6 +106,11 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
         assert.ok(html.includes(`href="${url}"`),target)
         assert.ok(html.includes(`href="${url}.sha256"`),target+' digest')
       }
+    }
+    if (/^(join|tv|screen)\//.test(page)) {
+      const relay=new URL(process.env.EPSILON_RELAY || 'wss://epsilon-tv-relay-production.up.railway.app/v1')
+      const expected=page.startsWith('join/')?"":" blob:"
+      assert.equal(html.match(/connect-src [^;]+/)?.[0],"connect-src 'self' "+relay.origin+expected,page)
     }
     if (/^(join|tv)\//.test(page)) {
       assert.match(html, /Content-Security-Policy/)

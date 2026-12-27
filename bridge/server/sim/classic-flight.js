@@ -3,6 +3,8 @@ import { collisionRadius, dockingStyle } from './collisions.js';
 import { addClassicHeat, classicEffectiveness, classicSystem, useClassicEnergy } from './classic-systems.js';
 import { classicWorldObjects, classicMultiCrew, isClassicPlayer } from './classic-crews.js';
 import { classicRadarBlocker } from './classic-science.js';
+import { approachPoint, clearance, laneBusy, deckBusy, inTransit, enterHangar, departHangar } from './hangars.js';
+import { runItinerary } from './hangar-traffic.js';
 import { aiMode, attackPlan, classicPathPlanner, evasionDestination, relation, restockTarget, roamDestination, selectCombatTarget, weaponProfile } from './classic-ai.js';
 
 const shortestTurn = (from, to) => normalizeHeading(to - from + 180) - 180;
@@ -91,7 +93,7 @@ function steer(engine, ship, runtime, target, stop, dt, performance, planner) {
   let request = range > stop + forward * 5 ? 1 : (range - stop) / forward * 5;
   if (angle > 90) request *= -1;
   else if (angle < 45) request *= 1 - (angle - 45) / 45;
-  const canWarp = ship.classicWarpDrive && ship.warpSpeed > 0 && !warpJammed(engine, ship);
+  const canWarp = ship.classicWarpDrive && ship.warpSpeed > 0 && !warpJammed(engine, ship) && !deckBusy(engine,ship);
   ship.warp = Boolean(canWarp && angle < 30 && range > 20);
   ship.warpRequest = ship.warp ? 1 : 0;
   if (ship.classicJumpDrive && angle < 1 && range > 100 && !warpJammed(engine, ship)) {
@@ -146,14 +148,16 @@ function formationPoint(leader, offset) {
 
 export function canClassicDock(engine, ship, host) {
   if (!host || ship===host || host.internalDocked || host.classicDestroyed ||
-      ship.classicProperties?.canDock === false || ship.docked || ship.docking || ship.warpLevel > 0 || ship.jumpDelay > 0) return false;
+      ship.classicProperties?.canDock === false || ship.apronFlight || ship.docked || ship.docking || ship.warpLevel > 0 || ship.jumpDelay > 0) return false;
+  if (host.hangar) return !clearance(engine,ship,host).reason && relation(engine,ship,host)!=='hostile';
   const radius = host.collisionBox ? Math.max(...host.collisionBox) : collisionRadius(host);
   const dx=ship.x-host.x, dy=ship.y-host.y;
   return dx*dx+dy*dy<=(10+radius)**2 && !!dockingStyle(ship,host) && relation(engine,ship,host)!=='hostile';
 }
 
-export function requestClassicDock(engine, ship, host) {
+export function requestClassicDock(engine, ship, host,bay) {
   if (!canClassicDock(engine,ship,host)) return false;
+  if (host.hangar) return enterHangar(engine,ship,host,false,bay);
   ship.docking = host.id;
   ship.destination = null;
   ship.throttle = 0;
@@ -163,8 +167,9 @@ export function requestClassicDock(engine, ship, host) {
   return true;
 }
 
-export function abortClassicDock(ship) {
+export function abortClassicDock(ship,time) {
   if (!ship.docking) return false;
+  if (ship.berth) return departHangar(ship,time);
   ship.docking = null;
   ship.throttle = 0;
   ship.warp = false;
@@ -173,8 +178,9 @@ export function abortClassicDock(ship) {
   return true;
 }
 
-export function undockClassic(ship) {
+export function undockClassic(ship,time,host,engine) {
   if (!ship.docked || classicEffectiveness(ship, 'impulse') < .1) return false;
+  if (ship.berth) return !inTransit(host) && !(engine && host && laneBusy(engine,host,ship.berth.lane)) && departHangar(ship,time);
   ship.docked = null;
   ship.internalDocked = false;
   setClassicCourse(ship,ship.heading);
@@ -183,6 +189,7 @@ export function undockClassic(ship) {
 }
 
 export function serviceClassicDock(ship, host, dt, runtime) {
+  if (ship.berth?.phase==='launch') return;
   const bay = host.classicDockBay ?? {};
   if (host.sharesEnergy ?? host.classicProperties?.sharesEnergyWithDocked ?? bay.share_energy) {
     if (classicSystem(ship, 'reactor')) {
@@ -210,6 +217,7 @@ export function serviceClassicDock(ship, host, dt, runtime) {
 }
 
 export function tickClassicDock(engine, ship) {
+  if (ship.berth) return true;
   if (!ship.docking) return false;
   const host = engine.getObject(ship.docking);
   if (!host) {
@@ -239,6 +247,13 @@ function dockNPC(engine, ship, runtime, host, dt, performance, planner) {
   }
   if (ship.docked && !undockClassic(ship)) return;
   if (ship.docking && ship.docking !== host.id) abortClassicDock(ship);
+  if (host.hangar) {
+    if (requestClassicDock(engine,ship,host)) return;
+    const point=approachPoint(host);
+    if (distance(ship,point)<1) idle(ship,dt,performance);
+    else steer(engine,ship,runtime,point,.3,dt,performance,planner);
+    return;
+  }
   const radius = host.collisionBox?.[0] ?? collisionRadius(host);
   if (ship.docking !== host.id) {
     const range = distance(ship, host);
@@ -273,11 +288,19 @@ export function tickClassicNPC(engine, ship, runtime, dt, blocked = classicRadar
     delete ship.classicRotationRequest;
   }
   const performance = runtime.crippledUntil > engine.state.time ? 0 : 1;
+  if (ship.itinerary) runItinerary(engine,ship,undockClassic);
   let target = engine.getObject(ship.legacyTarget);
   if (target?.classicDestroyed) target = null;
   const dockedHost = engine.getObject(ship.docked);
   if (ship.docked && (!dockedHost || dockedHost.classicDestroyed || dockedHost.hull <= 0)) return; // followDocked resolves loss of the host
   if (dockedHost) serviceClassicDock(ship, dockedHost, dt, runtime);
+  if (ship.berth) {
+    runtime.combatTarget=null;
+    const transfer=ship.legacyOrder==='dock' && target && target!==dockedHost;
+    if (ship.berth.phase==='parked' && (transfer || !['idle','standGround','dock','retreat'].includes(ship.legacyOrder)))
+      undockClassic(ship,engine.state.time,dockedHost,engine);
+    return;
+  }
   const position = ship.legacyDestination;
   const order = ship.legacyOrder;
   runtime.combatProfile = weaponProfile(ship);
@@ -429,7 +452,7 @@ export function tickClassicMovement(engine, dt) {
       const host=byId.get(object.docked);
       if(host)serviceClassicDock(object,host,dt,engine.npcs.get(object.id)??{});
     }
-    if (!object.fixed && !object.internalDocked) {
+    if (!object.fixed && !object.internalDocked && !object.berth) {
       const velocity=object.classicPhysicsVelocity;
       const flight=object.classicMissileFlight;
       const homing=object.classicMissileHoming;
@@ -459,7 +482,7 @@ export function tickClassicMovement(engine, dt) {
         // AIController is detached, and accept manual Lua commands.
         tickClassicDock(engine,object);
         if(classicSystem(object,'maneuvering'))tickRotation(object,dt);
-        if((object.warp || object.warpLevel>0) && warpJammed(engine,object)){
+        if((object.warp || object.warpLevel>0) && (warpJammed(engine,object) || deckBusy(engine,object))){
           object.warp=false;object.warpRequest=0;
         }
         object.velocity=propulsion(object,dt,(object.throttle??0)/100);
@@ -516,6 +539,7 @@ export function driveBlockReason(engine, ship, drive, jammed) {
   if (jump && (!classic || !ship.classicJumpDrive)) return 'No jump drive';
   if (!jump && classic && ship.classicWarpDrive === false) return 'No warp drive';
   if (ship.docked || ship.docking || ship.internalDocked) return 'Undock first';
+  if (deckBusy(engine,ship)) return 'Flight deck active';
   if (!jump && ship.jumpDelay > 0) return 'Jump active';
   if (!jump && (ship.warpSpeed === 0 || ship.warpMaxLevel === 0)) return 'Drive offline';
   if (classic) {
@@ -538,6 +562,7 @@ export function driveBlockReason(engine, ship, drive, jammed) {
 }
 
 export function startClassicJump(engine, ship, nativeDistance) {
+  if (deckBusy(engine,ship)) return false;
   const [min, max] = ship.classicJumpRange ?? [5000, 50000];
   if (!ship.classicJumpDrive || ship.classicJumpDriveCharge < max || ship.jumpDelay > 0 || ship.docked || ship.docking || !finite(nativeDistance)) return false;
   ship.jumpDistance = clamp(nativeDistance, min, max);

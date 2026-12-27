@@ -24,6 +24,10 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 
 **[Starboard Light](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=starboard-light)** runs a 20-second drill for the TV and paired projectors. Watch three shield patterns lose charge, then compare combustion and plasma explosions. Use **Mission GM controls** to send hits to another wall. See the [Lua example](bridge/examples/scenario_starboard_light.lua) and [shield and explosion settings](bridge/docs/combat-styles.md).
 
+**[Docked at Lantern Quay](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=docked)** starts inside a working orbital hangar. Choose **Ship** in the mission settings on the admin phone. The default MP52 Hornet gives a low view across the apron. Stay as long as you like, or use **Helm → Launch** and return via waypoint 1.
+
+**[Open Berth](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=open-berth)** flies the approach to Lantern Quay or starts two fighters aboard the player carrier Halcyon. The [hangar guide](bridge/docs/hangars.md) shows how to choose a field, schedule visitors and cast the crew in your own mission.
+
 ![Chase view approaching the Human Navy and Exuari fleets](bridge/site/media/battlefield.jpg)
 
 ## Install a local host

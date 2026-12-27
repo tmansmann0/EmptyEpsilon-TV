@@ -2,6 +2,7 @@ import * as T from 'three'
 import { models } from '../legacy/catalog-data.js'
 import { asset,meshVertices } from './classic-data.js'
 import { applyNativeLight } from './space/native-light.js'
+import { preparePaint } from './space/paint-upload.js'
 
 // All contacts of a given type share mesh buffers and texture objects. Keep
 // uploads bounded even when a mission creates an entire fleet in init().
@@ -102,6 +103,7 @@ async function create(render) {
       map,specularMap,normalMap,emissiveMap,emissive:emissiveMap?0xffffff:0,
       specular:specularMap?0x787878:0x141414,shininess:35,
     }))
+    preparePaint(material)
     return {geometry,material,dispose(){material.dispose(); release()}}
   } catch (error) {release(); throw error}
 }

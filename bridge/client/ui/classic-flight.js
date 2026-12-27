@@ -1,3 +1,4 @@
+import { bayName } from '../hangars.js'
 import {degrees, disabled, esc, meter, pct, stations} from './shared.js'
 import {bearing, distance, objects, radar, rangeLabel, selection} from './scope.js'
 import {icon} from './icons.js'
@@ -88,6 +89,16 @@ function warpControls(g,locked,jammed) {
 
 function drives(g,ui,locked) {
   const p=g.player,warp=!g.classic||p.classicWarpDrive
+  if(p.manual){
+    const {vY=0,lift}=p.manual
+    const rate=Math.round(vY)
+    const speed=rate===0?'Level':(rate>0?'↑ ':'↓ ')+Math.abs(rate)+' m/s'
+    const control=choices('deckLift',[[-1,'Down'],[0,'Hold'],[1,'Up']],lift,'Vertical thrust')
+    return {main:`<div class="helm-warp deck-lift">
+      <div class="helm-reading"><strong>Manual entry</strong><span>${speed}</span></div>
+      ${control}
+    </div>`,extra:''}
+  }
   const jammed = g.objects.some(o => o.warpJammerRadius > 0 && distance(o,p)<o.warpJammerRadius)
   const both = warp && p.classicJumpDrive
   const [min,max] = p.classicJumpRange ?? [5000,50000]
@@ -130,8 +141,14 @@ function thrusters(p,locked,classic) {
     </div>`
 }
 
-function docking(g,locked) {
+function docking(g,locked,dest) {
   const p=g.player
+  if (p.berth) {
+    const {phase,launchBlocked}=p.berth
+    if(launchBlocked)return action('undock','<span>Launch<small>'+esc(launchBlocked)+'</small></span>','',true)
+    return action('undock',({parked:'Launch',enter:'Abort approach',abort:'Backing out',launch:'Launching'})[phase],
+      '',phase==='launch'||phase==='abort')
+  }
   if(locked)return action('undock',p.docking?'Cancel dock':'Undock')
   if(p.classicProperties?.canDock===false)return ''
   const bays=g.objects.filter(o=>!o.outOfRange && o.hull!==0 && (g.classic ? o.classicDockable===true :
@@ -141,24 +158,42 @@ function docking(g,locked) {
     <option value="">Dock (${bays.length})</option>
     ${bays.map(o=>`<option value="${esc(o.id)}">${esc(o.name||o.id)} · ${rangeLabel(g,distance(p,o))}</option>`).join('')}</select>`
   const bay=bays[0]
+  const excluded=dest?.bayRestriction?dest:!bay&&g.objects.find(o=>o.bayRestriction&&!o.outOfRange&&distance(p,o)<48)
+  if (!bay && excluded) return action('dock','<span>Dock<small>'+esc(excluded.bayRestriction)+'</small></span>','',true)
   return action('dock',bay?`<span>Dock<small>${esc(bay.name||bay.id)}</small></span>`:'Dock',bay?.id,!bay||blocked)
 }
 
 function navigation(g,dest,locked) {
   const p=g.player
+  if(p.manual){
+    const {altitude,ceiling,ahead,lastHit}=p.manual
+    function range(label,metres,rate){
+      const limit=Math.max(12,rate*2.5)
+      return `<div class="helm-reading"><span>${label}</span><strong${metres!=null&&metres<limit?' class="drive-blocked"':''}>${metres==null?'Clear':Math.floor(metres)+' m'}</strong></div>`
+    }
+    return `<div class="bank right nav-options">
+      ${range('Ahead',ahead,p.speed*100)}
+      ${range('Above',ceiling,p.manual.vY)}
+      ${range('Below',altitude,-p.manual.vY)}
+      ${lastHit?`<div class="helm-reading"><span class="drive-blocked">${esc(lastHit.label)} · ${lastHit.speed} m/s</span></div>`:''}
+      ${thrusters(p,locked,g.classic)}
+    </div>`
+  }
   const list=objects(g,'helm').filter(o=>o.id===dest?.id ||
     !['asteroid','missile'].includes(o.kind)&&!['Zone','Nebula','Mine'].includes(o.classicType))
   const approach=dest&&p.destination===dest.id
   const host=locked&&g.objects.find(o=>o.id===(p.docking||p.docked))
+  const status=p.berth?bayName(p.berth)+' · '+({parked:'Docked',enter:'Approach',launch:'Launch',abort:'Abort'})[p.berth.phase]:
+    p.docking?'Docking':'Docked'
   return `<div class="bank right nav-options">
-    ${locked?`<div class="helm-reading"><strong>${p.docking?'Docking':'Docked'}</strong><span>${esc(host?.name)}</span></div>`:
+    ${locked?`<div class="helm-reading"><strong>${status}</strong><span>${esc(host?.name)}</span></div>`:
       `<select aria-label="Navigation destination" data-select="focus"${disabled(!list.length)}>
         ${list.map(o=>`<option value="${esc(o.id)}"${dest?.id===o.id?' selected':''}>${esc(o.name||o.id)}</option>`).join('')||'<option>No contacts</option>'}
       </select>
       ${dest?stat(bearing(p,dest),rangeLabel(g,distance(p,dest))):''}`}
     <div class="nav-actions">
       ${locked?'':action('navigate',approach?'En route':'Navigate',dest?.id,!dest||approach)}
-      ${docking(g,locked)}
+      ${docking(g,locked,dest)}
     </div>
     ${thrusters(p,locked,g.classic)}
   </div>`
@@ -359,6 +394,12 @@ function systemList(p, selected) {
   </div>`
 }
 
+export function glassServiceButton(p) {
+  const job=p.berth?.windows
+  if(!job)return ''
+  return action('serviceGlass',icon('repair')+(job.active?'Sealing glass · ':'Repair windows · ')+job.count,'',job.active)
+}
+
 function allocations(p, key, max, crew, number) {
   const sys = p.classicSystems[key]
   const properties = p.classicProperties || {}
@@ -368,6 +409,7 @@ function allocations(p, key, max, crew, number) {
   const output=key==='reactor'?stat('Energy output',energyRate(powerFlow(p,sys))):stat(systems[key]?.[2] || 'Effectiveness', pct(effectiveness(p, sys) * 100))
   return `<div class="bank allocations" data-key="controls-${esc(key)}">
     <h3>${symbol(key)}${esc(systemName(key))}</h3>
+    ${glassServiceButton(p)}
     ${output}
     ${systemEffects(p,key,sys)}
     ${p.classicHasCoolant&&sys.heat>=90?'<p class="overheat-warning">'+icon('alert')+' Overheat risk</p>':''}
@@ -419,6 +461,7 @@ function crewControls(p, crew, number) {
   const system = p.classicSystems[room?.system]
   return `<div class="bank crew-controls" data-key="crew">
     <h3>${icon('crew')} Repair crew</h3>
+    ${glassServiceButton(p)}
     ${choices('crew', p.classicRepairCrew.map((c,i) => [c.id,i+1]), crew.id, 'Repair crew')}
     ${stat(crew.route.length ? 'To' : 'At', esc(systemName(room?.system)))}
     ${system ? meter('Health', clamp(system.health, 0, 100), 'green') : ''}
@@ -431,7 +474,7 @@ function crewControls(p, crew, number) {
 export function engineering(g, ui) {
   const p = g.player
   const keys = Object.keys(p.classicSystems || {})
-  if (!keys.length) return '<section>No controllable systems on this ship.</section>'
+  if (!keys.length) return '<section>'+ (glassServiceButton(p)||'No controllable systems on this ship.')+'</section>'
   const key = keys.includes(ui.system) ? ui.system : keys[0]
   const max = p.classicProperties?.maxCoolant ?? g.coolantBudget ?? 10
   const used = Object.values(p.classicSystems).reduce((sum, s) => sum + s.coolant, 0)

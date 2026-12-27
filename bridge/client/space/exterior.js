@@ -9,11 +9,19 @@ import { flightCamera, flightClock, fleetClock, liveHull, sample, track, targetC
 import { flightHud } from './flight-hud.js'
 import { fleet } from './fleet.js'
 import { landmark, scenery } from './scenery.js'
+import { createHangar } from './hangar/index.js'
+import { handCamera,handSample } from './hangar/hand-flight.js'
+import { inspectionUnit } from './hangar/inspection-light.js'
+import { deckCamera } from './hangar/deck-camera.js'
+import { deckPose, hangars, levelOff } from '../hangars.js'
+import { descent,moored } from './hangar/parking.js'
+import { deckViews } from '../main-screen.js'
 
 const {degToRad:rad,clamp}=T.MathUtils
 const sizes={epsilon:2.7,crown:6.4,hearthline:3.6,lantern:2.8,patrol:1.6,collector:4.2}
 
-function vessel(o,key) {
+function vessel(o,key,glow,wake) {
+  if (o.hangar) return createHangar(o.hangar,glow,wake)
   if (!o.classicModel && o.classicType==='ScanProbe') o={...o,classicModel:'SensorBuoyMKI'}
   if (!o.classicModel && o.classicType==='Artifact') o={...o,classicModel:'artifact1'}
   const original=o.classicModel && classicModel(o)
@@ -32,8 +40,8 @@ function engines(mesh,speed) {
   }
 }
 
-function playerShip(o,glow) {
-  const mesh=vessel(o,'epsilon')
+function playerShip(o,glow,wake) {
+  const mesh=vessel(o,'epsilon',glow,wake)
   let length=o.radius>0?2*o.radius:sizes.epsilon
   let ready=!mesh.userData.ready
   // A ship's collision radius need not include the wing tips or nacelles.
@@ -44,7 +52,7 @@ function playerShip(o,glow) {
     length=Math.max(length,1.9*mesh.scale.x*(radius+center.length()))
   })
   const lenses=[]
-  if (!o.classicModel) {
+  if (!o.classicModel && !o.hangar) {
     const material=new T.SpriteMaterial({map:glow,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
     for (const side of [-1,1]) {
       for (const [x,y,z,r] of [[.25,-.012,.505,.35],[.052,-.041,.389,.18]]) {
@@ -56,7 +64,7 @@ function playerShip(o,glow) {
     }
     mesh.userData.dispose=()=>material.dispose()
   }
-  return {mesh,get ready(){return ready},get length(){ return length },key:o.classicModel,update(speed){
+  return {mesh,get ready(){return ready},get length(){ return length },key:o.classicModel,hangar:o.hangar,update(speed){
     engines(mesh,speed)
     const thrust=clamp(Math.abs(speed)*.4,0,1.45)
     for (const {lens,r} of lenses) {
@@ -78,16 +86,18 @@ export function exterior(scene,camera,{porthole=false}={}) {
   const background=sky(scene,camera)
   const fx=effects(scene,background.glow)
   const combat=ordnance(scene,camera,background.glow)
-  const rig=flightCamera(camera,porthole)
+  const rig=flightCamera(camera,porthole),manualEye=handCamera()
   const bearing=targetCamera()
   const clock=flightClock()
   const shipsClock=fleetClock()
   const field=scenery(scene,camera)
   const ships=fleet(scene,camera)
+  const normalNear=camera.near
+  const inspection=porthole?null:inspectionUnit(scene,scene.userData.wake,.01)
   const contacts=new Map()
   const player={},pose={},eyePosition={}
   const location=new T.Vector3()
-  let pilot,own,hud,stamp=0
+  let pilot,own,hud,stamp=0,eyeTime=0
   function spawn(o) {
     let mesh
     if (o.classicType==='Mine') {
@@ -95,7 +105,7 @@ export function exterior(scene,camera,{porthole=false}={}) {
         color:0x7bb5ff,blending:T.AdditiveBlending,depthWrite:false}))
       mesh.userData.dispose=()=>mesh.material.dispose()
       mesh.userData.update=time=>{mesh.scale.setScalar(.55+.12*Math.sin(time*5))}
-    } else mesh=landmark(o,scene.userData.wake) || vessel(o,o.model)
+    } else mesh=landmark(o,scene.userData.wake) || vessel(o,o.model,background.glow,scene.userData.wake)
     mesh.userData.ready?.then(()=>scene.userData.wake?.())
     scene.add(mesh)
     return mesh
@@ -123,9 +133,9 @@ export function exterior(scene,camera,{porthole=false}={}) {
       }
       const surface=planet && [o.radius,o.cloudRadius,o.atmosphereRadius,o.surfaceTexture,
         o.cloudTexture,o.atmosphereTexture,o.atmosphereColor].join('|')
-      if (!c || c.model!==o.model || c.classic!==o.classicModel || c.kind!==o.kind || surface!==c.surface) {
+      if (!c || c.model!==o.model || c.classic!==o.classicModel || c.kind!==o.kind || surface!==c.surface || c.hangar!==o.hangar) {
         if (c) remove(scene,c.mesh)
-        c={model:o.model,classic:o.classicModel,kind:o.kind,radius:o.radius||.5*(sizes[o.model]||2),surface}
+        c={model:o.model,classic:o.classicModel,kind:o.kind,radius:o.radius||.5*(sizes[o.model]||2),surface,hangar:o.hangar}
         contacts.set(o.id,c)
       }
       c.tick=track(c.tick,o,game.time,gapLimit)
@@ -142,27 +152,46 @@ export function exterior(scene,camera,{porthole=false}={}) {
       remove(scene,mesh)
       contacts.delete(key)
     }
-    if (own && (!game || own.key!==game.player.classicModel)) {
+    if (own && (!game || own.key!==game.player.classicModel || own.hangar!==game.player.hangar)) {
       remove(scene,own.mesh)
       own=null
     }
   }
   function flight(game,dt,elapsed,pitch,yaw,reduced,{chase,still,low,eye},time,fleetTime) {
     sample(pilot,time,player)
+    const at=Number.isFinite(time)?time:game.time
+    eyeTime=at
+    const pass=handSample(pilot,at,game.player.berth)
+    const exit=!pass&&game.player.apronExit
+    const arc=exit&&levelOff(exit,at,contacts.get(exit.host)?.tick.current,player)
+    const dockStyle=pass&&contacts.get(pass.host)?.tick.current?.hangar
+    const scale=hangars[dockStyle]?.scale
+    const sinking=scale?descent(pass,at):0
+    const height=sinking?moored(game.player,scale)*sinking:0
+    const quay=yaw===undefined && deckViews.includes(game.view)
+    const gallery=quay && game.player.hangar
+    const near=(quay||inspection) && pass?.phase==='parked' ? .002 : pass || gallery ? .017 : normalNear
+    if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
     const jitter=game.events.findLast(e=>e.to?.id===(game.player.id??'player') && (e.type==='impact'||e.type==='collision'))
     const force=jitter?.type==='collision'?clamp(jitter.speed*.17,.08,.48):1
     const shake=jitter && !reduced?force*clamp(1-(elapsed-jitter.time)*2.8,0,1):0
     const live=liveHull(game)
-    if (chase && live && !own) {
-      own=playerShip(game.player,background.glow)
+    if ((chase || gallery) && live && !own) {
+      own=playerShip(game.player,background.glow,scene.userData.wake)
       own.mesh.userData.ready?.then(()=>scene.userData.wake?.())
       scene.add(own.mesh)
     }
     const travel=rig.perspective(chase && own?.ready,dt,reduced||still)
     if (own) {
       // The hull is below the bottom edge when the eye passes this point.
-      own.mesh.visible=travel>=.28 && live
-      if (own.mesh.visible) own.update(player.speed)
+      own.mesh.visible=live && (!!gallery || travel>=.28)
+      if (own.mesh.visible) {
+        if(gallery) {
+          own.mesh.position.set(player.x,0,-player.y)
+          own.mesh.rotation.set(0,-rad(player.heading),0,'YXZ')
+        }
+        own.update(player.speed)
+      }
     }
     if (yaw===undefined) {
       const target=game.view==='target' && contacts.get(game.target)
@@ -170,17 +199,34 @@ export function exterior(scene,camera,{porthole=false}={}) {
     }
     // Keep the camera boom in place for the blast, but never keep drawing
     // a destroyed ship or manufacture a hull in an empty initial sector.
-    const follow=travel>0 && own
+    const follow=!gallery && travel>0 && own
+    const bay=pass?T.MathUtils.smoothstep(deckPose(pass,at).depth,-6.8,-2):
+      arc?.boom?arc.boom*T.MathUtils.smoothstep(arc.depth,-6.8,-2):0
+    if(eye)cameraPoint(game.player,eye,player,eyePosition)
     rig.update(player,follow?own.mesh:null,own?.length,pitch,yaw,shake,elapsed,dt,reduced||still,
-      game.classic?game.player.radius:0,travel,eye && cameraPoint(game.player,eye,player,eyePosition))
+      game.classic?game.player.radius:0,travel,eye && eyePosition,
+      bay,sinking,height)
+    if(pass?.phase==='manual')manualEye(camera,follow?own.mesh:null,player,game.player,pass,at,reduced)
+    else if(arc)manualEye(camera,follow?own.mesh:null,player,game.player,arc,at,reduced)
+    else if(sinking) {
+      if(follow)own.mesh.position.y=height
+      camera.position.y+=height
+      camera.updateMatrixWorld()
+    }
+    if(quay)deckCamera(camera,player,game.player,at,reduced,game.view,dockStyle)
+    inspection?.draw(game,at,camera,reduced||!live||quay||chase||yaw!==0)
+    if(own?.hangar && own.mesh.visible)own.mesh.userData.update(at,game.player,0,game.player,yaw,camera.coordinateSystem===T.WebGPUCoordinateSystem,camera)
     field.draw(elapsed,follow && live?rig.obstructs:null,low)
     const horizontal=-Math.sin(camera.rotation.y),vertical=-Math.cos(camera.rotation.y)
     for (const c of contacts.values()) {
       const {tick,radius,model}=c,o=tick.current
-      sample(tick,fleetTime,pose)
-      location.set(pose.x,o.z||0,-pose.y)
+      sample(tick,pass?.host===o.id?time:fleetTime,pose)
+      const departure=levelOff(o.apronExit,at)
+      location.set(pose.x,departure?departure.y*hangars[departure.style].scale:o.z||0,-pose.y)
       if (c.mesh) c.mesh.visible=false
-      if (!field.visible(location,1.5*radius) || (follow && live && rig.obstructs(location,radius))) continue
+      if (o.bayHost && (contacts.get(o.bayHost)?.tick.current.deck?.length ||
+        o.bayHost===game.player.id && own?.mesh.visible)) continue
+      if (!field.visible(location,1.5*radius) || (follow && live && !o.hangar && rig.obstructs(location,radius))) continue
       // Native render lists cut off objects below 1/500 at their depth
       // along the viewing direction, including wide and side projectors.
       const depth=(location.x-camera.position.x)*horizontal+(location.z-camera.position.z)*vertical
@@ -195,13 +241,14 @@ export function exterior(scene,camera,{porthole=false}={}) {
       }
       c.lastSeen=game.time
       const speed=Math.hypot(pose.vx,pose.vy)
-      if (o.classicModel && (o.kind==='ship' || o.kind==='station') &&
+      if (!o.hangar && o.classicModel && (o.kind==='ship' || o.kind==='station') &&
           ships.draw(c,location,pose.heading,speed,game.time,distance2<(radius*(low?30:82))**2)) continue
       const mesh=c.mesh??=spawn(o)
       mesh.visible=true
       mesh.position.copy(location)
       mesh.rotation.y=-rad(pose.heading)
-      mesh.userData.update?.(elapsed,o,distance2)
+      if(o.hangar)mesh.userData.update(at,o,distance2,game.player,quay?0:yaw,camera.coordinateSystem===T.WebGPUCoordinateSystem,camera,tick)
+      else mesh.userData.update?.(elapsed,o,distance2)
       engines(mesh,speed)
       if (model==='collector' && !game.classic) mesh.rotation.z=elapsed*.14
     }
@@ -210,6 +257,7 @@ export function exterior(scene,camera,{porthole=false}={}) {
   }
 
   function reset() {
+    inspection?.dispose()
     rig.reset()
     bearing()
     clock()
@@ -222,6 +270,7 @@ export function exterior(scene,camera,{porthole=false}={}) {
     const fleetTime=shipsClock.sample(at,dt)
     if (game) flight(game,dt,elapsed,pitch,yaw,reduced,options,at,fleetTime)
     else {
+      inspection?.dispose()
       rig.reset()
       field.draw(0)
       field.commit()
@@ -233,5 +282,31 @@ export function exterior(scene,camera,{porthole=false}={}) {
     fx(game?.classic?null:game,elapsed)
     if (game) combat.draw(game,options.still?game.time:elapsed,player,contacts,own?.mesh,options.low,reduced,fleetTime)
   }
-  return {sync,syncPilot,reset,draw}
+  // These three fixed cameras look into the very hall the window has
+  // already updated this frame. Keep one crew, one welding arm and one
+  // absolute clock even as two projected feeds crossfade. Carrier CCTV
+  // and free flight retain their own visibility sets and exterior camera.
+  function deckScene(eye,game,view,reduced) {
+    // WebGPU packs skin indices and bone buffers differently. Its FSR
+    // window cannot lend those buffers to the WebGL projector.
+    if(camera.coordinateSystem!==eye.coordinateSystem)return
+    const {berth}=game.player
+    if(!berth || !['parked','launch'].includes(berth.phase))return
+    const dock=contacts.get(berth.host)
+    if(!dock?.mesh?.visible || !dock.hangar)return
+    if(eye.near!==.002 || eye.far!==camera.far) {
+      eye.near=.002
+      eye.far=camera.far
+      eye.updateProjectionMatrix()
+    }
+    deckCamera(eye,player,game.player,eyeTime,reduced,view,dock.hangar)
+    dock.mesh.userData.selectView?.(eye)
+    return scene
+  }
+  deckScene.prepare=(queue,game)=>{
+    const pass=game.player.berth
+    const dock=pass&&camera.coordinateSystem===T.WebGLCoordinateSystem&&contacts.get(pass.host)
+    queue.prepare(scene,dock?.mesh?.visible&&dock.hangar?dock.mesh:null,pass,eyeTime)
+  }
+  return {sync,syncPilot,reset,draw,deckScene}
 }

@@ -3,6 +3,7 @@
 import {mkdir, readFile, readdir, writeFile, copyFile} from 'node:fs/promises'
 import {resolve, dirname, join, extname, relative} from 'node:path'
 import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 import {build} from 'esbuild'
 import {stageClassic} from '../tools/stage-classic.mjs'
 
@@ -90,7 +91,7 @@ await stageClassic(join(output,'classic'),{web:true})
 await copy('node_modules/wasmoon/LICENSE','vendor/wasmoon/LICENSE.txt')
 await copy('node_modules/wasmoon/dist/glue.wasm','scripts/glue.wasm')
 await copy('../LICENSE','LICENSE.txt')
-await files('client/assets',['.webp','.gif','.svg','.png','.mp3'],path=>copy(path))
+await files('client/assets',['.webp','.gif','.svg','.png','.jpg','.mp3','.glb'],path=>copy(path))
 // The FSR module resolves shaders next to its lazy chunk via import.meta.url.
 await files('client/space/fsr2',['.wgsl','.txt'],path=>copy(path,'scripts/'+relative('client/space/fsr2',path)))
 for (const name of ['three','modern-gif','modern-palette']) {
@@ -120,6 +121,11 @@ async function consolePage(name, dest, extraCSS='') {
     .replace(/\s*<link rel="manifest"[^>]*>/,'')
     .replace(/\n( *\n)+/g,'\n')
 }
+
+// Keep the authoring viewer a separate, self-contained page. A phone
+// opening the lobby or a hail never downloads the full crew review bundle.
+await mkdir(join(output,'deck'),{recursive:true})
+execFileSync(process.execPath,[join(root,'tools/peoples/deck-viewer.mjs'),join(output,'deck/index.html')])
 
 const studio=await consolePage('client/cast.html','cast/cast')
 await put('cast/index.html',studio.replace('<a href="/">Crew lobby','<a href="../">Home').replace('/peoples.html','../peoples/'))
@@ -171,8 +177,11 @@ for (const doc of ['index.html','cast/index.html','peoples/index.html','npc/inde
   // data, so allow executable code and media only from this Pages build.
   if (doc==='tv/index.html' || doc==='join/index.html' || doc==='screen/index.html') {
     const hash=createHash('sha256').update(recovery).digest('base64')
+    // Three's ImageBitmapLoader fetches textures embedded in the local
+    // GLBs via object URLs. img-src alone does not cover those reads.
+    const textureSource=doc==='join/index.html'?'':' blob:'
     const policy=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' 'sha256-"+hash+"'",
-      "style-src 'self' 'unsafe-inline'","connect-src 'self' "+relay.origin,
+      "style-src 'self' 'unsafe-inline'","connect-src 'self' "+relay.origin+textureSource,
       "img-src 'self' data: blob:","media-src 'self' blob:","worker-src 'self' blob:",
       "base-uri 'none'","frame-src 'none'","object-src 'none'","form-action 'none'"].join('; ')
     html=html.replace('<head>','<head>\n  <meta name="referrer" content="no-referrer">\n  <meta http-equiv="Content-Security-Policy" content="'+policy+'">')

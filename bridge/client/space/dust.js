@@ -22,7 +22,7 @@ export function spaceDust(scene,random) {
   const wrap=n=>n-Math.round(n)
   return (camera,p,game,reduced)=>{
     const speed=Math.hypot(p.vx,p.vy)
-    motes.visible=!!game && !reduced && speed>.01
+    motes.visible=!!game && !reduced && !game.player.berth && speed>.01
     if (!motes.visible) return
     const warp=game.player.warpLevel??(game.player.warp?1:0)
     const power=clamp(warp,0,1)*smoothstep(speed,2,5)

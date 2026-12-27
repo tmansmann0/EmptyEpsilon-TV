@@ -1,5 +1,5 @@
 import {screenAllowed} from '../classic-rules.js'
-import {flightCameraMode, radarView, screenNames, defaultProjectionStyle, projectionStyles} from '../main-screen.js'
+import {flightCameraMode, radarView, screenNames, deckAvailable, deckViews, defaultProjectionStyle, projectionStyles} from '../main-screen.js'
 import {projectorPowered} from '../space/projection.js'
 import {shieldStyles, explosionStyles, styleNames, shieldStyleFor, explosionStyleFor, shieldPalette} from '../combat-styles.js'
 import {icon} from './icons.js'
@@ -83,18 +83,23 @@ export function screenControls(s,compact=false) {
   const camera=flightCameraMode(g,s.settings)
   const charts=['tactical','longRange','strategic'].filter(id=>screenAllowed(g,id))
   const group=(name,items)=>`<div class="segments display-${name}" role="group" aria-label="${name}">${items.join('')}</div>`
-  const angle=id=>`<button data-act="view" data-value="${id}" aria-pressed="${view===id}">${id==='target'&&!compact?'Target lock':screenNames[id]}</button>`
-  const lens=(id,name,title)=>`<button data-act="camera" data-value="${id}" aria-label="${title}" aria-pressed="${!radarView(view)&&camera===id}">${compact?name:title}</button>`
+  const feedNames=compact?{concourse:'Hall',workshop:'Refit'}:{}
+  const angle=id=>`<button data-act="view" data-value="${id}" aria-pressed="${view===id}">${id==='target'&&!compact?'Target lock':feedNames[id]??screenNames[id]}</button>`
+  const lens=(id,name,title)=>`<button data-act="camera" data-value="${id}" aria-label="${title}" aria-pressed="${!radarView(view)&&!deckViews.includes(view)&&camera===id}">${compact?name:title}</button>`
   const glass=`<button data-act="window" aria-label="Return to the forward window">${compact?'Window':'Front window'}</button>`
   const lenses=group('camera',[glass,lens('bridge','1st person','First person · Bridge'),lens('chase','3rd person','Third person · Chase')])
-  const angles=group('bearing',['left','front','right'].map(angle))+group('tracking',['rear','target'].map(angle))
+  const tracking=['rear','target']
+  const feeds=deckViews.filter(id=>deckAvailable(g.player,id))
+  const hangar=feeds.length?group('hangar',feeds.map(angle)):''
+  const angles=group('bearing',['left','front','right'].map(angle))+group('tracking',tracking.map(angle))
   const radar=charts.length?group('radar',charts.map(angle)):''
   const power=projectorPowered(g)
-  if (compact) return `<h3>${!power?'Window · no signal':g.hail?.onScreen?'Comms on screen':'Main screen'}</h3>${lenses}${angles}${radar}`
+  if (compact) return `<h3>${!power?'Window · no signal':g.hail?.onScreen?'Comms on screen':'Main screen'}</h3>${lenses}${angles}${hangar}${radar}`
   return `<section class="display-controls">
     <h3>Camera</h3>${lenses}
     ${!power?'<p>The forward window stays clear. Restore sensor power and ship energy to bring projections back.</p>':''}
     <h3>Direction</h3>${angles}
+    ${hangar?'<h3>Hangar</h3>'+hangar:''}
     ${charts.length?'<h3>Radar</h3>'+radar:''}
     ${power && g.hail?.onScreen?'<p>Comms is on screen. Your selection will appear when the transmission closes.</p>':''}
   </section>`

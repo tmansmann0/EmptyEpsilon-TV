@@ -2,7 +2,7 @@ import {shatter,stressCrack} from './fracture.js'
 import {surfaceVertex,surfaceFragment} from './optics.js'
 import * as T from 'three'
 import {aperturePath} from './cabin.js'
-import {damageLocation,patternFor,fractureExtent,remainingGlass,repairProgress} from '../../damage-zones.js'
+import {fracturePoint,fractureExtent,remainingGlass,repairProgress} from '../../damage-zones.js'
 
 // Mark the actual openings, including partially off-screen and overlapping
 // ones. Opaque black in every other pixel lets a projector use a real wall.
@@ -176,14 +176,11 @@ export function buildGlass({ports,width,height},fixtures) {
     for(const mesh of breaks.values())mesh.visible=false
     const sites=[]
     for(const zone of zones) {
-      const {key,slot}=damageLocation(zone.bearing)
-      const i=Math.min(panes.length-1,Math.floor(zone.x*panes.length))
-      const p=panes[i]
+      const {key,slot,i,p,x,y,seed}=fracturePoint(zone,panes)
       // A repaired compartment can be hit again in a different spot. Its
       // bearing may even land in another pane on a custom two-window wall.
       const cacheKey=key+'/'+i
       let mesh=breaks.get(cacheKey)
-      const seed=zone.seed??patternFor(key)
       if(mesh?.userData.seed!==seed) {
         if(mesh){
           group.remove(mesh)
@@ -194,15 +191,10 @@ export function buildGlass({ports,width,height},fixtures) {
         mesh.userData.seed=seed
         mesh.name='Fracture · '+key
         mesh.renderOrder=1
-        mesh.userData.jitter=(seed%11-5)*.014
-        mesh.position.set(0,p.y+p.h*(seed%2?1:-1)*(.034+((seed>>>8)%170)*.00074),.2)
         group.add(mesh)
         breaks.set(cacheKey,mesh)
       }
-      const along=zone.x*panes.length-i-.5
-      // The long pane has a continuous face with three distinct impact
-      // regions. Keep all cracks local to the height of the pressure glass.
-      mesh.position.x=p.x+p.w*(p.shape==='long'?.934*along+.48*mesh.userData.jitter:.64*along+mesh.userData.jitter)
+      mesh.position.set(x,y,.2)
       mesh.visible=true
       const severity=Math.min(1,(zone.glassDamage??zone.damage)/30)
       // Anchor existing facets to the pane. Retreat only the leading tips

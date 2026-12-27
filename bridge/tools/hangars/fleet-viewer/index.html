@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Visiting fleet · EmptyEpsilon TV</title>
+<style>
+@font-face{font-family:Barlow;font-weight:600;src:url("BARLOW_FONT")}
+@font-face{font-family:Condensed;font-weight:600;src:url("HEADING_FONT")}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--ink:#edf2f5;--ice:#93c8e7;--mark:#ffbb77;--line:#243e51;--dim:#a3b6c6;--paper:#07111d;--hud:600 16px Condensed,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:600 14px Barlow,sans-serif}
+button,select{font:var(--hud);cursor:pointer;min-height:40px;letter-spacing:.4px;border:1px solid #344c61;border-radius:5px;background:#112334;color:inherit;padding:6px 15px}
+button:hover,select:hover{background:#284359;color:#fff}
+button:disabled{opacity:.35;cursor:default}
+button[aria-pressed=true]{color:#07121c;background:var(--ice);border-color:transparent}
+button:focus-visible,select:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+#app{display:flex;flex-direction:column;min-height:100svh;height:100dvh}
+header,footer,#info,#row,#lens,#transport,.bar,.controls{display:flex;align-items:center;gap:8px}
+header,footer{justify-content:space-between;flex-wrap:wrap;padding:13px clamp(12px,2.2vw,42px);border-block-end:1px solid var(--line)}
+h1,h2,p{margin:0}
+h1,h2,.label,#stamp{font:var(--hud);line-height:1;text-transform:uppercase}
+h1{font-size:clamp(23px,2.15vw,37px);letter-spacing:1px}
+h2{font-size:24px}
+#flag{width:34px;height:34px;fill:var(--mark);margin-right:4px}
+#stamp{font-size:13px;letter-spacing:1.9px;color:var(--mark);margin-bottom:5px}
+#tools{display:flex;gap:12px;align-items:center}
+.bar{gap:2px}
+.bar button{border-radius:2px}
+.bar button:first-child{border-radius:6px 2px 2px 6px}
+.bar button:last-child{border-radius:2px 6px 6px 2px}
+#plate{min-height:0;flex:1;position:relative;overflow:hidden;background:radial-gradient(ellipse at 49% 34%,#1b3144,#0b1b2a 59%,#07131f)}
+#stage,#items,#graph{position:absolute;inset:0;width:100%;height:100%;display:block}
+#graph{opacity:.47;background-image:linear-gradient(#6a97b326 1px,transparent 1px), linear-gradient(90deg,#6a97b326 1px,transparent 1px);background-size:var(--unit) var(--unit);background-position:center}
+#items{pointer-events:none}
+.vessel{position:absolute;background:none;border:0;cursor:zoom-in;pointer-events:auto;display:flex;align-items:end;justify-content:center;padding:0 0 5px}
+.vessel:hover,.vessel:focus-visible{background:#71c8ff0b;box-shadow:inset 0 0 0 1px #a1c7ee4a}
+.label{font-size:clamp(16px,1.1vw,23px);letter-spacing:.7px;display:block;white-space:nowrap;text-shadow:0 1px 2px #01080f}
+.label b{font-family:Barlow,sans-serif;color:var(--ice);font-size:.83em;font-weight:600;margin-left:7px;letter-spacing:.1px;text-transform:none}
+.vessel:hover .label,.vessel:focus-visible .label{color:var(--mark)}
+#scale{width:125px;border:1px solid #92c6ea;border-top:0;height:6px}
+#measure{display:flex;gap:11px;align-items:center;white-space:nowrap;color:var(--ice)}
+footer{border-top:1px solid var(--line);border-bottom:0;color:var(--dim)}
+#info{justify-content:space-between;align-items:flex-start;position:absolute;inset:18px 2.4% auto;pointer-events:none;line-height:1.45;text-shadow:0 1px 2px #030b12,0 1px 9px #000}
+#info h2{color:var(--mark);margin-bottom:4px;letter-spacing:.7px}
+#info small{font:600 14px Barlow;color:#b9d8e8}
+#measurements{color:var(--ice);text-align:right}
+#note{color:var(--dim)}
+#transport{width:100%}
+#play{min-width:74px;color:var(--mark)}
+input{flex:1;min-width:2em;accent-color:var(--ice);cursor:pointer;margin:0 10px}
+#sec{min-width:60px;font-variant-numeric:tabular-nums}
+#status{position:absolute;inset:0;display:grid;place-items:center;background:#081724;font:var(--hud);font-size:21px;text-align:center;padding:20px}
+#turn button{font-size:21px}
+#back{color:var(--mark)}
+#select{min-width:118px}
+#reference{color:var(--mark)}
+@media(max-width:940px){
+ #tools,.controls{gap:5px} button,select{padding-inline:10px}
+ .label{font-size:15px}.label b{margin-left:5px}
+ header,footer{padding-block:9px}
+ #turn,#axis-note{display:none}
+}
+@media(max-width:690px){
+ #lens{gap:3px;flex-wrap:wrap}#lens button,#select{white-space:nowrap;padding-inline:7px}#select{min-width:77px;max-width:103px}#tools,#lens{width:100%;justify-content:space-between}
+ #tooltitle{display:none}
+ #info{inset:12px 4% auto;gap:6px}#info h2{font-size:21px}
+ #app{min-height:565px}#scale{max-width:110px}
+ #info small{font-size:13px;line-height:1.1;display:block;max-width:52vw}
+ #measurements{font-size:12px}
+ #reference,#instructions{font-size:12px}
+ .label{font-size:14px}
+ #app:not(.detail) #plate{min-height:540px}
+ #app:not(.detail){height:auto;min-height:100svh}
+ #app:not(.detail) #plate{min-height:max(580px,100svh - 183px)}
+}
+@media(max-width:379px){.label b{display:block;margin:2px 0 0;font-size:12px}button,select{padding-inline:7px;font-size:15px}#turn{display:none}}
+@media(max-height:525px) and (orientation:landscape){
+ #app:not(.detail){height:650px}#app.detail{height:100dvh;min-height:315px}
+ #stamp,#flag,#info small,#measurements{display:none}
+ header,footer{padding-block:4px}#info{top:7px}#info h2{font-size:16px}
+}
+#catalog{min-height:56px;background:#0a1926;border-bottom:1px solid var(--line);padding:7px 2.2vw;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#group-label{color:var(--ice);display:flex;gap:10px;align-items:center}
+#search{position:relative}
+#query{flex:auto;width:235px;background:#05121d;border:1px solid #36526b;border-radius:5px;color:#f0f5fb;font:600 15px Barlow;padding:10px;margin:0;cursor:text}
+#matches{position:absolute;z-index:5;top:100%;left:0;width:max(100%,254px);padding:4px;background:#0c1d2c;border-radius:6px;max-height:42svh;overflow:auto;box-shadow:0 12px 45px #0008}
+#matches button{display:block;width:100%;text-align:left;border:none;border-radius:0;border-bottom:1px solid #243b4d}
+#legend{font-size:14px;color:var(--dim)}
+#progress{margin-left:auto;color:var(--mark)}
+#picks{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+#picks select{min-width:0;max-width:165px;flex:1 1 110px;padding:5px 9px}
+#add{color:var(--ice)}
+#catalog:not([hidden])+#plate .label{font-size:clamp(14px,1.18vw,21px);white-space:normal;line-height:1.04}
+#catalog:not([hidden])+#plate .label b{display:block;margin:4px 0 0}
+#catalog:not([hidden])+#plate .label i{color:var(--mark);font-style:normal}
+#info small{display:block;max-width:62vw;line-height:1.2}
+#select{max-width:220px}
+#app.detail #tools{display:none}
+#status{pointer-events:none}
+#app:not(.detail) #plate{min-height:390px}
+@media(max-width:1080px){
+ #app:not(.detail) h1{font-size:22px}#app:not(.detail) #tools{gap:7px}
+ #app:not(.detail) #tools button{padding-inline:9px}
+ #picks select{flex-basis:28%;max-width:unset}
+}
+@media(max-width:880px){
+ #tools{flex-wrap:wrap;justify-content:space-between;width:100%}
+ #legend{display:none}#catalog{gap:6px}
+ #select{max-width:140px}
+}
+@media(max-width:690px){
+ #group-label{font-size:0;gap:0;max-width:49%}
+ #group,#query,#search{width:100%;min-width:0}
+ #query{font-size:16px}#search{flex:1}#matches{left:auto;right:0}
+ #picks select{font-size:14px}
+ #catalog:not([hidden])+#plate .label{font-size:13px}
+ #catalog:not([hidden])+#plate{min-height:max(650px,100svh - 238px)!important}
+ #app:not(.detail) #tools button{font-size:14px;padding-inline:8px;min-height:34px}
+ #tools{align-items:center}#angles{order:3;width:100%}#angles button{flex:1}
+ #select{max-width:108px}
+ #turn{display:none}
+ #info small{max-width:51vw}
+ #app.detail #row{display:none}
+ #lens{display:grid;grid-template-columns:auto 1fr auto;gap:6px}
+ #select{grid-column:2;max-width:none;width:100%}
+ #home{grid-column:3;grid-row:1}
+ #lens .bar:last-of-type{grid-column:1/-1}
+ #lens .bar:last-of-type button{flex:1}
+ #info h2{font-size:19px}
+}
+@media(max-width:374px){
+ #app:not(.detail) #tools button{padding-inline:6px}#catalog #add{padding-inline:4px}
+ #lens #select{max-width:none}
+}
+</style>
+<main id="app">
+<header>
+  <div id="row">
+    <svg id="flag" aria-hidden="true" viewBox="0 0 40 40"><path d="M0 32 20 3 40 32 20 22zm7-5 13-9 13 9-13-19z" fill-rule="evenodd"/><path d="m9 34 11-7 11 7-11-3z"/></svg>
+    <div><div id="stamp">EmptyEpsilon TV</div><h1>Fleet explorer</h1></div>
+  </div>
+  <div id="tools">
+    <div class="bar" id="collections"><button data-board="visitors" aria-pressed="true">Visitors</button><button data-board="base" aria-pressed="false">Base game</button><button data-board="compare" aria-pressed="false">Compare</button></div>
+    <div class="bar" id="angles"><button data-angle="quarter" aria-pressed="true">Three-quarter</button><button data-angle="side" aria-pressed="false">Side</button><button data-angle="plan" aria-pressed="false">Top</button></div>
+    <button id="crown" aria-pressed="false">Include Crown</button>
+  </div>
+  <div id="lens" hidden>
+    <button id="back">‹ Fleet</button>
+    <select id="select" aria-label="Selected ship"></select>
+    <div id="turn" class="bar"><button id="prev" aria-label="Previous ship">‹</button><button id="next" aria-label="Next ship">›</button></div>
+    <div class="bar"><button data-cam="whole">Hull</button><button data-cam="story">On duty</button><button data-cam="legs">Landing</button></div>
+    <button id="home" title="Reset camera" aria-label="Reset camera">↺</button>
+  </div>
+</header>
+<section id="catalog" hidden>
+  <label id="group-label">Group <select id="group" aria-label="Base game group"></select></label>
+  <div id="search"><input type="search" autocapitalize="off" id="query" aria-label="Find a base game template or model" placeholder="Find a ship or model…" autocomplete="off"><div id="matches" hidden></div></div>
+  <div id="picks" hidden></div>
+  <button id="add" hidden>Add ship</button>
+  <small id="legend">Shared models appear once per group</small>
+  <span id="progress" role="status"></span>
+</section>
+<section id="plate" aria-label="Fleet size comparison">
+  <div id="graph"></div><canvas id="stage"></canvas><div id="items"></div>
+  <div id="info" hidden><div><h2 id="name"></h2><small id="caption"></small></div><div id="measurements"></div></div>
+</section>
+<footer>
+  <div id="measure"><span id="scale"></span><span id="scale-text"></span></div>
+  <span id="reference">One scale · length in metres</span>
+  <span id="instructions">Select a ship to explore</span>
+  <div id="transport" hidden>
+    <button id="play">Pause</button><input id="time" aria-label="Scene time" type="range" min="0" step=".01">
+    <output id="sec"></output>
+    <span id="axis-note">Drag to orbit · Scroll or pinch to zoom</span>
+  </div>
+</footer>
+</main>
+<div id="status" role="status">Loading the fleet…</div>
+<script>window.stockFiles=/*LIBRARY*/;window.fleetFiles=/*ASSETS*/</script><script>/*BUNDLE*/</script></html>

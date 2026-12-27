@@ -43,7 +43,7 @@ export async function createView(canvas) {
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
   const sector=exterior(scene,camera)
-  const surround=viewscreen(camera)
+  const surround=viewscreen(camera,sector.deckScene)
   const finishLoss=lossClock()
   const budget=resolutionBudget()
   const hero=createModel('epsilon')
@@ -110,6 +110,9 @@ export async function createView(canvas) {
     const {settings}=state
     const fsr=canvas.dataset.backend==='webgpu-fsr2'
     const output=outputSize(settings,w,h,devicePixelRatio,budget.width())
+    // Use the target display density even while automatic scaling or FSR
+    // is rendering fewer samples. Resolution changes must not recast a scene.
+    camera.userData.outputHeight=outputSize(settings,w,h,devicePixelRatio,3840).height
     const input=inputSize(settings,output.width,output.height,fsr)
     // WebGL scales only the exterior. The separate bridge, CRT and text
     // stay sharp. FSR reconstructs into a full output-sized canvas.

@@ -220,6 +220,7 @@ function controls(c, tab, index, d, bayIndex) {
         ${range('yaw', 'Turn left / right', -180, 180, '°')}
         ${range('pitch', 'Pitch down / up', -80, 80, '°')}
         ${range('fov', 'Field of view', 25, 140, '°')}
+        <small>Adjust the lens as the pier rises. Launch restores your flight settings.</small>
         <h3>Position on hull</h3>
         <small>Zero is amidships. Move from the centre to the edge of your ship.</small>
         ${range('eyeFore', 'Aft / bow', -100, 100, '%', 1)}

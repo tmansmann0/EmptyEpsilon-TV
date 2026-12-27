@@ -1,4 +1,5 @@
 import { classicAllowedRoles, classicRoleAllowed } from '../../client/classic-roles.js';
+import { observerBerth } from './hangar-view.js';
 import { updateLoss } from './ship-loss.js';
 import { appendShipLog } from './ship-log.js';
 export { classicAllowedRoles, classicRoleAllowed, classicNativePositionAllowed } from '../../client/classic-roles.js';
@@ -53,6 +54,7 @@ export function rememberClassicObserver(engine, ship) {
   if (!classicMultiCrew(engine) || engine.state.classicPrimaryShip!==ship?.id) return false;
   const anchor={id:ship.id,x:ship.x,y:ship.y,heading:ship.heading};
   for(const key of ['z','radius','classicModel','classicEntityId','shieldStyle','explosionStyle'])if(ship[key]!==undefined)anchor[key]=ship[key];
+  if(ship.apronFlight)anchor.berth=observerBerth(ship);
   engine.state.classicObserverAnchor=anchor;
   return true;
 }

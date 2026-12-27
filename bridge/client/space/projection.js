@@ -1,5 +1,5 @@
 import {shipDestroyed} from '../ship-loss.js'
-import { defaultProjectionStyle, flightCameraMode, radarView } from '../main-screen.js'
+import { defaultProjectionStyle, flightCameraMode, radarView, deckAvailable, deckViews } from '../main-screen.js'
 
 // The bow is a physical window. Only the image floating inside it needs
 // sensors, a working projector and power. Leave the crew's selection intact
@@ -13,6 +13,7 @@ export function projectionKey(game,settings) {
   if (!projectorPowered(game)) return ''
   if (game.hail?.onScreen) return 'hail'
   const view=game.view||'front'
+  if (deckViews.includes(view)) return deckAvailable(game.player,view) ? 'bridge/'+view : ''
   if (radarView(view)) return view
   const chase=flightCameraMode(game,settings)==='chase'
   return chase ? 'chase/'+view : view==='front' ? '' : 'bridge/'+view

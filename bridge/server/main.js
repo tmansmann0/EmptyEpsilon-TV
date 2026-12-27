@@ -34,6 +34,16 @@ async function serve(req,res) {
   if (parts.some(p=>!p || p.startsWith('.') || /[^A-Za-z0-9_.-]/.test(p))) throw Error('Invalid path')
   let base='client'
   if (['/legacy/catalog-data.js','/legacy/database-data.js','/legacy/metadata.js'].includes(path)) base='.'
+  else if (path==='/three/addons/loaders/GLTFLoader.js'
+    || path==='/three/addons/utils/BufferGeometryUtils.js'
+    || path==='/three/addons/utils/SkeletonUtils.js') {
+    parts.splice(0,2)
+    base='node_modules/three/examples/jsm'
+  }
+  else if (path==='/three/fflate.module.js') {
+    parts.shift()
+    base='node_modules/three/examples/jsm/libs'
+  }
   else if (Object.hasOwn(maps,parts[0])) base=maps[parts.shift()]
   else if (parts[0]==='fonts') {
     parts.shift()
@@ -43,7 +53,7 @@ async function serve(req,res) {
   const mime=content[extname(file)]
   if (!mime || !(await stat(file)).isFile()) throw Error('Missing resource')
   res.writeHead(200,{'Content-Type':mime,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-    'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' data: ws: wss:",
+    'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' data: blob: ws: wss:",
     'Cache-Control':path.startsWith('/assets/') || path.startsWith('/fonts/')?'public, max-age=3600':'no-cache'})
   if (req.method==='HEAD') return res.end()
   createReadStream(file).on('error',()=>res.destroy()).pipe(res)

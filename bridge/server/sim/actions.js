@@ -1,5 +1,5 @@
 import { screenAllowed } from '../../client/classic-rules.js';
-import { maxChartZoom, radarView, screenNames } from '../../client/main-screen.js';
+import { maxChartZoom, radarView, screenNames, deckAvailable, deckViews } from '../../client/main-screen.js';
 import { acceptClassicChat, callPlayer, sendClassicChat } from './classic-comms.js';
 import { classicBridge, classicMultiCrew } from './classic-crews.js';
 import { isGMOffer, validOffer } from './hail-actors.js';
@@ -49,7 +49,15 @@ function changeWarp(engine, action, { player, bridge }) {
   return success();
 }
 
+function changeDeckLift(engine, action, { player }) {
+  if (!player.apronFlight) return failure('Approach an open flight deck first.');
+  if (![-1, 0, 1].includes(action.value)) return failure('Select climb, hold or descend.');
+  player.apronFlight.lift = action.value;
+  return success();
+}
+
 function navigate(engine, action, { player, bridge }) {
+  if (player.apronFlight) return failure('Fly clear of the bay before engaging navigation.');
   const object = selectObject(engine, action.id, player) ?? bridge.waypoints.find(w => w.id === action.id);
   if (!object) return failure('Select a valid navigation destination.');
   if (engine.state.classic) setClassicCourse(player,player.course);
@@ -217,17 +225,18 @@ const handlers = {
       engine.log(`Bridge set ${action.level} alert.`, player);
       return success();
     },
-    view: (engine, action, {bridge}) => {
+    view: (engine, action, {bridge,player}) => {
       const {camera,view} = action;
       if (camera !== undefined && camera !== 'bridge' && camera !== 'chase') return failure('Select a valid flight camera.');
       if (view !== undefined || camera === undefined) {
         if (typeof view !== 'string' || !Object.hasOwn(screenNames,view)) return failure('Select a valid display view.');
+        if (deckViews.includes(view) && !deckAvailable(player,view)) return failure('Dock in a hangar to access that camera.');
         if (!screenAllowed(engine.state,view)) return failure('The host disabled this display view.');
       }
       // Selecting a perspective means returning to space. Preserve any
       // current exterior bearing, including a live target lock.
       if (camera !== undefined) bridge.camera = camera;
-      bridge.view = view ?? (radarView(bridge.view) ? 'front' : bridge.view);
+      bridge.view = view ?? (radarView(bridge.view) || deckViews.includes(bridge.view) ? 'front' : bridge.view);
       return success();
     },
     chartZoom: (engine, {view,zoom}, {bridge}) => {
@@ -245,7 +254,7 @@ const handlers = {
       return success();
     },
   },
-  helm: { course: changeCourse, throttle: changeThrottle, warp: changeWarp, navigate },
+  helm: { course: changeCourse, throttle: changeThrottle, deckLift: changeDeckLift, warp: changeWarp, navigate },
   weapons: { target, fire, shields },
   engineering: { power: changePower, repair },
   science: { scan: startScan },

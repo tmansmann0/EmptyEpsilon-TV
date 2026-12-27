@@ -18,6 +18,10 @@ The import contains Lua source only. Custom external resource files, extra meshe
 
 Five bundled scenarios currently offer a corrected edition. This uses a documented source diff at load time and defaults to enabled for these bundled entries only. Choosing **Original source** runs their original bytes. User-imported Lua always uses the selected source without automatic corrections. [Optional correction details](../legacy/patches/PATCHES.md).
 
+## Station hangars and carrier launches
+
+[Open Berth and the hangar API](hangars.md) covers size checks, manual entry at impulse, fighter launches, four containment fields, traffic schedules, local crews and service robots. Use `setHangar()` after selecting a template to opt into this TV extension.
+
 ## Music and script audio
 
 The TV handles the soundtrack automatically, as in the native main screen. Its Classic estimate follows `src/threatLevelEstimate.cpp` and the original high and low thresholds. The JavaScript version estimates nearby collisions by position, derives recent shield hits from events and uses simulation time for smoothing. Different contacts and timing can change when a track switches.

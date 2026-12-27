@@ -20,6 +20,8 @@ writeFileSync(join(root,'bridge/legacy/resources.json'),JSON.stringify(inventory
 const examples = [
   ['continuous','scenario_continuous_battlefield.lua'],
   ['starboard-light','scenario_starboard_light.lua'],
+  ['open-berth','scenario_open_berth.lua'],
+  ['docked','scenario_docked.lua'],
   ['atlantis-watch','scenario_atlantis_watch.lua',['scenario_08_atlantis.lua']],
 ].map(([id,filename,includes])=>{
   const source=readFileSync(join(root,'bridge/examples',filename))

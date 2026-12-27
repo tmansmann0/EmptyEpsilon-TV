@@ -56,7 +56,8 @@ bridge/.env*
 !bridge/.env.example
 bridge/.cache/
 bridge/dist/
-bridge/tools/__pycache__/
+bridge/tools/**/__pycache__/
+bridge/docs/**/*.blend[0-9]*
 bridge/recordings/
 **/campaign.sqlite
 **/campaign.sqlite-*

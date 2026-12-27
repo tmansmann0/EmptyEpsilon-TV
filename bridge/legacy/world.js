@@ -1,4 +1,10 @@
 import { validateScriptName } from './metadata.js';
+import { approachPoint, deckBusy, enterHangar, fitHangar, clearance, freeBays } from '../server/sim/hangars.js';
+import { setHangarCrew } from '../server/sim/hangar-crew.js';
+import { fieldStyles } from '../client/hangars.js';
+import { managedShips, setHangarTraffic, scheduleShip, cancelRoute } from '../server/sim/hangar-traffic.js';
+import { canClassicDock } from '../server/sim/classic-flight.js';
+import { relation } from '../server/sim/classic-ai.js';
 import { registerHail } from '../server/sim/hail-actors.js';
 import { cancelChoice, queueChoice } from '../server/sim/script-choices.js';
 import { callPlayer, acceptClassicChat, sendClassicChat } from '../server/sim/classic-comms.js';
@@ -185,6 +191,7 @@ export class LegacyWorld {
     } else o.relation=this.relation(o.faction,this.engine.state.player.faction);
   }
   assignModel(o, name) {
+    if (o.berth) throw Error('Undock before changing the model of a ship in a hangar.');
     const model=Object.hasOwn(models,name)?models[name]:null;
     if (!model) throw Error(`Unknown EmptyEpsilon model: ${name}`);
     o.classicModel=name;
@@ -198,8 +205,10 @@ export class LegacyWorld {
     const data=model.mesh_render;
     if(data?.mesh_offset)o.classicRenderOffset=data.mesh_offset;
     else if(data)delete o.classicRenderOffset;
+    if(o.hangar)fitHangar(o,o.hangar,o.hangarLimit);
   }
   template(o,name) {
+    if (o.berth) throw Error('Undock before changing the template of a ship in a hangar.');
     const t=Object.hasOwn(templates,name)?templates[name]:null;
     if (!t) throw Error(`Unknown EmptyEpsilon ship template: ${name}`);
     const hadTemplate=!!o.classicTemplate;
@@ -264,6 +273,7 @@ export class LegacyWorld {
       ai:t.ai_controller?.new_name??'default',commsScript:props(o).commsScript??t.comms_receiver?.script??'',typeName:name };
     o.repairsDocked=!!t.docking_bay?.repair; o.sharesEnergyWithDocked=!!t.docking_bay?.share_energy; o.restocksScanProbes=!!t.docking_bay?.restock_probes;
     configureClassicSystems(o,t);
+    if(o.hangar)fitHangar(o,o.hangar,o.hangarLimit);
     if(o.classicType==='PlayerSpaceship'){
       o.course=o.heading;o.classicRotationTargetActive=false;delete o.classicRotationRequest;
       // Apply the optional host loadout at template time. Preserve all
@@ -478,6 +488,22 @@ export class LegacyWorld {
       case 'getOrderTargetLocation':return this.hasComponent(o,'ai_controller')?(o.legacyFormation||o.legacyDestination?nativeCoords(o.legacyFormation??o.legacyDestination):[0,0]):[];
       case 'getDockedWith':return [o.docked?this.logicalId(o.docked):null];
       case 'getDockingState':return [o.docked?2:o.docking?1:0];
+      case 'getHangar':return [o.hangar??null];
+      case 'getHangarManualEntry':return [!!o.hangar && o.hangarManualEntry!==false];
+      case 'getHangarField':return [o.hangar?o.hangarField??'phase':null];
+      case 'getHangarTraffic':return [o.traffic?.mode??null];
+      case 'getHangarShips':return [managedShips(this,o).map(ship=>this.logicalId(ship.id))];
+      case 'getHangarApproach':return o.hangar?nativeCoords(approachPoint(o)):[null];
+      case 'getHangarPhase':return [o.apronFlight?'manual':o.berth?.phase??'free'];
+      case 'getHangarBay':return [o.berth?(o.berth.bay??o.berth.lane+1):null];
+      case 'getFreeHangarBays': {
+        const host=this.object(a[0]);
+        return [host?.hangar && relation(e,o,host)!=='hostile'?freeBays(e,o,host,true).map(b=>b.bay):[]];
+      }
+      case 'canEnterHangar': {
+        const host=this.object(a[0]);
+        return [!!host?.hangar && canClassicDock(e,o,host) && (a[1]==null || !clearance(e,o,host,false,a[1]).reason)];
+      }
       case 'isDocked':return [!!o.docked&&(!a[0]||this.physicalId(a[0])===o.docked)];
       case 'getTarget':{
         if(this.hasComponent(o,'weapons_target'))return [this.logicalId(this.weaponTarget(o))];
@@ -744,6 +770,7 @@ export class LegacyWorld {
     const val=props(o), physical=o.id, bridge=o.classicType==='PlayerSpaceship'?classicBridge(e,o):e.state;
     if(orderKeys[method]) {
       if(!this.hasComponent(o,'ai_controller'))return;
+      if(o.itinerary) cancelRoute(o);
       o.legacyOrder=orderKeys[method];
       if(method==='orderIdle')return;
       delete o.legacyTarget;delete o.legacyDestination;delete o.legacyFormation;
@@ -925,7 +952,9 @@ export class LegacyWorld {
         if(tube)tube[{setWeaponTubeDirection:'direction',setTubeLoadTime:'load_time',setTubeSize:'size'}[method]]=method==='setTubeSize'?String(a[1]).toLowerCase():a[1];
         return;
       }
-      case 'setSize':o.radius=range(a[0],0,MAX_COORD)/SCALE;
+      case 'setSize':
+        if(o.hangar||o.berth)throw Error('Hangar dimensions are fixed. Size the visiting ship before docking.');
+        o.radius=range(a[0],0,MAX_COORD)/SCALE;
         if(o.classicType==='Planet'){o.cloudRadius=o.radius*1.05;o.atmosphereRadius=o.radius*1.2;this.updatePlanetCollision(o);return;}
         if(o.collidable!==false){o.collisionRadius=o.radius;delete o.collisionBox;}
         if(o.avoidanceRadius!==undefined)o.avoidanceRadius=o.radius*1.2;
@@ -1004,7 +1033,12 @@ export class LegacyWorld {
       }
       case 'commandSetRotation':case 'commandTargetRotation':if(this.hasComponent(o,'maneuvering_thrusters')){o.course=normalize(num(a[0])+90);o.classicRotationTargetActive=true;delete o.classicRotationRequest;}return;
       case 'commandImpulse':if(this.hasComponent(o,'impulse_engine'))o.throttle=range(num(a[0])*100,-100,100);return;
-      case 'commandWarp':if(this.hasComponent(o,'warp_drive')){o.warp=num(a[0])>0;o.warpRequest=range(a[0],0,o.warpMaxLevel??4);}return;
+      case 'commandWarp':
+        if(this.hasComponent(o,'warp_drive') && (num(a[0])<=0 || !(o.berth || deckBusy(e,o)))) {
+          o.warp=num(a[0])>0;
+          o.warpRequest=range(a[0],0,o.warpMaxLevel??4);
+        }
+        return;
       case 'commandJump':startClassicJump(e,o,num(a[0]));return;
       case 'commandAbortJump':abortClassicJump(o);return;
       case 'commandCombatManeuver':setClassicManeuver(o,{boost:a[0],strafe:a[1]});return;
@@ -1014,9 +1048,32 @@ export class LegacyWorld {
       case 'commandCancelSelfDestruct':cancelClassicSelfDestruct(o);return;
       case 'commandConfirmDestructCode':confirmClassicSelfDestruct(o,a[0],a[1]);return;
       case 'commandSetShields':if(!(a[0]&&o.classicCalibration>0)&&shieldMax(o).length)setShieldsUp(e,o,!!a[0]);return;
-      case 'commandDock':requestClassicDock(e,o,this.object(a[0]));return;
-      case 'commandUndock':undockClassic(o);return;
-      case 'commandAbortDock':abortClassicDock(o);return;
+      case 'setHangar':
+        if (o.hangar && this.objects().some(other=>other.berth?.host===o.id || other.apronFlight?.host===o.id))
+          throw Error('Cannot refit an occupied hangar.');
+        if (o.hangar && managedShips(this,o).length) throw Error('Release routes before refitting a hangar.');
+        fitHangar(o,a[0],a[1]??undefined);
+        setHangarTraffic(this,o,'transit');return;
+      case 'setHangarTraffic':setHangarTraffic(this,o,a[0],JSON.parse(a[1]));return;
+      case 'scheduleHangarShip':scheduleShip(this,o,this.object(a[0]),JSON.parse(a[1]));return;
+      case 'cancelHangarRoute':if(o.itinerary) cancelRoute(o);return;
+      case 'setHangarCrew':setHangarCrew(o,JSON.parse(a[0]));return;
+      case 'setHangarManualEntry':
+        if(!o.hangar || typeof a[0]!=='boolean')throw Error('Fit a hangar first and pass true or false to setHangarManualEntry.');
+        o.hangarManualEntry=a[0];return;
+      case 'setHangarField':
+        if(!o.hangar||!fieldStyles.includes(a[0]))throw Error('Fit a hangar first and select '+fieldStyles.join(', ')+'.');
+        o.hangarField=a[0];return;
+      case 'parkInHangar': {
+        const host=this.object(a[0]);
+        if (!host?.hangar || relation(e,o,host)==='hostile' || !enterHangar(e,o,host,true,a[1]))
+          throw Error('No suitable free bay for '+o.name+'.');
+        if (o.classicType==='CpuShip') o.legacyOrder='idle';
+        return;
+      }
+      case 'commandDock':requestClassicDock(e,o,this.object(a[0]),a[1]);return;
+      case 'commandUndock':undockClassic(o,e.state.time,e.getObject(o.docked),e);return;
+      case 'commandAbortDock':abortClassicDock(o,e.state.time);return;
       case 'commandSetTarget':this.componentPresence(o,'weapons_target',true);this.setWeaponTarget(o,this.object(a[0])?.id??null);return;
       case 'commandScan':if(o.classicType==='PlayerSpaceship'&&this.object(a[0]))startClassicScan(e,{id:this.physicalId(a[0]),force:true,ship:o});return;
       case 'commandCancelScan':if(o.classicType==='PlayerSpaceship')cancelClassicScan(e,o);return;

@@ -3,7 +3,7 @@ import {scaleScope} from './scope-zoom.js'
 import {frequencyDamage} from '../classic-ballistics.js'
 import {clock, degrees, disabled, esc, meter, pct, plotButton, relayReadouts} from './shared.js'
 import {icon} from './icons.js'
-import {flightVelocity,systemName} from './classic-flight.js'
+import {flightVelocity,systemName,glassServiceButton} from './classic-flight.js'
 
 const stat = (label, value) => `<div class="stat"><span>${label}</span><b>${value}</b></div>`
 const control = (type, label, value = '', off = false, pressed) =>
@@ -450,6 +450,7 @@ function relayActions(g, ui, focus) {
     <h3>${esc(focus?.name || 'Relay')}</h3>
     ${focus?.faction && ['simple','full'].includes(scanLevel(focus)) ? stat('Faction',esc(focus.faction)) : ''}
     ${contact}${hack ? control('hackTarget','Hack system',focus.id) : ''}
+    ${glassServiceButton(p)}
     ${plotButton(ui.place,'waypoint','Add waypoint')}
     ${p.classicProperties?.canLaunchProbe === false ? '' : plotButton(ui.place,'probe','Probe · '+(p.probes ?? 0),!p.probes)}
     <select aria-label="Alert level" data-select="alert">

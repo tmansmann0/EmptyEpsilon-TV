@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flight deck · @reviewTime · EmptyEpsilon TV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e5eff5;background:#0b151f;font:14px system-ui,sans-serif;--edge:#263744}body,main,aside{height:100dvh;overflow:hidden}body{display:grid;grid-template-columns:244px 1fr}aside{display:flex;flex-direction:column;border-right:1px solid var(--edge)}header{padding:22px 20px 19px;border-bottom:1px solid var(--edge)}header strong{font-size:20px;letter-spacing:-.045em}header label{display:block;letter-spacing:.18em;color:#97bcd3;font:10px ui-monospace,monospace;margin-bottom:7px}
+#menu{overflow:auto;padding:8px;scrollbar-width:thin;scrollbar-color:#314452 transparent}button,select{font:600 13px system-ui;cursor:pointer;background:#142435;color:#e7f5ff;border:1px solid #334756;padding:10px 14px;border-radius:5px}
+button:is(:hover,:focus-visible),select:hover{background:#253d50;color:white}button[aria-pressed=true]{border-color:var(--accent);background:#253444}
+.roster{display:flex;gap:13px;font-size:14px;background:transparent;align-items:center;text-align:left;border-color:transparent;padding:10px;width:100%;margin-bottom:3px}
+.roster div{text-transform:capitalize}.roster small{display:block;color:#abc0ce;font-size:11px;font-weight:450;text-transform:none;margin-top:2px}.roster img{width:29px;height:29px}.roster span{color:#7b98ac;font:11px ui-monospace,monospace}
+main{position:relative;display:flex;flex-direction:column;min-width:0}
+section{position:relative;flex-grow:1;min-height:0}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.overlay{position:absolute;top:0;left:0;right:0;padding:22px 25px;display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none;background:linear-gradient(#0b1424a8,transparent);text-shadow:0 1px 4px #030708}
+.overlay span{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#cedfe8}.overlay b{color:var(--accent);font:600 16px ui-monospace,monospace}
+h1{font-size:clamp(23px,3.5vw,44px);margin:0 0 3px;letter-spacing:-.048em}
+.tools{position:absolute;right:19px;bottom:16px;display:flex;gap:6px}.tools button{background:#122234de;font-size:12px}
+footer{padding:18px 23px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-top:1px solid var(--edge)}
+input{accent-color:var(--accent);min-width:50px;width:120px;flex:1;cursor:pointer}#id{color:var(--accent);font:13px ui-monospace,monospace;border-radius:6px;border:1px solid var(--edge);background:#101b27;padding:10px;width:106px;cursor:text;flex:none}#id:focus{outline:1px solid var(--accent)}#seed{display:flex;gap:7px;align-items:center}#seed label{font-size:11px;color:#9aaebe;text-transform:uppercase;letter-spacing:1px}
+#play{width:78px}#action{color:#fff;min-width:105px;background:#1c3143}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{height:auto;flex-direction:row}#menu{display:flex;padding:6px;gap:3px}.roster{min-width:138px;margin:0;gap:8px}.roster span,header{display:none}.roster img{width:21px}main{height:100%;min-height:0}.overlay{padding:16px}footer{padding:10px;gap:5px}footer button,footer select{padding:8px 10px}.tools{bottom:8px;right:9px}#time{min-width:68px}#seed{width:100%}#seed input#id{flex:1}}
+[hidden]{display:none!important}
+#options{position:absolute;top:18px;right:74px;display:flex;gap:6px}
+#options>*{background:#101e2de0}
+#options button[aria-pressed=true]{background:#253444}
+#view{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+#view.paired{inset:93px 0 70px;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:#385064}
+#view>div{position:relative;min-width:0;min-height:0}
+#reference{container-type:size;background:#132232;overflow:hidden}
+#hail{object-fit:cover;position:absolute;inset:0;max-height:121cqw;margin:auto;cursor:default}
+#view span{display:none}
+#view.paired span{position:absolute;display:block;left:16px;top:16px;padding:6px 10px;color:#e5eff5;background:#091626db;font-size:12px;font-weight:600;letter-spacing:.02em;pointer-events:none;border-radius:4px}
+#view.paired #hailLabel{color:#afdcf4}
+#fitting{position:absolute;right:18px;top:70px;width:234px;background:#0d1a28ed;border:1px solid #36526a;padding:16px;border-radius:10px;box-shadow:0 12px 42px #0003;max-height:calc(100% - 144px);overflow:auto}
+#fitting label{display:flex;justify-content:space-between;align-items:center;color:#c1d4e0;font-size:13px}
+#fitting output{font:12px ui-monospace,monospace;color:var(--accent)}
+#fitting input{display:block;width:100%;margin:8px 0 14px}#fitting select{padding:7px 9px}
+#fitting{top:74px;width:246px;padding:13px 15px;max-height:calc(100% - 146px);scrollbar-width:thin;scrollbar-color:#465f73 transparent}
+#fitting>label{margin-bottom:7px}
+#fitting select{width:140px}
+#shape{display:grid;grid-template-columns:1fr;gap:0;margin-top:8px}
+#shape label{font-size:12px;margin-top:4px;cursor:pointer}
+#shape output{font-size:11px}
+#shape input{height:13px;margin:5px 0 6px}
+#defaults{width:100%;padding:8px;margin-top:7px}
+#view.fitting{right:267px}
+@media(max-width:1040px){#view.fitting{right:244px}#fitting{width:224px}}
+@media(max-width:660px){
+  #view.fitting{inset:76px 0 min(46%,258px)}
+  #fitting{left:8px;right:8px;top:auto!important;bottom:52px;width:auto;max-height:calc(min(46%,258px) - 56px)!important;padding:8px 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 13px}
+  #shape,#defaults,#fitting label[for="outfit"]{grid-column:1/-1}
+  #fitting label[for="outfit"]{grid-row:1;gap:9px}
+  #fitting label[for="outfit"] select{flex:1}
+  #shape{display:flex;flex-wrap:wrap;margin-top:0;gap:0 8px;align-items:center}
+  #shape label{width:32%;font-size:11px}
+  #fitting>label{font-size:11px;gap:5px}
+  #fitting select{min-width:0;width:auto;font-size:11px;padding:5px}
+  #shape input{flex:0 0 calc(68% - 8px)}
+  #shape{padding-bottom:2px}
+  #defaults{padding:6px}
+  #fitting output{font-size:10px}
+}
+@media(max-width:600px){#options{top:10px;right:44px}#options>*{padding:8px 9px}#fitting{top:63px;max-height:calc(100% - 122px)}.overlay span{font-size:10px;letter-spacing:.07em;display:block;max-width:220px}}
+#light{position:absolute;bottom:16px;left:19px;background:#122234de;font-size:12px}
+#restart{font-size:18px;line-height:1}
+#action{max-width:137px}
+@media(max-width:800px){#light{bottom:8px;left:9px}.tools button,#light{padding:9px 10px}#play{width:62px}#action{min-width:82px;max-width:109px}#time{min-width:38px}}
+@media(max-width:445px){.tools{gap:3px}.tools button,#light{padding:8px 7px;font-size:11px}#restart{padding:7px}#light{max-width:95px}}
+@media(max-width:370px){#prev,#next{display:none}#light{max-width:76px}}
+@media(max-width:800px){#view.paired{inset:76px 0 55px}#options{right:49px}#view.paired span{font-size:11px;left:9px;top:9px}}
+@media(max-width:619px){#view.paired{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}#options{right:39px;gap:4px}#options>*{font-size:12px}.overlay span{max-width:96%}}
+@media(max-width:410px){#options>*{font-size:11px;padding:8px 7px}#form{max-width:96px}.overlay{padding:14px 10px}.overlay span{margin-top:8px;max-width:calc(100vw - 24px)}}
+@media(max-height:525px){#view.paired{inset:58px 0 52px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}.overlay{padding:8px 14px}h1{font-size:21px}.overlay span{font-size:9px}#options{top:8px}}
+#front,#rear,#view.fitting~.tools #home{display:none}
+#view.fitting~.tools #front,#view.fitting~.tools #rear{display:block}
+@media(max-width:660px){#view.fitting~.tools button{padding:8px 6px;font-size:11px}}
+@media(max-width:390px){#view.fitting~.tools #spin{display:none}}
+#fitting label[for="portrait"] select{font-size:12px}
+header time,#fitting time{font:11px ui-monospace,monospace;color:#98b6c9;letter-spacing:.02em}
+header time{float:right;margin-top:7px}
+#fitting time{display:block;margin:9px 0 0;grid-column:1/-1;text-align:center}
+#rate{width:74px;padding-inline:8px}
+#paceValue{display:block;margin-top:10px;font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+@media(min-width:970px){#front,#rear{display:block}}
+@media(max-width:800px){#rate{width:59px;font-size:12px;padding:8px 2px}}
+@media(max-width:490px){#prev,#next{display:none}#action{min-width:72px}footer{column-gap:6px}}
+</style></head><body>
+<aside><header><label>EMPTYEPSILON TV</label><time datetime="@reviewDate" title="Local build time">@reviewTime</time><strong>Flight deck</strong></header><div id="menu"></div></aside>
+<main><section>
+<div id="view">
+<div id="reference" hidden><canvas id="hail" width="832" height="466" aria-label="Neutral hailing portrait of this crew member"></canvas><span id="hailLabel" aria-live="polite">Hailing portrait</span></div>
+<div><canvas id="scene" aria-label="3D crew member. Drag to orbit and scroll to zoom."></canvas><span>On deck</span></div>
+</div>
+<div class="overlay"><div><h1 id="name"></h1><span id="post"></span><output id="paceValue" hidden></output></div><b id="number"></b></div>
+<div id="options"><button id="compare" aria-pressed="false" aria-controls="reference" title="Compare with the hailing portrait (H)">Compare</button>
+<button id="edit" aria-pressed="false" aria-controls="fitting" title="Looks, outfits and body measurements" hidden>Build</button>
+<select id="form" aria-label="Ghost form" hidden><option value="">Seeded form</option><option value="floating">Floating head</option><option value="full">Full chassis</option></select></div>
+<div id="fitting" hidden>
+<label>Variant<select id="sex"><option value="">Seeded</option><option value="female">Female</option><option value="male">Male</option></select></label>
+<label for="portrait">Look<select id="portrait" aria-label="Character look"><option value="">Default</option><option value="classic">Classic</option><option value="dawn">Dawn</option><option value="dusk">Dusk</option></select></label>
+<label for="outfit">Outfit<select id="outfit" aria-label="Outfit"></select></label>
+<label for="cut">Build<select id="cut"><option value="">From seed</option></select></label>
+<div id="shape"></div>
+<button id="defaults">Restore seed</button><time datetime="@reviewDate">Build @reviewTime</time>
+</div>
+<select id="light" aria-label="Lighting"><option value="deck">Deck light</option><option value="left">Key left</option><option value="right">Key right</option><option value="soft">Soft light</option></select>
+<div class="tools"><button id="spin" aria-pressed="false">Orbit</button><button id="focus" aria-pressed="false">Face</button><button id="front">Front</button><button id="profile">Side</button><button id="rear">Back</button><button id="home">Reset view</button></div></section>
+<footer><button id="prev" aria-label="Previous crew member">←</button><button id="next" aria-label="Next crew member">→</button>
+<select id="action" aria-label="Action"></select><button id="restart" aria-label="Restart action" title="Restart action">↺</button><button id="play">Pause</button><select id="rate" aria-label="Playback speed" title="Pause and use comma or period for one frame"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select><input type="range" id="time" min="0" max="12" step=".01" aria-label="Seconds">
+<div id="seed"><label for="id">Seed</label><input id="id" type="text" inputmode="numeric" maxlength="10" title="Type a seed and press Enter"><button id="roll">Randomize</button></div></footer></main>
+<script>window.flags=FLAGS</script><script>SOURCE</script></body></html>

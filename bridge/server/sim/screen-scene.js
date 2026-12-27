@@ -1,4 +1,5 @@
 import {objectId,plain,SYSTEMS} from './rules.js'
+import { hangarView, observerBerth, exitView } from './hangar-view.js'
 
 const zoneNames=['port1','port2','port3','starboard1','starboard2','starboard3','aft1','aft2','forward1','forward2','forward3']
 const numbers=(object,fields)=>Object.fromEntries(fields.filter(key=>Number.isFinite(object?.[key])).map(key=>[key,object[key]]))
@@ -24,6 +25,7 @@ function nativeGeometry(object) {
     ...numbers(object,['z','radius','collisionRadius','spin','impulseActual','impulseMaxSpeed','cloudRadius','atmosphereRadius','axialRotationTime']),
     ...vectors(object,['collisionBox','classicShieldMax','classicShieldLevels','atmosphereColor']),
   }
+  if(object.apronExit)visual.apronExit=exitView(object.apronExit)
   if(skyboxes.has(object.localSkybox))visual.localSkybox=object.localSkybox
   for(const key of ['surfaceTexture','cloudTexture','atmosphereTexture']) {
     if(typeof object[key]==='string' && /^planets\/[a-z0-9-]+\.png$/i.test(object[key]))visual[key]=object[key]
@@ -71,7 +73,18 @@ export function visualGame(game,p=game?.player,bridge=game,projectiles=game?.pro
   const objects=[]
   for(const object of contacts) {
     if(object.id===p.id || game.classic && object===game.player && !object.classicType)continue
-    if(visible(object))objects.push(visualContact(object,game.classic))
+    if(visible(object)) {
+      const contact=visualContact(object,game.classic)
+      if(object.hangar) Object.assign(contact,hangarView(game,object,p))
+      const bay=object.berth?.host??object.apronFlight?.host??object.bayHost
+      if(objectId(bay))contact.bayHost=bay
+      objects.push(contact)
+    }
+    // The physical enclosure remains all around a ship in a blackout.
+    // Transmit only its geometry and motion, never the hidden ship's stats.
+    else if(game.classic && (p.berth?.host??p.apronFlight?.host)===object.id && object.hangar && hasPosition(object) && !object.classicDestroyed) {
+      objects.push({...endpoint(object),...numbers(object,['heading','radius']),...hangarView(game,object,p)})
+    }
     // Distant skyboxes and celestial scenery remain visible in 3D beyond
     // radar range. Never expose their private properties, affiliations,
     // shield state or related combat events through this exception.
@@ -94,7 +107,7 @@ export function visualGame(game,p=game?.player,bridge=game,projectiles=game?.pro
   const damageZones=Object.fromEntries(zoneNames.filter(zone=>plain(bridge.damageZones?.[zone]))
     .map(zone=>{
       const source=bridge.damageZones[zone]
-      const record=numbers(source,['damage','at','id','bearing','previous','seed','glassDamage','previousRadius','healingAt','healAmount'])
+      const record=numbers(source,['damage','at','id','bearing','previous','seed','glassDamage','previousRadius','healingAt','healAmount','glassBase','serviceAt'])
       if(Array.isArray(source.repairs))record.repairs=source.repairs.slice(-3).map(r=>numbers(r,['at','level','heat']))
       return [zone,record]
     }))
@@ -112,6 +125,8 @@ export function visualGame(game,p=game?.player,bridge=game,projectiles=game?.pro
   if(bridge.shipLoss && !p.hull) visual.shipLoss=numbers(bridge.shipLoss,['id','at'])
   if(game.classic) {
     visual.classic=true
+    if(p.berth||p.apronFlight) visual.player.berth=observerBerth(p)
+    if(p.hangar) Object.assign(visual.player,hangarView(game,p,p))
     if(skyboxes.has(game.skybox))visual.skybox=game.skybox
     Object.assign(visual.player,nativeGeometry(p),numbers(p,['warpLevel','jumpDelay','justJumped']))
     visual.legacyScenery=(game.legacyScenery??[]).filter(visible).map(object=>visualContact(object,true))

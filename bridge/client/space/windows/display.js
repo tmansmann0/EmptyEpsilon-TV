@@ -17,6 +17,7 @@ import {calibrationCues,calibrationPlayhead,impactPitch} from './calibration.js'
 import {buildFailures} from './failures.js'
 import {alignmentCard} from './alignment.js'
 import {launchBlend} from './launch.js'
+import {windowInspection} from '../hangar/inspection-light.js'
 
 function release(...scenes) {
   const resources=new Set()
@@ -36,7 +37,7 @@ function release(...scenes) {
   for(const resource of resources)resource.dispose()
 }
 
-function bulkhead(layout,config,quality,light,previous) {
+function bulkhead(layout,config,quality,light,previous,wake) {
   const {width,height}=layout
   const {mode}=config
   const scene=new T.Scene()
@@ -60,6 +61,7 @@ function bulkhead(layout,config,quality,light,previous) {
     if(node.isMesh)node.castShadow=node.receiveShadow=shadows
   })
   const glass=buildGlass(layout,fixtures)
+  const inspection=windowInspection(layout,wake)
   const damage=reuse('damage')?previous.damage:buildFailures(spec)
   if(reuse('damage'))damage.arrange?.(layout.panels)
   const panes=new T.Scene()
@@ -95,6 +97,7 @@ function bulkhead(layout,config,quality,light,previous) {
     const local=localDamage(c,game,time)
     const power=illuminate(game,time,c,reduced,local,cue,clock)
     fixtures.update(power)
+    inspection.draw(renderer,game,time,c,reduced,local)
     glass.update(renderer,c,local,power)
     damage.update(c,local,power)
     renderer.clearDepth()
@@ -112,7 +115,7 @@ function bulkhead(layout,config,quality,light,previous) {
     }
     renderer.render(scene,camera)
   }
-  return {draw,prepare,keys,cabin,fixtures,damage,dispose(){glass.dispose();release(scene,mask,panes)}}
+  return {draw,prepare,keys,cabin,fixtures,damage,dispose(){inspection.dispose();glass.dispose();release(scene,mask,panes)}}
 }
 
 function aim(camera,view,aspect) {
@@ -163,11 +166,13 @@ export function createWindowRenderer(canvas,wake) {
     const aspect=w/h
     const scale=Math.min(devicePixelRatio,cap/w,cap*.75/h)
     const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale))
+    camera.userData.outputHeight=quality==='auto'?
+      Math.round(h*Math.min(devicePixelRatio,3840/w,2880/h)):height
     if(canvas.width!==width || canvas.height!==height)renderer.setSize(width,height,false)
     const layout=screenLayout(c,aspect)
     const id=JSON.stringify([layout,c.mode,c.wallLight,quality])
     if(signature!==id){
-      const next=bulkhead(layout,c,quality,light,stage)
+      const next=bulkhead(layout,c,quality,light,stage,wake)
       // Let the next draw claim existing shader programs before their last
       // reference disappears. Keep at most one old stage between frames.
       if(retired)stage.dispose()

@@ -10,6 +10,7 @@ import { recordShipLoss, updateLoss } from './sim/ship-loss.js';
 import { flightState } from './sim/observations.js';
 import { appendShipLog, newHailLines, shipLogPage, trimLogSnapshot } from './sim/ship-log.js';
 import { markHull, mendHull, standardGlassRepair } from '../client/damage-zones.js';
+import { leaveGlassService } from './sim/glaziers.js';
 import { listenerCue } from '../client/acting.js';
 import { auxTick, bandOf, stationFields } from './sim/stations.js';
 import { performCrewAction } from './sim/actions.js';
@@ -35,7 +36,7 @@ const MAX_LINES = 50;
 const ACTION_FIELDS = {
   ...stationFields, ...classicWeaponFields,
   classicCustom: ['id'], classicSend: ['text'], classicTrack:['id'],
-  alert: ['level'], view: ['view','camera'], chartZoom: ['view','zoom'], choose: ['id'], course: ['heading'], throttle: ['value'],
+  alert: ['level'], view: ['view','camera'], chartZoom: ['view','zoom'], choose: ['id'], course: ['heading'], throttle: ['value'], deckLift: ['value'],
   warp: ['enabled', 'level'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
   combatStyle: ['shieldStyle', 'explosionStyle'],
   power: ['system', 'value'], repair: ['system', 'crew'], scan: ['id', 'source'], hail: ['id'],
@@ -712,10 +713,11 @@ export class Engine {
         if (this.state.classicMulticrew) tickClassicRadio(this, player);
         tickPlayer(this, dt, player);
         auxTick(this, dt, player);
+        const bridge = classicBridge(this, player);
         if (player.docked) {
-          const bridge = classicBridge(this, player);
           mendHull(bridge === this.state ? this.state : {...bridge,player,time:this.state.time});
         }
+        leaveGlassService(player, bridge, this.state.time);
       }
       if (!this.state.outcome) tickNPCs(this, dt);
       if (!this.state.outcome && this.state.classic) {

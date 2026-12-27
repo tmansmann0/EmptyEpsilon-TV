@@ -113,6 +113,7 @@ const objectShape = matches({
 const zoneShape = matches({
   damage: number, previous: number, seed: number, bearing: number, at: number, id: integer,
   glassDamage: optional(number), healingAt: optional(number), healAmount: optional(number),
+  glassBase: optional(number), serviceAt: optional(number),
   previousRadius: optional(number), repairs: optional(list(matches({ at: number, level: number, heat: number }))),
 })
 const bankShape = matches({

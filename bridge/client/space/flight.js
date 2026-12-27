@@ -137,7 +137,7 @@ export function flightCamera(camera,porthole=false) {
     else if (travel!==to) travel=clamp(travel+(to?1:-1)*dt/.68,0,1)
     return travel
   }
-  function update(p,ship,length,pitch,yaw,shake,elapsed,dt,reduced,classicRadius,travelAmount=1,eye) {
+  function update(p,ship,length,pitch,yaw,shake,elapsed,dt,reduced,classicRadius,travelAmount=1,eye,bay=0,sinking=0,height=0) {
     target.set(p.x,0,-p.y)
     let heading=p.heading+yaw
     if (ship) {
@@ -151,17 +151,30 @@ export function flightCamera(camera,porthole=false) {
       trailing=heading+lag*inertia
       bank=lerp(reduced?0:clamp((p.turn||0)/65,-1,1),bank,inertia)
       ship.position.copy(target)
-      ship.rotation.set(0,-rad(p.heading),-.145*bank,'YXZ')
+      ship.rotation.set(0,-rad(p.heading),-.145*bank*(1-bay),'YXZ')
       heading=trailing
       // Keep the original elevated view on classic hulls while leaving
       // the flight plane clear of the top edge of the TV's window.
-      const dist=length*Math.max(classicRadius?2.06:1.78,.85+.9/camera.aspect)
+      const boom=length*Math.max(classicRadius?2.06:1.78,.85+.9/camera.aspect)
+      const dist=lerp(boom,clamp(boom,1.87,3.89),bay)
       const elevation=rad(classicRadius?20.5:27)
       const back=lerp(-(classicRadius||0),dist*Math.cos(elevation),pull),angle=rad(heading)
-      const rise=lerp(classicRadius?classicRadius*.1:.12,length*1.16,lift)
+      const rise=lerp(classicRadius?classicRadius*.1:.12,lerp(length*1.16,Math.min(1.65,length*1.16),bay),lift)
       arm.set(-Math.sin(angle)*back,lerp(rise,dist*Math.sin(elevation),pull),Math.cos(angle)*back)
+      pitch-=rad(classicRadius?7.5+bay*5:17)*pull
+      if(sinking) {
+        // The last part of a landing arcs gently to the aft quarter.
+        // This keeps the landing gear and the crew concourse in one shot.
+        const d=clamp(length*1.17+.362,1.03,3.82)
+        const h=Math.min(1.91-height,d*.513)
+        const weight=sinking*pull
+        heading-=43*weight
+        const view=rad(heading)
+        const ahead=lerp(back,d,weight)
+        arm.set(-Math.sin(view)*ahead,lerp(arm.y,h,weight),Math.cos(view)*ahead)
+        pitch=lerp(pitch,-Math.atan2(h,d)-.032,weight)
+      }
       camera.position.copy(target).add(arm)
-      pitch-=rad(classicRadius?7.5:17)*pull
     } else {
       trailing=undefined
       bank=0
@@ -171,7 +184,7 @@ export function flightCamera(camera,porthole=false) {
       // metre in X. ViewportMainScreen raises the eye by a tenth radius.
       const side=porthole && bow
       if (porthole && eye) camera.position.set(eye.x,eye.z,-eye.y)
-      else camera.position.set(p.x+Math.sin(angle)*bow+(side?.01:0),side?0:bow?bow*.1:.12,-p.y-Math.cos(angle)*bow)
+      else camera.position.set(p.x+Math.sin(angle)*bow+(side?.01:0),side?0:bow?classicRadius*.1:.12,-p.y-Math.cos(angle)*bow)
     }
     camera.rotation.set(pitch+Math.sin(elapsed*59)*.016*shake,-rad(heading),
       Math.sin(elapsed*24)*.01*shake,'YXZ')

@@ -1,0 +1,260 @@
+import { seedOf } from '../../hangar-traffic.js'
+import { hullSize } from '../../hangars.js'
+import { unit } from './parking.js'
+import { createCrowd } from './crowd.js'
+import { rigPixels,fullPixels } from './crew-detail.js'
+import { ferryEntrance } from './ferry.js'
+import { taxiEntrance } from './taxi.js'
+
+const {sin,cos,atan2,hypot,PI,min}=Math
+const loop=(t,length)=>((t%length)+length)%length
+const turn=(a,b,u)=>a+atan2(sin(b-a),cos(b-a))*min(u,1)
+const half=PI/2
+// Local-metres transform, also used for routes along the sloping ramps.
+export function relative(anchor,x=0,z=0,y=0,theta=0) {
+  const a=cos(anchor.yaw),b=sin(anchor.yaw)
+  return {x:anchor.x+a*x+b*z,y:(anchor.y||0)+y,z:anchor.z+a*z-b*x,yaw:anchor.yaw+theta}
+}
+
+// Walk each leg at a fixed speed. Time spent watching, waiting, waving
+// and talking is in addition to walking time. A reconnect can seek here
+// without ticking every actor from the beginning of a visit.
+export function itinerary(origin,stops,speed=1.15) {
+  const points=stops.map(([x,z,y=0,wait=0,task='idle',yaw=0,leave='walk'])=>
+    ({...relative(origin,x,z,y,yaw),wait,task,leave}))
+  let period=0
+  for(const [i,p] of points.entries()){
+    const q=points[(i+1)%points.length]
+    p.face=atan2(q.x-p.x,q.z-p.z)
+    p.travel=hypot(q.x-p.x,q.z-p.z,q.y-p.y)/speed
+    p.start=period
+    period+=p.wait+p.travel
+  }
+  function sample(person,clock){
+    const now=loop(clock,period)
+    let i=points.length-1
+    while(i>0&&points[i].start>now)i--
+    const p=points[i],q=points[(i+1)%points.length]
+    const prev=points[(i+points.length-1)%points.length]
+    const age=now-p.start
+    if(age<p.wait){
+      const yaw=turn(prev.face,p.yaw,age*2.8)
+      person.x=p.x;person.y=p.y;person.z=p.z
+      person.yaw=turn(p.face,yaw,(p.wait-age)*2.8)
+      person.action=p.task
+    } else {
+      const f=(age-p.wait)/p.travel
+      person.x=p.x+(q.x-p.x)*f
+      person.y=p.y+(q.y-p.y)*f
+      person.z=p.z+(q.z-p.z)*f
+      person.yaw=p.wait?p.face:turn(prev.face,p.face,age*3.2)
+      person.action=p.leave
+    }
+    person.time=clock
+    return person
+  }
+  return {period,sample,points}
+}
+
+export function population(crew,capacity=256,wake) {
+  const movers=[],crowd=createCrowd({capacity})
+  let close,disposed=false
+  function loadDetail(){
+    crowd.root.userData.ready=import('./apron-detail.js').then(({apronDetail})=>{
+      if(disposed)return
+      close=apronDetail(crowd.root,wake)
+      wake?.()
+    }).catch(error=>console.warn('Nearby actors unavailable',error))
+  }
+  function traveller(anchor,tag,stops,delay,tempo) {
+    const seed=seedOf(crew.seed,tag,anchor.x,anchor.z)
+    const route=itinerary(anchor,stops,tempo||1.04+seed%28*.01)
+    if(crew.species.length) {
+      const person={seed,species:crew.species[seed%crew.species.length],faction:crew.faction}
+      movers.push({person,route,delay:delay??(seed%36000*.01)})
+    }
+    return route
+  }
+  // The two parties wait for each other. Change the speaker and who
+  // replies as the conversation goes on, rather than moving in unison.
+  function gathering(anchor,x,z,count,y=0,direction=0,mood='chat') {
+    if(!crew.species.length)return
+    const r=count===2?1.04:1.37
+    const key=seedOf(crew.seed,anchor.x,anchor.z,x,z)
+    for(let i=0;i<count;i++){
+      const angle=direction+i*PI*2/count
+      const seed=seedOf(key,i)
+      const p=relative(anchor,x+r*sin(angle),z+r*cos(angle),y,angle+PI)
+      const person={...p,seed,species:crew.species[seed%crew.species.length],faction:crew.faction}
+      const actions=['idle',mood,'inspect',mood,'point','idle','scan',mood,'greet']
+      const route={sample(actor,t) {
+        const round=t/(3.52+key%279*.01)
+        actor.yaw=p.yaw+.22*sin(t*.673+i)
+        actor.action=actions[Math.floor(round+i*3.73)%actions.length]
+        actor.time=t+i*1.78
+        return actor
+      }}
+      movers.push({person,route,delay:key%127})
+    }
+  }
+  function scheduled(route) {
+    if(crew.species.length)movers.push({person:{faction:crew.faction},route,delay:0})
+  }
+  return {root:crowd.root,traveller,gathering,scheduled,get count(){return movers.length},
+    update(t,visible){
+      close?.begin()
+      for(const {person,route,delay} of movers){
+        if(route.sample(person,t+delay)===false)continue
+        const size=visible?visible(person):Infinity
+        if(!size)continue
+        // Crowd impostors have no joint targets for a prone body or
+        // the eight footrests. Keep emergency contact poses across LODs.
+        const medical=!!person.incident
+        const detail=medical&&!(size>=fullPixels&&Number.isFinite(size))?fullPixels:size
+        if(detail>=rigPixels&&Number.isFinite(detail)&&!crowd.root.userData.ready)loadDetail()
+        if(!close?.offer(person,detail)&&!medical)crowd.add(person,size*2)
+      }
+      close?.finish(crowd)
+      return crowd.finish()
+    },dispose(){
+      if(disposed)return
+      disposed=true
+      close?.dispose()
+      crowd.dispose()
+    }}
+}
+
+// A real queue from the concourse, along the sloping walk and through
+// the side door, with separate lines to and from the passenger cabin.
+export function boarders(people,anchor) {
+  const [[toe,base,z],[sill,h],[inner]]=ferryEntrance
+  const line=[[toe+8,z-.74,0,3,'inspect',-half],[toe,z-.74,base],[sill,z-.74,h],
+    [inner,z-.74,h,4.7,'greet',-half],[inner,z+.74,h,5,'idle',half],
+    [sill,z+.74,h],[toe,z+.74,base],[toe+8,z+.74,0],[toe+9.63,z,0,1.5,'idle',PI]]
+  for(let i=0;i<9;i++)people.traveller(anchor,'departure'+i,line,i*6.71,1.17)
+  people.gathering(anchor,toe+5,z+4,3)
+}
+
+// The driver climbs facing the open cab and backs down, keeping one
+// boot planted on the actual tread. Each root stays in deck metres until
+// the crowd rig solves its knees in its own, differently scaled space.
+const climb=2.16
+const step=x=>(x=min(1,Math.max(0,x)),x*x*(3-2*x))
+export function taxiSteps(t,out={}) {
+  const u=min(3,Math.max(0,t*3/climb))
+  const [deck,low,high]=taxiEntrance
+  const mix=(a,b,p)=>a+(b-a)*p
+  const move=(i,a,b,f)=>{
+    // Lift before passing the lip. The rear foot clears both treads.
+    const x=mix(a[0],b[0],step((f-.29)/.65))
+    const y=mix(a[1],b[1],step(f/.57))+.084*Math.sin(PI*f)**2
+    out[i]=x;out[i+1]=y
+  }
+  if(u<=1)move(0,deck,low,u)
+  else move(0,low,high,Math.max(0,u-2))
+  move(2,deck,high,min(1,Math.max(0,u-1)))
+  const a=step(u),b=step(u-1),c=step(u-2)
+  const stride=deck[0]-low[0],rise=low[0]-high[0]
+  out.x=deck[0]-.35*stride*a-(.65*stride+.31*rise)*b-.69*rise*c
+  out.y=low[1]*step((u-.99)/.89)+(high[1]-low[1])*step((u-1.99)/.79)
+  out.bend=.077*step(u/.61)*step((3-u)/.55)
+  return out
+}
+
+export function cabCall(people,anchor) {
+  const {seed}=anchor
+  const [x,,z]=taxiEntrance[0]
+  const delay=seed%547*.19
+  const wait=6+seed%13
+  const check=5+(seed>>>7)%11
+  const stops=[
+    [3.38,3.89,0,wait,'scan',-half],[3.56,2.13],[3.03,z,0,1.27,'greet',-half],
+    [x,z,0,check+2*climb+1.36,'inspect',-half],
+    [3.03,z,0,1.43,'point',-half],
+    [3.58,-2.36],[3.23,-4.21,0,6,'idle',-half],[3.53,-1.87],[3.59,1.381],
+  ]
+  const route=people.traveller(anchor,'cab driver',stops,delay,1.14)
+  const {sample,period,points}=route,threshold=points[3],feet={}
+  const end=threshold.start+threshold.wait
+  route.sample=(actor,clock)=>{
+    const t=loop(clock,period),age=min(t-threshold.start,end-t)
+    sample(actor,clock)
+    actor.feet=null
+    if(age<.47||actor.species==='ktlitan')return actor
+    const u=age-.47
+    taxiSteps(u,feet)
+    actor.feet=feet
+    actor.action=u<climb?'walk':'inspect'
+    actor.x=threshold.x+(feet.x-x)*cos(anchor.yaw)
+    actor.z=threshold.z-(feet.x-x)*sin(anchor.yaw)
+    actor.y=feet.y
+    return actor
+  }
+  return time=>{
+    const t=loop(time+delay,period)
+    return step((t-wait+.43)/2.7)*step((end+3.21-t)/2.43)
+  }
+}
+
+export function standStaff(people,anchor,slot,fill) {
+  if(slot.type==='ferry')return boarders(people,anchor)
+  const {classicModel}=slot
+  if(slot.type==='salvage') {
+    people.traveller(anchor,'gangway',[[20.7,-22,0,3,'inspect',0],[20.7,-13],[17.4,-13,.039],[7.6,-13,2.4],[3.6,-13,2.4,8,'scan',-half],
+      [7.6,-13,2.4],[17.4,-13,.039],[20.7,-13],[20.7,14,0,7.47,'point',-half],[20.7,22,0,3,'idle',PI]])
+    people.gathering(anchor,20.1,-18,2,0,.37)
+    return
+  }
+  if(slot.type==='race'){
+    people.traveller(anchor,'pit crew',[[0,12,0,3.2,'point',PI],[0,-12],[12,-12,0,7,'scan',0],[0,-12,0,4.2,'idle',0],[0,12],[-17,12,0,3.4,'inspect',PI]],undefined,1.24)
+    for(const s of [-1,1]) {
+      people.gathering(anchor,5*s,13.5,3,0,PI*.27,'greet')
+      people.traveller(anchor,'pits'+s,[[s*11.46,10.15,0,18,'scan',PI],[s*11.46,12],[s*17,12,0,7,'inspect',PI],[s*11.46,12]])
+    }
+    return
+  }
+  if(slot.type==='repair'){
+    for(const y of [10,28]){
+      const x=y===10?-28:-19
+      people.traveller(anchor,'panel'+y,[[x,23.25,y,18,'scan',PI],[x,24.6,y],[-2,24.6,y,7,'inspect',PI],[-33,24.6,y,5,'point',0],[x,24.6,y]])
+      people.gathering(anchor,-10,24.4,2,y,half,'inspect')
+    }
+    people.traveller(anchor,'control',[[-52.6,28.92,0,17,'scan',PI],[-52.6,33],[-38,33,0,7,'inspect',PI],[-52.6,33]])
+    people.gathering(anchor,-45,37,4)
+    people.gathering(anchor,-15,32,3)
+    return
+  }
+  if(slot.type==='freight') {
+    for(const s of [-1,1]) {
+      people.traveller(anchor,'gang'+s,[[s*23,18.4,6.6,8,'inspect',PI],[s*44,18.4,6.6,4,'greet',0]])
+      people.gathering(anchor,s*38,31,3)
+    }
+    people.gathering(anchor,29,35,4)
+    people.traveller(anchor,'customs',[[23,29,0,5,'inspect',PI],[43,29,0,7,'scan',half],[48,36,0,4,'greet',PI],[30,39,0,6,'inspect',0]])
+    return
+  }
+  if(!classicModel){
+    const z=slot.type==='courier'?3.07:5.22
+    const width=slot.rank?3.67:5.34
+    people.traveller(anchor,'pit',[[-width,z,0,5,'scan',.89],[-.82,z+.3,0,3,'inspect',PI],
+      [width*.78,z+1.03,0,4,'greet',-.67],[.83,z+2.03,0,7,'idle',PI]],undefined,1.12)
+    return
+  }
+  const size=hullSize(slot),w=size.wing/unit,h=size.tail/unit,n=size.nose/unit
+  if(fill){
+    const u=-fill.s
+    people.gathering(anchor,w*.54*u,h*.61,3)
+    people.traveller(anchor,'dispatch',[[u*w*.89,h*.48,0,5,'point',-.88*u],[u*w*.84,.638],
+      [u*w*.91,-n*.46,0,7.85,'scan',-u*half],[u*w*.55,-n*.69,0,6.1,'inspect',0],[u*w*.74,.62]])
+    people.traveller(anchor,'refuel',[[u*w*.37,-n*.81,0,2,'greet',0],[-u*w*.74,-n*.85,0,7,'scan',0]])
+    return
+  }
+  people.gathering(anchor,w*.62,h*.5,3)
+  people.gathering(anchor,-w*.88,-n*.37,2,0,.39,'inspect')
+  people.traveller(anchor,'intake',[[-w*.68,h*.31,0,14,'scan',PI],[0,h*.44,0,7,'point',-half],
+    [.26*w,h*.83,0,4.17,'guide',half],[-w*.57,h*.68,0,2.11,'greet',PI]])
+  people.traveller(anchor,'loader',[[w*.49,-n*.5,0,5.73,'inspect',-.6,'haul'],
+    [w*.89,-n*.36,0,4.11,'carry',-half], [w*.94,n*.12,0,4.5,'scan',-half]])
+  people.traveller(anchor,'inspector',[[-w*.76,-n*.81,0,1.7,'greet',0],[0,-n*.85,0,8,'inspect',0],
+    [w*.58,-n*.79,0,4.72,'scan',0]])
+}

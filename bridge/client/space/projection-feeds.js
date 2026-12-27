@@ -4,7 +4,7 @@ import { projectedCamera } from './projected-camera.js'
 // Each slot owns its video, trace and (only for an exterior view) camera.
 // The old slot stays alive just long enough to paint the fading fields.
 // A rapid retune reuses it immediately, without copying the framebuffer.
-export function projectionFeeds(renderer,emitter) {
+export function projectionFeeds(renderer,emitter,deckScene) {
   function slot() {
     const tube=createTube(renderer,emitter)
     let id='', eye
@@ -20,7 +20,7 @@ export function projectionFeeds(renderer,emitter) {
       if (!id) return null
       let picture
       if (id.includes('/')) {
-        eye ||= projectedCamera(renderer)
+        eye ||= projectedCamera(renderer,deckScene)
         picture=eye.render(id,game,settings,ms,time,reduced,still,w*rect.width,h*rect.height)
       }
       return tube.update(game,signal,time,reduced,settings.frame,w,h,projection,rect,picture,optics)

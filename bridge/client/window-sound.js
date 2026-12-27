@@ -72,7 +72,9 @@ function frameCues(game,c,{width,ports,panels},reduced) {
   if(c.cracks)for(const z of local.zones) {
     if(!pane(z.x))continue
     if(fractureExtent(z)>(z.previousRadius??0))add('fracture',z.at,z.x,.17,.023)
-    if(z.healAmount>0)add('seal',z.healingAt,z.x,.52*Math.sqrt(z.healAmount))
+    // Future panes are in the same work order. Let simulation time,
+    // including pauses and interrupted jobs, trigger each pass.
+    if(z.healAmount>0 && z.healingAt<=time)add('seal',z.healingAt,z.x,.52*Math.sqrt(z.healAmount))
   }
   return cues
 }

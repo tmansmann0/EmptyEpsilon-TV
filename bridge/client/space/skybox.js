@@ -60,7 +60,7 @@ export function sectorSky(scene,camera,decode=decodedImage) {
   }
   function create() {
     const surface=new T.ShaderMaterial({
-      uniforms:{globalSky:{value:null},localSky:{value:null},mixAmount:{value:0}},
+      uniforms:{globalSky:{value:null},localSky:{value:null},mixAmount:{value:0},decodeSky:{value:false}},
       depthTest:false,depthWrite:false,side:T.BackSide,toneMapped:false,
       vertexShader:`varying vec3 sky;
         void main() {
@@ -70,12 +70,19 @@ export function sectorSky(scene,camera,decode=decodedImage) {
       fragmentShader:`varying vec3 sky;
         uniform samplerCube globalSky, localSky;
         uniform float mixAmount;
+        uniform bool decodeSky;
         void main() {
           if (mixAmount==0.) gl_FragColor=textureCube(globalSky,sky);
           else if (mixAmount==1.) gl_FragColor=textureCube(localSky,sky);
           else gl_FragColor=mix(textureCube(globalSky,sky),textureCube(localSky,sky),mixAmount);
+          if (decodeSky) gl_FragColor=sRGBTransferEOTF(gl_FragColor);
         }`
     })
+    // A deck projection reuses the window's display-space cube in the
+    // frame renderer. Its sRGB target needs a linear value for this pass.
+    surface.onBeforeRender=renderer=>{
+      surface.uniforms.decodeSky.value=!scene.userData.linearSky && !!renderer.getRenderTarget()
+    }
     const obj=new T.Mesh(new T.BoxGeometry(2,2,2),surface)
     obj.frustumCulled=false
     obj.renderOrder=-100

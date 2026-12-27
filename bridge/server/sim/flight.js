@@ -2,6 +2,7 @@ import { inSensorRange } from './stations.js';
 import { collisionRadius, navigationCourse } from './collisions.js';
 import { classicPropulsion, setClassicCourse, tickClassicNPC, tickClassicDock, warpJammed } from './classic-flight.js';
 import { classicEffectiveness } from './classic-systems.js';
+import { approachPoint, deckBusy } from './hangars.js';
 import { classicRadarBlocker, tickClassicScan } from './classic-science.js';
 import { classicCombatIndex, classicPathPlanner } from './classic-ai.js';
 import { classicBridge, classicWorldObjects, isClassicPlayer } from './classic-crews.js';
@@ -24,14 +25,15 @@ function navigatePlayer(engine, player, dt) {
     return;
   }
   const waypoint = classicBridge(engine, player).waypoints.find(o => o.id === player.destination);
-  const destination = waypoint ?? engine.getObject(player.destination);
+  const object = waypoint ?? engine.getObject(player.destination);
+  const destination = object?.hangar ? {...approachPoint(object),name:object.name} : object;
   if (!destination) {
     player.destination = null;
     player.throttle = 0;
     stopWarp(player);
     return;
   }
-  const clearance = waypoint ? 0 : Math.max(NAVIGATION_RADIUS, collisionRadius(player) + collisionRadius(destination) + .5);
+  const clearance = waypoint || object.hangar ? 0 : Math.max(NAVIGATION_RADIUS, collisionRadius(player) + collisionRadius(destination) + .5);
   const remaining = distance(player, destination) - clearance;
   if (remaining <= .2) {
     player.destination = null;
@@ -62,10 +64,10 @@ function navigatePlayer(engine, player, dt) {
 }
 
 export function tickPlayer(engine, dt, player = engine.state.player) {
-  if (player.classicDestroyed) return;
+  if (player.classicDestroyed || player.berth) return;
   if (engine.scenario.legacy) {
     if (!tickClassicDock(engine, player) && !(player.jumpDelay > 0) && !player.docked) navigatePlayer(engine, player, dt);
-    if (classicEffectiveness(player, 'warpdrive') <= 0 || warpJammed(engine, player)) stopWarp(player);
+    if (classicEffectiveness(player, 'warpdrive') <= 0 || warpJammed(engine, player) || deckBusy(engine,player)) stopWarp(player);
     if (!player.docked) classicPropulsion(player, dt);
     return;
   }

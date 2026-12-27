@@ -1,4 +1,5 @@
 // Data only. This registry is shared by WebGL, the host and the NPC editor.
+import { representations } from '../space/cast/deck/packs.js'
 import race_human from './races/human.js'
 import race_osari from './races/osari.js'
 import race_kraylor from './races/kraylor.js'
@@ -79,8 +80,9 @@ export const races = [
     faction:f.id, species:r.id, sex,
     path:'/assets/callers/'+f.id+'-'+r.id+'-'+(sex??'base')+'.webp'
   })))
-  return { sexes:[], sprites, ...r, version:schemaVersion, form:r.form||'uniform', model:r.id,
-    sheet:'/assets/portraits/'+r.id+'.webp', icon:home.icon, banner:home.banner,
+  const {callPortrait,fullBody}=representations(r)
+  return { sexes:[], sprites, ...r, version:schemaVersion, form:r.form||'uniform',
+    callPortrait, fullBody, ...callPortrait, icon:home.icon, banner:home.banner,
     colors:home.colors, backgrounds:home.sets, ships:home.ships, relations:home.relations,
     characters:characters.filter(c=>c.race===r.id).map(c=>c.id) }
 })

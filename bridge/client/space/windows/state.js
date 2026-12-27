@@ -110,7 +110,7 @@ export function localDamage(config,game,time) {
     // complete glass regeneration on ships with self-healing panes.
     const trips=game.panelBanks?.[key]?.trips
     if(config.panelLayout==='row' && trips?.length)scars.push({x,trips})
-    if(zone.damage>0 || remainingGlass(zone,time)>0 ||
+    if(zone.damage>0 || remainingGlass(zone,time)>0 || (zone.serviceAt!=null && time<zone.healingAt+4.56) ||
         zone.repairs?.some(r=>time-r.at<panelRepairTime)) {
       zones.push({...zone,x,age:Math.max(0,time-zone.at),time})
     }

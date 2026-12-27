@@ -550,6 +550,7 @@ async function perform({act, value, mode, at}) {
     case 'engineeringPage': case 'system': case 'crew':
       ui[act]=value
       break
+    case 'deckLift': return api.send({type:'deckLift',value:Number(value)})
     case 'warpLevel': return api.send({type:'warp',enabled:Number(value)>0,level:Number(value)||1})
     case 'jumpDrive': return api.send({type:'jump',distance:Number(value)})
     case 'abortJump': return api.send({type:act})
@@ -609,6 +610,7 @@ async function perform({act, value, mode, at}) {
     case 'navigate': case 'target': case 'choose': case 'scan': case 'reply': case 'dock':
       return api.send({type: act, id: value})
     case 'stop':
+      if (state.game.player.manual?.lift) api.send({type:'deckLift',value:0})
       if (state.game.player.warp || state.game.player.warpRequest) api.send({type:'warp',enabled:false})
       return api.send({type: 'throttle', value: 0})
     case 'warp': return api.send({type: act, enabled: !state.game.player.warp})
@@ -617,6 +619,7 @@ async function perform({act, value, mode, at}) {
     case 'screen': return api.send({type: act, enabled: !state.game.hail?.onScreen})
     case 'fire': return api.send({type: act, weapon: value})
     case 'repair': return api.send({type: act, system: value || null})
+    case 'serviceGlass':
     case 'start': case 'pause': case 'resume': case 'lobby': case 'leave': case 'hangup': case 'undock': case 'boost':
       return api.send({type: act})
   }

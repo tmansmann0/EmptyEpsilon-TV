@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {GPU,volumeNoise} from './volume-field.js'
+export {registerVolumeGPU as registerShieldGPU} from './volume-field.js'
 import {shieldPalette,shieldStrength} from '../combat-styles.js'
 import {impactBearing} from '../damage-zones.js'
 
@@ -7,9 +9,6 @@ import {impactBearing} from '../damage-zones.js'
 // nacelles and gaps in a station survive even at oblique viewing angles.
 const skins=new WeakMap(), simpleSkins=new WeakMap()
 const identity=new T.Matrix4()
-let GPU
-// Set by the lazy FSR module. WebGL-only clients don't import WebGPU or TSL.
-export function registerShieldGPU(api) { GPU=api }
 
 function envelope(parts,span) {
   const bounds=new T.Box3()
@@ -148,22 +147,6 @@ function strike({geometry,length},direction) {
 
 // A single 16 KiB volume for all mottled shields. Sample it in model
 // space so the light flows around a wing without stretching at the edge.
-let noise
-function mottling() {
-  const bytes=new Uint8Array(16*16*16*4)
-  let seed=7227
-  for (let i=0;i<bytes.length;i++) {
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0
-    bytes[i]=seed>>>24
-  }
-  const texture=new T.Data3DTexture(bytes,16,16,16)
-  texture.wrapS=texture.wrapT=texture.wrapR=T.RepeatWrapping
-  // Three's WebGPU mipmap generator expects 2D views.
-  texture.minFilter=texture.magFilter=T.LinearFilter
-  texture.needsUpdate=true
-  return texture
-}
-
 const vertexShader=`
   uniform float invSize;
   varying vec3 hull,eye,n;
@@ -300,7 +283,7 @@ function surface(style,charge,side,gpu) {
   const uniforms={}
   for (const [name,value] of Object.entries(values)) uniforms[name]=gpu?GPU.TSL.uniform(value):{value}
   if (style==='mottled') {
-    noise??=mottling()
+    const noise=volumeNoise()
     uniforms.volume=gpu?GPU.TSL.texture3D(noise):{value:noise}
   }
   if (!gpu) {

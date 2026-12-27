@@ -1,6 +1,7 @@
-// ScreenMainScreen's five exterior bearings and three independent radars.
+// Exterior bearings, local hangar feeds and three independent radars.
 export const screenNames = {
-  front:'Front', right:'Right', rear:'Rear', left:'Left', target:'Target',
+  front:'Front', right:'Right', rear:'Rear', left:'Left', target:'Target', deck:'Deck',
+  concourse:'Concourse', workshop:'Workshop',
   tactical:'Tactical', longRange:'Long range', strategic:'Strategic'
 }
 // Share the default between TV, controllers, and saves that predate this setting.
@@ -20,6 +21,9 @@ export function sameHail(a,b) {
 
 const charts = ['tactical','longRange','strategic']
 export const radarView = view => charts.includes(view)
+export const deckViews = ['deck','concourse','workshop']
+export const deckAvailable = (player,view='deck') =>
+  player?.berth?.phase==='parked' || (!!player?.hangar && view!=='concourse')
 // Portraits stay private while the channel is ringing or audio-only. The
 // host advertises availability separately from sending the actual artwork.
 export function hasHailVideo(hail,rules) {

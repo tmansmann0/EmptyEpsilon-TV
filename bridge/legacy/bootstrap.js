@@ -528,7 +528,51 @@ function methods:isScannedBy(target) return read("isScannedBy",self,entityId(tar
 function methods:commandSetTarget(target) write("commandSetTarget",self,entityId(target)); return self end
 function methods:commandFireTubeAtTarget(index,target) write("commandFireTubeAtTarget",self,index,entityId(target)); return self end
 function methods:commandSetScienceLink(target) write("commandSetScienceLink",self,entityId(target)); return self end
-function methods:commandDock(target) write("commandDock",self,entityId(target)); return self end
+function methods:commandDock(target,bay) write("commandDock",self,entityId(target),bay); return self end
+function methods:setHangar(style,limit)
+    write("setHangar",self,style,limit)
+    sizeCache[self]=nil
+    return self
+end
+local hangarJSON=toJSON
+function methods:setHangarManualEntry(enabled) write("setHangarManualEntry",self,enabled); return self end
+function methods:getHangarManualEntry() return read("getHangarManualEntry",self) end
+function methods:setHangarField(style) write("setHangarField",self,style); return self end
+function methods:getHangarField() return read("getHangarField",self) end
+function methods:setHangarCrew(crew) write("setHangarCrew",self,hangarJSON(crew)); return self end
+function methods:setHangarTraffic(mode,opts)
+    local config={}
+    for k,v in rawPairs(opts or {}) do
+        if k=="destinations" then
+            config[k]={}
+            for i,o in rawIpairs(v) do config[k][i]=assert(entityId(o),"Invalid destination") end
+        else config[k]=v end
+    end
+    write("setHangarTraffic",self,mode,hangarJSON(config))
+    return self
+end
+function methods:getHangarTraffic() return read("getHangarTraffic",self) end
+function methods:getHangarShips() return handlesOf(read("getHangarShips",self)) end
+function methods:scheduleHangarShip(ship,stops)
+    local route={}
+    for i,s in rawIpairs(stops) do
+        route[i]={dock=s.dock and assert(entityId(s.dock),"Invalid dock"),x=s.x,y=s.y,stay=s.stay}
+    end
+    write("scheduleHangarShip",self,entityId(ship),hangarJSON(route))
+    return self
+end
+function methods:cancelHangarRoute() write("cancelHangarRoute",self); return self end
+function methods:getHangar() return read("getHangar",self) end
+function methods:getHangarApproach() return read("getHangarApproach",self) end
+function methods:getHangarPhase() return read("getHangarPhase",self) end
+function methods:getHangarBay() return read("getHangarBay",self) end
+function methods:getFreeHangarBays(target) return read("getFreeHangarBays",self,entityId(target)) end
+function methods:canEnterHangar(target,bay) return read("canEnterHangar",self,entityId(target),bay) end
+function methods:parkInHangar(target,bay)
+    write("parkInHangar",self,entityId(target),bay)
+    positionCache[self]=nil
+    return self
+end
 function methods:commandOpenTextComm(target) write("commandOpenTextComm",self,entityId(target)); return self end
 function methods:commandScan(target) write("commandScan",self,entityId(target)); return self end
 function methods:setOrbit(target,period) write("setOrbit",self,entityId(target),period); return self end

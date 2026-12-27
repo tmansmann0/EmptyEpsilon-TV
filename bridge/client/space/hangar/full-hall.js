@@ -1,0 +1,172 @@
+import * as T from 'three'
+import { seedOf } from '../../hangar-traffic.js'
+import { unit,floor,ground } from './parking.js'
+import { sightline } from './sightline.js'
+import { parkedFleet } from './parked-fleet.js'
+import { createTerminalBlock } from './terminal-block.js'
+import { landingGear } from './landing-gear.js'
+import { motorPool } from './motor-pool.js'
+import { createBusway } from './busway.js'
+import { createTram } from './tram.js'
+import { createStops } from './stops.js'
+import { Assembly,disposeAssembly } from './assembly.js'
+import { express,hardstand,parkedFighter } from './neighbours.js'
+import { groundShadows } from './ground-shadows.js'
+import { population,standStaff,cabCall } from './passengers.js'
+import { visitingFleet } from './visiting-fleet.js'
+import { createVisitorGoals } from './visitor-goals.js'
+import { harbourPlan,offset } from './plan.js'
+import { skidNeighbours } from './skid-watch.js'
+import { landingStrips } from './stands.js'
+import { apronShuttles } from './shuttles.js'
+import { createTidelineLife } from './tideline-life.js'
+import { roadside } from './roadside.js'
+import { dockLife } from './dock-life.js'
+import { refuel,refuellingPoint } from './refuel.js'
+
+// A single, continuously running flight line. None of these assignments
+// follow the player. An unoccupied port and a packed one use the same plan.
+export function fullHall(style,host,glow,wake) {
+  const root=new T.Group()
+  const traffic=host.traffic
+  const crew=host.groundCrew??{faction:'independent',species:['human'],robots:['tug'],seed:0}
+  const plan=harbourPlan(style,traffic?.seed,false,crew,traffic?.limit)
+  const {scale}=plan
+  root.name='Flight line'
+  root.position.y=ground(scale)/scale
+  root.scale.setScalar(unit/scale)
+  const ships=[],moving=[],roadways=[],gates=[],feet=[]
+  const fleet=parkedFleet(root,wake)
+  const staff=population(crew,2048+plan.visitors.length*2,wake)
+  const y=new Assembly()
+  const marks=groundShadows(root,plan.ships.length*7+2*plan.stops.length+plan.visitors.length,wake)
+  const pairs=skidNeighbours(plan,traffic),reserved=new Set(pairs.values())
+  const transit=groundShadows(root,(3+pairs.size)*5,wake)
+  root.add(staff.root)
+  landingStrips(root,plan)
+  const stops=createStops(plan,staff,marks)
+  root.add(stops.root)
+  roadways.push(stops)
+  ships.push(stops)
+  const pool=motorPool(root,wake)
+  const shuttles=apronShuttles(plan,crew,staff,pool)
+  root.add(shuttles.root)
+  roadways.push(shuttles)
+  ships.push(shuttles)
+  const hotel=createTidelineLife({plan,staff,crew,wake})
+  root.add(hotel.root)
+  ships.push(hotel)
+  const visitors=createVisitorGoals({plan,staff,crew})
+  root.add(visitors.root)
+  ships.push(visitors)
+  const life=dockLife({root,plan,traffic:shuttles.traffic,crew,staff,wake})
+  ships.push(life)
+  const response=roadside({root,plan,traffic:shuttles.traffic,crew,staff,wake})
+  ships.push(response)
+  function place(craft,slot) {
+    craft.root.position.set(slot.x,0,slot.z)
+    craft.root.rotation.y=slot.yaw
+    root.add(craft.root)
+    if(craft.ready)craft.ready.then(()=>wake?.())
+    ships.push(craft)
+  }
+  for(const [i,street] of plan.streets.entries()) {
+    const route=createBusway({pool,length:street.length,covered:true,seed:seedOf(crew.seed,street.x,street.z,'loop'),
+      density:street.density,robots:crew.robots})
+    place(route,offset(street,-street.length/2))
+    roadways.push(route)
+    if(i<3) {
+      const train=createTram(street,i,staff,crew.seed)
+      place(train,offset(street,-street.length/2))
+      roadways.push(train)
+    }
+  }
+  for(const slot of plan.ships) {
+    const {type,seed}=slot
+    if(slot.face) {
+      const terminal=createTerminalBlock({kind:type,seed})
+      place(terminal,slot.face)
+      moving.push({craft:terminal,type,seed})
+      continue
+    }
+    if(type==='express' && traffic?.mode==='transit' && traffic.limit>=60) {
+      hardstand(y,slot)
+      const target=pairs.get(slot)
+      gates.push({craft:express(root,slot,scale,traffic,glow,wake,target,staff,crew),slot})
+      if(!target)staff.gathering(slot,8,32,2,0,.7,'guide')
+      continue
+    }
+    // The launch's local origin is its rear sill. Put the entire hull and
+    // its deployed ramp on its own stand, with room to unload behind it.
+    const anchor=type==='courier'?{...slot,...offset(slot,0,2.52)}:slot
+    hardstand(y,slot)
+    // The adjacent real ship and its landing shoes must be able to move.
+    if(reserved.has(slot))continue
+    let craft
+    if(slot.classicModel) {
+      craft=parkedFighter(slot,wake,marks,feet)
+      place(craft,anchor)
+    } else {
+      const job=life.jobs.get(slot)
+      const model=fleet.add(slot,anchor,type==='taxi'?cabCall(staff,slot):job?.craftState)
+      marks.stamp(model,anchor.x,.024,anchor.z,anchor.yaw)
+      if(type==='taxi'||job)continue
+    }
+    const fill=crew.robots.length && seed%7<2 && refuellingPoint(slot)
+    if(fill){
+      const location=refuel(y,slot,fill,craft.keel)
+      fleet.add({type:'tanker',...location,seed,w:6.6,d:4.54},location)
+      marks.stamp('forecourt',location.x,.026,location.z,location.yaw)
+      staff.gathering(location,-2.14,4.25,2,0,Math.PI/2,'inspect')
+    }
+    standStaff(staff,anchor,slot,fill)
+  }
+  const guests=visitingFleet({parent:root,crew,staff,traffic,plan,marks,lines:y,wake})
+  ships.push(guests)
+  const jacks=landingGear(root,feet,wake)
+  fleet.prepare()
+  marks.finish()
+  root.userData.population=staff.count
+  root.add(y.buildFixed('Flight line markings'))
+  // Keep the schedule global, but avoid building the GPU skeletons of
+  // extras behind this particular window. Sample the same absolute time
+  // when an actor crosses from one projector to another.
+  const lens=sightline()
+  function visible(p){
+    return lens.projected(p.x,p.y+1,p.z,2.92)
+  }
+  let backend=false
+  function selectView(t,camera,flights){
+    const eye=lens.set(root,camera)
+    jacks.select(eye)
+    fleet.update(t,eye)
+    guests.update(t,eye,flights)
+    pool.begin(eye)
+    for(const road of roadways)road.update(t,camera,eye)
+    pool.finish()
+    response.update(t,eye)
+    life.update(t,eye,backend)
+    hotel.update(t,eye)
+    visitors.update(t,eye)
+    staff.update(t,eye?visible:null)
+    life.finish?.()
+  }
+  return {root,plan,selectView,update(t,flights,camera,gpu=false){
+    backend=gpu
+    selectView(t,camera,flights)
+    for(const {craft,seed} of moving)craft.update(t+seed%218)
+    for(const {craft,slot} of gates) {
+      const p=craft.update(t-traffic.at+slot.seed%93,transit,backend)
+      const i=[2,1,3][slot.lane]
+      if(p && Math.abs(p.depth)<Math.abs(flights[i]?.depth??Infinity))flights[i]=p
+    }
+    transit.finish()
+  },dispose(){
+    for(const {craft} of gates)craft.dispose()
+    for(const craft of ships)craft.dispose()
+    pool.dispose()
+    fleet.dispose()
+    staff.dispose()
+    disposeAssembly(root)
+  }}
+}

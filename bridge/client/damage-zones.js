@@ -28,6 +28,18 @@ export function patternFor(key) {
   return [...key].reduce((sum,ch)=>Math.imul(sum,31)+ch.charCodeAt(0)|0,17)>>>0
 }
 
+// Both the optical damage pass and the welder must hit the same facet,
+// including a dedicated slot display or an offset panoramic pane.
+export function fracturePoint(zone,panes) {
+  const {key,slot}=damageLocation(zone.bearing)
+  const seed=zone.seed??patternFor(key)
+  const i=Math.min(panes.length-1,Math.floor(zone.x*panes.length))
+  const p=panes[i],along=zone.x*panes.length-i-.5,jitter=(seed%11-5)*.014
+  const x=p.x+p.w*(p.shape==='long'?.934*along+.48*jitter:.64*along+jitter)
+  const y=p.y+p.h*(seed%2?1:-1)*(.034+((seed>>>8)%170)*.00074)
+  return {x,y,p,i,key,slot,seed}
+}
+
 // Damage required to trip a local breaker, then its two neighbours.
 export const panelLevels=[7,26,45]
 export const panelRepairTime=3.18
@@ -46,7 +58,7 @@ export function repairProgress(zone,time) {
 }
 
 export function remainingGlass(zone,time) {
-  return fractureExtent(zone)*(1-(zone.healAmount||0)*repairProgress(zone,time))
+  return (zone.glassBase??fractureExtent(zone))*(1-(zone.healAmount||0)*repairProgress(zone,time))
 }
 
 // Store the first opening separately from the latest fault. A new hit can
@@ -129,7 +141,7 @@ export function mendHull(state,time=state.time) {
       const repairs=v.repairs??=[]
       repairs.push({at:time,level,heat:before-level})
     }
-    if(!v.damage) {
+    if(!v.damage && v.serviceAt==null) {
       v.healingAt=time
       const fraction=state.player.glassRepair
       v.healAmount=Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):standardGlassRepair

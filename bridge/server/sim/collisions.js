@@ -1,8 +1,11 @@
 import { bearing, distance, finite, normalizeHeading } from './rules.js';
 import { boxDimensions, boxShape, CONTACT_EPSILON as EPSILON, shapeContact, shapeContactTime } from './collision-shapes.js';
-import { classicWorldObjects, classicMultiCrew, isClassicPlayer } from './classic-crews.js';
+import { classicWorldObjects, classicMultiCrew, isClassicPlayer, classicBridge } from './classic-crews.js';
 import { BoundsGrid } from './spatial-index.js';
 import { explosionStyleFor } from '../../client/combat-styles.js';
+import { followHangar, hangarRestriction, releaseBerth } from './hangars.js';
+import { enterMouth, stepApronFlights } from './hangar-flight.js';
+import { deckViews } from '../../client/main-screen.js';
 
 // Native model colliders are independent of artwork. For the bridge's own
 // models these radii match the in-flight display's approximate hull envelope.
@@ -51,7 +54,7 @@ function bodyFor(object, starts, dt) {
   const start = previous?.object === object ? previous : object;
   const box = boxShape(object);
   const area = box ? box.halfLength * box.halfWidth * 4 : Math.PI * radius * radius;
-  const invMass = fixed(object) || object.docked ? 0 : 1 / (finite(object.mass) && object.mass > 0 ? object.mass : Math.max(.01, area));
+  const invMass = fixed(object) || object.docked || object.berth ? 0 : 1 / (finite(object.mass) && object.mass > 0 ? object.mass : Math.max(.01, area));
   return { object, radius, box, invMass, sensor: sensor(object), x: start.x, y: start.y,
     vx: (object.x - start.x) / dt, vy: (object.y - start.y) / dt, active: true };
 }
@@ -232,6 +235,10 @@ function reportCollision(engine, contact) {
 
 function ignoredPair(a, b, touchedSensors, i, j) {
   if (!a.active || !b.active || a.object.docked === b.object.id || b.object.docked === a.object.id) return true;
+  if (a.object.berth?.host===b.object.id || b.object.berth?.host===a.object.id) return true;
+  const deckA=a.object.apronFlight?.host, deckB=b.object.apronFlight?.host;
+  if (deckA && (deckA===b.object.id || deckA===b.object.berth?.host || deckA===deckB) ||
+      deckB && (deckB===a.object.id || deckB===a.object.berth?.host)) return true;
   if (a.sensor && b.sensor && !(explosive(a.object) && triggersExplosion(b.object) || explosive(b.object) && triggersExplosion(a.object))) return true;
   if (a.sensor || b.sensor) return touchedSensors.has(`${i}:${j}`) || (a.invMass === 0 && b.invMass === 0 && a.vx === b.vx && a.vy === b.vy && !explosive(a.object) && !explosive(b.object));
   return a.invMass + b.invMass === 0;
@@ -301,7 +308,7 @@ class ContactQueue {
 // Keep unaffected contacts on the time queue and reschedule only the changed
 // bodies against nearby swept bounds. This retains continuous high-speed
 // contact tests without repeatedly rescanning every distant ship.
-function continuousContacts(bodies, dt, touchedSensors) {
+function continuousContacts(bodies, dt, touchedSensors, engine) {
   let grid;
   const queue=new ContactQueue(), contacts=[];
   for(let i=0;i<bodies.length;i++) {
@@ -325,6 +332,7 @@ function continuousContacts(bodies, dt, touchedSensors) {
     if(at>dt || a.revision!==event.a || b.revision!==event.b || ignoredPair(a,b,touchedSensors,i,j))continue;
     iteration++;
     advanceBody(a,at); advanceBody(b,at);
+    if(engine && (enterMouth(engine,a,b,at,dt) || enterMouth(engine,b,a,at,dt)))continue;
     const originA=endpoint(a), originB=endpoint(b);
     const changed=[];
     let closingSpeed;
@@ -378,6 +386,24 @@ function continuousContacts(bodies, dt, touchedSensors) {
 // recordings stored world-space offsets, so their absent heading is valid.
 export function followDocked(engine) {
   for (const ship of classicWorldObjects(engine)) {
+    if (ship.berth) {
+      const host=engine.getObject(ship.berth.host)
+      if (isClassicPlayer(ship) && (ship.berth.phase!=='parked' || !host?.hangar || host.hull<=0 || host.classicDestroyed)) {
+        const bridge=classicBridge(engine,ship)
+        if (deckViews.includes(bridge.view)) bridge.view='front'
+      }
+      if (host?.hangar && !host.classicDestroyed && host.hull>0 && !ship.classicDestroyed && ship.hull>0) {
+        followHangar(engine,ship,host)
+      } else {
+        const inside=ship.internalDocked
+        releaseBerth(ship)
+        if (inside && !ship.classicDestroyed && ship.hull>0) {
+          if (isClassicPlayer(ship)) damageHazard(engine,ship,100000,'environment','docking',{id:'environment',x:ship.x,y:ship.y})
+          else if (engine.removeObject(ship.id)) engine.scenario.onDestroy?.(engine,ship.id,ship)
+        }
+      }
+      continue
+    }
     if (!ship.docked) continue;
     const target = engine.getObject(ship.docked);
     const host = target && !target.classicDestroyed && target.hull > 0 ? target : null;
@@ -418,6 +444,7 @@ export function dockOffset(ship, host) {
 
 export function dockingStyle(ship, host) {
   if (!host || ship === host || ship.classicDockPort === null || host.classicDockBay === null) return null;
+  if (host.hangar) return hangarRestriction(ship,host) ? null : 'internal'
   if (!host.classicDockBay) return host.kind === 'station' || host.kind === 'ship' && host.relation === 'ally' ? 'external' : null;
   const { external_dock_classes: external = [], internal_dock_classes: internal = [] } = host.classicDockBay;
   if (!external.length && !internal.length) return 'external';
@@ -428,6 +455,7 @@ export function dockingStyle(ship, host) {
 }
 
 function finishClassicDock(engine, ship, host) {
+  if (host.hangar || ship.berth) return false;
   if (ship.docking !== host.id || Math.abs(normalizeHeading(bearing(host, ship) - ship.heading + 180) - 180) >= 10) return false;
   const style = dockingStyle(ship, host);
   if (!style) return false;
@@ -461,7 +489,7 @@ export function resolveFlight(engine, dt, starts, { updateSpeed = true } = {}) {
   followDocked(engine);
   const bodies = classicWorldObjects(engine).map(object => bodyFor(object, starts, dt)).filter(Boolean);
   const touchedSensors = new Set();
-  const contacts = continuousContacts(bodies, dt, touchedSensors);
+  const contacts = continuousContacts(bodies, dt, touchedSensors, updateSpeed ? engine : null);
   for (let pass = 0; pass < 4; pass++) {
     let changed = false;
     for (const [i, j] of candidatePairs(bodies, 0)) {
@@ -476,7 +504,9 @@ export function resolveFlight(engine, dt, starts, { updateSpeed = true } = {}) {
   }
   for (const body of bodies) {
     const { object } = body;
-    if (!body.active || object.docked) continue;
+    if(object.apronExit&&(object.docked||object.berth||object.justJumped||
+        engine.state.time>=object.apronExit.at+object.apronExit.duration))delete object.apronExit;
+    if (!body.active || object.docked || object.berth) continue;
     object.x = body.x;
     object.y = body.y;
     if ((object.id === 'player' || isClassicPlayer(object)) && updateSpeed) {
@@ -496,6 +526,7 @@ export function resolveFlight(engine, dt, starts, { updateSpeed = true } = {}) {
       delete object.classicMissileStopped;
     }
   }
+  if(bodies.some(body=>body.object.apronFlight))stepApronFlights(engine,bodies,dt,updateSpeed);
   followDocked(engine);
   for (const contact of contacts) {
     if (engine.state.outcome) break;

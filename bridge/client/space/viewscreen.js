@@ -3,6 +3,7 @@ import { lowDetail, outputSize } from '../graphics-settings.js'
 import { forwardBreak } from './forward-break.js'
 import { projectionDrive, projectionRect, projectionOptics, projectorPowered } from './projection.js'
 import { projectionSpill } from './projection-spill.js'
+import { deckPreparation } from './hangar/prepare.js'
 import { projectionFeeds } from './projection-feeds.js'
 import { feedReady } from './crt.js'
 import * as T from 'three'
@@ -15,7 +16,7 @@ import { buildBulkhead, dressFrame } from './bulkhead.js'
 import { buildConsole } from './console.js'
 import { powerState, practicals } from './practicals.js'
 
-function createStage(quality) {
+function createStage(quality,deckScene) {
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
   const node=renderer.domElement
   node.style.removeProperty('display')
@@ -35,7 +36,7 @@ function createStage(quality) {
   scene.add(surround)
   const beacons=bridgeBeacons(surround,quality)
   const projectors=buildProjectors(surround,wall)
-  const feeds=projectionFeeds(renderer,projectors.point)
+  const feeds=projectionFeeds(renderer,projectors.point,deckScene)
   const feed=projectionSpill(feeds.meshes)
   const alarm=lightFrame(wall,desk,feed,beacons,projectors)
   const lights=practicals(scene,desk,beacons)
@@ -45,8 +46,25 @@ function createStage(quality) {
   // Compile the phosphor pass off the first camera switch. Its quad is
   // normally invisible until the first line has already started opening.
   void renderer.compileAsync(feeds.meshes[0],camera,scene).catch(()=>{})
+  void renderer.compileAsync(projectors.dome.group,camera,scene).catch(()=>{})
   let prev=-Infinity,previousView,previousStyle,previousFrame,steady=false,wasMoving=false
+  let queue,warmFailed=false
+  function prepare(game) {
+    if(!deckScene?.prepare||warmFailed)return
+    try {
+      if(!queue&&game.player.berth)queue=deckPreparation(renderer)
+      if(queue)deckScene.prepare(queue,game)
+    } catch(error) {
+      // Preloading must never interrupt the forward window.
+      warmFailed=true
+      queue?.cancel()
+      queue=null
+      console.warn('Could not preload dock cameras',error)
+    }
+  }
   function reset() {
+    queue?.cancel()
+    queue=null
     wasMoving=false
     glass.clear()
     feeds.reset()
@@ -110,10 +128,10 @@ function createStage(quality) {
     camera.rotation.z=state.kick*state.side*.0036
     renderer.render(scene,camera)
   }
-  return {node,draw,reset}
+  return {node,draw,reset,prepare}
 }
 
-export function viewscreen(windowCamera) {
+export function viewscreen(windowCamera,deckScene) {
   let stage,failed=false,active=false
   const drive=projectionDrive(feedReady)
   function capture(enabled) {
@@ -139,8 +157,9 @@ export function viewscreen(windowCamera) {
       return false
     }
     try {
-      stage ||= createStage(settings.quality)
+      stage ||= createStage(settings.quality,deckScene)
       stage.draw(canvas,game,ms,time,settings,reduced,cue,budget,projection,still)
+      if(!projection.id&&!still)stage.prepare(game)
       return projection.moving
     } catch (error) {
       failed=true
