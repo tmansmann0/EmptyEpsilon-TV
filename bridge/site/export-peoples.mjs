@@ -35,7 +35,8 @@ for(const race of races){
   if (!race.fullBody) continue
   const {source,model}=race.fullBody
   await copy(source)
-  await copy(model)
+  // Procedural deck bodies use a species ID. Only authored GLBs are files.
+  if (model.endsWith('.glb')) await copy(model)
   index.fullBodies[race.id]=race.fullBody
 }
 index.ships={}
@@ -51,6 +52,10 @@ for(const file of ['client/assets/title.svg','client/assets/logo.svg','client/pe
   'client/peoples/library.js','tools/kraylor.py','tools/exuari.py','tools/cast_mesh.py','tools/cast_mouth.py',
   'docs/peoples/kraylor.blend','docs/peoples/exuari.blend',
   'docs/peoples/skandar-wrap.png',
+  'docs/peoples/deck-cast.md','docs/peoples/deck-blender.md',
+  'tools/peoples/deck-viewer.mjs','tools/peoples/deck-viewer/index.html',
+  'tools/peoples/deck-lineup.mjs','tools/peoples/deck-viewer/lineup.html',
+  'tools/peoples/deck-scene.mjs','tools/peoples/deck-blender.py',
   'tools/skandar.py','tools/skandar_mesh.py','tools/skandar_face.py','tools/skandar_body.py','tools/skandar_check.py',
   'site/package.json','docs/peoples/prompts.md','docs/peoples/README.md','docs/peoples/roster.webp',
   'docs/peoples/tio-uppoxo.json','docs/peoples/vespa.wav']) await copy(file)
@@ -62,10 +67,15 @@ const pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'))
 const deps=['three','modern-gif','@fontsource/barlow','@fontsource/barlow-condensed']
 await json('package.json',{name:'emptyepsilon-tv-cast',private:true,type:'module',license:pkg.license,
   dependencies:Object.fromEntries(deps.map(id=>[id,pkg.dependencies[id]]))})
-// Copy the source modules used by this viewer, never the host or its settings.
-const viewer=await build({absWorkingDir:root,entryPoints:['client/ui/peoples.js'],bundle:true,write:false,metafile:true})
-for(const file of Object.keys(viewer.metafile.inputs)) if(file.startsWith('client/')) await copy(file)
+// Copy the source modules used by these viewers, never the host or its settings.
+const viewer=await build({absWorkingDir:root,entryPoints:['client/ui/peoples.js',
+  'tools/peoples/deck-viewer/crew.js','tools/peoples/deck-viewer/lineup.js'],
+  bundle:true,write:false,outdir:out,metafile:true})
+for(const file of Object.keys(viewer.metafile.inputs)) {
+  if(file.startsWith('client/') || file.startsWith('tools/peoples/deck-viewer/')) await copy(file)
+}
 execFileSync(process.execPath,[join(root,'site/pack-peoples.mjs'),join(out,'Archive.html')],{stdio:'inherit'})
+execFileSync(process.execPath,[join(root,'tools/peoples/deck-viewer.mjs'),join(out,'Flight-Deck.html')],{stdio:'inherit'})
 
 // GLTFExporter uses the browser's PNG encoder for the actual plated hulls.
 // Round-trip each export through GLTFLoader before publishing the index.
@@ -109,6 +119,8 @@ await json('index.json',index)
 await writeFile(join(out,'README.md'),`# EmptyEpsilon TV cast kit
 
 Open [Archive.html](Archive.html) in a WebGL 2 browser. It includes its own graphics, audio and editor. In **Edit NPC**, use **Load JSON** to try a file from [officers](officers/) or **Export JSON** to save a new character.
+
+Open [Flight-Deck.html](Flight-Deck.html) to see full-body crew from all eight species in motion. See the [deck rig guide](docs/peoples/deck-cast.md) and [Blender export instructions](docs/peoples/deck-blender.md).
 
 The [package guide](docs/peoples/README.md) covers editing, Qwen synthesis and rebuilding the kit. [index.json](index.json) maps stable IDs to the data files and ship models. Source modules and textures live in [client](client/). The character records in [characters](characters/) describe casting and overrides. Each corresponding officer save includes the resolved appearance.
 

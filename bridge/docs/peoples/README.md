@@ -36,7 +36,9 @@ Use **Waist and drape** to pose the costume. The knot follows `Belt`, which move
 
 For optional inverse kinematics, show **Optional IK targets**. Place a `Reach` bone at the wrist or ankle. Raise the corresponding Forearm or Shin constraint influence to 1. Key the influence and the target to blend between reaching and free rotation. Rotate Hand or Foot to set orientation. Select **Skandar • Face** to edit speech, lids and the two pairs of gaze controls, and **Skandar • Ear folds and crest** for the other facial controls.
 
-Hails use only the cropped upper body and 32 shape keys. The editable full body and [animated GLB](skandar.glb) stay out of the runtime. A race can optionally supply a `fullBody` record with the packaged Blender source, GLB and character preset. The kit lists these under `index.fullBodies`. From the package root, the first command checks the four openings, skin weights and reach controls. The second updates the hailing mesh and exports a complete GLB with both animation clips. **Omitting `--export-only` rebuilds and overwrites the Blender source.** Save a copy before rebuilding.
+Hails use the cropped upper body and 32 shape keys. The game uses a separate rig on the hangar deck. The kit lists all eight species under `index.fullBodies`. Each record identifies a runtime entry point and a species. For procedural bodies, `model` is the species ID. Skandar also has a packaged Blender source, [animated GLB](skandar.glb) and character preset.
+
+From the package root, the first command checks the four openings, skin weights and reach controls. The second updates the hailing mesh and exports a complete GLB with both animation clips. **Omitting `--export-only` rebuilds and overwrites the Blender source.** Save a copy before rebuilding.
 
 ```sh
 blender -b --python-exit-code 1 -P tools/skandar_check.py
@@ -128,6 +130,8 @@ node site/pack-peoples.mjs Archive.html
 node site/export-peoples.mjs /tmp/epsilon-cast-kit
 ```
 
-The offline viewer embeds images, fonts and audio. The export command also creates `index.json` with ID-to-file maps. Read the race, faction, character and voice JSON records through those maps. Resolve URLs beginning with `/assets/` under `client/`. The `officers/` directory contains editor-ready saves. The `ships/` directory has standalone glTF binary files with materials and vertex colors. Their procedural surface relief remains in the game renderer. Facial performances are supplied as editable Three.js rigs and textures. The viewer renders those rigs at runtime, or reads the transparent 2D frames directly.
+Open `Archive.html` for the portraits and editor, or `Flight-Deck.html` for the [full-body crew](deck-cast.md). Both work offline. To build the editable deck scenes, follow the [Blender instructions](deck-blender.md) from the kit root.
+
+The export command also creates `index.json` with ID-to-file maps. Read the race, faction, character and voice JSON records through those maps. Resolve URLs beginning with `/assets/` under `client/`. The `officers/` directory contains editor-ready saves. The `ships/` directory has standalone glTF binary files with materials and vertex colors. Their procedural surface relief remains in the game renderer. Facial performances are supplied as editable Three.js rigs and textures. The viewer renders those rigs at runtime, or reads the transparent 2D frames directly.
 
 To change the kit, edit the source modules and export to a fresh directory. The JSON files are snapshots for other tools. In-game imports accept officer saves, with model, voice and ship IDs resolved against the installed registry.
