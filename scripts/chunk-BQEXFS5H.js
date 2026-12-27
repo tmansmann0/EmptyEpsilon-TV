@@ -1,0 +1,1 @@
+import{na as i,va as o,yd as a}from"./chunk-GNCIVZER.js";var l;function m(t){l=t}function T(){return p??=u()}var p;function u(){let t=new Uint8Array(16384),r=7227;for(let n=0;n<t.length;n++)r=Math.imul(r,1664525)+1013904223>>>0,t[n]=r>>>24;let e=new a(t,16,16,16);return e.wrapS=e.wrapT=e.wrapR=i,e.minFilter=e.magFilter=o,e.needsUpdate=!0,e}export{l as a,m as b,T as c};
