@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Group,Raycaster,Vector3} from 'three'
+import {closeActor} from '../client/space/hangar/apron-detail.js'
+import {taxiPassenger,alightTime,boardTime} from '../client/space/hangar/taxi-passenger.js'
 import {mountHull} from '../client/space/hangar/fleet-model.js'
 import {disposeAssembly} from '../client/space/hangar/assembly.js'
 import {withHulls} from './fixtures/hulls.js'
@@ -125,4 +127,33 @@ loaded('distant taxi has aligned opaque body and neutral enamel for instance col
   const {min,max}=new Box3().setFromObject(root,true)
   assert.ok(close(min.y,0)&&max.y<2.9&&min.z<-4&&max.z>3.7)
   disposeAssembly(root)
+})
+test('Kite passengers turn in the footwell and keep sole contact in both directions',()=>{
+  const bones=['Foot.R','Foot.L','Hand.R','Hand.L','Head','Pelvis']
+  for(const species of ['exuari','osari','human','kraylor']){
+    const actor=closeActor({species,seed:1860250717,faction:'independent',role:'guest',form:'full'})
+    const r=actor.root
+    try{
+      for(const board of [false,true]){
+        const prev={}
+        for(let i=0;i<=300;i++){
+          const t=i/300*(board?boardTime:alightTime),f=taxiPassenger({},t,board)
+          actor.show({x:f.x,y:f.y,z:f.z,yaw:f.yaw,action:f.sit>.999?'perch':'walk',feet:f,blend:1-f.relax,from:'idle',fromTime:0,time:t})
+          r.updateMatrixWorld(true)
+          for(const n of bones){
+            const bone=r.getObjectByName(n),point=bone.getWorldPosition(new Vector3())
+            if(i)assert.ok(point.distanceTo(prev[n])<.062,`${species} ${n} jump at ${t}`)
+            prev[n]=point
+            if(!n.startsWith('Foot')||f.relax)continue
+            const a=n==='Foot.R'?0:2
+            const sole=bone.localToWorld(new Vector3(0,-.087,.052))
+            const tread=r.localToWorld(new Vector3(f[a+4],f[a+1]-f.y,f.x-f[a]))
+            assert.ok(sole.distanceTo(tread)<.01,`${species} ${n} off tread at ${t}`)
+          }
+          assert.ok(prev['Foot.L'].distanceTo(prev['Foot.R'])>.20)
+          if(!f.y)assert.equal(Math.sign(Math.sin(f.yaw)),board?-1:1)
+        }
+      }
+    }finally{actor.dispose()}
+  }
 })

@@ -7,9 +7,11 @@ import {groundShadows} from './ground-shadows.js'
 import {actorShadow} from './actor-shadow.js'
 import {crowdAnchor,shoulderRoll} from './crowd.js'
 import {crewDetail,rigPixels,fullPixels} from './crew-detail.js'
-import {stepAround} from './footwork.js'
+import {taxiContact} from './taxi-contact.js'
+import {stepAround,plantHiveFeet} from './footwork.js'
+import {armTravel} from './arm-travel.js'
 import {hiveContact,hiveEvasion,hiveRamp} from './hive-contact.js'
-import {applyIncident} from './incident-contact.js'
+import {applyIncident,rampFeet} from './incident-contact.js'
 import {applyService} from './service-contact.js'
 import {applyRescue} from './rescue-contact.js'
 import {gripX,gripZ,gripHeight} from './rider.js'
@@ -26,8 +28,11 @@ const supported=new Set(deckActions)
 const custom=new Set(['drink','crossleg','lounge','lean','perch','serve','tray','stoop','push',
   'kneel','point','hug','throw','catch','protest','cling','camera','selfie','chat','laugh','shrug','stretch','console'])
 const carry=name=>name==='haul'||name==='carry'
+const wideReach=new Set(['applaud','cheer','selfie','greet','wave','guide','dance','hug','shrug','point','salute','panic'])
 function overlay(fn,p){
-  fn.baseAction=p.incident?.mode==='ramp'?p.action:p.incident?'idle':p.service&&p.action==='walk'?'walk':p.road&&p.action==='hurry'?'hurry':p.action==='serve'||p.action==='push'&&p.speed>0?'walk':
+  fn.baseAction=p.lift?(p.speed>.002&&!p.turnStep?.sidestep?'walk':'idle'):p.action==='serve'?'walk':(p.cups||p.keepGrip)&&['walk','hurry','stroll'].includes(p.action)?p.action:
+    p.deckRamp||p.incident?.mode==='ramp'?p.action:p.incident?'idle':p.service&&p.action==='walk'?'walk':
+    p.road&&p.action==='hurry'?'hurry':p.action==='push'&&p.speed>0?'walk':
     carry(p.action)?p.action:'idle'
   fn.grasp=!!(p.action==='drink'||p.incident||p.service||p.food||p.serving||p.parcel||p.right||p.left||p.action==='tray'||p.action==='serve')
   fn.seated=p.action==='lounge'||p.action==='crossleg'||p.action==='perch'
@@ -96,13 +101,16 @@ function grip(r,a,p){
   const key=s<0?'right':'left'
   const sit=r.sk&&(p.action==='lounge'||p.action==='crossleg'||p.action==='perch')
   const brace=sit&&a.aux
-  if(brace) v.set(s*.326,.022,-.106)
+  if(brace) v.set(s*.326,p.bench==null?.022:(p.drop+.03)/r.base.scale.y,-.106)
   else if(sit&&s>0&&!p.left)v.set(.281,.313,.308)
   else{
     if(p[key])v.copy(p[key])
     else crowdAnchor(p,key,v)
     const x=v.x-p.x,z=v.z-p.z,c=cos(p.yaw),u=sin(p.yaw)
     v.set(x*c-z*u,v.y-p.y,z*c+x*u).divideScalar(r.base.scale.y)
+    if(p.cabinPitch||p.cabinBank){
+      v.applyQuaternion(q.setFromEuler(plateAxes.set(p.cabinPitch,0,p.cabinBank)).invert())
+    }
   }
   // Both the cheap and skinned rigs reach for the same world-space
   // point. Convert it into the parent's local space before solving.
@@ -111,15 +119,27 @@ function grip(r,a,p){
   }
   const serving=p.serving||p.action==='serve'||p.action==='tray'
   const food=s<0&&p.food
+  const cup=p.cups?.[key]
   let curl=p.action==='protest'?1.55:.88
   let pole=-.7
-  if(p.desk){
+  if(p.tapping){
+    // Fingertips touch the back of the brewer rather than the palm.
+    inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
+    attitude.setFromEuler(plateAxes.set(-PI*.5,-.32,0)).premultiply(inv)
+    pole=-.45
+    curl=.031
+  }else if(p.desk){
     // The targets are finger pads. Roll the palm face down, with a small
     // pitch at the wrist so the palm heel stays above the control surface.
     inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
     attitude.setFromEuler(plateAxes.set(PI*.5+.193,-s*.16,PI)).premultiply(inv)
     pole=-.47
     curl=.06
+  }else if(p.lift){
+    inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
+    attitude.setFromEuler(plateAxes.set(-PI*.5,0,PI)).premultiply(inv)
+    pole=-.48
+    curl=.19+p.grip*1.06
   }else if(p.press){
     inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
     attitude.setFromEuler(plateAxes.set(PI*.5-p.press.angle,0,PI)).premultiply(inv)
@@ -130,7 +150,26 @@ function grip(r,a,p){
     attitude.setFromEuler(plateAxes.set(PI*.5,-s*1.9,0)).premultiply(inv)
     pole=-.67
     curl=.23
-  }else if(food||serving){
+  }else if(cup){
+    // The takeaway cup is upright in deck space, even when the guest
+    // turns or leans. The elbow bends out to clear the ribs on the lift.
+    const {up,pitch}=cup
+    const room=r.fit?smooth(r.fit.chestFront,.119,.226):0
+    const scale=r.base.scale.y
+    inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
+    if(up>0){
+      target.set(0,r.kit.y,r.kit.z).applyQuaternion(r.head.quaternion).add(r.head.position)
+      palm.set(0,-cup.height+.068*cos(pitch),cup.depth+.068*sin(pitch)).divideScalar(scale).applyQuaternion(inv)
+      v.lerp(target.add(palm),up)
+    }
+    palm.set(cup.slide?.04:.022*s,-.005,0).applyQuaternion(inv)
+    v.add(palm)
+    if(cup.slide)levelHand.setFromEuler(plateAxes.set(-1.11,-.90,0))
+    else levelHand.setFromEuler(rot.set(-1.89-(1.02+.27*room)*up+pitch,-s*PI*.5,s*.21*up))
+    attitude.multiplyQuaternions(inv,levelHand)
+    curl=.49+.82*(cup.touch??1)
+    pole=cup.slide?-.17:-.58+(.93+.86*room)*up
+  }else if(food||(serving&&!p.parcel)){
     // Invert the complete thorax orientation. A bent spine mustn't roll
     // a serving tray, and the finger pads belong below the bun.
     inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
@@ -158,7 +197,10 @@ function grip(r,a,p){
     attitude.setFromEuler(plateAxes.set(-PI*.5,.42,0)).premultiply(inv)
     curl=p.ball?.65:.22
   }else if(p.parcel){
-    attitude.setFromEuler(rot.set(-PI*.5,-s*PI*.5,0))
+    // A parcel stays level while its carrier bends. A palm should
+    // still face the box when the spine turns down to the floor.
+    inv.copy(r.hip.quaternion).multiply(r.spine.quaternion).multiply(r.chest.quaternion).invert()
+    attitude.setFromEuler(rot.set(-PI*.5,-s*PI*.5,0)).premultiply(inv)
     curl=1.38
   }else if(p.action==='protest'){
     const age=p.time
@@ -192,14 +234,17 @@ function grip(r,a,p){
     attitude.setFromEuler(rot.set(-1.81,-s*1.26,-s*.35))
     pole=-.13
   }else{
-    const pitch=v.y>.12?-1.99:-.91
+    const pitch=-.91-1.08*smooth(v.y,-.024,.258)
     attitude.setFromEuler(rot.set(pitch,-s*1.5,-s*.36))
   }
-  const mix=p.desk?p.blend:1
-  if(p.desk)palm.set(0,-.151,r.fit?.033:.03)
+  const mix=p.desk?p.blend:p.lift?p.grip:(p.parcelGrip??cup?.touch??p.handWeight??1)
+  if(mix<=0)return
+  if(p.tapping)palm.set(0,-.158,.038)
+  else if(p.desk)palm.set(0,-.151,r.fit?.033:.03)
   else palm.set(0,-.09,.037)
   v.sub(palm.applyQuaternion(attitude))
-  const flare=s*(p.action==='stretch'?.44:.97)
+  const flare=cup?.slide?1.21:s*(cup ? .87+.44*cup.up : p.action==='stretch'?.44:.97)
+  const down=cup?.slide?-.64:-.86
   if(mix<1){
     // Blend the wrist position and the plane of the elbow, never the
     // angles of two individually valid but opposite IK solutions.
@@ -209,11 +254,15 @@ function grip(r,a,p){
     restHand.multiply(a.end.quaternion)
     attitude.slerp(restHand,1-mix)
     v.lerp(reach.add(a.upper.position),1-mix)
-    v.y+=.083*sin(PI*mix)
-    fold.normalize().lerp(palm.set(flare,-.86,pole),mix)
+    if(cup?.slide){
+      const lift=smooth(mix,0,.4)*(1-smooth(mix,.45,1))
+      v.addScaledVector(palm.set(.12,.226,-.119).applyQuaternion(inv),lift)
+    }
+    else v.y+=.083*sin(PI*mix)
+    fold.normalize().lerp(palm.set(flare,down,pole),mix)
     solve(a,v.x,v.y,v.z,fold.x,fold.y,fold.z,attitude)
-    curl=curl*mix-(1-mix)*a.fingers.rotation.x
-  }else solve(a,v.x,v.y,v.z,flare,-.86,pole,attitude)
+    curl=curl*mix-(1-mix)*(a.fingers?.rotation.x??0)
+  }else solve(a,v.x,v.y,v.z,flare,down,pole,attitude)
   a.fingers?.rotation.set(-curl,0,0)
   if(a.biceps)rotateShoulder(a)
 }
@@ -224,9 +273,19 @@ function restLegs(r,p,lower){
   const bend=mode==='kneel'||mode==='stoop'
   const f=p.reach??1
   const seat=mode==='perch'
+  const sit=p.bench??1
   const hip=r.hip.position
   const breathing=.009*sin(p.time*2.27)
   const level=seated?(r.sk ? .057 : r.fit?.seatHeight??.112):mode==='lean'?.853:bend?.914-f*(mode==='stoop'?.508:.47):.914
+  const retrieving=p.reloading&&mode==='stoop'
+  const hover=retrieving&&(r.ar||r.ghost)
+  const bank=hover?(r.ar?1.035:.69)*f:0
+  if(hover){
+    // Tip the floating chassis before descending, so the rear fins and
+    // trailing vanes clear the ground at the bottom of the reach.
+    hip.set(0,r.y-(r.y-(r.ar?.563:.509))*f*f,-.037*f)
+    r.hip.rotation.x=bank
+  }
   if(r.tarsi&&bend){
     // The lower section alone is longer than the standing hip height.
     // Brace in two alternating groups of four *before* pitching forward.
@@ -242,11 +301,15 @@ function restLegs(r,p,lower){
     }
   }
   if(r.legs.length){
-    hip.set(0,level+breathing*.26,0)
+    const resting=seat&&p.bench!=null?level+p.drop/r.base.scale.y:level
+    hip.set(0,r.y+(resting-r.y)*sit+breathing*.26,0)
     for(const leg of r.legs){
       const s=leg.side
       let x=.174*s,y=.087,z=.062*s,pole=s*.21,angle=0
-      if(seat){
+      if(seat&&p.bench!=null){
+        x=.139*s
+        z=.448*sit/r.base.scale.y-.05*s
+      }else if(seat){
         y-=min(.4,(p.drop??.39)/r.base.scale.y)
         z=.43+.06*sin(p.time*2.47+s)
       }else if(mode==='lounge'){
@@ -272,9 +335,9 @@ function restLegs(r,p,lower){
     }
   }
   if(r.tail&&seated)r.tail.rotation.x=.96
-  const tilt=mode==='lean'||mode==='lounge'?-.21:lower?(r.tarsi?1.104:.53)*f:seat?.083:.06
-  r.spine.rotation.x=tilt+breathing
-  r.head.rotation.x=-tilt*.65+(lower?.28:.03)
+  const tilt=mode==='lean'||mode==='lounge'?-.21:lower?(r.tarsi?1.104:hover?1.258:retrieving?.983:.53)*f:seat?.083:.06
+  r.spine.rotation.x=tilt-bank+breathing+.267*sin(PI*sit)
+  r.head.rotation.x=-tilt*.65+(lower?.28:.03)-.196*sin(PI*sit)
 }
 
 // Stagger the boots, load the rear leg and step under the bed as it
@@ -355,6 +418,13 @@ function takeDrink(r,time){
 
 function gesture(r,lit,p) {
   const {action,time}=p
+  if(p.deckRamp){
+    if(r.kt)hiveRamp(r,p.deckRamp)
+    else rampFeet(r,p.deckRamp)
+    // A hand-carried case has its own grip targets. Solve those after
+    // planting the feet, since the change in slope also moves the hips.
+    if(!p.parcel&&!p.lift)return
+  }
   if(r.kt&&(p.incident?.mode==='duck'||p.incident?.mode==='leap'))return hiveEvasion(r,p.incident)
   if(r.kt&&p.incident?.mode==='hive')return hiveContact(r,p)
   if(r.kt&&p.incident?.mode==='ramp')return hiveRamp(r,p.incident)
@@ -365,6 +435,7 @@ function gesture(r,lit,p) {
   if(p.rescue)return applyRescue(r,p,lit)
   if(p.ride)return braceRider(r,p.ride)
   if(action==='cling'&&p.previousRide)return braceRider(r,p.previousRide)
+  if(p.feet?.cab&&r.legs.length)return taxiContact(r,p.feet)
   if(p.feet&&r.legs.length){
     const f=p.feet,scale=r.base.scale.y
     r.hip.position.set(0,r.y-(f.bend??.07)/scale,0)
@@ -409,8 +480,8 @@ function gesture(r,lit,p) {
   }else if(action==='push'){
     if(p.press)braceLoad(r,p.press)
     else{
-      r.spine.rotation.x=.21
-      r.head.rotation.x=-.1
+      r.spine.rotation.x=p.lift?.18*p.grip:.21
+      r.head.rotation.x=-r.spine.rotation.x*.5
     }
   }
   if(p.road){
@@ -436,12 +507,29 @@ function gesture(r,lit,p) {
       return
     }
   }
+  if(p.reachAcross){
+    r.spine.rotation.x+=p.reachAcross*.152
+    r.head.rotation.x+=min(.47,p.reachAcross*.16)
+  }
+  if(p.bench!=null){
+    const attention=1-(p.bite||0),speak=p.reply*attention
+    r.spine.rotation.y+=.384*p.gaze*attention
+    r.spine.rotation.x+=.083*speak+.042*sin(time*9.5)*p.chuckle
+    r.head.rotation.x+=.062*sin(3.88*time)*speak-(.19+.051*sin(time*10.5))*p.chuckle
+    r.head.rotation.z+=.072*cos(time*1.82)*speak
+  }
   if(p.gaze!=null)r.head.rotation.y+=p.gaze
   if(p.bite){
     r.head.rotation.x+=p.bite*.17
     r.head.rotation.y*=1-p.bite
   }
-  for(const a of r.arms)if(!a.aux||r.sk&&['lounge','crossleg','perch'].includes(action))grip(r,a,p)
+  for(const a of r.arms){
+    if(a.aux&&!(r.sk&&['lounge','crossleg','perch'].includes(action)))continue
+    // Preserve the free arm's actual resting pose and gait. A reaching
+    // hand must not send its partner to an unrelated crowd anchor.
+    if((p.cups||p.handWeight!=null)&&!custom.has(action)&&!(a.side<0?p.right:p.left))continue
+    grip(r,a,p)
+  }
   // Re-use the embossed tablet as a camera body. Actual strobes remain
   // in the shared street prop batch.
   if(action==='selfie'||action==='camera'){
@@ -465,17 +553,22 @@ export function closeActor(person) {
   const cast=actorShadow(root,root)
   const nozzle=root.getObjectByName('Foam nozzle')
   const contact=root.getObjectByName('Handoff')
+  const palms=[root.getObjectByName('Hand.R')??root.getObjectByName('Hand.High.R'),
+    root.getObjectByName('Hand.L')??root.getObjectByName('Hand.High.L')]
   const hand=root.getObjectByName('Forearm.L')??root.getObjectByName('Forearm.High.L')
   let pose,prior={},resetChest=false,poseKey,poseAction
   function customPose(r,lit){gesture(r,lit,pose)}
   function priorPose(r,lit){gesture(r,lit,prior)}
+  function plant(r){plantHiveFeet(r,pose.turnStep)}
   function turning(r,lit){
+    if(pose.turnStep.sidestep||pose.parcel)stepAround(r,pose.turnStep)
     if(turning.extra)turning.extra(r,lit)
-    stepAround(r,pose.turnStep)
+    if(!pose.turnStep.sidestep&&!pose.parcel)stepAround(r,pose.turnStep)
   }
   function turningFrom(r,lit){
+    if(pose.turnStep.sidestep||pose.parcel)stepAround(r,pose.turnStep)
     if(turningFrom.extra)turningFrom.extra(r,lit)
-    stepAround(r,pose.turnStep)
+    if(!pose.turnStep.sidestep&&!pose.parcel)stepAround(r,pose.turnStep)
   }
   function turn(action,fn){
     fn.baseAction=action.baseAction??action
@@ -489,6 +582,16 @@ export function closeActor(person) {
       v.set(0,0,0).applyMatrix4(contact.matrixWorld).applyMatrix4(inverse)
       p.ball.copy(v)
       p.ball.y+=.09
+    }
+    if(p.cups)for(let i=0;i<2;i++){
+      const cup=p.cups[i?'left':'right']
+      if(!cup?.held||!palms[i])continue
+      const w=min(1,4*cup.lift),k=root.userData.stature
+      v.set(0,-.09,.037).applyMatrix4(palms[i].matrixWorld).applyMatrix4(inverse)
+      const x=(i?-1:1)*.022*k,z=-.068*sin(cup.pitch),c=cos(p.yaw),s=sin(p.yaw)
+      cup.x+=(v.x+x*c+z*s-cup.x)*w
+      cup.y+=(v.y+.005*k-.068*cos(cup.pitch)-cup.y)*w
+      cup.z+=(v.z-x*s+z*c-cup.z)*w
     }
     if(p.food&&contact){
       const food=p.food
@@ -507,17 +610,17 @@ export function closeActor(person) {
     if(resetChest)thorax?.quaternion.identity()
     resetChest=!!p.incident
     pose=p
-    root.userData.onCarrier=(p.incident?.mode==='patient'||p.incident?.mode==='hive')&&p.y>.02
+    root.userData.onCarrier=!!p.cabin||(p.incident?.mode==='patient'||p.incident?.mode==='hive')&&p.y>.02
     if(p.press)fitGrip(p,root.userData.stature)
     detail(size)
     root.visible=true
     root.position.set(p.x,p.y,p.z)
-    root.rotation.set(0,p.yaw,-(p.ride?.pitch||0),'YXZ')
+    root.rotation.set(p.cabinPitch||0,p.yaw,p.cabinBank||-(p.ride?.pitch||0),'YXZ')
     // At a distance fingers move only a fraction of a pixel per frame.
     // Keep roots, yaw and custom contact work live, and stagger small
     // joint solves across the fleet. The clock is absolute so sampling a
     // secondary lens never advances a gait or consumes a frame of it.
-    const simple=size<32 && !p.incident && !p.service && !p.turnStep && !p.ride && !p.feet &&
+    const simple=size<32 && !p.incident && !p.service && !p.deckRamp && !p.turnStep && !p.ride && !p.feet &&
       !p.food && !p.parcel && !p.socket && !p.ball && !p.left && !p.right && !p.press &&
       !p.bite && !p.serving && !p.road && !(p.from&&p.blend<1)
     if(simple){
@@ -529,27 +632,43 @@ export function closeActor(person) {
       poseKey=key
     }else poseKey=undefined
     let cue=which(p.action)
-    if(p.incident||p.service||custom.has(p.action)||p.left||p.right||p.bite||p.food||p.road||p.feet)cue=overlay(customPose,p)
+    if(p.incident||p.deckRamp||p.service||custom.has(p.action)||p.left||p.right||p.bite||p.food||p.road||p.feet)cue=overlay(customPose,p)
     if(p.ride)cue.grasp=true
     let blend
     if(p.from&&p.blend<1&&!p.desk){
-      const from=p.incident?.previous||custom.has(p.from)||p.parcel&&carry(p.from)?priorPose:which(p.from)
+      const from=p.cups||p.keepGrip||p.incident?.previous||custom.has(p.from)||p.parcel&&carry(p.from)?priorPose:which(p.from)
       if(from===priorPose){
         Object.assign(prior,p,{action:p.from,time:p.fromTime,incident:p.incident?.previous??null,service:null,left:null,right:null,
-          reach:p.from==='stoop'?(p.fromReach??1):undefined,bite:0,serving:false,food:null,road:null})
-        if(p.parcel&&(carry(p.from)||p.from==='stoop')){
+          reach:p.fromReach??(p.from==='stoop'?1:undefined),bite:0,serving:false,food:null,road:null})
+        if(p.lift&&p.from==='push'){
+          prior.speed=0
+          prior.road=p.road
+          prior.left=p.left
+          prior.right=p.right
+        }
+        if(p.release&&p.from==='push'){
+          prior.road=p.release
+          prior.lift=true
+          prior.grip=0
+        }
+        if(p.cups||p.keepGrip){prior.left=p.left;prior.right=p.right;prior.bite=p.bite}
+        if(p.parcel&&(carry(p.from)||p.from==='serve'||p.from==='tray'||p.from==='stoop')){
           prior.left=p.left;prior.right=p.right
           prior.reach=p.reach
         }
         overlay(priorPose,prior)
       }
       blend={from,fromTime:p.fromTime,blend:p.blend}
+      if((wideReach.has(p.from)||wideReach.has(p.action))&&!p.left&&!p.right&&!p.bite&&!p.food&&
+        !p.incident&&!p.service&&!p.rescue&&!p.ride&&!p.feet&&!p.deckRamp&&!p.road)
+        blend.armTravel=armTravel
     }
     if(p.turnStep){
       cue=turn(cue,turning)
       if(blend)blend.from=turn(blend.from,turningFrom)
+      if(blend&&p.species==='ktlitan')blend.plant=plant
     }
-    rig.update(p.action==='push'?p.distance/1.15:p.time??0,cue,blend)
+    rig.update(p.action==='push'&&!p.turnStep?.sidestep?p.distance/1.15:p.time??0,cue,blend)
   }}
 }
 

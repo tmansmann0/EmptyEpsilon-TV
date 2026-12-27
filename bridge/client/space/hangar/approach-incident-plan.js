@@ -73,6 +73,18 @@ function arrival(style,ship,sign,kind,key,crossing){
 export function incidentPlan(style,traffic){
   if(traffic?.mode!=='transit')return null
   const tracks=[-1,1].map(sign=>serviceTrack(style,traffic,sign))
+  function inbound(side,kind,start,end,step,minCrossing=-Infinity){
+    const track=tracks[side]
+    for(let t=start;t<end;t+=step){
+      const p=track(t)
+      if(!p||p.outbound||p.crossing===undefined||!sockets[p.classicModel])continue
+      if(kind==='graze'&&p.radius>.31)continue
+      const crossing=t-p.crossing
+      if(crossing<minCrossing)continue
+      const parked=track(crossing+14.42)
+      if(parked?.secured===1&&parked.classicModel===p.classicModel)return {p,crossing}
+    }
+  }
   const window=index=>{
     if(index<0)return null
     const key=seedOf(traffic.seed,'outer approach',index)
@@ -82,22 +94,40 @@ export function incidentPlan(style,traffic){
     const kind=roll<5?'catch':roll<8?'strike':'graze'
     const watch=traffic.at+index*watchLength
     const start=watch+21+(key>>>16)%298
-    const track=tracks[side]
-    // Probe a private copy of the real timetable. Every inbound pulse
-    // carries a continuous offset from the field, including on a seek.
-    for(let t=start;t<watch+watchLength-26;t+=8){
-      const p=track(t)
-      if(!p||p.outbound||p.crossing===undefined||!sockets[p.classicModel])continue
-      if(kind==='graze'&&p.radius>.31)continue
-      const crossing=t-p.crossing
-      const parked=track(crossing+14.42)
-      if(!parked||parked.secured!==1||parked.classicModel!==p.classicModel)continue
-      return arrival(style,p,sign,kind,key,crossing)
-    }
-    return null
+    const pass=inbound(side,kind,start,watch+watchLength-26,8)
+    return pass?arrival(style,pass.p,sign,kind,key,pass.crossing):null
   }
-  let last,candidate
-  return {window,at(time){
+  // The dispatcher nominates an actual arriving flight. Skip time already
+  // reserved by a normal emergency, even when it is on the opposite rail.
+  function next(kind,earliest){
+    let best
+    for(let side=0;side<2;side++){
+      const end=earliest+600
+      for(let start=earliest;start<end;){
+        const pass=inbound(side,kind,start,end,2,start)
+        if(!pass)break
+        const at=pass.crossing
+        if(best&&at>=best.at)break
+        const organic=window(floor((at-traffic.at)/watchLength))
+        if(!organic||at+15<organic.begin||at-6>organic.end){
+          best={sign:side?1:-1,at}
+          break
+        }
+        start=organic.end+7
+      }
+    }
+    return best
+  }
+  let last,candidate,directed
+  return {window,next,at(time){
+    const cue=traffic.events?.find(e=>e.sign&&time>=e.at-6&&time<e.at+14.4)
+    if(cue){
+      if(directed?.crossing!==cue.at||directed?.key!==cue.key){
+        const p=tracks[cue.sign>0?1:0](cue.at)
+        if(p&&sockets[p.classicModel])directed=arrival(style,p,cue.sign,cue.kind,cue.key,cue.at)
+      }
+      if(directed?.crossing===cue.at)return directed
+    }
     const index=floor((time-traffic.at)/watchLength)
     if(last!==index){
       candidate=window(index)

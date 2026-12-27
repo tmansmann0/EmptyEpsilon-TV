@@ -3,7 +3,9 @@ import { seedOf } from '../../hangar-traffic.js'
 import { disposeAssembly, sides, paint, black, voidPanel, dark, steel, silver,
   ceramic, white, ice, mint, gold, red } from './assembly.js'
 import { panel, slash, reflections } from './liner-art.js'
+import { arrivals,skyport } from './tideline-wharf.js'
 import { terminalArt } from './terminal-block-art.js'
+import { backbar } from './terminal-backbar.js'
 import { Station,honey,teal,shadow,alloy,lining,approachArray } from './terminal-surfaces.js'
 
 const deck=4.6
@@ -32,31 +34,36 @@ function stairs(y,s,trim,light) {
   for(let i=0;i<n;i++) {
     const h=deck-i*dy,z=-4.05-i*dz
     y.floor('tread',x,h,z-dz/2,2.48,dz)
-    panel(y,dark,x,h-dy/2,z-dz,2.48,dy)
     if(i%5===0)panel(y,light,x,h-.026,z-dz-.006,2.46,.05)
   }
+  // One backing plate beneath the individual treads, all the way to deck level.
+  y.quad(dark,[x-1.24,deck,-4.05],[x+1.24,deck,-4.05],
+    [x-1.24,0,-4.05-n*dz],[x+1.24,0,-4.05-n*dz])
   for(const side of sides) {
     const u=x+side*1.24
     for(const [c,h,r] of [[trim,.12,.11],[silver,1.02,.054]]) {
       y.quad(c,[u-r,deck+h,-4.05],[u+r,deck+h,-4.05],[u-r,h,-4.05-n*dz],[u+r,h,-4.05-n*dz])
       y.quad(c,[u,deck+h-r,-4.05],[u,deck+h+r,-4.05],[u,h-r,-4.05-n*dz],[u,h+r,-4.05-n*dz])
     }
-    for(let j=0;j<=n;j+=5)y.post(steel,u,Math.max(0,deck-j*dy)+.5,-4.05-j*dz,.061,1)
+    for(let j=0;j<=n;j+=5)y.side(steel,u,Math.max(0,deck-j*dy)+.5,-4.05-j*dz,1,.075)
     y.side(silver,u,deck+1.02,-2.19,.09,3.8)
     y.floor(silver,u,deck+1.02,-2.19,.087,3.8)
     y.post(steel,u,deck+.5,-.35,.087,1)
   }
 }
 
-function gallery(y,art,pools,trim,light) {
-  y.box(voidPanel,0,4.52,-13.88,54.44,9.04,7.34,'fblr')
+function gallery(y,art,pools,trim,light,hotel) {
+  // Keep the shop backs at -10.21. Passenger terminals use the rest
+  // of the depth for the arrivals hall, luggage hall and overhead dock.
+  if(hotel)y.box(voidPanel,0,4.52,-11.37,54.44,9.04,2.32,'fblr')
+  else y.box(voidPanel,0,4.52,-13.88,54.44,9.04,7.34,'fblr')
   y.box(steel,0,4.395,-2.16,59.95,.41,3.79,'fblrd')
   for(let i=-3;i<=3;i++)y.floor('pavers',i*59.95/7,deck,-2.16,59.95/7,3.79)
   y.face(dark,0,4.27,-.205,60.16,.26)
   y.bar(trim,0,4.423,-.154,60.27,.141)
   y.bar(silver,0,5.69,-.329,59.66,.083)
   y.bar(steel,0,5.088,-.329,59.66,.065)
-  for(let i=-16;i<=16;i++)y.post(steel,1.85*i,5.123,-.329,.07,1.105)
+  for(let i=-15;i<=15;i++)y.face(steel,1.974*i,5.123,-.329,.083,1.105)
   for(const s of sides) {
     y.box(steel,s*14.7,4.39,-7.16,24.64,.42,6.22,'td')
     y.box(dark,s*26.79,4.51,-7.05,.46,9.02,6.38,'flr')
@@ -97,18 +104,11 @@ function gallery(y,art,pools,trim,light) {
 }
 
 // A narrow service side remains visible from the cross-dock approaches.
-function serviceSide(y,art,trim,hotel) {
+function serviceSide(y,trim,hotel) {
   for(const s of sides) {
-    for(const x of [2.6,9.1,15.6,22.1]) {
+    if(!hotel)for(const x of [2.6,9.1,15.6,22.1]) {
       y.box(trim,x*s,4.177,-17.707,.454,8.354,.417,'blr')
       y.face('port',(x+2.856)*s,5.993,-17.616,4.989,1.76)
-      if(hotel) {
-        for(const h of [11.044,14.583]) {
-          const u=(x+.513)*s
-          panel(y,dark,u,h,-17.152,5.856,2.583)
-          art.add(14+Math.floor(x)%6,u,h,-17.172,-5.467,2.31)
-        }
-      }
     }
     for(const z of [-3.19,-8.97,-14.563]) {
       y.box(trim,30.55*s,4.531,z,.288,8.963,.496,s<0?'fbl':'fbr')
@@ -118,31 +118,86 @@ function serviceSide(y,art,trim,hotel) {
     y.side(silver,30.541*s,4.1,-8.929,.559,16.87)
     y.side(steel,30.546*s,7.564,-8.929,.309,16.887)
   }
-  y.face('doors',0,1.591,-17.883,-4.094,3.182)
+  if(!hotel)y.face('doors',0,1.591,-17.883,-4.094,3.182)
 }
 
-function storefront(y,art,pools,x,i) {
+// The guest's aisle continues behind the shutter into an opaque
+// vestibule. The rest of the shops keep their single static door face.
+function vestibule(y,door) {
+  const gate=new Station()
+  gate.face('doors',0,1.45,0,2.255,2.9)
+  gate.face(silver,0,.046,.012,2.255,.092)
+  const shutter=gate.buildMesh('Tideline guest entrance')
+  shutter.position.set(door,0,-4.237)
+  for(const s of sides) {
+    y.box(steel,door+1.105*s,1.48,-6.696,.142,2.96,4.99,'flr')
+    panel(y,teal,door+1.105*s,1.96,-4.183,.058,1.457)
+  }
+  y.face('doors',door,1.45,-9.183,2.223,2.9)
+  y.box(dark,door,2.969,-6.695,2.3,.161,5.01,'fd')
+  y.floor(porcelain,door,.009,-6.69,2.24,4.94)
+  y.floor(honey,door,2.878,-5.423,1.79,.192)
+  return shutter
+}
+
+// A small under-counter brewer. The cup descends through the hollow
+// head onto a stainless drip tray. The two switches are on the side
+// facing the server. Only the coffee storefront gets this appliance.
+function brewer(y,x){
+  const copper=paint(0xb76a39)
+  y.box(steel,x-.071,1.053,-5.607,.474,.022,.354,'fblrt')
+  y.floor('inlet',x,1.065,-5.618,.217,.262)
+  for(const s of sides)y.floor(silver,x+s*.091,1.068,-5.618,.014,.266)
+  const column=x-.19
+  y.box(black,column,1.245,-5.612,.154,.368,.31,'fblr')
+  y.box(copper,column,1.222,-5.63,.171,.291,.254,'flrt')
+  y.face('meter',column,1.214,-5.452,.122,.211)
+  y.box(steel,column,1.351,-5.771,.15,.162,.037,'fblrt')
+  y.box(honey,column,1.39,-5.795,.076,.041,.01)
+  y.face(teal,column,1.322,-5.791,.074,.013)
+  // Folded enamel hood with chamfered corners, amber status strip
+  // and an unobstructed opening behind the wrist at pickup height.
+  const profile=[[-.282,1.321],[-.282,1.488],[-.244,1.526],[.105,1.526],[.139,1.492],[.139,1.321]]
+  for(let j=1;j<profile.length;j++){
+    const [u,h]=profile[j-1],[v,k]=profile[j]
+    y.surface(porcelain,[x+u,h,-5.78],[x+v,k,-5.78],[x+u,h,-5.435],[x+v,k,-5.435],.3,.34)
+  }
+  for(const z of [-5.78,-5.435]){
+    y.face(copper,x-.071,1.405,z,.42,.168)
+    y.face(brass,x-.07,1.507,z,.351,.037)
+  }
+  y.bar(black,x-.071,1.373,-5.431,.382,.058)
+  for(let i=0;i<3;i++)y.face(steel,x-.215+.036*i,1.373,-5.426,.02,.023)
+  y.face('port',x+.034,1.416,-5.425,.129,.115)
+  for(const s of sides){
+    y.box(dark,x+.093*s,1.311,-5.61,.08,.037,.333)
+    y.box(dark,x,1.311,-5.61+.109*s,.106,.037,.113)
+  }
+}
+
+function storefront(y,art,pools,x,i,entry) {
   const food=i%4<2,wood=food?cedar:blue,lit=food?honey:teal
   const dir=x<0?-1:1
   const cafe=x-dir*1.185,door=x+dir*3.86
-  y.box(black,x,3.635,-3.963,10.82,1.154,1.535,'fblrd')
+  y.box(black,x,3.635,-3.963,10.82,1.154,1.535,'fldr')
   art.add(i,x,3.638,-3.169,7.19,1.083)
   for(const s of sides) {
     y.face(wood,x+s*4.474,3.617,-3.125,1.575,1.062)
     for(let j=-1;j<=1;j++)slash(y,lit,x+s*4.474+j*.271,3.617,-3.09,.055,.711,-s*.345)
   }
-  art.add(24+i,x,2.002,-10.152,10.935,3.948)
+  const brewSide=dir*(Math.abs(x)>14?-1:1)
+  if(i%4!==0)art.add(24+i,x,2.002,-10.152,10.935,3.948)
   y.box(wood,cafe,.483,-5.231,7.357,.966,.834,'fblr',food?'wood':'ribs')
   y.box(food?porcelain:silver,cafe,.99,-5.258,7.531,.104,1.062,'fblrt')
-  y.box(dark,door,1.45,-4.338,2.255,2.9,.2,'fblr','doors')
+  if(!entry)y.box(dark,door,1.45,-4.338,2.255,2.9,.2,'fblr','doors')
   for(const s of sides) {
-    panel(y,lit,door+s*.94,2.057,-4.225,.054,.815)
+    if(!entry)panel(y,lit,door+s*.94,2.057,-4.225,.054,.815)
   }
-  panel(y,mint,door,2.734,-4.224,.54,.059)
+  if(!entry)panel(y,mint,door,2.734,-4.224,.54,.059)
   for(let j=-1;j<=1;j++) {
     const u=cafe+j*2.186
-    y.post(steel,u,3.56,-5.79,.047,1.198)
-    y.rod(wood,[u,2.877,-5.79],[u,3.073,-5.79],.314,.097,4)
+    y.face(steel,u,3.56,-5.79,.052,1.198)
+    y.quad(wood,[u-.314,2.877,-5.731],[u+.314,2.877,-5.731],[u-.097,3.073,-5.79],[u+.097,3.073,-5.79])
     y.quad(lit,[u-.305,2.877,-5.79],[u,2.877,-5.485],[u,2.877,-6.095],[u+.305,2.877,-5.79])
     y.face(lit,u,2.843,-5.64,.307,.07)
     if(food) {
@@ -157,17 +212,19 @@ function storefront(y,art,pools,x,i) {
   }
   for(let j=0;j<3;j++) {
     const u=cafe+dir*(2.59-j*.237)
-    y.box(j%2?porcelain:wood,u,1.172,-5.036,.158,.26,.157,'flrt')
+    y.face(j%2?porcelain:wood,u,1.172,-4.952,.158,.26)
   }
   if(food) {
+    if(i%4===0)brewer(y,cafe+brewSide*1.093+.214)
     for(let j=-1;j<=1;j++) {
       const u=cafe+j*2.186
-      y.rod(porcelain,[u,1.042,-5.217],[u,1.18,-5.217],.085,.181,5)
+      y.quad(porcelain,[u-.085,1.042,-5.185],[u+.085,1.042,-5.185],[u-.181,1.18,-5.121],[u+.181,1.18,-5.121])
       y.floor(cedar,u,1.181,-5.217,.24,.239)
       slash(y,brass,u+.153,1.297,-5.217,.022,.235,.58)
     }
   }
   pools.add(cafe,.024,-5.221,10.627,8,food?0xff9549:0x68cdef,.32)
+  if(i%4===0)return backbar(y,art,cafe,i,brewSide)
 }
 
 function mezzanine(y,art,pools,x,i,hotel) {
@@ -181,8 +238,8 @@ function mezzanine(y,art,pools,x,i,hotel) {
   if(hotel)y.floor(porcelain,x,6.063,-6.471,9.83,.883)
   for(const k of [-1,0,1]) {
     const u=x+k*3.54
-    art.glaze(u,6.731,-5.194,3.58,2.434)
-    y.post(steel,u+1.765,6.741,-5.118,.107,2.494)
+    if(!hotel||k===0)art.glaze(u,6.731,-5.194,hotel?10.66:3.58,2.434)
+    y.face(steel,u+1.765,6.741,-5.118,.107,2.494)
     if(hotel) {
       y.face(black,u,7.848,-6.471,.076,1.433)
       y.face(honey,u,7.16,-6.308,.632,.265)
@@ -275,14 +332,16 @@ function passengerLift(root,y,art,pools,trim,id) {
 }
 
 function hotelRoof(y,art,id,trim) {
-  y.box(porcelain,0,12.843,-10.667,52.86,7.321,12.925,'fblr')
-  y.box(cedar,0,12.894,-9.902,53.327,.325,13.997)
-  y.box(trim,0,16.547,-10.021,53.984,.478,14.654)
-  y.box(steel,0,16.902,-10.146,53.28,.247,13.861)
+  // The guest rooms face the promenade. The setback leaves open sky
+  // above both rooftop pads right up to the edge of the lift housing.
+  y.box(porcelain,0,12.843,-5.531,52.86,7.321,2.654,'fblr')
+  y.box(cedar,0,12.894,-4.882,53.327,.325,3.958,'flrtd')
+  y.box(trim,0,16.547,-4.816,53.984,.478,4.244)
+  y.box(steel,0,16.902,-4.868,53.28,.247,3.305)
   for(const s of sides) {
     for(const h of [11.112,14.541]){
-      y.box(dark,s*16.434,h,-4.076,19.412,2.692,.559,'flrtd')
-      y.box(brass,s*16.434,h-1.383,-3.669,19.44,.131,.86,'ftd')
+      y.face(dark,s*16.434,h,-3.798,19.412,2.692)
+      y.bar(brass,s*16.434,h-1.383,-3.259,19.44,.131)
     }
     for(let j=0;j<5;j++) {
       const x=s*(8.57+j*3.932)
@@ -292,14 +351,13 @@ function hotelRoof(y,art,id,trim) {
         art.add(index,x,h,-3.78,3.284,2.436)
       }
     }
-    for(let j=0;j<6;j++)y.box(trim,s*(6.595+j*3.931),12.86,-3.567,.236,6.954,1.386,'flr')
-    y.box(blue,s*26.303,12.923,-9.704,.68,7.052,12.481,'fblr')
-    y.box(steel,s*16.185,17.448,-13.123,15.937,.852,5.71,'fblrt')
-    for(let j=0;j<4;j++)y.floor('inlet',s*(10.02+4.11*j),17.884,-13.123,2.98,5.039)
+    for(let j=0;j<6;j++)y.face(trim,s*(6.595+j*3.931),12.86,-3.553,.236,6.954)
+    y.box(blue,s*26.303,12.923,-5.217,.68,7.052,3.507,'fblr')
   }
-  y.box(blue,0,13.687,-7.624,12.888,9.007,12.871)
+  y.box(blue,0,13.687,-5.47,12.888,9.007,8.56)
+  skyport(y,art,id,trim)
   y.box(brass,0,18.222,-7.678,13.632,.321,13.457)
-  y.box(brass,0,9.42,-7.678,13.632,.245,13.457)
+  y.box(brass,0,9.42,-5.317,13.632,.245,8.736)
   art.add(8,0,13.933,-1.172,12.373,4.32)
   art.add(13,0,10.658,-1.165,5.8,1.344)
   for(const s of sides) {
@@ -380,29 +438,70 @@ function controlRoof(y,art,id,trim) {
   return rotor
 }
 
+// Each block has one café. Its shelf stock is packed around the shared
+// geometry in each index buffer, so close and distant projectors can use
+// the same two draws with no texture changes or per-object updates.
+function buildStoreys(root,y,art,bar){
+  const lists=[y.layers.get('enamel').indices,art.indices]
+  const common=lists.map(a=>a.length)
+  bar.stock(false)
+  const far=lists.map((a,i)=>{
+    const prefix=a.splice(common[i])
+    a.unshift(...prefix)
+    return prefix.length
+  })
+  bar.stock(true)
+  const structure=y.buildFixed('Terminal structure'),displays=art.build()
+  root.add(structure,displays)
+  const parts=[structure.children[0].geometry,displays.geometry]
+  let selected
+  function selectStock(close=true){
+    if(selected===close)return
+    selected=close
+    for(let i=0;i<2;i++){
+      const g=parts[i]
+      if(close)g.setDrawRange(far[i],g.index.count-far[i])
+      else g.setDrawRange(0,far[i]+common[i])
+    }
+  }
+  selectStock()
+  return selectStock
+}
+
 // A sixty-metre module with its front at z=0. The two through walks
 // run along z=-1.7 at y=0 and 4.6. All distances are in metres.
-export function createTerminalBlock({seed=0,kind='hotel'}={}) {
+export function createTerminalBlock({seed=0,kind='hotel',guestDoor}={}) {
   const id=seedOf('terminal',kind,seed),hotel=kind!=='control'
   const trim=paint((hotel?[0x236265,0x953e32,0x246273]:[0x306e83,0xcd6737,0x3b6287])[id%3])
   const y=new Station(),art=terminalArt(),pools=reflections()
   const root=new T.Group()
   root.name=hotel?'Tideline Hotel':'Flight Control'
-  gallery(y,art,pools,trim,hotel?honey:teal)
-  serviceSide(y,art,trim,hotel)
+  gallery(y,art,pools,trim,hotel?honey:teal,hotel)
+  serviceSide(y,trim,hotel)
+  const shutter=hotel&&guestDoor?vestibule(y,-13.179):null
+  if(shutter)root.add(shutter)
+  if(hotel)arrivals(y,art,pools,id,trim)
+  let bar
   for(let i=0;i<4;i++) {
     const x=(i<2?-1:1)*(i===0||i===3?20.754:9.319)
     const shop=(i+id)%4+((id>>>(5+i))&1)*4
-    storefront(y,art,pools,x,shop)
+    bar=storefront(y,art,pools,x,shop,shutter&&i===1)??bar
     mezzanine(y,art,pools,x,shop,hotel)
   }
   const lift=passengerLift(root,y,art,pools,trim,id)
   const rotor=(hotel?hotelRoof:controlRoof)(y,art,id,trim)
   const lights=pools.build()
   lights.name='Terminal · pool lights'
-  root.add(y.buildFixed('Terminal structure'),art.build(),art.glass(),lights,rotor)
+  const selectStock=buildStoreys(root,y,art,bar)
+  const stockX=bar.x
+  root.add(art.glass(),lights,rotor)
   function update(seconds) {
     lift(seconds)
+    if(shutter){
+      const open=guestDoor(seconds-seed%218)
+      shutter.position.y=2.89*open
+      shutter.scale.y=1-.997*open
+    }
     rotor.rotation.y=seconds*(hotel?.39:.69)+id%71
   }
   let disposed=false
@@ -413,5 +512,5 @@ export function createTerminalBlock({seed=0,kind='hotel'}={}) {
     art.release()
   }
   update(0)
-  return {root,update,dispose}
+  return {root,update,dispose,stockX,selectStock}
 }

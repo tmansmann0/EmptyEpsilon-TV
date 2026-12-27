@@ -11,7 +11,9 @@ import { shadowIndex,shadowRect,shadowSize } from '../client/space/hangar/shadow
 import { groundShadows } from '../client/space/hangar/ground-shadows.js'
 import { landingGear } from '../client/space/hangar/landing-gear.js'
 import { cradles } from '../client/space/hangar/cradles.js'
-import { disposeAssembly } from '../client/space/hangar/assembly.js'
+import { disposeAssembly,safety } from '../client/space/hangar/assembly.js'
+import { Station } from '../client/space/hangar/terminal-surfaces.js'
+import { vaultWalls } from '../client/space/hangar/interior.js'
 import { deckPreparation } from '../client/space/hangar/prepare.js'
 import { pierCrew } from '../client/space/hangar/pier-crew.js'
 import { sightline } from '../client/space/hangar/sightline.js'
@@ -22,6 +24,90 @@ import { fleet } from '../client/space/hangar/busway.js'
 import { expressDeck } from '../client/space/hangar/road-surface.js'
 
 const close=(a,b,epsilon=1e-4)=>assert.ok(Math.abs(a-b)<epsilon,a+' vs '+b)
+
+test('both walls keep the lighting, grilles, rails and pipe joints clear of their backing at long range',t=>{
+  const walls=new Station({solid:true})
+  vaultWalls(walls,safety)
+  const root=walls.buildFixed('Vault test')
+  t.after(()=>disposeAssembly(root))
+  assert.equal(root.children.length,1)
+  const mesh=root.children[0]
+  assert.equal(mesh.material.side,T.FrontSide)
+  assert.ok(mesh.geometry.index.count/3<=4376)
+  // One depth step at the opposite diagonal of a 24-bit inspection view.
+  // Express that distance in the same local units as the chamber.
+  const gap=37**2/(.001*2**24*1.3)
+  const ray=new T.Raycaster()
+  for(const s of [-1,1])for(let i=0;i<8;i++){
+    const z=1.25+2.34*i
+    const check=(x,h,u)=>{
+      ray.set(new T.Vector3(s*9.5,h,z+u),new T.Vector3(s,0,0))
+      const [panel,next]=ray.intersectObject(mesh)
+      assert.ok(panel)
+      close(panel.point.x,s*x)
+      if(next)assert.ok(next.distance-panel.distance>2*gap,'overlap at '+panel.point.toArray())
+    }
+    for(let j=-2;j<=2;j++)for(const offset of [-.11,0,.11]){
+      check(10.0685,.581,1.17+j*.355+offset)
+    }
+    check(9.6675,-.147,1.46)
+    check(9.699-.021*Math.sqrt(.75),.016,1.71)
+    check(9.681,-.05,.001)
+    // Look at the underside of the diagonal light from the deck. A
+    // second tube inside the rib would give us two nearly equal depths.
+    const ridge=new T.Vector3(s*(9.89+8.71)/2,(1.42+2.693)/2,z)
+    const inward=new T.Vector3(s*1.273,1.18,0).normalize()
+    ray.set(ridge.addScaledVector(inward,-1),inward)
+    const [lamp,behind]=ray.intersectObject(mesh)
+    close(lamp.distance,1-(.226+.161)*Math.sqrt(.75)/2)
+    if(behind)assert.ok(behind.distance-lamp.distance>2*gap)
+    for(let j=0;j<5;j++)check(9.93-.064*Math.sqrt(.75),2+j*.144,.54)
+    check(9.823,.135,.03)
+    check(9.823,-.63,.116)
+    if(i===7)continue
+    if((i+(s===1?1:0))%3===1){
+      check(9.97,-1.48,1.21)
+      check(9.97,-.835,1.21)
+      check(9.823,-.643,1.21)
+      for(const edge of [-1,1]){
+        check(9.823,-1.233,1.17+edge*.90)
+        // Rake across the orange pillar into the door. No bright end
+        // face should sit immediately behind the dark jamb or vice versa.
+        const seam=1.17+edge*.995
+        for(const offset of [-.012,.012]){
+          ray.set(new T.Vector3(s*9.823,-.88,z+seam+offset),new T.Vector3(s,0,edge*.39).normalize())
+          ray.ray.origin.addScaledVector(ray.ray.direction,-1)
+          const [surface,hidden]=ray.intersectObject(mesh)
+          close(surface.distance,1)
+          if(hidden)assert.ok(hidden.distance-surface.distance>gap)
+        }
+      }
+    }else{
+      for(let j=0;j<4;j++){
+        const h=-.482-j*.137
+        const face=9.983-.053*Math.sqrt(.75)
+        // Just inside each end of the run and halfway along it.
+        for(const u of [.176,1.17,2.164])check(face,h,u)
+        for(const u of [.49,1.818])check(9.805,h,u)
+        // No orange end face or clamp can continue behind the skin
+        // of the pipe. The clearance ray above alone cannot see that.
+        ray.set(new T.Vector3(s*(face+.006),h,z+.02),new T.Vector3(0,0,1))
+        ray.far=2.3
+        assert.equal(ray.intersectObject(mesh).length,0)
+        ray.far=Infinity
+      }
+      // Probe across each grille, including the upper strip that can
+      // still be seen above the parked ships from the Kite taxi stands.
+      for(const edge of [-1,1])for(const u of [-.35,0,.35])for(const h of [-1.825,-1.528,-1.203]){
+        check(9.963,h,1.17+edge*.515+u)
+      }
+    }
+  }
+  for(const halo of walls.halos){
+    const surface=halo.y===-.75?9.823:9.6675
+    assert.ok(surface-Math.abs(halo.x)>2*gap)
+  }
+})
 
 test('each eligible hull and handling vehicle has a padded, nonempty coverage map',()=>{
   const png=readFileSync(new URL('../client/assets/hangar/grounding.png',import.meta.url))

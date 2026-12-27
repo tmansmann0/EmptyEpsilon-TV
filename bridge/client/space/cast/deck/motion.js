@@ -27,7 +27,9 @@ function reach(a,x,y,z,roll,pitch,turn,curl,flare=.68,forward=-.72){
 function signal(a,t,kt){
   // Two sweeps for approach, then the wands meet in a crossed stop.
   const cycle=t%6.8,stop=smooth((cycle-4.01)/.69)*(1-smooth((cycle-5.97)/.71))
-  const pull=(.5-.5*cos(PI*cycle))*(1-stop),s=a.side
+  // Finish both two-second sweeps before crossing the wands. The
+  // hands return to neutral, ready for the first sweep of the next loop.
+  const pull=.5-.5*cos(PI*min(4,cycle)),s=a.side
   const angle=1.38*(1-stop)-.98*pull-.77*stop
   reach(a,s*(.701-.291*pull-(kt?.44:.512)*stop),-.082+.455*pull+.501*stop+(kt?.046*stop:0),
     .228+.084*pull+stop*(.041*s+(kt?.11:.039)),-s*angle,-half,-s*half,1.56,1)

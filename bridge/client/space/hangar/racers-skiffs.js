@@ -37,7 +37,7 @@ function canopy(rig,bay,pivot,{line,ink,twin}) {
   }
 }
 
-function jack(y,x,z,h,line) {
+export function jack(y,x,z,h,line) {
   y.box(black,x,.066,z,.637,.132,.942)
   y.box(steel,x,.142,z,.561,.136,.913)
   y.box(line,x,.219,z,.473,.093,.773)

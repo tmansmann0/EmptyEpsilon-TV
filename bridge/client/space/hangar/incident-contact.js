@@ -152,7 +152,8 @@ export const responseFloor=z=>z<0?.035*unit(1+z/.31):.035+.145*unit(z/1.15)
 
 // Carry the existing walk or hurry over the ramp. Work relative to the
 // door, not world yaw, so an ambulance can stop at any deck bearing.
-function rampFeet(r,b){
+export function rampFeet(r,b){
+  const surface=b.surface??responseFloor
   if(!r.legs?.length||r.kt||r.ar||r.ghost||r.floating)return
   const k=r.base.scale.y,s=sin(b.angle),c=cos(b.angle)
   const root=r.hip.position
@@ -167,9 +168,9 @@ function rampFeet(r,b){
     f.add(v.copy(end.position).applyQuaternion(q))
     q.multiply(end.quaternion)
     const z=b.ramp+(c*f.z-s*f.x)*k
-    const lo=responseFloor(z-.145*k),hi=responseFloor(z+.145*k)
+    const lo=surface(z-.145*k),hi=surface(z+.145*k)
     const pitch=-atan2(hi-lo,.29*k)
-    const y=max(responseFloor(z),.5*(lo+hi))-responseFloor(b.ramp)
+    const y=max(surface(z),.5*(lo+hi))-surface(b.ramp)
     rotation.setFromAxisAngle(v.set(c,0,s),pitch)
     q.premultiply(rotation)
     f.add(v.set(0,f.y,0).applyQuaternion(rotation).sub(u.set(0,f.y,0)))

@@ -120,7 +120,9 @@ export function animator(r,lit,secondary,fullRig){
     const t0=Number.isFinite(transition.fromTime)?transition.fromTime:seconds
     // Never cross-fade a left step onto a right step. Interpolate a
     // single clock on its nearest revolution and pose the whole body.
-    if(mix>0&&walking(transition.from)&&walking(action)){
+    // Hover jets bank on a longer, non-periodic wave. Skipping a gait
+    // revolution would move their entire chassis at the end of a blend.
+    if(mix>0&&!r.ar&&!r.ghost&&walking(transition.from)&&walking(action)){
       const from=urgency(transition.from),to=transition.pace??urgency(action)
       const a=(t0+r.offset)*tempo(r.gait,from)
       const b=transition.cycle??(seconds+r.offset)*tempo(r.gait,to)
@@ -131,8 +133,12 @@ export function animator(r,lit,secondary,fullRig){
       passing.face=null
       return
     }
-    sample(t0,transition.from)
+    // An explicit expression is independent of either body's pose.
+    // Apply it on both samples, including the hovering gait blend.
+    sample(t0,transition.from,transition.face?{face:transition.face}:undefined)
     if(mix<=0)return
+    const arms=transition.armTravel
+    arms?.before(r)
     for(let k=0;k<grips.length;k++)grips[k].before()
     for(let i=0,j=0;i<bones.length;i++,j+=10){
       const bone=bones[i]
@@ -142,6 +148,7 @@ export function animator(r,lit,secondary,fullRig){
     }
     if(weights)saved.set(weights,size)
     sample(seconds,action,transition)
+    arms?.after(r)
     for(let k=0;k<grips.length;k++)grips[k].after()
     for(let i=0,j=0;i<bones.length;i++,j+=10){
       const bone=bones[i]
@@ -149,6 +156,10 @@ export function animator(r,lit,secondary,fullRig){
       bone.quaternion.slerp(quat.fromArray(saved,j+3),1-mix)
       bone.scale.lerp(vec.fromArray(saved,j+7),1-mix)
     }
+    arms?.fit(r,mix)
+    // A path may own precise stance marks. Interpolating the leg
+    // rotations alone would move those marks on a rotating pelvis.
+    transition.plant?.(r)
     const legs=r.tarsi||r.legs
     for(let i=0;i<legs.length;i++)ground(r,legs[i])
     fullRig?.ground()
@@ -160,7 +171,10 @@ export function animator(r,lit,secondary,fullRig){
     if(r.lumbar)fitWaist(r)
     for(let k=0;k<grips.length;k++)grips[k].fit()
     if(weights){
-      for(let i=0;i<weights.length;i++)weights[i]=saved[size+i]*(1-mix)+weights[i]*mix
+      for(let i=0;i<weights.length;i++){
+        const a=saved[size+i]
+        weights[i]=a+(weights[i]-a)*mix
+      }
       fullRig?.apply()
     }
   }

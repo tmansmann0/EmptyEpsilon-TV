@@ -34,8 +34,8 @@ export function shoulderRoll(seconds,side=0) {
 
 // One reusable pose record for a crowd and a second for point queries.
 // Everything up to the last transform uses unscaled, actor-local metres.
-function posture(p,spec,detail=true) {
-  const {seed=1,species,faction,time=0,action='idle',feet}=spec
+function posture(p,spec,detail=true,action=spec.action??'idle',time=spec.time??0) {
+  const {seed=1,species,faction,feet}=spec
   const post=postById[faction],race=speciesById[species]||speciesById[post?.primary]||speciesById.human
   const id=race.id,kt=id==='ktlitan',sk=id==='skandar',ghost=id==='ghost',ar=id==='arlenian'
   const actorSeed=(seed&0x7fffffff)||2147483647
@@ -55,7 +55,7 @@ function posture(p,spec,detail=true) {
   const swing=walking?cos(tau*cycle):0
   const rise=walking?(running?.064:quick?.047:action==='serve'?.019:.035)*cos(2*tau*(cycle-.265)):0
   const seated=action==='lounge'||action==='crossleg'||action==='perch'
-  const reach=unit(spec.reach??1),bite=unit(spec.bite??0)
+  const reach=unit((action===spec.action?spec.reach:spec.fromReach)??1),bite=unit(spec.bite??0)
   const tray=action==='tray'||action==='serve'
   let hip=feet ? .914-(feet.bend??0):(kt?.797:walking?.872:.914)+rise
   let hx=walking?.037*sin(tau*cycle):.018*sin(clock*1.733)
@@ -64,13 +64,13 @@ function posture(p,spec,detail=true) {
   let nod=0,turn=0
   if(ar||ghost)breath+=.077*sin(clock*1.996)
   if(seated) {
-    hip=kt?.271:.126
+    hip=spec.bench!=null?mix(.914,.112+spec.drop/sc,spec.bench):kt?.271:.126
     hx*=.26
     hz=0
     lean=action==='lounge'?-.159:action==='perch'?.071:.043
     lean+=.027*sin(clock*1.582)+(kt?.144:0)
     sway+=.035*sin(clock*1.961)
-    turn=.36*sin(clock*1.357)
+    turn=spec.bench==null?.36*sin(clock*1.357):spec.gaze
     breath*=.56
   }else switch(action){
     case 'lean':
@@ -105,9 +105,9 @@ function posture(p,spec,detail=true) {
       nod=-.032
       break
     case 'console':
-      lean=.27+.137*spec.desk.lower
-      turn=.09*spec.desk.look
-      nod=.127*spec.desk.lower
+      lean=.27+.137*(spec.desk?.lower??0)
+      turn=.09*(spec.desk?.look??0)
+      nod=.127*(spec.desk?.lower??0)
       break
     case 'scan':case 'diag':case 'inspect':case 'game':
       lean+=action==='diag'?.126:.046
@@ -161,9 +161,25 @@ function posture(p,spec,detail=true) {
       break
     case 'panic':case 'catchFire':turn=.57*sin(clock*4.356);break
   }
+  if(feet?.cab){
+    hip=mix(.914-feet.bend/sc,.117,feet.sit)
+    hx=0
+    lean=.036+.189*feet.press+.052*feet.balance
+    turn=feet.look*.54
+  }
+  if(spec.turnStep?.sidestep){
+    const step=spec.turnStep
+    turn+=step.look+(step.turn??step.look*.47)
+    nod-=.122*(step.pitch??0)
+    sway-=.38*(step.bank??0)
+    lean+=.065*(spec.reachAcross??0)
+    hip+=(step.height??0)/sc-step.speed*.055
+    hx+=step.weight*.049
+    hz+=(step.drift??0)/sc
+  }
   const chest=hip+sqrt(max(.056,(kt?.507:.489)**2-lean*lean-sway*sway))+breath
   const cx=hx+sway,cz=hz+lean
-  p.spec=spec;p.race=race;p.uniform=post||postById[race.home];p.key=key
+  p.spec=spec;p.time=time;p.race=race;p.uniform=post||postById[race.home];p.key=key
   p.kt=kt;p.ar=ar;p.ghost=ghost;p.action=action;p.clock=clock;p.sc=sc;p.tuck=tuck
   p.walking=walking;p.running=running;p.stride=stride;p.cycle=cycle;p.swing=swing
   p.seated=seated;p.tray=tray;p.loaded=loaded;p.reach=reach;p.bite=bite;p.pitch=pitch
@@ -201,7 +217,8 @@ function hand(p,side,lower,out) {
   const ay=chest-(lower?.187:.023),az=cz+(kt?.074:0)
   const active=side===-1,wave=sin(5.327*clock+side)
   const override=active?spec.right:spec.left
-  if(override&&!lower){
+  const touch=override&&!lower?(spec.parcelGrip??spec.cups?.[active?'right':'left']?.touch??spec.handWeight??1):0
+  if(touch>=1){
     const x=(override.x-(spec.x??0))/sc,z=(override.z-(spec.z??0))/sc
     const c=cos(spec.yaw??0),s=sin(spec.yaw??0)
     return out.set(c*x-s*z,(override.y-(spec.y??0))/sc,c*z+s*x)
@@ -220,7 +237,7 @@ function hand(p,side,lower,out) {
       z=az-.053
     }
     if(action==='cheer'||action==='guide'||action==='panic'){x=ax+side*.399;y=ay+.065}
-  }else if(p.loaded){
+  }else if(p.loaded&&spec.parcelGrip==null){
     x=.266*side;y=ay-.204;z=cz+.369
   }else if(p.tray){
     x=p.tx+side*.222/sc;y=p.ty-.009/sc;z=p.tz
@@ -320,7 +337,7 @@ function hand(p,side,lower,out) {
       y=ay+(active?.312:.354+.059*wave);z=az+(active?.469:.14)
       break
     case 'stretch':{
-      const open=shoulderRoll(spec.time??0,side)
+      const open=shoulderRoll(p.time,side)
       x=ax+side*(.122+.042*sin(PI*open)-.025*open)
       y=ay-.569+.116*open
       z=az+(kt?.296:.136)+.077*sin(PI*open)+.068*open
@@ -348,6 +365,9 @@ function hand(p,side,lower,out) {
       if(active){
         y+=.103+.082*wave
         z+=.042*sin(clock*3.8)
+      }else if(spec.bench!=null){
+        const gesture=spec.reply||0
+        x=.218+.083*gesture;y=p.hip+.128+.303*gesture;z=.343+.078*gesture
       }else if(action==='perch'||action==='lounge'){
         x=.338;y=.089;z=.024
       }
@@ -364,6 +384,13 @@ function hand(p,side,lower,out) {
     const u=p.bite||1
     x=mix(x,p.mx,u);y=mix(y,p.my,u)
     z=mix(z,p.mz,u)+.109*sin(PI*u)
+  }
+  if(touch>0){
+    const dx=(override.x-(spec.x??0))/sc,dz=(override.z-(spec.z??0))/sc
+    const c=cos(spec.yaw??0),s=sin(spec.yaw??0)
+    x=mix(x,c*dx-s*dz,touch)
+    y=mix(y,(override.y-(spec.y??0))/sc,touch)+.083*sin(PI*touch)
+    z=mix(z,c*dz+s*dx,touch)
   }
   return out.set(x,y,z)
 }
@@ -474,7 +501,28 @@ export function createCrowd({capacity=256}={}) {
   const batches=[body,rods,kit,shadows]
   const extent=new T.Box3(),centre=new T.Vector3(),size=new T.Vector3()
   let count=0,disposed=false
-  const pose={},grip=new T.Vector3()
+  const pose={},prior={},grip=new T.Vector3()
+  const bodyKeys=['hip','hx','hz','chest','cx','cz','tx','ty','tz']
+  const headKeys=['fx','fy','fz','turn','mx','my','mz']
+  const targets=Array.from({length:4},()=>new T.Vector3())
+  let blending=false
+  // Blend the endpoints before solving the two links. A distant actor
+  // uses the same pair of clips as the full skeleton, without running it.
+  function transition(spec,density){
+    blending=!!(spec.from&&spec.blend<1&&!spec.desk)
+    if(!blending)return
+    const f=spec.blend
+    posture(prior,spec,density>=4.8,spec.from,spec.fromTime??pose.time)
+    if(density>2.1)for(let i=0;i<(pose.race.id==='skandar'?4:2);i++){
+      const side=i%2?1:-1
+      hand(prior,side,i>1,targets[i]).lerp(hand(pose,side,i>1,grip),f)
+    }
+    for(const key of bodyKeys)pose[key]=mix(prior[key],pose[key],f)
+    if(density>=4.8)for(const key of headKeys)pose[key]=mix(prior[key],pose[key],f)
+  }
+  function gripAt(side,lower){
+    return blending?targets[(lower?2:0)+(side>0?1:0)]:hand(pose,side,lower,grip)
+  }
   let ox,oy,oz,sc,c,s,clock,action,cloth,trim,light,skin,hair,eyes
   let human,kr,kt,sk,ar,ghost,os,ex,walking,running,loaded
   let hip,hx,hz,chest,cx,cz,width,swing,feet
@@ -532,9 +580,20 @@ export function createCrowd({capacity=256}={}) {
     let z=feet?(feet.x-feet[index])/sc-.053:
       walking?pose.stride*(.275-cycle+u*u*(3-2*u)):.044*side
     let x=side*.132,ky,kz,kx=x
-    if(pose.seated){
+    if(feet?.cab){
+      const a=feet[index+5]
+      x=feet[index+4]/sc-.052*sin(a)
+      z+=.053-.052*cos(a)
+    }else if(pose.spec.turnStep?.sidestep){
+      const mark=side>0?pose.spec.turnStep.left:pose.spec.turnStep.right
+      x=kx=side*.193+mark.x/sc
+      z=side*.078-.012+mark.z/sc
+      rise=mark.up
+    }else if(pose.seated){
       const drop=Math.min(.448,max(0,(pose.spec.drop??.414)/sc))
-      if(action==='perch'){
+      if(action==='perch'&&pose.spec.bench!=null){
+        z=.448*pose.spec.bench/sc-.051*side
+      }else if(action==='perch'){
         const angle=.14+.19*sin(clock*2.57+side*1.41)
         ky=.121;kz=.414
         rise=-drop+.397*(1-cos(angle));z=kz+.397*sin(angle)
@@ -569,6 +628,13 @@ export function createCrowd({capacity=256}={}) {
     }else if(action==='dance'){
       x=kx=side*.23
       rise=.079*max(0,-side*sin(clock*3.67))**2
+    }
+    if(blending&&!feet&&!pose.spec.turnStep&&prior.walking!==walking){
+      const u=prior.cycle+(side<0?.5:0),f=u-floor(u),s=max(0,(f-.55)/.45)
+      const dz=prior.walking?prior.stride*(.275-f+s*s*(3-2*s)):.044*side
+      const dy=prior.walking?(prior.running?.211:.119)*sin(PI*s)**2:0
+      rise=mix(dy,rise,pose.spec.blend)
+      z=mix(dz,z,pose.spec.blend)
     }
     const y=.081+rise
     if(ky===undefined){
@@ -633,7 +699,7 @@ export function createCrowd({capacity=256}={}) {
   function arm(side,lower=false) {
     const ax=cx+side*width*(lower?.413:.453)
     const ay=chest-(lower?.187:.023),az=cz+(kt?.074:0)
-    const {x:tx,y:ty,z:tz}=hand(pose,side,lower,grip)
+    const {x:tx,y:ty,z:tz}=gripAt(side,lower)
     // End the forearm just short of the grip so the palm, not a
     // continuation of the forearm, encloses the authored prop pivot.
     const palm=kt?0:lower?.116:.128
@@ -714,6 +780,7 @@ export function createCrowd({capacity=256}={}) {
     if(disposed||count>=capacity)return false
     const {x=0,y=0,z=0,yaw=0}=spec
     const {race,uniform,key,cycle,floating,seated}=posture(pose,spec,density>=4.8)
+    transition(spec,density)
     const id=race.id,choice=(key>>>9)%uniform.cloth.length
     cloth=uniform.cloth[choice]
     trim=uniform.trim[choice]
@@ -740,7 +807,7 @@ export function createCrowd({capacity=256}={}) {
     extent.expandByPoint(centre.set(x,y,z))
     count++
     const shadowZ=kt?-.239:seated&&action!=='perch'?.218:0
-    put(shadows,black,0,.021,shadowZ,kt?2.01:1.164,0,0,0,1,0,0,0,kt?2.68:seated?1.439:1.014)
+    if(!spec.cabin)put(shadows,black,0,.021,shadowZ,kt?2.01:1.164,0,0,0,1,0,0,0,kt?2.68:seated?1.439:1.014)
     clock=pose.clock
     swing=pose.swing
     feet=spec.feet
@@ -754,16 +821,16 @@ export function createCrowd({capacity=256}={}) {
         if(kt)link(skin,hx,hip+.018,-1.08,hx,hip,.07,seated?.415:.55)
         for(let side=-1;side<=1;side+=2){
           const stride=walking?side*.29*swing:0
-          const ankleY=seated?.104:ar?.27:ghost?.67:.052
+          const ankleY=spec.bench!=null?.079:seated?.104:ar?.27:ghost?.67:.052
           const ankleZ=seated?.469:action==='kneel'?.326*side:stride
           link(ar?hair:boot,hx+side*.115,hip,hz,side*(kt?.55:.123),ankleY,ankleZ,.213,seated||ar||ghost?undefined:0)
-          if(action==='perch'&&!kt){
+          if(action==='perch'&&!kt&&spec.bench==null){
             const drop=Math.min(.448,max(0,(spec.drop??.414)/sc))
             link(boot,side*.123,.104,.469,side*.123,.046-drop,.503,.176,-drop)
           }
           if(density>2.1){
-            hand(pose,side,false,grip)
-            link(kt?skin:cloth,cx+side*.18,chest,cz,grip.x,grip.y,grip.z,.167)
+            const hand=gripAt(side,false)
+            link(kt?skin:cloth,cx+side*.18,chest,cz,hand.x,hand.y,hand.z,.167)
           }
         }
         if(loaded)box(cargo,0,chest-.237,cz+.417,.492,.322,.349)

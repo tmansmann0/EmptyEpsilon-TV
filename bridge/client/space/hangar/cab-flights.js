@@ -1,5 +1,6 @@
 import {seedOf} from '../../hangar-traffic.js'
 import {visitorRoute} from './visiting-flights.js'
+import {transferRoutes} from './transfer-routes.js'
 import {unit,floor} from './parking.js'
 
 const {abs,atan2,cos,sin,min,max,PI,sqrt}=Math
@@ -9,7 +10,7 @@ const ease=x=>(x=min(1,max(0,x)),x*x*(3-2*x))
 // vertical shafts even while the berth is vacant. If one blocks the
 // direct route, ease to a clear parallel lane before crossing that shaft.
 function clearPath(s,shafts,k){
-  const ahead=shafts.filter(v=>v.z-v.d<s.z)
+  const ahead=shafts.filter(v=>v.z-v.d<s.z+5.1)
   const clear=x=>abs(x)<7.49*k&&ahead.every(v=>abs(v.x-x)>=v.w+7)
   if(clear(s.x))return {x:s.x,drift:0}
   const choices=ahead.flatMap(v=>[v.x-v.w-8,v.x+v.w+8]).filter(clear)
@@ -17,19 +18,23 @@ function clearPath(s,shafts,k){
   for(const x of choices){
     const crossing=ahead.filter(v=>v.x+v.w+7>min(x,s.x)&&v.x-v.w-7<max(x,s.x))
     const run=min(...crossing.map(v=>s.z-v.z-v.d-8))
-    if(run<max(48,abs(x-s.x)*1.52))continue
-    return {x,drift:sqrt(run/8.43)}
+    if(run<1)continue
+    // A cab right beside a landing column may run out of room to
+    // drift at speed. Slide at cruise altitude before accelerating.
+    const drift=sqrt(run/8.43)
+    const slide=run<max(48,abs(x-s.x)*1.52)?sqrt(abs(x-s.x)/2.8):0
+    return {x,drift,slide}
   }
 }
 
 // Work from the field inward. A flight passing above another stand
 // needs a higher level than that stand's entire lift column. The return
 // follows the same level in reverse. Never merge lanes on the centreline.
-export function taxiRoutes(plan,traffic){
+export function taxiRoutes(plan,traffic,connections=transferRoutes(plan,traffic)){
   const slots=new Map()
   if(traffic?.mode!=='transit'||traffic.limit<8)return slots
   const k=plan.scale/unit
-  const shafts=plan.visitors.filter(s=>visitorRoute(s,plan.scale))
+  const shafts=plan.visitors.filter(s=>visitorRoute(s,plan.scale)).concat(...connections.keys())
   const candidates=plan.ships.filter(s=>s.type==='taxi').sort((a,b)=>a.z-b.z||a.seed-b.seed)
   for(const s of candidates){
     if(abs(s.x)>7.49*k||s.z<42||s.z>17.52*k)continue
@@ -43,7 +48,7 @@ export function taxiRoutes(plan,traffic){
     const height=1.14*k+level*7.5
     if(height>1.4*k)continue
     const run=sqrt((s.z+450)/8.43)
-    const lift=8.13+height*.011
+    const lift=8.13+height*.011+(path.slide??0)
     const cross=lift+run*sqrt(s.z/(s.z+450))
     const x=path.x
     const index=x< -6.74*k?0:x< -2.3*k?1:x<2.3*k?2:x<6.74*k?3:4
@@ -53,7 +58,8 @@ export function taxiRoutes(plan,traffic){
 }
 
 export function taxiTimetable(slot,route,service){
-  const {traffic,k,height,run,lift,cross,index}=route
+  const {traffic,k,height,run,lift,cross,index,slide=0}=route
+  const rise=lift-slide
   const check=service.points[6].start+2.37
   const launch=lift+run,flight=launch+1.1
   const leave=check+2*flight
@@ -103,16 +109,16 @@ export function taxiTimetable(slot,route,service){
     const u=outbound?age-check:back-age
     if(u>=flight)return sample
     const hop=ease(u/4.43)
-    const h=6.2*hop+(height-6.2)*ease((u-3.34)/(lift-3.34))
+    const h=6.2*hop+(height-6.2)*ease((u-3.34)/(rise-3.34))
     const yaw=outbound?0:PI
     const angle=atan2(sin(yaw-slot.yaw),cos(yaw-slot.yaw))
-    const align=ease((u-2.12)/(lift-2.12))
+    const align=ease((u-2.12)/(rise-2.12))
     f.yaw=slot.yaw+angle*align
     f.bank=-.052*sin(angle)*sin(PI*align)
     f.y=h
     const tau=max(0,u-lift)
     if(route.drift){
-      const q=min(1,tau/route.drift)
+      const q=min(1,slide?max(0,u-rise)/slide:tau/route.drift)
       f.x=slot.x+(route.x-slot.x)*ease(q)
       f.bank+=.105*sin(2*PI*q)*Math.sign(route.x-slot.x)
       f.yaw-=.18*sin(PI*q)*Math.sign(route.x-slot.x)

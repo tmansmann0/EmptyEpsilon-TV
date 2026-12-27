@@ -24,7 +24,7 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 
 **[Starboard Light](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=starboard-light)** runs a 20-second drill for the TV and paired projectors. Watch three shield patterns lose charge, then compare combustion and plasma explosions. Use **Mission GM controls** to send hits to another wall. See the [Lua example](bridge/examples/scenario_starboard_light.lua) and [shield and explosion settings](bridge/docs/combat-styles.md).
 
-**[Docked at Lantern Quay](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=docked)** starts inside a working orbital hangar. Choose **Ship** in the mission settings on the admin phone. The default MP52 Hornet gives a low view across the apron. Stay as long as you like, or use **Helm → Launch** and return via waypoint 1.
+**[Docked at Lantern Quay](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=docked)** starts inside a working orbital hangar. Choose **Ship** in the mission settings on the admin phone. The default MP52 Hornet gives a low view across the apron. From **Mission controls**, the GM can queue ship crashes, truck rollovers and [four other incidents](bridge/docs/hangars.md#queue-a-hangar-event). Select **Deck** on the main screen to follow the action. Use **Helm → Launch** to leave and return via waypoint 1.
 
 **[Open Berth](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=open-berth)** flies the approach to Lantern Quay or starts two fighters aboard the player carrier Halcyon. The [hangar guide](bridge/docs/hangars.md) shows how to choose a field, schedule visitors and cast the crew in your own mission.
 
@@ -32,7 +32,7 @@ In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon miss
 
 ## Install a local host
 
-[Download version 0.3.9 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.9) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.10 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.10) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
@@ -96,7 +96,7 @@ From Comms, answer a hail and put it on screen to see the caller. The three lead
 
 ![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
 
-The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.9/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
+The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.10/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
 
 [Meet Tavi Kel](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#skandar), a four-armed Skandar. Try the four outfits and the Tavi and Loren voices. Hails use a close-up 3D portrait. The cast kit also includes a [full-body rig for Blender and a GLB model](bridge/docs/peoples/README.md#posing-the-four-armed-skandar).
 

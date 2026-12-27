@@ -453,7 +453,13 @@ export function approachArray(trim,span=1){
 // back of each inset. A tile name in place of a paint binds an instrument.
 export class Station extends Assembly {
   coords=[]
-  skin(c,rings,close=false,cap=false,tile='plate',rotate=false) {
+  // Closed construction can cull hidden faces. Other sets include cards
+  // and cutaways which need to be visible from both directions.
+  constructor({solid=false}={}) {
+    super()
+    this.solid=solid
+  }
+  skin(c,rings,close=false,cap=false,tile='plate',rotate=false,flip=false) {
     const lamp=c.finish==='light'
     const picture=typeof c==='string'
     if(picture)tile=c
@@ -469,27 +475,37 @@ export class Station extends Assembly {
       this.coords.push((x+a)/size,1-(y+b)/size)
     }
     if(cap)for(let j=0;j<2*n;j++)this.coords.push((x+w/2)/size,1-(y+h/2)/size)
+    const first=this.solid&&flip?(this.layers.get('enamel')?.indices.length??0):null
     super.skin(lamp?unlit:picture?neutral:c,rings,close,cap)
+    // Reverse only the triangle winding. UV orientation stays unchanged.
+    if(first!==null){
+      const {indices}=this.layers.get('enamel')
+      for(let k=first;k<indices.length;k+=3){
+        const a=indices[k]
+        indices[k]=indices[k+1]
+        indices[k+1]=a
+      }
+    }
   }
-  surface(c,a,b,d,e,w,h) {
+  surface(c,a,b,d,e,w,h,flip) {
     const aspect=Math.max(w,h)/Math.min(w,h)
-    this.skin(c,[[a,b],[d,e]],false,false,aspect>6?'edge':aspect>2?'run':'plate',typeof c!=='string'&&h>w)
+    this.skin(c,[[a,b],[d,e]],false,false,aspect>6?'edge':aspect>2?'run':'plate',typeof c!=='string'&&h>w,flip)
   }
-  face(c,x,y,z,w,h) {
-    this.surface(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x-w/2,y+h/2,z],[x+w/2,y+h/2,z],w,h)
+  face(c,x,y,z,w,h,normal=-1) {
+    this.surface(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x-w/2,y+h/2,z],[x+w/2,y+h/2,z],w,h,normal>0)
   }
-  floor(c,x,y,z,w,d) {
-    this.surface(c,[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x-w/2,y,z-d/2],[x+w/2,y,z-d/2],w,d)
+  floor(c,x,y,z,w,d,normal=-1) {
+    this.surface(c,[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x-w/2,y,z-d/2],[x+w/2,y,z-d/2],w,d,normal>0)
   }
-  side(c,x,y,z,h,d) {
-    this.surface(c,[x,y-h/2,z-d/2],[x,y-h/2,z+d/2],[x,y+h/2,z-d/2],[x,y+h/2,z+d/2],d,h)
+  side(c,x,y,z,h,d,normal=-Math.sign(x)) {
+    this.surface(c,[x,y-h/2,z-d/2],[x,y-h/2,z+d/2],[x,y+h/2,z-d/2],[x,y+h/2,z+d/2],d,h,normal<0)
   }
   box(c,x,y,z,w,h,d,mask='fblrtd',front) {
-    if(mask.includes('f'))this.face(front??c,x,y,z+d/2,w,h)
+    if(mask.includes('f'))this.face(front??c,x,y,z+d/2,w,h,1)
     if(mask.includes('b'))this.face(c,x,y,z-d/2,w,h)
-    if(mask.includes('l'))this.side(c,x-w/2,y,z,h,d)
-    if(mask.includes('r'))this.side(c,x+w/2,y,z,h,d)
-    if(mask.includes('t'))this.floor(c,x,y+h/2,z,w,d)
+    if(mask.includes('l'))this.side(c,x-w/2,y,z,h,d,-1)
+    if(mask.includes('r'))this.side(c,x+w/2,y,z,h,d,1)
+    if(mask.includes('t'))this.floor(c,x,y+h/2,z,w,d,1)
     if(mask.includes('d'))this.floor(c,x,y-h/2,z,w,d)
   }
   // Crossed strips preserve the sightline of slim rails and balusters.
@@ -520,7 +536,7 @@ export class Station extends Assembly {
     g.setAttribute('uv',new T.Float32BufferAttribute(this.coords,2))
     g.setIndex(indices)
     g.computeVertexNormals()
-    const mat=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,specular:0x232c35,shininess:29})
+    const mat=new T.MeshPhongMaterial({vertexColors:true,side:this.solid?T.FrontSide:T.DoubleSide,specular:0x232c35,shininess:29})
     useSurfaces(mat)
     const mesh=new T.Mesh(g,mat)
     mesh.name=name+' / enamel'

@@ -1,3 +1,6 @@
+import {routine,delta,strideTime} from './choreography.js'
+import {sideSteps} from './tread.js'
+
 // The two open ends of the arcade stay accessible from the apron even
 // when the district’s raised restaurant is docked against the centre.
 const {PI,cos,sin,floor,min,max,abs}=Math
@@ -10,6 +13,20 @@ function ease(t,a,b){
 }
 const tea=0x07676a,dark=0x162735,brass=0xd6993e,ivory=0xffe3af
 const ember=0xff8155,cyan=0x70eeff,lemon=0xffdc5d,colors=[lemon,cyan,ember]
+
+function pivot(p,u,beg,end,target){
+  if(u<beg)return
+  const angle=delta(p.yaw,target)
+  p.yaw+=angle*ease(u,beg,end)
+  if(u<end)p.turnStep={angle,progress:(u-beg)/(end-beg),footfalls:max(2,Math.ceil(abs(angle)/.71))}
+}
+
+function stroll(p,metres){
+  if(p.action==='stroll'){
+    p.distance=metres
+    p.time=strideTime('stroll',metres)
+  }else if(p.from==='stroll')p.fromTime=strideTime('stroll',metres)
+}
 
 // A six-footed runner with paired ears and a light at the tail tip.
 // The grip point in front of the muzzle is also the end of the bounce.
@@ -42,6 +59,22 @@ export function streetShow({player,stage,key,kit}) {
   const {box,light}=kit
   const x=21.7,z=-.52
   const hive=juggler.body.species==='ktlitan'
+  const shows=[0,1,2].map(round=>{
+    const drop=round===0
+    const surprise=action=>drop?[[20,action],[26,'idle']]:[]
+    const act=cues=>routine(cues,64)
+    const pet=drop?[[28.87,'stoop'],[31.5,'idle']]:round===1?[[24,'camera'],[36,'idle']]:[]
+    return {
+      performer:act([[0,'idle'],...drop?[[22,'stoop'],[25.91,'idle']]:[],[43.4,'stoop'],[47.3,'idle']]),
+      keeper:act([[0,'chat'],[6,'idle'],[14,'chat'],...surprise('point'),...pet,
+        [38,'idle'],[42,'applaud'],[52,'idle'],[56,'chat'],[62,'idle']]),
+      fan:act([[0,'wave'],[7,'idle'],...surprise('laugh'),[42,'cheer'],[52,'idle']]),
+      lens:act([[0,'camera'],[6,'scan'],[13,'camera'],[19,'scan'],...drop?[[20,'shrug']]:[],
+        [26,'camera'],[32,'scan'],[39,'camera'],[42,'applaud'],[52,'camera'],[58,'scan']]),
+      passing:act([[0,'scan'],[4,'stroll'],[12,'idle'],...surprise('point'),
+        [42,'applaud'],[50,'idle'],[51,'stroll'],[59,'scan']]),
+    }
+  })
   stage(21,1.32,-.69,6.57,t=>{
     const age=t+key%211
     const u=mod(age,64)
@@ -49,7 +82,10 @@ export function streetShow({player,stage,key,kit}) {
     const drop=round===0&&u>=20&&u<26
     const bow=ease(u,43.4,44.44)*(1-ease(u,46,47.3))
     const reach=round===0?ease(u,22,23.91)*(1-ease(u,24.67,25.91)):0
-    const p=juggler.pose(x,0,z,-.34*reach,bow>0||reach>0?'stoop':'idle')
+    const show=shows[round]
+    const p=show.performer(juggler.pose(x,0,z,-.34*reach),u)
+    p.keepGrip=true
+    p.fromReach=0
     p.reach=max(reach,bow*.59)
     let jaw=.42
     const gate=round===0?ease(u,19.62,20.91)*(1-ease(u,27.5,31.5)):0
@@ -62,7 +98,6 @@ export function streetShow({player,stage,key,kit}) {
     const xPet=18.32+.446*gate+1.98*run+1.1*trick
     const jump=round===0?.32*max(0,1-((u-20.74)/.271)**2):
       .214*max(0,1-((u-30.44)/.31)**2)
-    const w=mod(t,14)
     if(kit.fine||drop){
       kit.pivot(xPet,-.16,spin)
       jaw=runner(kit,0,0,t,max(.06,4*(run*(1-run)+gate*(1-gate)+trick*(1-trick))),jump)
@@ -121,20 +156,28 @@ export function streetShow({player,stage,key,kit}) {
       light(colors[i],bx,by,bz,.204)
       if(kit.fine)light(ivory,bx-.06,by+.04,bz+.066,.055)
     }
-    const finale=u>=42&&u<52
     const pat=round===0?ease(u,28.87,29.91)*(1-ease(u,30.71,31.5)):0
-    const h=handler.pose(17.81,0,-.86,.99-.85*pat,drop?'point':pat?'stoop':trick?'camera':finale?'applaud':w>6?'idle':'chat')
+    const h=show.keeper(handler.pose(17.81,0,-.86,.99-.85*pat),u)
+    h.fromReach=0
     if(pat){
       h.reach=pat
-      handler.grip('right',17.87,.592+.045*sin(u*11)+.41*(1-pat),-.23)
+      // Return the pawing hand to the end of the stoop before the
+      // hands-free pose takes over. Both paths share the same wrist.
+      const hand=kit.hand(h)
+      handler.grip('right',mix(hand.x,17.87,pat),mix(hand.y,.592+.045*sin(u*11),pat),mix(hand.z,-.23,pat))
     }
     if(trick)kit.flash(h,1-abs(u-30.42)*8)
-    fan.pose(20.03,0,1.17,2.37,drop?'laugh':finale?'cheer':u<7?'wave':'idle')
-    const q=tourist.pose(24.31,0,-1.96,-1.08,drop?'shrug':finale?'applaud':u%13<6?'camera':'scan')
+    show.fan(fan.pose(20.03,0,1.17,2.37),u)
+    const q=show.lens(tourist.pose(24.31,0,-1.96,-1.08),u)
     if(q.action==='camera')kit.flash(q,1-abs(u%13-3.12)*8)
     const walk=ease(u,4,12)*(1-ease(u,51,59))
-    passer.pose(26.63-3.92*walk,0,-.392+1.56*ease(walk,.53,.99),walk===1?-2.66:walk?u<51?-half:half:PI,
-      walk===1?finale?'applaud':drop?'point':'idle':walk?'stroll':'scan')
+    const v=show.passing(passer.pose(26.63-3.92*walk,0,-.392+1.56*ease(walk,.53,.99),PI),u)
+    const yaw=v.yaw-PI
+    pivot(v,u,3.09,4,yaw-half)
+    pivot(v,u,11.95,12.71,yaw-2.66)
+    pivot(v,u,49.85,51,yaw+half)
+    pivot(v,u,58.96,59.89,yaw+PI)
+    stroll(v,4.32*(u<51?walk:2-walk))
     // Hat for tips and the open travelling case behind the footlights.
     box(tea,x-.663,.156,z+.94,.5,.296,.44)
     box(brass,x-.663,.293,z+.94,.53,.044,.482)
@@ -196,18 +239,20 @@ function match(kit,x,z,left,right,u,side) {
   const depth=.217*sin(travel*PI*.8)
   const rest=ease(u,0,1)*(1-ease(u,64,66))
   light(lemon,x+pos*rest,.972,z+depth*rest,.136,.061,.136)
-  if(u>30.1&&u<66.32){
-    const distance=ease(u,30.1,31.3)
-    box(cyan,x-.58,.977,z+.293*distance,.126,.087,.182)
-    box(ember,x+.58,.977,z-.293*distance,.126,.087,.182)
-  }else {
-    for(const s of [-1,1]){
-      const q=s===-1?left:right
-      const forward=.584-.066*(abs(pos-s*.464)<.17?1:0)
-      const aim=depth-(s===side?.279*miss:0)
+  // Return each bat to its corner before letting go. Reach for it
+  // again while it is still parked, before starting the next rally.
+  const play=ease(u,0,1.05)*(1-ease(u,30.08,30.82))
+  const hold=1-ease(u,30.82,31.55)+ease(u,66.45,67.41)
+  for(const s of [-1,1]){
+    const q=s===-1?left:right
+    const strike=1-ease(abs(pos-s*.464),.025,.211)
+    const forward=mix(.58,.584-.066*strike,play)
+    const aim=mix(-s*.293,depth-(s===side?.279*miss:0),play)
+    if(hold){
       q.grip('right',x+s*forward,1.035,z+aim)
-      box(s===-1?cyan:ember,x+s*forward,.992,z+aim,.116,.117,.181)
+      q.body.handWeight=hold
     }
+    box(s===-1?cyan:ember,x+s*forward,.992,z+aim,.116,.117,.181)
   }
   if(kit.fine){
     box(ivory,x,.941,z,.034,.016,.868)
@@ -223,26 +268,44 @@ export function nightMarket({player,stage,key,kit}) {
   const left=player('game regular'),right=player('game challenger'),guest=player('score keeper')
   const x=-22.74,z=-.91
   const space=actor=>actor.body.species==='ktlitan'?1.211:1.095
-  const till=cook.body.species==='ktlitan'?-.816:-.638
+  const serve=routine([[0,'greet'],[4,'idle'],[12,'greet'],[16,'idle'],[24,'greet'],[28,'idle'],
+    [36,'greet'],[39.5,'chat'],[52.8,'idle'],[60,'greet'],[64,'idle']],68)
+  const till=sideSteps((p,t)=>{
+    const u=mod(t+key%179,68)
+    p.x=-17.5-.56*ease(u,39.5,42.5)*(1-ease(u,49,52.8))
+    p.z=-.638
+    p.look=-.32*ease(u,38.94,39.55)*(1-ease(u,48.8,50.3))
+  },.437)
+  const rounds=[0,1,2].map(round=>({
+    left:routine([[0,'idle'],[31.55,round===1?'cheer':'shrug'],[36,'chat'],
+      [44,'scan'],[56,'wave'],[65.46,'idle']],68),
+    right:routine([[0,'idle'],[31.55,round!==1?'cheer':'shrug'],[36,'laugh'],[37.3,'stroll'],
+      [42.5,'chat'],[48,'idle'],[56.5,'stroll'],[62.3,'laugh'],[65.46,'idle']],68),
+    score:routine([[0,'camera'],[17,'point'],[30,round===0?'laugh':'applaud'],
+      [36,'show'],[43,'chat'],[59,'game']],68),
+  }))
   stage(-20.5,1.3,-.52,6.72,t=>{
     const age=t+key%179
     const u=mod(age,68)
     const round=mod(floor(age/68)+key,3)
     const side=round===1?1:-1
-    const playerA=u<30.1||u>66.32?'idle':u<36?side===1?'cheer':'shrug':
-      u<44?'chat':u<56?'scan':'wave'
-    const playerB=u<30.1||u>66.32?'idle':u<36?side===-1?'cheer':'shrug':'laugh'
-    left.pose(x-space(left),0,z,half,playerA)
+    const matchDay=rounds[round]
+    matchDay.left(left.pose(x-space(left),0,z,half),u)
     // Head to the second till for a snack and return to the rematch.
     // The marked courier approach beside this queue remains empty.
     const go=ease(u,37.3,42.5),back=ease(u,56.5,62.3)
     const run=go*(1-back)
     const approach=mix(z,1.047,ease(run,0,.7))-(right.body.species==='ktlitan'?.198:.34)*ease(run,.81,1)
-    const q=right.pose(mix(x+space(right),-18.48,run),0,approach,
-      run===1?PI-.31:run>0?u<50?1.068:1.068-PI:-half,
-      run===1?u<48?'chat':'idle':run>0?'stroll':playerB)
-    const from=ease(u,39.5,42.5),hold=from*(1-ease(u,49,52.8))
-    const p=cook.pose(-17.5-.56*hold,0,-.638,.15*sin(t),hold?'chat':u%12<4?'greet':'idle')
+    const q=matchDay.right(right.pose(mix(x+space(right),-18.48,run),0,approach,-half),u)
+    const yaw=q.yaw+half
+    pivot(q,u,35.95,37.3,yaw+1.068)
+    pivot(q,u,42.41,43.36,yaw+PI-.31)
+    pivot(q,u,55.66,56.5,yaw+1.068-PI)
+    pivot(q,u,62.25,62.86,yaw-half)
+    stroll(q,3.96*(u<56.5?run:2-run))
+    const steps=till(t)
+    const p=serve(cook.pose(steps.x,0,steps.z,0),u)
+    p.turnStep=steps
     const take=ease(u,44.1,45.5)*(1-ease(u,47,48.3))
     if(take>0){
       const a=kit.hand(p),px=mix(a.x,-18.197,take),py=mix(a.y,1.297,take),pz=mix(a.z,.041,take)
@@ -252,13 +315,23 @@ export function nightMarket({player,stage,key,kit}) {
     }
     cart(kit,t)
     if(u>=41.78&&u<46.6)kit.takeaway(p,0xe5763a)
-    if(u>=46.6&&u<65.41){
+    if(u>=46.6&&u<66.1){
       q.bite=ease(u,50,51.1)*(1-ease(u,52.47,53.5))+
         ease(u,62.58,63.32)*(1-ease(u,64.2,65.33))
-      kit.takeaway(q,0xe5763a)
+      // The same hand carries the drink from the till, through the
+      // walk back to the game and down from the second sip.
+      const {x:mx,y:my,z:mz}=kit.hand(q,'mouth')
+      const a=q.yaw-yaw,s=sin(a),c=cos(a)
+      const d=(q.species==='ktlitan'?.64:.355)+.065*sin(PI*q.bite)
+      const px=mix(right.x-.207*c+d*s,mx,q.bite)
+      const pz=mix(right.z+.207*s+d*c,mz,q.bite)
+      const py=mix(1.163+.024*sin(2.1*t),my-.124,q.bite)
+      right.grip('right',mix(px,-18.197,take),mix(py,1.297,take),mix(pz,.065,take))
+      q.handWeight=1-ease(u,65.41,66.1)
+      q.keepGrip=true
+      if(u<65.41)kit.takeaway(q,0xe5763a)
     }
-    const h=guest.pose(x+.072,0,-2.28,.31*sin(t),u<17?'camera':u<30?'point':
-      u<36?round===0?'laugh':'applaud':u<43?'show':u<59?'chat':'game')
+    const h=matchDay.score(guest.pose(x+.072,0,-2.28,.31*sin(t)),u)
     if(u<17)kit.flash(h,1-abs(u-8.24)*9)
     match(kit,x,z,left,right,u,side)
   })

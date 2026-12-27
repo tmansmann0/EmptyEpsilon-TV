@@ -26,6 +26,7 @@ export function rider(stop,roads,traffic,crew,boarding=false) {
     const {id,elapsed:t,until}=call
     if(boarding&&t>=standingTime)return false
     const trip=boarding?id-1:id
+    if(traffic.seatTaken?.(stop,trip,clock))return false
     if(key!==trip){
       key=trip
       seed=seedOf(crew.seed,stop.seed,'rider',trip)

@@ -13,7 +13,7 @@ export function apronScreens(plan) {
     walls.push({x:p.x+c*x+s*z,z:p.z-s*x+c*z,w:w*.5,lo,hi,c,s})
   }
   for(const slot of plan.ships) {
-    if(slot.face)face(slot.face,0,-13.9,53.9,.03,8.87)
+    if(slot.face)face(slot.face,0,slot.type==='hotel'?-11.37:-13.9,53.9,.03,8.87)
   }
   for(const area of plan.terminalsByRail)if(area){
     face(area,0,-15.63,29.8,.025,4.63)

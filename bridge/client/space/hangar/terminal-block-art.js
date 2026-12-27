@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { pixels } from './assembly.js'
+import { drawBackbar } from './terminal-backbar.js'
 
 // All the shopfronts, room interiors, lift signs and flight strips occupy
 // one atlas across the whole port. The faces are baked into a single draw.
@@ -79,6 +80,7 @@ function drawAtlas(c) {
   }
   function stock(i) {
     const [,,bg,accent,menu]=shops[i],food=i%4<2
+    if(i%4===0)return drawBackbar(c,i,menu.split('   /   '))
     rect(gradient(food?'#e8ab69':'#84abb6',food?'#703630':'#243745'),0,0,512,128)
     for(const x of [0,366]) {
       for(let j=0;j<3;j++) {
@@ -93,14 +95,9 @@ function drawAtlas(c) {
             rect('#253541',u+3,y-h+2,19,h-5)
             rect('#a2cadb',u+6,y-h+5,13,3)
             rect(rand()<.58?'#7ddca6':'#ffab52',u+18,y-6,3,2)
-          } else if(i%2) {
+          } else {
             dot(shade,u+7,y-7,7,0,Math.PI)
             for(let a=9;a<h;a+=5)rect('#ffdb9e',u,y-a,15,2)
-          } else {
-            rect(shade,u,y-h+5,13,h-5)
-            rect(shade,u+4,y-h-2,5,11)
-            rect('#ffe6b6',u+1,y-h+9,11,h*.24)
-            rect('#50332b',u+4,y-h-2,5,3)
           }
         }
       }
@@ -231,6 +228,7 @@ function drawAtlas(c) {
     else if(i<20)cabin(i)
     else if(i<24)instruments(i)
     else stock(i-24)
+    if(i===24||i===28){c.restore();continue}
     // A narrow inset frame catches the edge of the lettering panels.
     rect('#070e19a8',0,0,512,4)
     rect('#f9ebc259',0,4,512,1)
@@ -311,6 +309,18 @@ export function terminalArt() {
     }
     indices.push(first,first+1,first+2,first+1,first+3,first+2)
   }
+  // A cut from the sign sheet can also wrap a bottle or sit in a
+  // recessed display. Rows run from bottom to top, left to right.
+  function patch(i,[u,v,w,h],rows,heights,columns) {
+    const n=rows[0].length
+    for(let j=0;j<rows.length;j++)for(let k=0;k<n;k++){
+      const p=pos.length/3
+      pos.push(...rows[j][k])
+      const t=heights?heights[j]:j/(rows.length-1)
+      uv.push((i%4*512+u+w*(columns?columns[k]:k/(n-1)))/2048,1-(Math.floor(i/4)*128+v+h*(1-t))/1024)
+      if(j&&k)indices.push(p-n-1,p-n,p-1,p-n,p,p-1)
+    }
+  }
   function build() {
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
@@ -330,5 +340,5 @@ export function terminalArt() {
       reflection=undefined
     }
   }
-  return {add,build,glaze,glass,release}
+  return {add,patch,indices,build,glaze,glass,release}
 }

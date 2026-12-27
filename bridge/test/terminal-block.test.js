@@ -67,6 +67,74 @@ test('the promenade and upper walk give passing crew 2.3 m of clearance',t=>{
   }
 })
 
+test('Orbit Roast and Daybreak have stocked recesses behind a clear service aisle',t=>{
+  const ray=new T.Raycaster()
+  // A right end unit and an inner left unit with the guest passage.
+  for(const seed of [2,0]) {
+    const {root,dispose,stockX:x,selectStock}=createTerminalBlock({kind:'hotel',seed,guestDoor:()=>0})
+    t.after(dispose)
+    root.updateMatrixWorld()
+    const stock=root.getObjectByName('Terminal · displays and interiors')
+    const walls=root.getObjectByName('Terminal structure / enamel')
+    for(const z of [-6.25,-7.5])for(const h of [.35,1.27,2.15]) {
+      ray.set(new T.Vector3(x-3.2,h,z),new T.Vector3(1,0,0))
+      const hit=ray.intersectObjects([walls,stock])[0]
+      assert.ok(!hit || hit.distance>6.4)
+    }
+    // A ray moving along the middle shelf should alternately see the
+    // curved bodies and the back of the cabinet through the gaps.
+    function scan(side) {
+      const labels=[]
+      let overBottle=false
+      for(let j=0;j<55;j++) {
+        ray.set(new T.Vector3(x+side*(1.96+.028*j),1.718,-6.3),new T.Vector3(0,0,-1))
+        const hit=ray.intersectObject(stock)[0]
+        assert.ok(hit && hit.point.z>-9 && hit.point.z<-8)
+        const bottle=hit.point.z>-8.6
+        // Column and row of the glass/ceramic wrap in the shop atlas.
+        if(bottle&&!overBottle)labels.push([Math.floor((2048*hit.uv.x-213)/76),Math.floor((1-hit.uv.y)*8)])
+        overBottle=bottle
+      }
+      return labels
+    }
+    for(const side of [-1,1]) {
+      const labels=scan(side)
+      assert.ok(labels.length>=4)
+      selectStock(false)
+      assert.deepEqual(scan(side),labels)
+      selectStock()
+    }
+  }
+})
+
+test('projectors alternate shelf detail on the same two terminal buffers',t=>{
+  for(const kind of kinds){
+    const {root,selectStock}=build(t,kind)
+    const parts=['Terminal · displays and interiors','Terminal structure / enamel'].map(name=>
+      root.getObjectByName(name).geometry)
+    const buffers=parts.map(g=>g.index)
+    const ranges=()=>parts.map(g=>({...g.drawRange}))
+    const near=ranges()
+    selectStock(false)
+    const far=ranges()
+    assert.ok(far.every((r,i)=>r.count<near[i].count))
+    const triangles=()=>{
+      let total=0
+      root.traverse(({geometry:g,count,isMesh})=>{
+        if(isMesh)total+=Math.min(g.index.count,g.drawRange.count)/3*(count??1)
+      })
+      return total
+    }
+    assert.ok(triangles()<=4400)
+    for(const close of [true,false,true,false,undefined]){
+      selectStock(close)
+      assert.deepEqual(ranges(),close===false?far:near)
+      parts.forEach((g,i)=>assert.equal(g.index,buffers[i]))
+    }
+    assert.ok(triangles()<=8000)
+  }
+})
+
 test('the lift levels before either set of landing gates can open',t=>{
   const {root,update}=build(t,'hotel',15)
   const car=root.getObjectByName('Passenger lift')

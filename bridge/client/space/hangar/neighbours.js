@@ -98,7 +98,7 @@ function pitch(slot) {
   if(slot.type==='visitor')return [2*(slot.w-7),2*(slot.d-7)]
   if(slot.type==='taxi')return [6.6,8.23]
   if(slot.type==='ferry')return [40,64]
-  if(['race','salvage','freight','repair'].includes(slot.type))return [slot.w*1.85,slot.d*1.84]
+  if(['salvage','freight','repair'].includes(slot.type))return [slot.w*1.85,slot.d*1.84]
   return slot.type==='courier'?[8.1,14.6]:[12.75,12.11]
 }
 

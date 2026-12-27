@@ -26,11 +26,24 @@ function curb(y,c){
   for(let j=-4;j<=4;j++)y.floor(porcelain,j*.64,.1555,5.249,.318,1.13)
 }
 
-function lifts(y,x,z,h,c){
-  y.box(blued,x,h/2,z,5,h,4.15,'fblr')
+function lifts(y,x,z,h,c,active=false){
+  y.box(blued,x,h/2,z,5,h,4.15,active?'blr':'fblr')
   y.box(c,x,h-.72,z,5.46,.96,4.56,'fblrd')
   y.box(silver,x,h-.14,z,5.44,.28,4.672,'fblrt')
-  y.face('doors',x,1.855,z+2.089,3.758,3.51)
+  if(active){
+    // Pocket the two leaves behind the jambs. Continue the pavement
+    // into the lit cabin so riders can arrive behind closed doors.
+    y.face(blued,x,(h+3.451)/2,z+2.075,5,h-3.451)
+    y.floor('pavers',x,.115,z,4.273,4.273)
+    y.face(dark,x,1.782,z-2,4.78,3.51)
+    y.face('doors',x,1.78,z-1.979,3.059,3.35)
+    y.face(white,x,3.242,z-1.96,2.79,.075)
+    for(const s of sides){
+      y.face(blued,x+s*1.96,1.779,z+2.075,1.087,3.562)
+      y.side(steel,x+s*1.419,1.75,z+1.987,3.48,.236)
+      y.face(ice,x+s*1.495,1.792,z+2.082,.084,3.152)
+    }
+  }else y.face('doors',x,1.855,z+2.089,3.758,3.51)
   for(const s of sides) {
     y.box(c,x+s*2.17,h*.473,z+2.1,.483,h*.92,.379,'flr')
     y.side('inlet',x+s*2.508,3.22,z,1.57,3.2)
@@ -156,9 +169,39 @@ function rest(staff,p){
   }
 }
 
-function tower(y) {
+function towerBar(y){
+  // The low port machinery bay also supplies hot water to the public
+  // side. Two recessed taps and a bench share the existing stop mesh.
+  const lacquer=paint(0x296965),claret=paint(0x983a2a)
+  y.box(lacquer,-8.392,1.342,.466,4.716,1.653,.343,'flrt')
+  y.face(black,-8.392,1.392,.647,4.429,.536)
+  y.face('wood',-8.392,.71,.658,4.322,.592)
+  y.box(steel,-8.392,1.086,.832,4.828,.108,.562,'fblrt')
+  y.face(ochre,-8.392,1.069,1.118,4.738,.038)
+  y.box(claret,-8.392,1.813,.751,4.723,.372,.572,'flrd')
+  y.box(steel,-8.392,2.19,.425,4.966,.169,1.801,'flrtd')
+  y.face(cream,-8.392,2.165,1.33,4.392,.057)
+  y.face('meter',-8.392,1.375,.681,.365,.447)
+  for(const x of [-7.025,-9.098]){
+    y.face('scope',x,1.808,1.046,.737,.26)
+    y.floor('inlet',x,1.143,.932,.79,.312)
+    y.box(black,x,1.537,.796,.441,.167,.451,'flrd')
+    y.face(cream,x,1.527,1.027,.356,.047)
+    y.face('lights',x-.46,1.392,.662,.285,.217)
+  }
+  for(const s of sides){
+    y.box(steel,-8.392+s*2.272,1.376,.756,.139,.641,.407,'flr')
+    y.box(dark,-11.58+s*.899,.348,1.503,.201,.461,.51,'flr')
+  }
+  y.box(lacquer,-11.58,.526,1.503,2.554,.108,.696,'fblrt')
+  y.box(steel,-11.58,.844,1.105,2.554,.823,.121,'fblrt')
+  y.face('wood',-11.58,.952,1.173,2.478,.472)
+  y.face(ochre,-11.58,.528,1.856,2.449,.047)
+}
+
+function tower(y,active) {
   curb(y,ochre)
-  lifts(y,-.261,-1.683,11.52,ochre)
+  lifts(y,-.261,-1.683,11.52,ochre,active)
   for(const s of sides){
     y.box(steel,s*3.57,2.289,-1.88,1.201,4.58,5.24,'fblrt')
     y.rod(dark,[s*2.418,3.89,-1.751],[s*7.333,10.486,-1.751],1.36,1.94,6,true)
@@ -166,7 +209,8 @@ function tower(y) {
     y.rod(safety,[s*3.478,4.998,.27],[s*6.873,9.787,.27],.317,.317,5,true)
     y.box(blued,s*8.392,1.006,-1.176,4.851,2.017,2.992,'fblr')
     y.box(steel,s*8.392,1.978,-1.176,5.116,.28,3.141,'fblrt')
-    y.face('inlet',s*8.392,.982,.39,4.312,1.395)
+    if(s>0)y.face('inlet',s*8.392,.982,.39,4.312,1.395)
+    else towerBar(y)
   }
   y.box(dark,0,10.66,-.9,20.78,1.577,8.156,'fblrd')
   y.box(ochre,0,11.359,-.806,21.946,.572,8.747,'fblrd')
@@ -198,12 +242,9 @@ function watch(staff,p){
   for(let j=-4;j<=4;j+=2)
     staff.traveller(p,'control'+j,[[j*1.871,2.991,11.826,7.31,'scan',PI],
       [j*1.871+1.54,2.87,11.826,3.64,j%3?'inspect':'greet',0]])
-  // Curb lookout, starboard air intake, lift call and port intake.
-  staff.gathering(p,3.89,3.3,4,.119,0,'chat',[
-    [-2.1,4.58,0,'point','greet'],[8.59,1.58,PI,'scan','repair'],
-    [-.42,1.72,PI,'inspect','scan'],[-7.32,2.94,PI,'inspect','point']
-  ])
-  staff.traveller(p,'maintenance',[[-1.631,1.943,.119,3.2,'inspect',PI],[-8.361,1.547,.119,9.64,'scan',PI]])
+  const visits=staff.gathering(p,3.89,3.3,4,.115)
+  staff.traveller(p,'maintenance',[[-2.6,1.943,.115,14.2,'inspect',PI],[-4.729,1.774,.115,22.64,'scan',PI]])
+  return visits
 }
 function pump(y){
   curb(y,copper)
@@ -244,14 +285,16 @@ export function createStops(plan,staff,marks) {
   root.name='Flight line facilities'
   const matrix=new T.Matrix4(),readers=[]
   const glow=reflections(),glows=[]
-  let radar
+  const elevators=[]
+  let radar,doors
   for(const [kind,build,crew] of [
     ['gate',gate,gateTraffic],['tower',tower,watch],['lounge',lounge,rest],['pump',pump,refit],
   ]) {
     const stands=plan.stops.filter(p=>p.kind===kind)
     if(!stands.length)continue
     const y=new Station()
-    build(y)
+    const shifts=stands.map(slot=>crew(staff,slot))
+    build(y,!!shifts[0]?.door)
     const layer=y.buildMesh(kind)
     const mesh=new T.InstancedMesh(layer.geometry,layer.material,stands.length)
     mesh.name=layer.name
@@ -260,7 +303,7 @@ export function createStops(plan,staff,marks) {
       mesh.setMatrixAt(i,matrix)
       const base=offset(slot,0,-.403)
       marks?.stamp('plinth',base.x,.015,base.z,slot.yaw,kind==='tower'?6:17,kind==='pump'?6:4,.69)
-      crew(staff,slot)
+      if(shifts[i]?.door)elevators.push({base:offset(slot,-.261,.287),visit:shifts[i]})
       if(kind==='tower')readers.push({...offset(slot,1,-1.624),seed:slot.seed%17})
       for(const {x,y:h,z,w,h:height,color,intensity} of y.halos){
         const first=glow.add(0,h,0,w,height,color,intensity,true)
@@ -289,7 +332,31 @@ export function createStops(plan,staff,marks) {
     radar.instanceMatrix.setUsage(T.DynamicDrawUsage)
     root.add(radar)
   }
+  if(elevators.length){
+    const panel=new Station()
+    panel.face('doors',0,0,0,1.463,3.349)
+    // Both leaves use the handle on the right of the atlas's left leaf.
+    const middle=(panel.coords[0]+panel.coords[2])/2
+    panel.coords[2]=panel.coords[6]=middle
+    const leaf=panel.buildMesh('Tower lift')
+    doors=new T.InstancedMesh(leaf.geometry,leaf.material,2*elevators.length)
+    doors.name='Tower lift doors'
+    doors.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    root.add(doors)
+  }
   function update(t){
+    for(let i=0;i<elevators.length;i++){
+      const lift=elevators[i],gap=lift.visit.door(t)
+      if(lift.gap===gap)continue
+      lift.gap=gap
+      const {x,z,yaw}=lift.base
+      for(let j=0;j<2;j++){
+        const dx=(2*j-1)*(.7315+1.315*gap)
+        matrix.makeRotationY(yaw+j*PI).setPosition(x+dx*cos(yaw),1.786,z-dx*sin(yaw))
+        doors.setMatrixAt(i*2+j,matrix)
+      }
+      doors.instanceMatrix.needsUpdate=true
+    }
     if(!radar)return
     for(let i=0;i<readers.length;i++){
       const {x,z,seed}=readers[i]

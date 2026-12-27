@@ -13,7 +13,7 @@ const pairAction=(a,b,d,l,r)=>{a.hold(d,l);b.hold(d,r)}
 
 // Alternate hands on a single ball. At either endpoint the trajectory is
 // sampled from that player's actual throw or catch cue, including stature.
-function play(a,b,n,rounds,serve=0,rematch=false) {
+export function play(a,b,n,rounds,serve=0,rematch=false) {
   for(let i=0;i<n;i++){
     const g=(i+serve)%2,h=1-g,roles=[a,b]
     const at=join(a,b),span=1.32,release=at+.62*span

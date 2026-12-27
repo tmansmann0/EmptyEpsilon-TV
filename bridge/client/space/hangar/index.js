@@ -105,14 +105,19 @@ export function createHangar(style,glow,wake) {
         room.userData.dispose()
         disposeAssembly(room)
       }
-      room=chamber(style,host,glow,wake)
+      // Keep the event clock shared by the hangar systems without
+      // modifying interpolated snapshots or rebuilding the entire dock.
+      previous=config&&{...config}
+      room=chamber(style,{...host,traffic:previous},glow,wake)
       field??=pressureField()
       bay.add(room,field.node)
       incidents?.dispose()
-      incidents=config?.mode==='transit'?approachIncidents({style,traffic:config,parent:bay,wake}):null
+      incidents=config?.mode==='transit'?approachIncidents({style,traffic:previous,parent:bay,wake}):null
       tracks=config && [-1,1].map(s=>serviceTrack(style,config,s))
-      previous=config
       manifest=signature
+    }else if(previous&&previous.revision!==config.revision){
+      previous.events=config.events
+      previous.revision=config.revision
     }
     poses.fill(null)
     flights.fill(null)

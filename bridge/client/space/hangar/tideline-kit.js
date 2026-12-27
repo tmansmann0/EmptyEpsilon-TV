@@ -156,6 +156,35 @@ export function tidelineKit(count) {
   function shade(x,y,z,w,d) {
     pool(0x0a1426,x,y+.009,z,w*1.39,d*1.5,.72)
   }
+  // The powered tray stays extended until the guest returns the cup.
+  // A small thumb tab at the back leaves the guest's side unobstructed.
+  function carriage(u,slide=0){
+    const z=-5.61+.645*slide,y=1.07-.027*slide
+    for(const s of [-1,1])
+      box(0x77888c,u+s*.088,1.046,-5.618+.3225*slide,.014,.008,.26+.645*slide)
+    box(ink,u,y-.004,z,.165,.016,.181)
+    box(0xb76a39,u,y+.006,z+.087,.16,.034,.018)
+    box(ink,u+.095,y+.039,z-.081,.043,.089,.039)
+    if(fine)light(ice,u,y+.01,z+.099,.067,.013,.009)
+  }
+  // Three lamps show acceptance, filling, and collection. Light from
+  // the recess falls across the cup and the perforated stainless tray.
+  function brew(t,{u,take,set}){
+    const a=t-take,b=t-set
+    if(!fine||a< -5.36||a>-.6&&b<.67||b>3.03)return
+    const returned=b>0
+    const k=returned?b-.67:a+5.36
+    const strength=Math.min(1,k*7,(returned?3.03-b:-.6-a)*4)
+    const ready=a> -3.27&&!returned
+    const hue=returned?ice:ready?0x85ffd1:amber
+    for(let i=0;i<3;i++)if(k>i*(returned?.62:.7)){
+      const x=u-.215+.036*(returned?2-i:i)
+      light(hue,x,1.373,-5.419,.022,.024,.008)
+      pool(hue,x,1.373,-5.41,.042,.039,.45*strength,true)
+    }
+    pool(hue,u,1.072,-5.61,.16,.19,.48*strength)
+    pool(hue,u,1.232,-5.69,.109,.122,.22*strength,true)
+  }
   function flash(actor,power){
     if(power<=0)return
     const p=hand(actor),r=.086+.51*power
@@ -204,7 +233,7 @@ export function tidelineKit(count) {
     box(white,p.x,p.y+.146,p.z,.179,.029,.159,actor.yaw-yaw0)
     if(fine)box(ink,p.x+.031,p.y+.186,p.z,.016,.092,.015,0,-.12)
   }
-  return {root,at,begin,pivot,box,hand,light,pool,shade,flash,caseBot,pannier,surprise,takeaway,
+  return {root,at,begin,pivot,box,hand,light,pool,shade,flash,brew,carriage,caseBot,pannier,surprise,takeaway,
     get fine(){return fine},
     finish(){surfaces.finish();glow.finish()},
     dispose(){disposeAssembly(root)}}

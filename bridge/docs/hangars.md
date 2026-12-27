@@ -4,6 +4,33 @@ To start inside the station, open **Lua missions → EmptyEpsilon TV → Docked 
 
 You can stay docked indefinitely. Use **Helm → Launch** to leave. Waypoint 1 marks the approach for a return visit.
 
+## Queue a hangar event
+
+In **Docked at Lantern Quay**, choose **Deck** on the main screen. On the admin phone or TV open **Mission controls**, or use **Sector map → Script**. Press a queue button once and check the GM message for the estimated time. These are seconds of mission time, so pausing the game pauses the queue too. You can book up to six upcoming incidents.
+
+| GM button | Lua event | What to watch for |
+| --- | --- | --- |
+| Queue ship crash | `crash` | A scout skids into a parked ship. Ground teams respond to the damage. |
+| Queue thruster failure | `thruster` | An engine fails before touchdown. The pilot loses lift over the apron. |
+| Queue truck rollover | `rollover` | A real freight truck tips over. Traffic backs up while the crew rights it and reloads. |
+| Queue tractor catch | `catch` | A tractor beam arrests a missed braking burn. |
+| Queue wall strike | `strike` | An inbound ship clips the side of the entrance. |
+| Queue ferry collision | `graze` | A service ferry and an incoming pilot cross paths. |
+
+**Event queue** reports upcoming events and active responses. **Clear pending** cancels bookings that have yet to mobilize. Flights already inbound, crews already on duty and recovery work continue. A second runway accident may have to wait for a free stand. The Deck feed cuts to each incident during the action and then returns to your berth. Other views keep their usual cameras. No selection on the map is required.
+
+The buttons are defined in [scenario_docked.lua](../examples/scenario_docked.lua). To schedule an incident in your own mission, use a station with an orbital hangar and transit traffic. The host chooses an eligible flight or truck and returns a message for the GM.
+
+```lua
+addGMFunction("Queue truck rollover", function()
+    if port:isValid() then
+        addGMMessage(port:queueHangarEvent("rollover"))
+    end
+end)
+```
+
+Use `port:getHangarEventQueue()` to read the schedule and `port:clearHangarEvents()` to clear pending bookings. These calls leave the normal incident rates alone. The events use local traffic and add no radar contacts.
+
 ## Open Berth
 
 [Open Berth](../examples/scenario_open_berth.lua) is a playable Lua example for the TV edition. In **Lua missions**, search for **Open Berth**. Select **Orbital** for an automatic approach to Lantern Quay, or **Carrier** to start with two independently playable fighters aboard Halcyon.
@@ -104,16 +131,33 @@ For a mission that requires clearance, call `port:setHangarManualEntry(false)` a
 
 ## Choose the traffic model
 
-Pick one mode per host. **Transit** is the default. It and **Parked** both use the outboard service lanes. The scenic ships stay off radar and outside the mission object list. They cannot take a player berth, draw fire, cause mission damage or consume the Lua random stream. The vessels on maintenance stands are scenery in every mode.
+Pick one mode per host. **Transit** is the default. It and **Parked** both use the outboard service lanes. The scenic ships stay off radar and outside the mission object list. They cannot take a player berth, draw fire or consume the Lua random stream. A player flying manually inside the hangar can still collide with local traffic. The vessels on dedicated maintenance stands are scenery in every mode.
 
 In **Transit**, nearby Kite taxis close their boarding steps and lift off between calls. Wespe, Adler and Lindwurm crews can clear a stand for launch where the hull fits and the flight path is free. Fuel connections and accident recovery take priority. Ships using overlapping corridors fly at separate heights, and taxis steer clear of visiting ships’ lift paths. The schedule follows station time, so changing screens or joining late shows the same flight. Boarding, safety checks and maintenance can extend a stay.
+
+The two pads beside each local lift share a departure board. Either pad can receive a Kite, a cargo launch or one of the two racing skiffs. A pilot might stop for an intake check while a neighbour unloads supplies. The rear of Tideline has two rooftop pads for Kites and launches. Look through the gallery windows to follow a passenger changing levels, or watch the luggage belt below.
+
+Only **Transit** schedules these flights. Other modes keep the local hulls parked. The twelve numbered player berths and scripted NPC destinations are separate. The traffic seed, size limit and timetable control the available stands. On arrival each pilot gets a sequence of jobs. A through passenger can make a quick stop, while unloading, refuelling, diagnosing a fault, waiting for parts and spending time ashore can occupy a stand for half an hour or more. The configured stay contributes to clearance. The gap begins after the departing craft clears the hall.
+
+### Follow a visitor
+
+Run `node tools/hangars/activity-guide.mjs /tmp/Lantern-Quay-Activities.html` from `bridge` and open the file locally. **Activities** lets you search by action, ship, Lua name and location. **Pier schedule** links to the activities by side, **Journeys** tracks a passenger, a hover lift, a transfer by flatbed and a spill, and **Day 1** lists examples from the first simulated day. The guide groups variants of a routine together and identifies optional scenarios, previews and inactive scenes. A sample time comes from the game planner. Player actions, proximity and camera direction affect what you see. Rebuild the file after changing the simulation.
+
+For an offline review with footage, pass `--clips <folder>`. In that folder, pair an MP4 file and a JPEG poster for each trip you want to show. Use `passenger`, `lift`, `truck` or `lift-spill` as the filename stem. A `clips.json` file pairs each stem with the trip ID and chapter times in seconds. For example, `{"truck":{"trip":644264023,"chapters":[[0,"Pickup"],[13,"On the road"],[19,"Delivery"]]}}` identifies a truck by its parcel seal. For a passenger use the traveller seed. For a lift use the two registrations in order as a JSON array. For `lift-spill`, add the job seed as the third element. These IDs appear under **Journeys**. The generator checks them against the simulation before embedding the clips.
+
+* **Passengers** can catch another flight or leave the pier. Where there is a clear pedestrian route, a guest may walk to Tideline. A coach trip reserves the front door at the boarding stop and the rear door of that same coach at the destination. Look for the guest ordering a drink before going through the hotel door. The small Kite seat fits Humans, Osari, Kraylor and Exuari.
+* **Coffee service** happens at Orbit Roast or Daybreak in the Tideline lobby. The clerk taps the brewer, serves the guest and takes the cup back before they leave. A Kraylor can reach across the counter. Other clerks guide the cup onto a sliding tray. Look along the counter from one end to see the stocked shelves and worktop behind the clerk.
+* **Friends and business partners** can share refreshments, take turns fetching drinks or request delivery when a suitable robot is on duty. A broker may accept an offer, counter it, call for an appraisal, or refuse it. A guest can board a later flight for a crew change, a survey or a private charter.
+* **Local freight** requires two compatible launches and enough time for the return. A ship can provide its own lift or use the station pool through a shared hire bay. One or two workers load two to six cases. The operator waits for a clear crossing and the receiving crew may be late, check the shipment or dispute the delivery. The empty lift returns to its origin and its operator returns to the sending ship. An open truck can carry a separate consignment between kerbs when both appointments fit its route. A long optics case occupies two positions on one rail. A deep hamper spans both rails. Porters raise cargo clear of the truck bed before stepping in.
+* **Spills** can follow a fast approach or a queue behind a previous road accident. They require an actual crossing conflict with a loaded lift, room for a recovery and time for the crew to finish. A second crew member helps the operator gather the scattered cases, load them back on the lift and wait for another gap. The same collision is sampled on every screen. The guide keeps later incidents separate from the first day’s results.
+* **Station time** keeps these trips in sync across windows. Moving the camera or joining mid-journey does not reorder the jobs. Shipments and passengers are local scenery and do not alter mission cargo, money or passenger objectives.
 
 When a player starts already parked, the TV prepares the first view and the projection cameras together. The simulation keeps running. Launching cancels preparation immediately.
 
 | Mode | Mission impact | Typical use |
 | --- | --- | --- |
-| `transit` | None | Visitors arrive, stay for a variable time and warp away promptly after leaving. |
-| `parked` | None | Occupied outboard stands with no departures. |
+| `transit` | Local traffic only | Visitors arrive, stay for a variable time and warp away promptly after leaving. |
+| `parked` | Local traffic only | Occupied outboard stands with no departures. |
 | `scheduled` | Real ships supplied by the script | Give each NPC a repeating list of docks and destinations. |
 | `autonomous` | Creates real NPCs | Pilots choose jobs, visit the sector and come home. |
 

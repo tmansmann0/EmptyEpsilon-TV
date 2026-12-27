@@ -8,6 +8,14 @@ import { rig } from './salvager-rig.js'
 const {sin,cos,atan2,PI}=Math
 const {smoothstep,lerp,clamp}=T.MathUtils
 
+// A different operator means a different nose AND a distinct family
+// of colours, readable through the window without reading a tail number.
+const colors=[[0xf6842e,0xffb53d],[0xd4353c,0xac588f],[0x428de2,0x17bbaa]]
+export function launchEnamel(seed) {
+  const key=seedOf('launch',seed)
+  return colors[key%3][(key>>>10)%2]
+}
+
 function setup(model,type,id) {
   rig(model,['Bow','Ramp','Cylinders','Rams'],[-3.3,0,-10.5],[3.3,4.5,2.5])
   function part(key,name,local=false) {
@@ -20,12 +28,14 @@ function setup(model,type,id) {
   const outer=part('Cylinders','Cylinder pair'),inner=part('Rams','Ram pair')
   const engines=part('Engines','Lift engines',true),beacon=part('Alerts','Caution lamps',true)
   const paint=part('Livery','Shoulder enamel',true)
-  const colors=[[0xff6c30,0xff9938],[0xffb533,0xd7462e],[0x388bd9,0x20ac9d]]
-  paint.material.color.setHex(colors[type][(id>>>10)%2])
   const bow=part('Bow','Forward pressure module')
   // Keep the cabin joint at -5.4 metres and the rear deck invariant.
-  bow.scale.z=[.958,.831,1.119][type]
-  bow.position.z=-5.4*(1-bow.scale.z)
+  function livery(t,key){
+    paint.material.color.setHex(colors[t][(key>>>10)%2])
+    bow.scale.z=[.958,.831,1.119][t]
+    bow.position.z=-5.4*(1-bow.scale.z)
+  }
+  livery(type,id)
   outer.position.set(0,2.044,-.071)
   const light=reflections()
   for(const s of [-1,1]) {
@@ -52,14 +62,16 @@ function setup(model,type,id) {
     const pulse=(.5+.5*cos(PI*2*t))**3
     beacon.material.emissiveIntensity=.061+clamp(alarm,0,1)*(.143+4.1*pulse)
   }
-  return move
+  return Object.assign(move,{livery})
 }
 
-// The rear sill is at (0,.62,0), with the deployed lip at (0,.02,2.4).
+// Height by distance from the lip, inward from (0,.02,2.4) to (0,.62,0).
+export const launchFloor=z=>z<0?.02*clamp(1+z/.11,0,1):.02+.6*clamp(z/2.4,0,1)
+
 // The three berth variants are freight, heavy tug and express courier.
 export function createCargoLaunch({seed=0,variant}={}) {
-  const id=seedOf('launch',seed)
-  const type=Number.isInteger(variant)?Math.abs(variant)%3:id%3
+  let id=seedOf('launch',seed)
+  let type=Number.isInteger(variant)?Math.abs(variant)%3:id%3
   const root=new T.Group()
   root.name='Cargo launch '+(10+id%90)
   let move,time=0,gate=0,thrust=0,signal=0
@@ -67,7 +79,13 @@ export function createCargoLaunch({seed=0,variant}={}) {
     move=setup(model,type,id)
     move(time,gate,thrust,signal)
   })
-  function update(t,{open=0,power=0,alarm=0}={}) {
+  function update(t,{open=0,power=0,alarm=0,operator}={}) {
+    if(operator!==undefined&&operator!==seed){
+      seed=operator
+      id=seedOf('launch',seed)
+      type=id%3
+      move?.livery(type,id)
+    }
     time=t
     gate=open
     thrust=power

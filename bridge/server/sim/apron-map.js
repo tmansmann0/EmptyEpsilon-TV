@@ -1,9 +1,15 @@
 import { Vector3 as V } from 'three'
 import { deckPose, hangars, hullSize } from '../../client/hangars.js'
+import { tenderCG } from '../../client/space/hangar/approach-dynamics.js'
+import { incidentPlan,incidentState } from '../../client/space/hangar/approach-incident-plan.js'
 import { serviceTrack } from '../../client/hangar-traffic.js'
 import { visitingShips } from '../../client/visiting-ships.js'
 import { buildingShapes, motorAnchor } from '../../client/space/hangar/apron-buildings.js'
 import { harbourPlan, offset } from '../../client/space/hangar/plan.js'
+import { transferPads, transferRoutes, transferClock } from '../../client/space/hangar/transfer-routes.js'
+import { taxiRoutes } from '../../client/space/hangar/cab-flights.js'
+import { cabCall } from '../../client/space/hangar/passengers.js'
+import { scoutRoutes, scoutTrip } from '../../client/space/hangar/scout-flights.js'
 import { ground, moored, descent } from '../../client/space/hangar/parking.js'
 import { departures, expressModel, runout, stopPoint } from '../../client/space/hangar/turnaround.js'
 import { visitingFlights } from '../../client/space/hangar/visiting-flights.js'
@@ -19,7 +25,7 @@ const maps=new WeakMap()
 const models={
   courier:[0,2.07,-3.63,6.56,4.15,12.05],ferry:[0,11.31,-1.78,39.12,22.63,59.04],
   freight:[.24,30.19,1.98,178.4,60.39,103.13],repair:[-.22,26.97,-1,155.17,53.95,91.91],
-  race:[0,4.65,.01,36.37,9.3,18.37],salvage:[1.29,12.91,-.25,35.6,25.82,54.11],
+  salvage:[1.29,12.91,-.25,35.6,25.82,54.11],
   cutter:[0,3.4,-1.85,11.91,6.8,8.21],taxi:[0,1.41,-.13,6.2,2.82,7.83],
 }
 
@@ -132,6 +138,24 @@ function expressTrack(slot,target,traffic,crew,scale,floor){
   }
 }
 
+// The manual-entry solver sees the same occupants as the windows. A
+// departing ship takes its volume with it. Only the lift remains fixed.
+function transferTrack(pad,route,traffic,floor){
+  const read=transferClock(pad,route,traffic).at
+  const volumes={}
+  return (t,out)=>{
+    const p=read(t)
+    if(!p.present)return
+    const {height,wing,length,body=length,centre=0}=p.visit.spec
+    const shape=volumes[p.visit.type]??={
+      offset:new V(0,height/2,centre),sizes:[wing,height/2,body/2],
+      radius:Math.hypot(wing,height/2,body/2),
+    }
+    const q=rotation(-p.yaw/rad,p.pitch/rad,p.bank/rad)
+    out.push(box('Shuttle',shape,new V(p.x,floor+p.y,p.z),q))
+  }
+}
+
 function survey(host,crew,key){
   const style=host.hangar,traffic=host.traffic
   const scale=hangars[style].scale,k=scale*100,floor=ground(scale)*100
@@ -139,6 +163,11 @@ function survey(host,crew,key){
   const plan=harbourPlan(style,traffic?.seed,false,crew,traffic?.limit)
   const flights=visitingFlights(plan,traffic)
   const pairs=skidNeighbours(plan,traffic),moving=new Set(pairs.values())
+  const pads=transferPads(plan,traffic),routes=transferRoutes(plan,traffic,pads)
+  const taxis=taxiRoutes(plan,traffic,routes)
+  const scouts=scoutRoutes(plan,traffic,taxis,moving,crew.robots.length,routes)
+  for(const pad of pads)if(pad.hulls.length)
+    express.push(transferTrack(pad,routes.get(pad),traffic,floor))
   function building(label,anchor,type){
     for(const [dx,y,dz,w,h,d] of buildingShapes[type]){
       const {x,z}=offset(anchor,dx,dz)
@@ -154,6 +183,34 @@ function survey(host,crew,key){
     if(slot.type==='express'&&traffic?.mode==='transit'&&traffic.limit>=60){
       if(pairs.has(slot)&&slot.z>=260)building('Motor pool',motorAnchor(slot),'motorShelter')
       express.push(expressTrack(slot,pairs.get(slot),traffic,crew,scale,floor))
+      continue
+    }
+    if(slot.type==='race'){
+      fixed.push(fixture('Transfer lift',slot.x,floor+1.7,slot.z,5.16,3.4,5.22,-slot.yaw/rad))
+      continue
+    }
+    if(taxis.has(slot)){
+      const read=cabCall(null,slot,taxis.get(slot))
+      const shell=fixture('Taxi',0,0,0,...models.taxi.slice(3))
+      shell.offset.set(...models.taxi.slice(0,3))
+      express.push((t,out)=>{
+        const {away,flight}=read(t)
+        if(away&&!flight)return
+        const {x,z,y=0,yaw,bank=0}=flight??slot
+        out.push(box('Taxi',shell,new V(x,floor+y,z),rotation(-yaw/rad,0,bank/rad)))
+      })
+      continue
+    }
+    if(scouts.has(slot)){
+      const read=scoutTrip(slot,scouts.get(slot),traffic)
+      const shape=hullBox(slot),keel=hullSize(slot).keel*100+1.26
+      express.push((t,out)=>{
+        const {x,y,z,yaw,bank,visible}=read(t)
+        if(!visible)return
+        const q=rotation(-yaw/rad,0,bank/rad)
+        const origin=new V(0,keel,0).applyQuaternion(q).add(new V(x,floor+y,slot.z+z))
+        out.push(box('Scout',shape,origin,q))
+      })
       continue
     }
     const obj=parked(slot,floor)
@@ -175,7 +232,7 @@ function survey(host,crew,key){
     else fixed.push(visitor(slot))
   }
   if(traffic)for(const sign of [-1,1])tracks.push(serviceTrack(style,traffic,sign))
-  return {fixed,tracks,express,scale,k,floor,key}
+  return {fixed,tracks,express,scale,k,floor,key,incidents:incidentPlan(style,traffic)}
 }
 
 // One survey per station layout, including the same crew-dependent guests.
@@ -202,10 +259,22 @@ export function deckTraffic(map,time,ships){
     for(let i=from;i<out.length;i++)out[i].key=key+':'+(i-from)
   }
   let i=0
+  const event=map.incidents?.at(time)
   for(const track of map.tracks){
-    const p=track(time)
+    let p=track(time)
+    if(event?.sign===(i?1:-1)){
+      const state=incidentState(event,time,p)
+      p=state.ship
+      const f=state.ferry
+      if(f?.open>0){
+        const sizes=[19.575,tenderCG,29.56]
+        out.push(box('Service ferry',{sizes,offset:new V(0,tenderCG,0),radius:Math.hypot(...sizes)},
+          new V(f.x*k,f.y*k,f.depth*k),rotation(-f.yaw/rad,f.pitch/rad,f.roll/rad)))
+        stamp('ferry',out.length-1)
+      }
+    }
     if(p){
-      out.push(deckCraft(p,p,k,moored(p,scale)*100*(p.secured??0)))
+      out.push(deckCraft(p,p,k,p.secured?moored(p,scale)*100*p.secured:(p.y??0)*k))
       stamp('service'+i,out.length-1)
     }
     i++

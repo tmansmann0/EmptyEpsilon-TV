@@ -17,9 +17,9 @@ export const taxiEntrance=Object.freeze([
 export function createTaxi({seed=0}={}) {
   const root=new Group()
   root.name='Kite sky taxi'
-  let current=0,pose,disposed=false
+  let current=0,pose,stripe,disposed=false
   const ready=mountHull(root,'taxi',model=>{
-    const stripe=model.getObjectByName('Fairings')
+    stripe=model.getObjectByName('Fairings')
     const hood=model.getObjectByName('Canopy'),glass=model.getObjectByName('Glass')
     const step=model.getObjectByName('Boarding')
     // The windscreen is one convex skin. A separate back-face pass
@@ -36,7 +36,11 @@ export function createTaxi({seed=0}={}) {
   })
   return {
     root,ready,
-    update(_seconds,{open=0}={}){
+    update(_seconds,{open=0,operator}={}){
+      if(operator!==undefined&&operator!==seed){
+        seed=operator
+        stripe?.material.color.setHex(taxiEnamel(seed))
+      }
       if(disposed||current===open)return
       current=open
       pose?.(open)

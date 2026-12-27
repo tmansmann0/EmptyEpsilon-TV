@@ -143,7 +143,8 @@ export function hiveEvasion(r,state){
 // changes, so preserve each swing and solve the local floor offset.
 export function hiveRamp(r,state){
   const k=r.base.scale.y,c=cos(state.angle),s=sin(state.angle)
-  const floor=responseFloor(state.ramp)
+  const surface=state.surface??responseFloor
+  const floor=surface(state.ramp)
   inverse.copy(r.hip.quaternion).invert()
   for(const leg of r.tarsi){
     const a=leg.upper,b=leg.lower,f=leg.end
@@ -153,7 +154,7 @@ export function hiveRamp(r,state){
     p.copy(a.position).applyQuaternion(r.hip.quaternion).add(r.hip.position)
       .add(offset.copy(b.position).applyQuaternion(upper))
       .add(offset.copy(f.position).applyQuaternion(lower))
-    p.y+=(responseFloor(state.ramp+(p.z*c-p.x*s)*k)-floor)/k
+    p.y+=(surface(state.ramp+(p.z*c-p.x*s)*k)-floor)/k
     p.sub(r.hip.position).applyQuaternion(inverse)
     pole.copy(b.position).applyQuaternion(a.quaternion)
     solve(leg,p.x,p.y,p.z,pole.x,pole.y,pole.z,end)

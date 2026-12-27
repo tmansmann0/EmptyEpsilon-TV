@@ -1,4 +1,5 @@
 import {seedOf} from '../../hangar-traffic.js'
+import {transition} from './choreography.js'
 
 const {abs,atan2,cos,sin,hypot,min,max,floor,PI}=Math
 const ease=u=>u*u*(3-2*u)
@@ -92,20 +93,19 @@ export function encounter(anchor,x,z,y,angle,r,i,count,key,mood,home,station){
     p.x=home.x+dx*distance;p.y=home.y;p.z=home.z+dz*distance
     p.action=a.action
     const moving=a.d!==a.to
-    p.time=moving?dist*f/1.15:time
+    p.time=moving?dist*f/1.15:a.action==='idle'?t:time
     p.turnStep=null
-    if(a.angle||moving&&p.species==='ktlitan'){
+    const prev=sequence[k-1]
+    if(a.angle||p.species==='ktlitan'&&(moving||prev?.action==='walk')){
       stride.progress=u
       stride.angle=a.angle
       stride.travel=moving?dist:0
       p.turnStep=stride
     }
-    const prev=sequence[k-1]
-    p.from=null
-    if(prev&&!a.angle&&!prev.angle&&time<.34&&a.action!==prev.action){
-      p.from=prev.action;p.fromTime=prev.action==='walk'?dist/1.15:prev.duration
-      p.blend=ease(time/.34)
-    }
+    // Turning one's feet should not drop a gesture at the shoulders.
+    const from=prev?.action??'idle'
+    const before=from==='walk'?dist/1.15:from==='idle'?t:prev.duration+time
+    transition(p,from,before,time,a.duration,a.angle,moving?dist/a.duration:0)
     return p
   }}
 }

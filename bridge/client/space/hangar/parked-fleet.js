@@ -10,7 +10,6 @@ import { createTaxi,taxiEnamel } from './taxi.js'
 import { createCargoLaunch } from './cargo-launch.js'
 import { createShopCraft } from './shop-craft.js'
 import { createSalvager } from './salvager.js'
-import { createRacers,racerPaint } from './racers.js'
 import { fleetBatch } from './fleet-batch.js'
 
 // Length of the hull in metres (excluding safety margins and stands).
@@ -25,7 +24,6 @@ const models={
   cutter:['shop-craft',createShopCraft,13],
   courier:['cargo-launch',createCargoLaunch,13],
   salvage:['salvager',createSalvager,38],
-  race:['racers',createRacers,25],
 }
 
 function animate({craft,type,seed,open},t){
@@ -33,7 +31,6 @@ function animate({craft,type,seed,open},t){
   if(type==='taxi')craft.update(phase,{open:open(t)})
   else if(type==='ferry')craft.update(phase,{open:1,gear:1,thrust:0,alarm:0})
   else if(type==='courier'||type==='cutter')craft.update(phase,open?open(t):{open:0,power:0})
-  else if(type==='race')craft.update(t,true)
   else craft.update(phase)
 }
 
@@ -67,7 +64,7 @@ export function parkedFleet(root,wake,taxis=0){
     const group=groups.get(model)
     group.count++
     const matrix=new T.Matrix4().makeRotationY(anchor.yaw).setPosition(anchor.x,0,anchor.z)
-    const tint=type==='taxi'?{Fairings:taxiEnamel(seed)}:type==='race'?racerPaint(seed):
+    const tint=type==='taxi'?{Fairings:taxiEnamel(seed)}:
       type==='repair'?overhaulPaint(seed):null
     if(tint)for(const key in tint)tint[key]=new T.Color(tint[key])
     ships.push({type,group,create,seed,x,z,length,radius:Math.hypot(w,d,length*.35),

@@ -164,7 +164,8 @@ export function exterior(scene,camera,{porthole=false,borrowHangar}={}) {
     const pass=handSample(pilot,at,game.player.berth)
     const exit=!pass&&game.player.apronExit
     const arc=exit&&levelOff(exit,at,contacts.get(exit.host)?.tick.current,player)
-    const dockStyle=pass&&contacts.get(pass.host)?.tick.current?.hangar
+    const dockHost=pass&&contacts.get(pass.host)?.tick.current
+    const dockStyle=dockHost?.hangar
     const scale=hangars[dockStyle]?.scale
     const sinking=scale?descent(pass,at):0
     const height=sinking?moored(game.player,scale)*sinking:0
@@ -213,7 +214,7 @@ export function exterior(scene,camera,{porthole=false,borrowHangar}={}) {
       camera.position.y+=height
       camera.updateMatrixWorld()
     }
-    if(quay)deckCamera(camera,player,game.player,at,reduced,game.view,dockStyle)
+    if(quay)deckCamera(camera,player,game.player,at,reduced,game.view,dockStyle,dockHost?.traffic)
     inspection?.draw(game,at,camera,reduced||!live||quay||chase||yaw!==0)
     if(own?.hangar && own.mesh.visible)own.mesh.userData.update(at,game.player,0,game.player,yaw,camera.coordinateSystem===T.WebGPUCoordinateSystem,camera)
     field.draw(elapsed,follow && live?rig.obstructs:null,low)
@@ -302,7 +303,7 @@ export function exterior(scene,camera,{porthole=false,borrowHangar}={}) {
       eye.far=camera.far
       eye.updateProjectionMatrix()
     }
-    deckCamera(eye,player,game.player,eyeTime,reduced,view,dock.hangar)
+    deckCamera(eye,player,game.player,eyeTime,reduced,view,dock.hangar,dock.tick.current?.traffic)
     dock.mesh.userData.selectView?.(eye)
     return scene
   }

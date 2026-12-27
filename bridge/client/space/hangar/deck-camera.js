@@ -3,11 +3,59 @@ import { hangars,mouth,deckPose } from '../../hangars.js'
 
 import { harbourPlan } from './plan.js'
 const charts=new Map()
-import { unit,ground } from './parking.js'
+import { unit,ground,moored } from './parking.js'
+import { incidentPlan,incidentState } from './approach-incident-plan.js'
+import { serviceTrack } from '../../hangar-traffic.js'
 
 const {sin,cos,PI}=Math
 const look=new T.Vector3()
-export function deckCamera(camera,player,ship,time,reduced,view='deck',hostStyle) {
+// Only the Deck feed cuts to a GM call. A player looking out of a
+// window, launching or following a different projection keeps control.
+const tracking=new WeakMap()
+function watchEvent(camera,player,pose,dx,dy,style,traffic,time){
+  const cue=traffic?.events?.find(e=>time>=e.at-(e.sign?1.1:e.lane!=null?1.8:5)&&time<=e.end)
+  if(!cue)return false
+  const {scale}=hangars[style],age=time-cue.at
+  const set=(point,x,y,z)=>{
+    const u=x-pose.x*scale,v=z-pose.depth*scale
+    point.set(player.x+u*dy-v*dx,y,-player.y+v*dy+u*dx)
+  }
+  if(cue.sign){
+    const sign=cue.sign
+    let shot=tracking.get(camera)
+    if(shot?.key!==cue.key||shot.at!==cue.at){
+      const event=incidentPlan(style,traffic)?.at(cue.at)
+      if(!event)return false
+      shot={event,track:serviceTrack(style,traffic,sign),key:cue.key,at:cue.at}
+      tracking.set(camera,shot)
+    }
+    const {event,track}=shot
+    const {ship}=incidentState(event,time,track(time))
+    if(!ship)return false
+    const range=Math.max(.88,event.radius*2.13)
+    const y=ship.secured?moored(ship,scale)*ship.secured:(ship.y??0)*scale
+    const z=Math.max(ship.depth*scale,.1)
+    set(look,ship.x*scale,y,z)
+    set(camera.position,ship.x*scale-sign*range,y+.31*range,z+.63*range)
+  }else{
+    const place=(p,x,y,z)=>set(p,(cue.x+x)*unit,ground(scale)+y*unit,(cue.z+z)*unit)
+    if(cue.kind==='rollover'){
+      const c=cos(cue.yaw),s=sin(cue.yaw)
+      place(camera.position,6*c+10*s,4.6,10*c-6*s)
+      place(look,1.6*s,1.05,1.6*c)
+    }else{
+      const side=cue.lane===2?-1:1
+      const u=T.MathUtils.smoothstep(age,-.8,2.55)
+      place(camera.position,side*107,68,71)
+      place(look,-42+(42+side*26)*u,11-4*u,-84+105*u)
+    }
+  }
+  camera.lookAt(look)
+  camera.updateMatrixWorld()
+  return true
+}
+
+export function deckCamera(camera,player,ship,time,reduced,view='deck',hostStyle,traffic) {
   const {berth}=ship
   const pose=ship.hangar||!berth?null:deckPose(berth,time)
   const a=(player.heading-(pose?.yaw||0))*PI/180,dx=sin(a),dy=cos(a)
@@ -36,6 +84,7 @@ export function deckCamera(camera,player,ship,time,reduced,view='deck',hostStyle
   const t=Math.max(0,time-(berth.dockedAt??berth.at))
   const wall=view==='concourse'
   const style=hostStyle??berth.style??'orbital'
+  if(view==='deck'&&berth.phase==='parked'&&watchEvent(camera,player,pose,dx,dy,style,traffic,time))return
   if(!charts.has(style))charts.set(style,harbourPlan(style,0,true))
   const chart=charts.get(style)
   const here=chart.berths[(berth.bay??berth.lane+1)-1]

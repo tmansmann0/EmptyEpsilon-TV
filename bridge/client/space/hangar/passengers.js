@@ -1,6 +1,7 @@
-import {pitShift} from './pit-shift.js'
 import {taxiTimetable} from './cab-flights.js'
+import {towerVisits} from './tower-visits.js'
 import {encounter} from './encounters.js'
+import {gestureTime,strideTime,transition} from './choreography.js'
 import { seedOf } from '../../hangar-traffic.js'
 import { hullSize } from '../../hangars.js'
 import { unit } from './parking.js'
@@ -34,6 +35,7 @@ export function itinerary(origin,stops,speed=1.15) {
     period+=p.wait+p.travel
   }
   const swing={angle:0,travel:0,progress:0}
+  let metres=0
   for(const [i,p] of points.entries()){
     const prev=points[(i+points.length-1)%points.length]
     const q=points[(i+1)%points.length]
@@ -43,6 +45,8 @@ export function itinerary(origin,stops,speed=1.15) {
     p.inTime=min(seconds(p.entry),.48*(p.wait||p.travel))
     p.outTime=min(seconds(p.exit),.48*p.wait)
     p.run=hypot(q.x-p.x,q.z-p.z)
+    p.distance=metres
+    metres+=p.run
   }
   function pivot(person,heading,angle,u){
     swing.progress=u;swing.angle=angle;swing.travel=0
@@ -56,21 +60,29 @@ export function itinerary(origin,stops,speed=1.15) {
     const p=points[i],q=points[(i+1)%points.length]
     const prev=points[(i+points.length-1)%points.length]
     const age=now-p.start
-    person.turnStep=null
+    const wide=person.species==='ktlitan'
+    const finish=strideTime(prev.leave,wide?prev.run:prev.distance+prev.run)
+    person.turnStep=person.from=null
+    person.blend=1
+    person.fromTime=0
     person.time=clock
     if(age<p.wait){
       person.x=p.x;person.y=p.y;person.z=p.z
       person.yaw=p.yaw
       person.action=p.task
+      person.time=gestureTime(p.task,age,clock)
+      transition(person,prev.leave,finish,age,p.wait,p.entry)
       if(age<p.inTime)pivot(person,prev.face,p.entry,age/p.inTime)
       else if(age>p.wait-p.outTime)pivot(person,p.yaw,p.exit,1-(p.wait-age)/p.outTime)
-    } else if(person.species==='ktlitan'){
+      else if(wide&&person.blend<1)pivot(person,p.yaw,0,1)
+    } else if(wide){
       // On the tight deck paths a Ktlitan turns before stepping off.
       // Sample the body and all eight feet from the same distance curve.
       const hold=p.wait?0:p.inTime
       person.x=p.x;person.y=p.y;person.z=p.z
       if(age<hold){
         person.action='idle'
+        transition(person,prev.leave,finish,age,hold,p.entry)
         pivot(person,prev.face,p.entry,age/hold)
         return person
       }
@@ -80,7 +92,10 @@ export function itinerary(origin,stops,speed=1.15) {
       person.z+=(q.z-p.z)*f
       person.yaw=p.face
       person.action=p.leave
-      person.time=f*p.run/1.15
+      person.time=strideTime(p.leave,f*p.run)
+      if(hold||p.wait)
+        transition(person,p.wait?p.task:'idle',p.wait?gestureTime(p.task,age,clock):clock,
+          age-p.wait-hold,p.travel-hold,0,speed)
       swing.progress=u;swing.angle=0;swing.travel=p.run
       person.turnStep=swing
     } else {
@@ -90,6 +105,11 @@ export function itinerary(origin,stops,speed=1.15) {
       person.z=p.z+(q.z-p.z)*f
       person.yaw=p.wait?p.face:turn(prev.face,p.face,age*3.2)
       person.action=p.leave
+      person.time=strideTime(p.leave,p.distance+f*p.run)
+      if(p.wait||p.leave!==prev.leave||!i)
+        transition(person,p.wait?p.task:prev.leave,
+          p.wait?gestureTime(p.task,age,clock):finish+strideTime(prev.leave,f*p.run),
+          age-p.wait,p.travel,p.wait?0:p.entry,speed)
     }
     return person
   }
@@ -124,6 +144,11 @@ export function population(crew,capacity=256,wake) {
     if(!crew.species.length)return
     const r=count===2?1.04:1.37
     const key=seedOf(crew.seed,anchor.x,anchor.z,x,z)
+    if(anchor.kind==='tower'){
+      const visits=towerVisits(anchor,crew,key)
+      for(let i=0;i<count;i++)scheduled(visits.route(i))
+      return visits
+    }
     for(let i=0;i<count;i++){
       const angle=direction+i*PI*2/count
       const seed=seedOf(key,i)
@@ -215,6 +240,8 @@ export function cabCall(people,anchor,track) {
     [3.03,z,0,1.43,'point',-half],
     [3.58,-2.36],[3.23,-4.21,0,6,'idle',-half],[3.53,-1.87],[3.59,1.381],
   ]
+  // A manual entry samples the same movement schedule without creating a crew.
+  if(!people)return taxiTimetable(anchor,track,itinerary(anchor,stops,1.14))
   const route=people.traveller(anchor,'cab driver',stops,delay,1.14)
   const {sample,period,points}=route,threshold=points[3],feet={}
   const end=threshold.start+threshold.wait
@@ -265,23 +292,6 @@ export function standStaff(people,anchor,slot,fill) {
     people.traveller(anchor,'gangway',[[20.7,-22,0,3,'inspect',0],[20.7,-13],[17.4,-13,.039],[7.6,-13,2.4],[3.6,-13,2.4,8,'scan',-half],
       [7.6,-13,2.4],[17.4,-13,.039],[20.7,-13],[20.7,14,0,7.47,'point',-half],[20.7,22,0,3,'idle',PI]])
     people.gathering(anchor,20.1,-18,2,0,.37)
-    return
-  }
-  if(slot.type==='race'){
-    people.traveller(anchor,'pit crew',[[0,12,0,3.2,'point',PI],[0,-12],[12,-12,0,7,'scan',0],[0,-12,0,4.2,'idle',0],[0,12],[-17,12,0,3.4,'inspect',PI]],undefined,1.24)
-    for(const s of [-1,1]) {
-      people.gathering(anchor,5*s,13.5,3,0,PI*.27,'greet')
-      const job=pitShift(slot.seed,s)
-      const c=cos(anchor.yaw),d=sin(anchor.yaw)
-      people.assign(anchor,'pits'+s,()=>({sample(p,time){
-        job.worker(p,time)
-        const {x,z}=p
-        p.x=anchor.x+c*x+d*z
-        p.z=anchor.z+c*z-d*x
-        p.yaw+=anchor.yaw
-        return p
-      }}),0)
-    }
     return
   }
   if(slot.type==='repair'){

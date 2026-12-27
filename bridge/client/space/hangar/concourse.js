@@ -334,11 +334,17 @@ export function concourse(group,accent,crew,addStaff,side,wall) {
   const bridge=new T.Group(),office=new T.Group(),walk=new Assembly(),y=new Assembly()
   bridge.position.z=-4.82
   office.position.set(0,5.096,-8.445)
-  // A continuous wall carries the restaurant canopy and the upper
-  // gallery back into the public terminal. Two passageways continue to
-  // the elevated hotel promenade beyond the cab.
+  // Keep the restaurant frontage in place. The canopy spans a covered
+  // walk between the rear service wall and the hotel, 5.43 m clear.
   const livery=paint(accent)
-  y.box(dark,0,2.36,-19.534,30.08,4.714,8.021)
+  y.box(dark,0,2.36,-16.854,30.08,4.714,2.661)
+  for(const x of [-12,-6,0,6,12]){
+    y.box(steel,x,2.27,-18.234,5.91,4.46,.106)
+    y.box(dark,x,2.33,-18.311,5.63,3.96,.08)
+    y.box(livery,x,1.14,-18.368,5.62,.103,.068)
+    y.box(black,x,4.55,-21.423,4.88,.19,.55)
+    y.box(warm,x,4.438,-21.423,4.37,.049,.342)
+  }
   y.box(steel,0,4.8,-20.482,31.04,.36,8.114)
   for(let i=-13;i<=13;i++) {
     const x=i*1.13

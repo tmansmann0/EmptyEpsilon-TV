@@ -73,7 +73,10 @@ function prepare(body,host,map,time,dt){
   // Capture the velocity supplied by native impulse and manoeuvring once.
   // Following a strike the severed thrust component becomes free momentum.
   const drive=new V(target.x*k-p.x,0,target.depth*k-p.z)
-    .multiplyScalar(1/max(elapsed,.00001))
+  // World → deck round-off can move a stopped hull by a fraction of a
+  // nanometre. Remove it before differentiating, preserving impact drift.
+  if(drive.lengthSq()<1e-18)drive.set(0,0,0)
+  else drive.multiplyScalar(1/max(elapsed,.00001))
   const control=-signed(ship.heading-host.heading-f.yaw)*rad/max(elapsed,.00001)
   const v=drive.clone().add(drift)
   v.y=f.vY

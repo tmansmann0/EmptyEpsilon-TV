@@ -266,7 +266,7 @@ function board(p,base,t,feet){
   place(p,base,1.59,x,h)
 }
 
-function sendCrew(staff,crew,jobs,index){
+function sendCrew(staff,crew,jobs,index,extra){
   const stop=spillStops[index],driver=index===1
   const controls={left:{},right:{}}
   // Prefer a narrower driver for a mixed crew's escape hatch. Both
@@ -275,7 +275,7 @@ function sendCrew(staff,crew,jobs,index){
   const candidates=roster.length?roster:crew.species
   const badge=seedOf(crew.seed,'curb',jobs[0].bay,jobs[0].at,index),feet={}
   const route={sample(p,time){
-    const job=nearest(jobs,time)
+    const job=nearest(jobs,time,extra)
     const age=eventAge(job,time)
     const path=watches[index]
     if(driver&&(age<path[0][0]||age>path.at(-1)[0]))return false
@@ -306,10 +306,13 @@ function sendCrew(staff,crew,jobs,index){
   return route
 }
 
-function nearest(jobs,time){
+function nearest(jobs,time,extra){
   let best=jobs[0]
   for(let i=1;i<jobs.length;i++){
     if(abs(eventAge(jobs[i],time))<abs(eventAge(best,time)))best=jobs[i]
+  }
+  for(const job of extra??[]){
+    if(job.at===jobs[0].at&&abs(eventAge(job,time))<abs(eventAge(best,time)))best=job
   }
   return best
 }
@@ -530,9 +533,9 @@ export function roadside({root,plan,traffic,crew,staff,wake}){
     const first=consoles.length
     landing(apron,jobs[0].base,desk,consoles)
     if(staff&&crew.species.length){
-      consoles[first].operator=sendCrew(staff,crew,jobs,0)
-      sendCrew(staff,crew,jobs,1)
-      if(desk)consoles[first+1].operator=sendCrew(staff,crew,jobs,2)
+      consoles[first].operator=sendCrew(staff,crew,jobs,0,traffic.extra)
+      sendCrew(staff,crew,jobs,1,traffic.extra)
+      if(desk)consoles[first+1].operator=sendCrew(staff,crew,jobs,2,traffic.extra)
     }
   }
   if(sites.size)lane.add(apron.buildFixed('Emergency shoulders',3.83))

@@ -138,6 +138,15 @@ export function hangarView(game,host,observer) {
     if ([at,limit].every(Number.isFinite) && [stay,gap].every(range=>Array.isArray(range) &&
         range.length===2 && range.every(n=>Number.isFinite(n)&&n>=0)))
       view.traffic={mode,seed:seed>>>0,limit,at,stay,gap}
+    if(view.traffic&&mode==='transit'&&Number.isSafeInteger(traffic.revision)&&Array.isArray(traffic.events)){
+      view.traffic.revision=traffic.revision
+      view.traffic.events=traffic.events.slice(0,12).map(e=>{
+        const cue={kind:e.kind}
+        for(const key of ['at','start','end','until','key','x','z','yaw','lane','turn','site','truck','sign','replaces'])
+          if(Number.isFinite(e[key]))cue[key]=e[key]
+        return cue
+      })
+    }
   }
   if (Math.hypot(host.x-observer.x,host.y-observer.y)>74) return view
   view.groundCrew=hangarShift(host)

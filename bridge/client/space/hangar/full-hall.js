@@ -1,3 +1,5 @@
+import {footways} from './footways.js'
+import {transferPier} from './transfer-pier.js'
 import {scoutRoutes,scoutStand} from './scout-flights.js'
 import {taxiRoutes} from './cab-flights.js'
 import * as T from 'three'
@@ -39,13 +41,18 @@ export function fullHall(style,host,glow,wake) {
   root.position.y=ground(scale)/scale
   root.scale.setScalar(unit/scale)
   const ships=[],moving=[],roadways=[],gates=[],feet=[]
-  const cabs=taxiRoutes(plan,traffic)
-  const fleet=parkedFleet(root,wake,cabs.size)
   const staff=population(crew,2048+plan.visitors.length*2,wake)
+  const walkways=crew.species.length?footways(plan):null
+  const pool=motorPool(root,wake)
+  const shuttles=apronShuttles(plan,crew,staff,pool)
+  const pier=transferPier(root,plan,traffic,crew,staff,wake,walkways,shuttles.traffic)
+  const cabs=taxiRoutes(plan,traffic,pier.routes)
+  const fleet=parkedFleet(root,wake,cabs.size)
+  ships.push(pier)
   const y=new Assembly()
   const marks=groundShadows(root,plan.ships.length*7+2*plan.stops.length+plan.visitors.length,wake)
   const pairs=skidNeighbours(plan,traffic),reserved=new Set(pairs.values())
-  const sorties=scoutRoutes(plan,traffic,cabs,reserved,crew.robots.length)
+  const sorties=scoutRoutes(plan,traffic,cabs,reserved,crew.robots.length,pier.routes)
   const transit=groundShadows(root,(3+pairs.size+sorties.size)*6,wake)
   root.add(staff.root)
   landingStrips(root,plan)
@@ -53,18 +60,16 @@ export function fullHall(style,host,glow,wake) {
   root.add(stops.root)
   roadways.push(stops)
   ships.push(stops)
-  const pool=motorPool(root,wake)
-  const shuttles=apronShuttles(plan,crew,staff,pool)
   root.add(shuttles.root)
   roadways.push(shuttles)
   ships.push(shuttles)
-  const hotel=createTidelineLife({plan,staff,crew,wake})
+  const hotel=createTidelineLife({plan,staff,crew,wake,trips:pier.trips})
   root.add(hotel.root)
   ships.push(hotel)
   const visitors=createVisitorGoals({plan,staff,crew})
   root.add(visitors.root)
   ships.push(visitors)
-  const life=dockLife({root,plan,traffic:shuttles.traffic,crew,staff,wake})
+  const life=dockLife({root,plan,traffic:shuttles.traffic,crew,staff,wake,walkways})
   ships.push(life)
   const response=roadside({root,plan,traffic:shuttles.traffic,crew,staff,wake})
   ships.push(response)
@@ -88,10 +93,14 @@ export function fullHall(style,host,glow,wake) {
   }
   for(const slot of plan.ships) {
     const {type,seed}=slot
+    if(type==='race')continue
     if(slot.face) {
-      const terminal=createTerminalBlock({kind:type,seed})
+      const guestDoor=type==='hotel'&&pier.trips?.lines.some(line=>
+        line.walk.some(q=>q.hotel===slot)||line.bus.some(q=>q.hotel===slot))?
+        t=>pier.trips.door(slot,t):null
+      const terminal=createTerminalBlock({kind:type,seed,guestDoor})
       place(terminal,slot.face)
-      moving.push({craft:terminal,type,seed})
+      moving.push({craft:terminal,stock:offset(slot.face,terminal.stockX,-8.5),seed})
       continue
     }
     if(type==='express' && traffic?.mode==='transit' && traffic.limit>=60) {
@@ -149,17 +158,22 @@ export function fullHall(style,host,glow,wake) {
   }
   let backend=false
   function selectView(t,camera,flights){
+    shuttles.traffic.setEvents(traffic?.events)
     const eye=lens.set(root,camera)
+    for(const {craft,stock} of moving){
+      craft.selectStock(!eye || eye.projected(stock.x,1.8,stock.z,4.25)>=10)
+    }
     screens.select(root,camera)
     jacks.select(eye)
     fleet.update(t,eye,flights)
+    pier.update(t,eye,flights,life)
     guests.update(t,eye,flights)
     pool.begin(eye)
     for(const road of roadways)road.update(t,camera,eye)
     pool.finish()
     response.update(t,eye)
     life.update(t,eye,backend)
-    hotel.update(t,eye)
+    hotel.update(t,eye,life.kit)
     visitors.update(t,eye)
     staff.update(t,eye?visible:null,camera?.userData?.opening)
     life.finish?.()

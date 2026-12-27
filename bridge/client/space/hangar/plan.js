@@ -13,6 +13,8 @@ const sides=['bow','port','aft','starboard']
 const livery=['Blue','Green','Yellow','White','Red','Grey']
 const yard={
   ferry:[24,35],repair:[81,56],freight:[92,56],salvage:[23,30],
+  // 'race' is the surveyed 42 x 32 m plot. It now admits two independent
+  // flights. Keep the key stable for existing seeded station layouts.
   race:[21,16],courier:[6.2,8.45],cutter:[7.44,7.45],taxi:[4.51,5.33],hotel:[31,9],control:[31,9],
   WespeScout:[17,27],LindwurmFighter:[19,31],AdlerLongRangeScout:[20,41],
   LightCorvette:[32,70],MissileCorvette:[53,59],MineLayerCorvette:[47,73],
@@ -154,7 +156,7 @@ export function harbourPlan(style,seed=0,platformsOnly=false,crew,limit=hangars[
   // A fixed camera only needs the locations above. Its first cut must
   // never lay out the parked fleet a second time.
   if(platformsOnly)return {scale,berths,terminalsByRail}
-  // Passenger gates, the public race paddock and the pressure locks
+  // Passenger gates, the twin transfer pads and the pressure locks
   // each have a permanent address. Large overhauls use the deep aprons.
   const terminalsM=terminals.map(p=>({x:p.x*k,z:p.depth*k,yaw:0}))
   function here(lane,x,z,yaw=0){return offset(terminalsM[lane],x,z,yaw*deg)}

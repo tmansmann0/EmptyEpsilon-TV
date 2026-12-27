@@ -540,6 +540,15 @@ function methods:getHangarManualEntry() return read("getHangarManualEntry",self)
 function methods:setHangarField(style) write("setHangarField",self,style); return self end
 function methods:getHangarField() return read("getHangarField",self) end
 function methods:setHangarCrew(crew) write("setHangarCrew",self,hangarJSON(crew)); return self end
+function methods:queueHangarEvent(kind)
+    write("queueHangarEvent",self,kind)
+    return read("getHangarEventResult",self)
+end
+function methods:clearHangarEvents()
+    write("clearHangarEvents",self)
+    return read("getHangarEventResult",self)
+end
+function methods:getHangarEventQueue() return read("getHangarEventQueue",self) end
 function methods:setHangarTraffic(mode,opts)
     local config={}
     for k,v in rawPairs(opts or {}) do

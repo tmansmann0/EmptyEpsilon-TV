@@ -96,7 +96,7 @@ export function dispatch(plan,crew,trains,cruise,seed) {
 }
 
 export function eventAge(job,time) {
-  return delta(time-job.when,job.period)
+  return job.once?time-job.when:delta(time-job.when,job.period)
 }
 
 export function incidentRun(train,time,cruise) {

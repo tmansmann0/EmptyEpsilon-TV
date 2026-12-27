@@ -4,7 +4,7 @@ import { reserveHulls } from './fleet-model.js'
 // or playing a regular scenario must not request any of the optional cast.
 const fixtures=['road-fleet','yard-robots','tram','road-console','landing-shoe','transfer-bridge',
   'pier-intake','transfer-port-lod','meal-kit','spill-kit','inspector','taxi-far','shop-craft-far',
-  'freight-tug-far','cargo-launch-far','liner-far','racers-far','ferry-far','salvager-far']
+  'freight-tug-far','cargo-launch-far','liner-far','transfer-far','racers','cargo-launch','taxi','ferry-far','salvager-far']
 function preload(){
   void import('./reception.js').catch(()=>{})
   void import('./apron-detail.js').catch(()=>{})

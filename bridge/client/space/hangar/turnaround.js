@@ -34,7 +34,13 @@ export function departures(config,slot) {
     const {i,start,end,stay}=schedule[current]
     if(t-start<stay)return {i,age:0,remaining:start+stay-t}
     if(t-start<stay+flight)return {i,age:t-start-stay,outbound:true}
-    if(t>end-flight)return {i:(i+1)%schedule.length,age:end-t,outbound:false}
+    if(t>end-flight){
+      const age=end-t,next=(i+1)%schedule.length
+      // Pick the equipped airframe before the incoming ship is visible.
+      const assigned=config.events?.find(e=>e.lane===slot.lane&&
+        e.turn===Math.floor(elapsed/total)*schedule.length+i+1)
+      return {i:assigned?(next-next%2):next,age,outbound:false}
+    }
   }
   return Object.assign(read,{schedule,total,flight})
 }

@@ -24,7 +24,7 @@ const gate=(path,lights,anchor,returning,loaded)=>{
 // The prop follows the same palm as the person. A food item leaves the
 // plate only once. Each trip to the mouth removes a little more of it.
 // Empty plates, paper and cups stay with the tray until it is cleared.
-function dine(p,guest,t,kit) {
+export function dine(p,guest,t,kit) {
   const {seed,place,start,end,seat,standing}=guest
   const elapsed=t-start
   const duration=end-start
@@ -55,7 +55,7 @@ function dine(p,guest,t,kit) {
   if(remaining>0)holdMeal(p,kit,seed,remaining,base,lift)
 }
 
-function heldTray(p) {
+export function heldTray(p) {
   const hand=crowdAnchor(p,'tray')
   return relative({...hand,yaw:p.yaw},.122,.034,-.063)
 }

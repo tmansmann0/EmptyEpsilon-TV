@@ -11,7 +11,7 @@ Open a `.blend` file in Blender 4.5 to inspect the craft at full scale. The 15 f
 | `salvager` | Gannet recovery vessel |
 | `liner` | Meridian passenger liner |
 | `overhaul` | Large tender and repair station |
-| `racers` | Two sprint craft |
+| `racers` | Single and twin sprint craft, each with an independent canopy, fans and landing shoes in service |
 | `taxi`, `ferry` | Taxi and passenger ferry with boarding gear |
 | `transfer-port`, `transfer-bridge` | Loading table, conveyor, passenger and fuel connections |
 | `freight-tug` | Battery shunter with an articulated handling arm |
@@ -58,6 +58,13 @@ python3 tools/hangars/shop-craft.py /tmp/workshop
 
 Use `overhaul` or `racers` in both commands for the other service stands. The forecourt uses `forecourt_sheets.py`. Both the detailed meshes and their distant silhouettes share a deck origin.
 
+The working pads fly the same meshes as the workshop sources. After changing `racers.glb` or `cargo-launch.glb`, rebuild the three closed flight models and their paint layers from the bridge directory. This uses Node and Python 3 with Pillow. The Kite uses its own `taxi-far.glb`.
+
+```sh
+node tools/hangars/transfer-lod.mjs
+node --test test/transfer-pier.test.js test/turnovers.test.js
+```
+
 ### Transport family
 
 ```sh
@@ -103,3 +110,16 @@ node site/check-paint.mjs --browser=webkit
 ```
 
 [The browser check](../../../site/check-paint.mjs) compares every mip level of the 2K paint sheet in two separate contexts, checks that they share the same image source without redundant GPU copies and verifies texture disposal. It serves the local files directly through Playwright.
+
+### Inspect the flight hall from a moving ship
+
+Run [the wall check](../../../site/check-vault.mjs) from `bridge` after editing the gallery, doors, pipes or grilles.
+
+```sh
+node site/check-vault.mjs --browser=chromium
+node site/check-vault.mjs --browser=webkit
+```
+
+The test moves a camera past both walls for 384 frames. It renders each position twice, first with a close inspection or deck lens and again with a farther near plane for finer depth precision. Traffic stays out of the shot. A bright window that briefly turns dark, or a pillar end showing through a pipe, creates a difference between those images. The report counts affected pixels in the worst frame and across the pass, allowing small differences at antialiased edges.
+
+Keep adjoining surfaces flush. Stop pipe sections at their collars and omit internal faces where the pillars meet door jambs. [The geometry tests](../../../test/hangar-render.test.js) check those clearances and the wall triangle budget without a GPU.

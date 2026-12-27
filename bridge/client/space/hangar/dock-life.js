@@ -11,14 +11,14 @@ import {motorWatch,responsePool} from './motor-watch.js'
 
 // One timetable for the entire hall. Only the publishing of small props
 // depends on the lens. All cameras agree on who is riding, eating or away.
-export function dockLife({root,plan,crew,traffic,staff,wake}){
+export function dockLife({root,plan,crew,traffic,staff,wake,walkways}){
   const jobs=new Map()
   if(!crew.species.length)return {jobs,update(){},dispose(){}}
   const kit=createMealKit({capacity:512,wake})
-  const gear=shiftGear(root,plan.ships.filter(s=>s.type==='courier').length)
+  const gear=shiftGear(root,plan.ships.filter(s=>s.type==='courier'||s.type==='race'||s.type==='hotel').length*2+6+traffic.trains.filter(t=>t.flatbed).length)
   const response=responsePool(root)
   root.add(kit.root)
-  const walkways=footways(plan)
+  walkways??=footways(plan)
   const orders=takeawayPlan(plan,crew,walkways)
   const taxis=porters(plan,crew,traffic,walkways)
   const hotels=plan.ships.filter(s=>s.type==='hotel').map(tidelineStop)
@@ -65,7 +65,7 @@ export function dockLife({root,plan,crew,traffic,staff,wake}){
     publish(route.sample)
     rest.push(route)
   }
-  return {jobs,rest,update(t,eye,gpu=false){
+  return {jobs,rest,kit,gear,update(t,eye,gpu=false){
     kit.begin(t)
     gear.begin()
     response.begin(gpu)

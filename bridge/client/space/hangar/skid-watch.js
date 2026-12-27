@@ -84,6 +84,19 @@ export function lossConditions(slot,target,key){
     crossing:crossingPlan(slot,key),parkedMass:port?162000:332000,brake:.79+.045*j(),mass,brakes:jets}
 }
 
+// Times in this module are relative to a lane's timetable. GM bookings
+// go over the wire in mission seconds, so all projectors see the same run.
+export function runway(timetable,turn){
+  const {schedule,total}=timetable,n=schedule.length
+  const start=i=>Math.floor(i/n)*total+schedule[i%n].start
+  const at=start(turn)-lossAge
+  const windows=Array.from({length:9},(_,j)=>{
+    const i=turn+j+1
+    return start(i)+schedule[i%n].stay-at
+  })
+  return {at,windows}
+}
+
 export function skidWatch(slot,target,traffic,timetable,options){
   const {schedule,total}=timetable
   const staffed=options?.hands!==0&&crossingCrew(options?.crew)
@@ -105,6 +118,36 @@ export function skidWatch(slot,target,traffic,timetable,options){
     const event={key,at,i,leave,windows,initial,round}
     event.steps=planArrival(event)
     return event
+  }
+  const shift=slot.seed%93-traffic.at
+  let booking,scheduled
+  function directed(t){
+    const cue=traffic.events?.find(e=>e.lane===slot.lane&&e.start<=t-shift&&t-shift<e.until)
+    if(!cue)return
+    if(booking?.at!==cue.at||booking.key!==cue.key||booking.start!==cue.start){
+      const {key,turn}=cue,{at,windows}=runway(timetable,turn)
+      const initial=lossConditions(slot,target,key)
+      // Do not materialize a crossing party halfway across the runway.
+      if(cue.start>cue.at+musterStart)initial.crossing=null
+      scheduled={key,at,i:(turn-turn%2)%schedule.length,leave:windows.at(-1),windows,initial,
+        round:Math.floor(turn/schedule.length),deadline:cue.until+shift}
+      scheduled.steps=planArrival(scheduled)
+      booking=cue
+    }
+    return scheduled
+  }
+  function replaced(e){
+    return !e.deadline&&traffic.events?.some(c=>c.lane===slot.lane&&c.replaces===e.round)
+  }
+  // Called only when the GM is booking another arrival after an existing
+  // accident. Wait for the actual medevac and workshop to clear the lane.
+  function releaseAt(round){
+    const e=incident(round)
+    prepare(e)
+    return max(e.until,e.at+responseEnd(e))
+  }
+  function responseEnd(e){
+    return max(e.leave+42,e.emergency?.shiftEnd??0,e.response?.dispatch?.finish??0,e.leave+(e.service?.finish??0))
   }
   let current,previous
   function select(index){
@@ -128,7 +171,7 @@ export function skidWatch(slot,target,traffic,timetable,options){
     event.until=at+reserved+timetable.flight
     yield
     event.service=serviceOrder(event,slot,target,{...options,
-      budget:incident(event.round+1,true)+changeover-at-event.leave})
+      budget:(event.deadline??incident(event.round+1,true)+changeover)-at-event.leave})
     yield
     prepareDispatch(event)
   }
@@ -145,8 +188,8 @@ export function skidWatch(slot,target,traffic,timetable,options){
     }while(!warm||performance.now()<deadline)
   }
   function read(t){
-    const e=select(Math.floor(t/total)),age=t-e.at
-    if(age< -53||age>e.leave+(e.response?.flight?.end??timetable.flight))return
+    const e=directed(t)??select(Math.floor(t/total)),age=t-e.at
+    if(replaced(e)||age< -53||age>e.leave+(e.response?.flight?.end??timetable.flight))return
     // Spread the narrow phase over idle frames before the final approach.
     // Seeking directly to contact or reconnecting catches up in one call.
     prepare(e,age< -7?t:undefined)
@@ -157,8 +200,9 @@ export function skidWatch(slot,target,traffic,timetable,options){
   // express timetable free, even across a shift boundary or reconnect.
   function ongoing(t){
     const index=Math.floor(t/total)
-    let e=select(index)
+    let e=directed(t)??select(index)
     if(t<e.at){
+      if(e.deadline)return
       if(t>e.at+changeover||index<1)return
       if(!previous){
         if(t-incident(index-1,true)>total*2)return
@@ -167,19 +211,23 @@ export function skidWatch(slot,target,traffic,timetable,options){
       e=previous
     }
     const age=t-e.at
-    if(age<0||age>total*2||!e.solve&&age<32)return
+    if(replaced(e)||age<0||age>total*2||!e.solve&&age<32)return
     prepare(e)
-    if(age<e.leave||age>max(e.leave+42,e.emergency?.shiftEnd??0,e.response?.dispatch?.finish??0,e.leave+(e.service?.finish??0)))return
+    if(age<e.leave||age>responseEnd(e))return
     return {...e,age}
   }
   // The ground crew can come on duty before a solver is needed.
   // This must not take a flying slot away from normal traffic.
   function muster(t){
     if(!staffed)return
-    const e=select(Math.floor(t/total)),age=t-e.at
-    if(age>=musterStart&&age<0&&e.initial.crossing)return {initial:e.initial,age,key:e.key}
+    const e=directed(t)??select(Math.floor(t/total)),age=t-e.at
+    if(!replaced(e)&&age>=musterStart&&age<0&&e.initial.crossing)return {initial:e.initial,age,key:e.key}
   }
-  return {read,incident,ongoing,muster,closed:t=>!!current&&t>current.at+current.leave+(current.response?.flight?.end??timetable.flight)&&t<current.until}
+  function closed(t){
+    const e=directed(t)??current
+    return !!e&&!replaced(e)&&t>e.at+e.leave+(e.response?.flight?.end??timetable.flight)&&t<e.until
+  }
+  return {read,incident,ongoing,muster,closed,releaseAt}
 }
 
 function asPose(body,slot){

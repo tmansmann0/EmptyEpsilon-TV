@@ -36,8 +36,9 @@ export function fleetBatch(root,name,capacity,wake) {
     get available(){return parts.length>0},
     get failed(){return failed},
     begin(){for(const {mesh} of parts)mesh.count=0},
-    write(transform,tint,load) {
+    write(transform,tint,load,prefix) {
       for(const {mesh,local} of parts){
+        if(prefix&&!mesh.name.startsWith(prefix))continue
         matrix.multiplyMatrices(transform,local)
         if(load&&mesh.name==='Battery'){
           if(!load.load)continue

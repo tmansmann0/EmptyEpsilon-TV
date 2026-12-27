@@ -1,5 +1,6 @@
 import {seedOf} from '../../hangar-traffic.js'
 import {hullSize,pads} from '../../hangars.js'
+import {transferRoutes} from './transfer-routes.js'
 import {unit,floor} from './parking.js'
 import {refuellingPoint} from './refuel.js'
 import {parkedFighter} from './neighbours.js'
@@ -13,12 +14,13 @@ const eligible=new Set(['WespeScout','AdlerLongRangeScout','LindwurmFighter'])
 // Find actual launch corridors, in metres. Scouts cruise one storey
 // above the express and below the cab lanes. Nothing retracts from a
 // refuelling socket, a maintenance berth or a reserve crash stand.
-export function scoutRoutes(plan,traffic,cabs,reserved,robots){
+export function scoutRoutes(plan,traffic,cabs,reserved,robots,connections=transferRoutes(plan,traffic)){
   const lanes=new Map(),k=plan.scale/unit
   if(traffic?.mode!=='transit'||traffic.limit<60)return lanes
   const priority=s=>s.tag?.[1]==='dock'?0:s.tag?.[1]==='rim'?2:1
   const candidates=plan.ships.filter(s=>eligible.has(s.type)&&!reserved.has(s))
     .sort((a,b)=>priority(a)-priority(b)||a.seed-b.seed)
+  const shafts=plan.visitors.concat(...connections.keys())
   const express=plan.ships.filter(s=>s.type==='express')
   for(const s of candidates){
     if(robots&&s.seed%7<2&&refuellingPoint(s))continue
@@ -29,7 +31,7 @@ export function scoutRoutes(plan,traffic,cabs,reserved,robots){
     // straight flight. No early bank over another vehicle's lift.
     if([...lanes].some(([b,r])=>abs(b.x-s.x)<max(wing+r.sweep,sweep+r.wing)+5))continue
     if([...cabs.keys()].some(b=>b.z<s.z+sweep+6&&abs(b.x-s.x)<wing+8))continue
-    if(plan.visitors.some(b=>b.z<s.z+sweep+b.d&&abs(b.x-s.x)<wing+b.w+5))continue
+    if(shafts.some(b=>b.z<s.z+sweep+b.d&&abs(b.x-s.x)<wing+b.w+5))continue
     if(express.some(b=>s.z<b.z+sweep+34&&abs(s.x-pads[b.lane]*k)<sweep+abs(b.x-pads[b.lane]*k)+26))continue
     const lane=s.x< -2.3*k?1:s.x>2.3*k?2:0
     const height=k*.90

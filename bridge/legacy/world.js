@@ -2,6 +2,7 @@ import { validateScriptName } from './metadata.js';
 import { approachPoint, deckBusy, enterHangar, fitHangar, clearance, freeBays } from '../server/sim/hangars.js';
 import { setHangarCrew } from '../server/sim/hangar-crew.js';
 import { fieldStyles } from '../client/hangars.js';
+import { queueHangarEvent, clearHangarEvents, hangarEventQueue } from '../server/sim/hangar-events.js';
 import { managedShips, setHangarTraffic, scheduleShip, cancelRoute } from '../server/sim/hangar-traffic.js';
 import { canClassicDock } from '../server/sim/classic-flight.js';
 import { relation } from '../server/sim/classic-ai.js';
@@ -491,6 +492,8 @@ export class LegacyWorld {
       case 'getHangar':return [o.hangar??null];
       case 'getHangarManualEntry':return [!!o.hangar && o.hangarManualEntry!==false];
       case 'getHangarField':return [o.hangar?o.hangarField??'phase':null];
+      case 'getHangarEventQueue':return [hangarEventQueue(o,e.state.time)];
+      case 'getHangarEventResult':return [o.hangarEventResult??''];
       case 'getHangarTraffic':return [o.traffic?.mode??null];
       case 'getHangarShips':return [managedShips(this,o).map(ship=>this.logicalId(ship.id))];
       case 'getHangarApproach':return o.hangar?nativeCoords(approachPoint(o)):[null];
@@ -1054,6 +1057,8 @@ export class LegacyWorld {
         if (o.hangar && managedShips(this,o).length) throw Error('Release routes before refitting a hangar.');
         fitHangar(o,a[0],a[1]??undefined);
         setHangarTraffic(this,o,'transit');return;
+      case 'queueHangarEvent':o.hangarEventResult=queueHangarEvent(o,e.state.time,a[0]);return;
+      case 'clearHangarEvents':o.hangarEventResult=clearHangarEvents(o,e.state.time);return;
       case 'setHangarTraffic':setHangarTraffic(this,o,a[0],JSON.parse(a[1]));return;
       case 'scheduleHangarShip':scheduleShip(this,o,this.object(a[0]),JSON.parse(a[1]));return;
       case 'cancelHangarRoute':if(o.itinerary) cancelRoute(o);return;
