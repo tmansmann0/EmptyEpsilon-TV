@@ -350,11 +350,11 @@ export function service(y,rig,bay,team) {
   const move=machine(rig,bay,team)
   const {drum,spin,flash}=cartridge(rig,bay,team)
 
-  // A fixed 27 s service loop. Grip the cross pin before sliding the
+  // The bench stroke grips the cross pin before sliding the
   // cartridge forward, only translate sideways once clear of both bores,
   // and release the chuck while the rotor is on the dynamometer.
-  return seconds=>{
-    const t=wrap(seconds+3.9,27)
+  return (seconds,work)=>{
+    const t=work?.service??wrap(seconds+3.9,27)
     const on=(a,b,c,d)=>smoothstep(t,a,b)*(1-smoothstep(t,c,d))
     const lift=on(4.623,8.467,18.663,22.434)
     const forward=on(2.523,4.31,22.674,24.493)
@@ -366,10 +366,11 @@ export function service(y,rig,bay,team) {
     const h=lerp(inlet.y,rack.y,lift)+1.376*sin(lift*PI)
     const z=lerp(inlet.z,4.22,forward)+(rack.z-4.22)*berth
     drum.position.set(x,h,z)
-    spin.rotation.z=seconds*1.729+12*PI*smoothstep(t,11.65,15.62)
+    spin.rotation.z=(work?18*PI*work.spin:seconds*1.729)+12*PI*smoothstep(t,11.65,15.62)
     flash.scale.setScalar(.391+.648*test+.038*cos(seconds*9.41))
-    move(x,h+reach+1.089*free,z+spigot,release)
-    const charge=test*(.966+.034*sin(9.2*seconds))
+    const docked=work?.robot??1
+    move(lerp(7.08*s,x,docked),lerp(5.46,h+reach+1.089*free,docked),lerp(3.61,z+spigot,docked),release)
+    const charge=Math.max(test,work?.power??0)*(.966+.034*sin(9.2*seconds))
     run(on(4.441,7.12,19.391,22.274),charge)
     return .083+.869*charge+.041*sin(3.78*seconds)
   }

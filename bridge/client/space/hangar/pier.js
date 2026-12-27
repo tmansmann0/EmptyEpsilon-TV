@@ -1,3 +1,4 @@
+import {seatZ,stools,usesSeat} from './counter.js'
 import { Assembly, paint, sides, ice, white, gold, black, dark, voidPanel, steel,
   silver, safety, ceramic, red, disposeAssembly } from './assembly.js'
 import { bench } from './freight.js'
@@ -94,17 +95,17 @@ function market(y,trim) {
 }
 
 // Two counter positions are reserved for the lead and the market buyer.
-// Hovering and six-legged patrons use a clear section of bar.
+// Hovering and eight-legged patrons use a clear section of bar.
 export function counterSeats(list) {
-  return [5.16,6.76].filter((x,i)=>{
+  return stools.filter((x,i)=>{
     const visitor=list.find(o=>o.id===(i?'buyer':'chief'))
-    return !['ktlitan','arlenian','ghost'].includes(visitor?.species)
+    return usesSeat(visitor?.species)
   })
 }
 function benches(y,seats) {
   // Faces toward the noodle counter. The centre of a seat is 54 cm high.
   for(const x of seats) {
-    const z=-7.94
+    const z=seatZ
     y.rod(steel,[x,0,z],[x,.075,z],.289,.212,12)
     y.rod(black,[x,.07,z],[x,.451,z],.098,.074)
     y.rod(silver,[x,.383,z],[x,.46,z],.142,.31,12)

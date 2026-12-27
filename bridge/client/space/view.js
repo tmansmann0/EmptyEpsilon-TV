@@ -5,6 +5,7 @@ import * as T from 'three'
 import { createModel } from './models.js'
 import { exterior } from './exterior.js'
 import { changedObserver } from './flight.js'
+import { firstBerth } from './hangar/opening.js'
 import { viewscreen } from './viewscreen.js'
 import { resolutionBudget } from './quality.js'
 import { startRenderStats } from './render-stats.js'
@@ -42,6 +43,7 @@ export async function createView(canvas) {
   const hud=performanceHud(stats)
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
+  const opening=firstBerth()
   const sector=exterior(scene,camera)
   const surround=viewscreen(camera,sector.deckScene)
   const finishLoss=lossClock()
@@ -156,20 +158,21 @@ export async function createView(canvas) {
       return
     }
     if (staged) activate()
-    if (!driver) return
+    if (!driver) {opening.stop();return}
+    if (opening.waiting(ms)) return
     const projection=projectionKey(game,settings)
     // The physical window always draws straight ahead. Budget both eyes
     // together on Auto when projecting a live camera or a chart.
     const low=lowDetail(settings,budget.width())
-    // Let the moving edge travel at the display rate. Once the projection
-    // locks, a hail or chart can return to its lower refresh budget.
+    // A moving edge uses the full display budget. High keeps the window
+    // live at up to 60 Hz even around a locked chart or a hail.
     const cap=frameLimit(settings,budget.width(),game,projection,projecting)
     const reduce=reduced.matches||settings.reduced
     const still=game?status!=='running'||state.replay?.hold:reduce
-    if (!dirty && !wake && (ms<next-2 || (still && ms>settle))) return
+    if (!opening.active && !dirty && !wake && (ms<next-2 || (still && ms>settle))) return
     wake=false
     next=Math.max(next+1000/cap,ms+500/cap)
-    if (adaptive(settings) && game && !still && Number.isFinite(lastDraw)) {
+    if (!opening.active && adaptive(settings) && game && !still && Number.isFinite(lastDraw)) {
       if (budget.observe(ms-lastDraw)) {
         // MSAA is a context creation option. Release it once when Auto
         // reaches the low tier, without oscillating between GL contexts.
@@ -195,9 +198,16 @@ export async function createView(canvas) {
     const fov=game?(game.classic?60:settings.frame?61:57):37
     if (camera.fov!==fov) { camera.fov=fov; camera.updateProjectionMatrix() }
     if (!game) lobby()
+    camera.userData.opening=opening.active
+    if(!projection)camera.userData.cover=null
     sector.draw(game,dt,time,now,settings.frame?-.05:game?.classic?0:.008,0,reduce,
       {chase:false,still,low,hud:settings.flightHud&&!projection&&projectorPowered(game)})
     try {
+      if(opening.active){
+        if(opening.advance(scene,i=>surround.prime(i,game,settings,ms,time,reduce,budget.width())))return
+        budget.reset()
+        lastDraw=-Infinity
+      }
       const elapsed=ms-lastDraw
       driver.draw(Number.isFinite(elapsed)?elapsed:1000,game?[state.selected,game.player.id,fov].join('/'):'lobby',settings)
       if (game?.classic && !low && !reduce) driver.drive?.draw(game.player,time)
@@ -243,6 +253,7 @@ export async function createView(canvas) {
     // Otherwise a full-screen frame can flash ahead of the aperture.
     if (driver && snapshot.game) surround.prepare()
     const ms=performance.now()
+    opening.sync(snapshot,switchShip||!state?.game,ms)
     stats.update(ms,snapshot,document.hidden,!!reset)
     if (snapshot.game?.time!==state?.game?.time || snapshot.status!==state?.status) {
       received=ms

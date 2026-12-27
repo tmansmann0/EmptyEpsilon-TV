@@ -47,7 +47,7 @@ export function sectorSky(scene,camera,decode=decodedImage) {
     cube.generateMipmaps=false
     cube.minFilter=T.LinearFilter
     loaded.set(name,cube)
-    Promise.all(faces.map(face=>decode(base+name+'/'+face+'.png'))).then(images=>{
+    scene.userData.skyReady=Promise.all(faces.map(face=>decode(base+name+'/'+face+'.png'))).then(images=>{
       if (loaded.get(name)!==cube) {
         for (const image of images) image.close?.()
         return

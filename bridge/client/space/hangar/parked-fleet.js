@@ -1,3 +1,6 @@
+import {groundShadows} from './ground-shadows.js'
+import {signals} from './breakdown-signals.js'
+import {warpWake} from './warp-wake.js'
 import * as T from 'three'
 import { createForecourt } from './forecourt.js'
 import { createLiner } from './liner.js'
@@ -30,10 +33,30 @@ function animate({craft,type,seed,open},t){
   if(type==='taxi')craft.update(phase,{open:open(t)})
   else if(type==='ferry')craft.update(phase,{open:1,gear:1,thrust:0,alarm:0})
   else if(type==='courier'||type==='cutter')craft.update(phase,open?open(t):{open:0,power:0})
+  else if(type==='race')craft.update(t,true)
   else craft.update(phase)
 }
 
-export function parkedFleet(root,wake){
+// The paired ducts on the Kite have different centres from the
+// landing shoes. Use their actual nozzles (tools/hangars/taxi.py),
+// including the little roll when a cab yaws above the apron.
+const washColor=new T.Color(0x4da9ff),coreColor=new T.Color(0xb9faff)
+const duct=new T.Vector3()
+function liftFans(plumes,matrix,strength){
+  const e=matrix.elements
+  for(let s=-1;s<=1;s+=2){
+    const {x,y,z}=duct.set(2.144*s,.542,1.789).applyMatrix4(matrix)
+    plumes.flare(x,y,z,e[4],e[5],e[6],.714,coreColor,3.42*strength)
+    plumes.jet(x,y,z,-e[4],-e[5],-e[6],Math.min(y,1+2.71*strength),.728,washColor,.263*strength)
+    if(y<6)plumes.flare(x,.057,z,0,1,0,1.87+y*.45,washColor,strength*(1-y/6)**2)
+  }
+}
+
+export function parkedFleet(root,wake,taxis=0){
+  const plumes=taxis?signals(root,'Kite lift fans',true,316*taxis):null
+  const shadows=taxis?groundShadows(root,taxis,wake):null
+  const flashes=[]
+  const airborne=new T.Matrix4(),axes=new T.Euler()
   const ships=[],groups=new Map(),windows=new WeakMap()
   let disposed=false
   function add(slot,anchor,open){
@@ -48,7 +71,7 @@ export function parkedFleet(root,wake){
       type==='repair'?overhaulPaint(seed):null
     if(tint)for(const key in tint)tint[key]=new T.Color(tint[key])
     ships.push({type,group,create,seed,x,z,length,radius:Math.hypot(w,d,length*.35),
-      matrix,tint,open,craft:null,ready:false})
+      matrix,tint,open,yaw:anchor.yaw,craft:null,ready:false})
     return model
   }
   function prepare(){
@@ -66,7 +89,9 @@ export function parkedFleet(root,wake){
       }
     })
   }
-  function update(t,eye){
+  function update(t,eye,flights){
+    let active=0
+    plumes?.begin()
     for(const {batch} of groups.values())batch.begin()
     // A zoomed projector and the bow camera can draw back to back.
     // Their hysteresis bands must not promote or evict each other's rigs.
@@ -79,8 +104,21 @@ export function parkedFleet(root,wake){
     for(let i=0;i<ships.length;i++) {
       const ship=ships[i]
       const {group:{batch},length}=ship
-      const px=eye?eye.sample(ship.x,length*.12,ship.z,ship.radius)*length:Infinity
       if(ship.craft)ship.craft.root.visible=false
+      const service=ship.open?.flights?.(t)
+      const f=service?.flight
+      if(service?.away&&!f)continue
+      if(service)shadows.stamp('taxi',ship.x,.024,ship.z,ship.yaw,1,1,f?.shade??1)
+      if(f){
+        if(flights&&Math.abs(f.gate.depth)<Math.abs(flights[f.index]?.depth??Infinity))
+          flights[f.index]=f.gate
+        if(f.warpTime>0&&f.warpTime<.88){
+          const flare=flashes[active]??(flashes[active]=warpWake(root))
+          flare.update(f.warpTime,f.x,f.y+1.16,-450,f.z,21)
+          active++
+        }
+      }
+      const px=eye?eye.sample(f?.x??ship.x,(f?.y??0)+length*.12,f?.z??ship.z,ship.radius)*length:Infinity
       if(!px)continue
       // Hold detail across small changes in angle or focal length. Keep
       // drawing the proxy while the close rig and its maps are in flight.
@@ -88,15 +126,23 @@ export function parkedFleet(root,wake){
       const detail=batch.failed||px>(working?(details?.[i]?64:82):(details?.[i]?125:155))
       if(details)details[i]=detail
       if(detail&&!ship.craft)load(ship)
+      const matrix=f?airborne.makeRotationFromEuler(axes.set(0,f.yaw,f.bank,'YXZ')).setPosition(f.x,f.y,f.z):ship.matrix
+      if(plumes&&service?.wash>.002&&px>13)liftFans(plumes,matrix,service.wash)
       if(ship.ready&&(detail||!batch.available)){
-        ship.craft.root.visible=true
+        const root=ship.craft.root
+        if(service)matrix.decompose(root.position,root.quaternion,root.scale)
+        root.visible=true
         animate(ship,t)
-      }else if(batch.available)batch.write(ship.matrix,ship.tint)
+      }else if(batch.available)batch.write(matrix,ship.tint)
     }
+    for(let j=active;j<flashes.length;j++)flashes[j].root.visible=false
+    shadows?.finish()
+    plumes?.finish()
     for(const {batch} of groups.values())batch.finish()
   }
   return {add,prepare,update,dispose(){
     disposed=true
+    for(const flare of flashes)flare.dispose()
     for(const ship of ships)ship.craft?.dispose()
     for(const {batch} of groups.values())batch.dispose()
   }}

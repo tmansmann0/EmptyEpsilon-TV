@@ -1,3 +1,5 @@
+import {itinerary} from './passengers.js'
+import {noodleBar} from './night-shift.js'
 import * as T from 'three'
 import { Assembly, paint, glow, sides, pixels, plate, sign, white, silver, steel, black, dark, voidPanel, ceramic,
   gold, mint, ice, blue, safety } from './assembly.js'
@@ -228,39 +230,13 @@ function operations(y,root) {
   }
 }
 
-function noodleSign() {
-  return pixels(1024,128,c=>{
-    c.fillStyle='#4a1014';c.fillRect(0,0,1024,128)
-    c.lineWidth=4;c.strokeStyle='#ff7451';c.strokeRect(6,6,1012,116)
-    c.fillStyle='#ffe4a3'
-    c.font='bold 88px monospace';c.textAlign='center'
-    c.fillText('NIGHT SHIFT',517,95)
-    c.strokeStyle='#ffe4a3';c.lineWidth=5
-    for(const x of [113,912]){
-      c.beginPath()
-      c.arc(x,61,43,0,PI)
-      c.fill()
-      c.fillRect(x-49,58,98,6)
-      c.fillRect(x-21,105,42,5)
-      for(const u of [-17,0,17]){
-        c.beginPath();c.moveTo(x+u,50)
-        c.bezierCurveTo(x+u+16,38,x+u-14,36,x+u,19);c.stroke()
-      }
-    }
-  })
-}
-
 function lunch(y,root) {
   const x=6.036,z=-9.188
-  y.box(red,x,1.812,z-4.932,7.245,3.616,.348)
+  y.box(dark,x,1.812,z-4.932,7.245,3.616,.348)
   for(const s of sides) {
     y.box(oak,x+s*3.531,1.842,z-2.394,.192,3.553,5.146)
     y.box(red,x+3.526*s,1.697,z,.282,3.444,.291)
     y.box(amber,x+3.526*s,1.704,z+.148,.058,2.632,.047)
-    y.box(steel,x+s*2.72,1.667,z-4.625,1.186,3.27,.437)
-    y.box(black,x+s*2.72,1.849,z-4.326,.912,2.577,.199)
-    y.box(warm,x+s*2.72,1.809,z-4.181,.659,2.322,.082)
-    for(let i=0;i<9;i++)y.box(dark,x+s*2.72,.881+i*.221,z-4.109,.817,.044,.071)
   }
   y.box(dark,x,.484,z,6.591,.972,1.063)
   y.box(lacquer,x,.519,z+.498,6.447,.73,.169)
@@ -268,25 +244,12 @@ function lunch(y,root) {
   y.box(black,x,.976,z,6.874,.078,1.141)
   y.box(cream,x,1.046,z,6.912,.096,1.163)
   y.box(gold,x,.912,z+.593,6.663,.034,.021)
-  y.box(red,x,3.277,z,7.311,.736,.623)
-  plate(root,noodleSign(),x,3.284,z+.332,6.918,.773)
-  y.halo(x,3.148,z+.358,8.562,1.796,0xff4e1d,.46)
-  // Ribbed pendant lanterns. Fit a row of tins and stacked bowls behind.
-  for(const a of [-2.824,-1.537,1.537,2.824]){
-    const u=x+a
-    y.rod(black,[u,2.777,z+.51],[u,3.333,z+.51],.026)
-    for(let i=-5;i<=5;i++) {
-      const h=2.531+i*.052
-      y.rod(i%2?amber:warm,[u,h,z+.51],[u,h+.05,z+.51],.216-i*i*.0026,.207-i*i*.0026,12)
-    }
-    for(const h of [2.226,2.846])y.rod(red,[u,h,z+.51],[u,h+.047,z+.51],.145)
-    y.halo(u,2.558,z+.718,1.763,2.067,0xff6f25,.53)
-    y.halo(u,.007,z+1.086,3.84,5.92,0xff752d,.044,'xz')
-  }
+  noodleBar(y,root,x,z)
   for(const h of [1.558,2.161,2.764]){
     y.box(oak,x,h,z-4.266,4.294,.102,.783)
     y.box(warm,x,h-.088,z-3.92,3.992,.053,.044)
     for(let j=-6;j<=6;j++){
+      if((j+Math.floor(h*6))%5===0)continue
       const col=j%3?ceramic:red
       y.rod(col,[x+j*.304,h+.054,z-4.039],[x+j*.304,h+.233+.065*cos(j*6+h),z-4.039],.092,.124)
     }
@@ -336,16 +299,6 @@ function staffPosition(index,t,actor) {
     case 0: p.set(-4.759,.552,-11.866);actor.rotation.y=-.19;break
     case 1: p.set(-7.289,.552,-11.965);actor.rotation.y=.296;break
     case 2: p.set(5.906,0,-10.99);actor.rotation.y=.164;break
-    case 3: p.set(8.84,0,-7.59);actor.rotation.y=-2.38;break
-    case 4: {
-      // A full walk across the gallery. Turn around at the lift landings.
-      const span=22.7,duration=span/1.15
-      const a=t/(duration+1.4),q=(a%1)*(duration+1.4)
-      const direction=Math.floor(a)%2?-1:1
-      actor.rotation.y=direction*(.5-T.MathUtils.smoothstep(q,duration,duration+1.4))*PI
-      p.set(direction*(Math.min(q,duration)*1.15-span*.5),5.096,-11.82)
-      break
-    }
   }
 }
 
@@ -420,17 +373,34 @@ export function concourse(group,accent,crew,addStaff,side,wall) {
   const steamMotion=steam(group)
   for(const [i,species] of (crew.staff||[]).entries()) {
     const role=galleryRoles[i]
+    // Return a cup, check the arrivals board by the lift, then come back
+    // for the next order. Stay east of the buyer and the occupied stools.
+    const patrol=i===3?itinerary({x:0,z:0,yaw:0},[
+      [8.84,-7.59,0,7.25,'negotiate',-2.38],[10.06,-6.86,0,3.88,'greet',.3],
+      [11.65,-6.76,0,8.04,'scan',2.65],[10.16,-6.83,0,3.96,'inspect',-.9]
+    ]):i===4?itinerary({x:0,z:0,yaw:0},[
+      [-11.35,-11.82,5.096,5.04,'scan',-PI/2],[11.35,-11.82,5.096,5.65,'inspect',PI/2]
+    ]):null
+    const patrolPose={species}
     addStaff(species,role,i,(actor,t)=>{
       const now=t+crew.seed%31
+      if(patrol){
+        const point=patrol.sample(patrolPose,now)
+        actor.root.position.set(point.x,point.y,point.z)
+        actor.root.rotation.y=point.yaw
+        if(i===4)actor.root.position.add(bridge.position)
+        if(i===3&&actor.root.userData.form==='floating')actor.root.position.y+=.431
+        actor.update(point.time,point.action,point)
+        return
+      }
       staffPosition(i,now,actor.root)
       const p=actor.root.position
       if(i<2)p.add(office.position)
-      if(i===4)p.add(bridge.position)
       if(i<4 && actor.root.userData.form==='floating')p.y+=.431
       const n=Math.floor((now+i*7)/8)
-      const action=i===4?'walk':[
+      const action=[
         ['scan','inspect','help','idle'],['idle','negotiate','inspect','scan'],
-        ['handoff','greet','inspect','negotiate'],['negotiate','idle','scan','relief']
+        ['handoff','greet','inspect','negotiate']
       ][i][n%4]
       actor.update(t+.736*i,action)
     })

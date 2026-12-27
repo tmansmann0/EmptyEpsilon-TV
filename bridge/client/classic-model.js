@@ -93,12 +93,15 @@ export function geometryFor(render,bytes) {
   return g
 }
 async function create(render) {
-  const geometry=geometryFor(render,await schedule(()=>asset(render.mesh)))
+  // Queue each hull and its maps together, including on range-only hosts.
+  const vertices=schedule(()=>asset(render.mesh))
   const refs=[texture(render.texture,true),texture(render.specular_texture,false),
     texture(render.normal_texture,false),texture(render.illumination_texture,true)]
-  const release=()=>{geometry.dispose(); for (const t of refs) t?.release()}
+  let geometry
+  const release=()=>{geometry?.dispose(); for (const t of refs) t?.release()}
   try {
-    const [map,specularMap,normalMap,emissiveMap]=await Promise.all(refs.map(t=>t?.ready??null))
+    const [bytes,map,specularMap,normalMap,emissiveMap]=await Promise.all([vertices,...refs.map(t=>t?.ready??null)])
+    geometry=geometryFor(render,bytes)
     const material=applyNativeLight(new T.MeshPhongMaterial({
       map,specularMap,normalMap,emissiveMap,emissive:emissiveMap?0xffffff:0,
       specular:specularMap?0x787878:0x141414,shininess:35,
@@ -130,6 +133,25 @@ function exhaust(definition) {
   sprite.scale.setScalar(sprite.userData.baseScale)
   return sprite
 }
+function vesselResource(name) {
+  return resource(cache,name,()=>create(models[name].mesh_render),entry=>entry.dispose())
+}
+
+// A single look-ahead per lane. The next scheduled ship and its paint
+// share the ordinary model cache without creating an invisible ship.
+export function nextVessel() {
+  let key,held
+  return name=>{
+    if(name!==key){
+      held?.release()
+      key=name
+      held=name&&Object.hasOwn(models,name)?vesselResource(name):null
+      held?.ready.catch(()=>{})
+    }
+    return held?.ready
+  }
+}
+
 export function classicModel(o) {
   if (!Object.hasOwn(models,o.classicModel)) return null
   const model=models[o.classicModel]
@@ -139,7 +161,7 @@ export function classicModel(o) {
   const radius=Array.isArray(originalSize)?Math.max(...originalSize)/200:originalSize/100
   if (radius>0 && o.radius>0) group.scale.setScalar(o.radius/radius)
   const emitters=group.userData.engineEmitter=(model.engine_emitter||[]).map(exhaust)
-  const ref=resource(cache,o.classicModel,()=>create(model.mesh_render),entry=>entry.dispose())
+  const ref=vesselResource(o.classicModel)
   let disposed=false
   group.userData.ready=ref.ready.then(({geometry,material})=>{
     if (disposed) return null

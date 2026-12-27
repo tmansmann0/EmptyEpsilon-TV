@@ -1,3 +1,4 @@
+import {counterVisit} from './counter.js'
 import { seedOf } from '../../hangar-traffic.js'
 import { faces,roster } from '../../port-stories.js'
 import { sheet,ease,exchange,join } from './choreography.js'
@@ -60,10 +61,9 @@ function trading(s) {
   alarm()
   if(!s.cast.officer.pieces.length && buyer.at<job.duration-35) {
     if(job.side==='starboard') {
-      buyer.go(8.91,-5.48).go(6.76,-5.48).go(...chair)
-        .hold(.72,'handoff',PI).hold(10.4,'eat',PI).hold(.68,'relief',PI)
-        .go(6.76,-5.48).go(8.83,-5.42)
-      s.mark('counter',buyer.at-14)
+      buyer.go(8.91,-5.48).go(5.96,-5.48)
+      s.mark('counter',counterVisit(buyer,1,s.diners.buyer))
+      buyer.go(5.96,-5.48).go(8.83,-5.42)
     } else {
       buyer.go(9.57,-4.21).hold(2.73,'scan',[10.87,-5.1])
         .hold(3.68,'negotiate',[10.87,-5.1]).hold(2.37,'relief')
@@ -99,6 +99,7 @@ function errands(s,who,points) {
 
 export function direct(job,crew) {
   const s=sheet(job,crew)
+  s.diners=Object.fromEntries(workers(crew,job.side).map(person=>[person.id,person]))
   const a=s.actor('chief',[-.65,1.37,-PI/2])
   const b=s.actor('mate',[-10.88,.59,PI/2])
   s.actor('officer',[10.95,-5.1,0],'inspect')

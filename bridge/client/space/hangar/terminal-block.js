@@ -4,7 +4,7 @@ import { disposeAssembly, sides, paint, black, voidPanel, dark, steel, silver,
   ceramic, white, ice, mint, gold, red } from './assembly.js'
 import { panel, slash, reflections } from './liner-art.js'
 import { terminalArt } from './terminal-block-art.js'
-import { Station,honey,teal,shadow,alloy,lining } from './terminal-surfaces.js'
+import { Station,honey,teal,shadow,alloy,lining,approachArray } from './terminal-surfaces.js'
 
 const deck=4.6
 const brass=paint(0xdba85b),porcelain=paint(0xf2dfc0),cedar=paint(0x814835),blue=paint(0x1b4954)
@@ -375,13 +375,7 @@ function controlRoof(y,art,id,trim) {
   }
   y.rod(steel,[0,17.928,-8.856],[0,19.177,-8.856],3.492,1.222,10)
   y.rod(dark,[0,19.022,-8.856],[0,19.952,-8.856],1.439,1.453,10,true)
-  const radar=new Station()
-  radar.box(trim,0,0,0,12.184,1.77,.672)
-  for(const s of sides) {
-    radar.face('radar',0,0,.354*s,11.77,1.347)
-    radar.box(brass,6.086*s,0,0,.546,2.041,.851)
-  }
-  const rotor=radar.buildFixed('Approach radar')
+  const rotor=approachArray(trim,1.302).buildFixed('Approach radar')
   rotor.position.set(0,20.317,-8.856)
   return rotor
 }

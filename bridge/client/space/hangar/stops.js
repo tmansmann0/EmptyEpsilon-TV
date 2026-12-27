@@ -2,7 +2,7 @@ import * as T from 'three'
 import { paint,dark,black,steel,ice,white,gold,mint,red,safety,sides,silver,disposeAssembly } from './assembly.js'
 import { offset } from './plan.js'
 import { reflections } from './liner-art.js'
-import { Station,cream } from './terminal-surfaces.js'
+import { Station,cream,approachArray } from './terminal-surfaces.js'
 
 const {PI,sin,cos}=Math
 const porcelain=paint(0xc1c7c2),blued=paint(0x42566a),marine=paint(0x306882)
@@ -99,7 +99,10 @@ function gateTraffic(staff,p){
     if(s<0)stops.reverse()
     for(let i=0;i<3;i++)staff.traveller(p,'platform'+i+s,stops,i*21.81+p.seed%37+(s+1)*5.271,1.21)
   }
-  staff.gathering(p,10.44,2.649,3,.115,.39)
+  staff.gathering(p,10.44,2.649,3,.115,.39,'chat',[
+    [7.76,4.26,0,'greet','point'],[11.83,1.49,PI,'scan','inspect'],
+    [5.21,1.57,PI,'inspect','greet']
+  ])
   staff.gathering(p,1.74,-4.021,3,y,.21,'point')
 }
 
@@ -144,7 +147,10 @@ function lounge(y){
 }
 function rest(staff,p){
   for(const s of sides){
-    staff.gathering(p,s*6.025,3.562,3,.115,.486,s>0?'greet':'chat')
+    staff.gathering(p,s*6.025,3.562,3,.115,.486,s>0?'greet':'chat',[
+      [s*2.67,4.51,0,'greet','inspect'],[s*8.29,2.66,PI,'inspect','scan'],
+      [s*3.43,2.44,-s*PI/2,'scan','point']
+    ])
     staff.traveller(p,'vending'+s,[[s*3.248,4.821,.12,5,'greet',0],[s*3.27,.493,.086],[s*1.37,-.134,.087,11,'scan',PI],
       [s*3.435,-.107,.086],[s*3.494,-1.941,.086,3.67,'point',s*PI/2],[s*3.421,.654,.086]])
   }
@@ -192,7 +198,11 @@ function watch(staff,p){
   for(let j=-4;j<=4;j+=2)
     staff.traveller(p,'control'+j,[[j*1.871,2.991,11.826,7.31,'scan',PI],
       [j*1.871+1.54,2.87,11.826,3.64,j%3?'inspect':'greet',0]])
-  staff.gathering(p,3.89,3.3,4,.119)
+  // Curb lookout, starboard air intake, lift call and port intake.
+  staff.gathering(p,3.89,3.3,4,.119,0,'chat',[
+    [-2.1,4.58,0,'point','greet'],[8.59,1.58,PI,'scan','repair'],
+    [-.42,1.72,PI,'inspect','scan'],[-7.32,2.94,PI,'inspect','point']
+  ])
   staff.traveller(p,'maintenance',[[-1.631,1.943,.119,3.2,'inspect',PI],[-8.361,1.547,.119,9.64,'scan',PI]])
 }
 function pump(y){
@@ -219,7 +229,10 @@ function pump(y){
   y.face('flow',-3.23,1.474,2.29,4.27,1.171)
 }
 function refit(staff,p){
-  staff.gathering(p,6.456,3.522,3,.115,.767,'inspect')
+  staff.gathering(p,6.456,3.522,3,.115,.767,'inspect',[
+    [10.85,4.04,0,'point','inspect'],[8.38,1.88,PI,'scan','inspect'],
+    [1.53,3.91,-PI/2,'scan','point']
+  ])
   staff.traveller(p,'fuel',[[-3.56,3.29,.115,12,'scan',PI],[1.05,3.43,.115],[1.29,1.545,.115],
     [9.25,1.676,.115,11,'inspect',PI],[1,1.66,.115],[.56,3.41,.115]])
 }
@@ -270,13 +283,7 @@ export function createStops(plan,staff,marks) {
     root.add(batch)
   }
   if(readers.length){
-    const rotor=new Station()
-    rotor.box(steel,0,0,0,9.842,1.495,.64)
-    for(const s of sides){
-      rotor.face('radar',0,0,s*.341,9.435,1.184)
-      rotor.box(red,s*4.913,0,0,.22,1.17,.738)
-    }
-    const head=rotor.buildMesh('Radar')
+    const head=approachArray(ochre).buildMesh('Radar')
     radar=new T.InstancedMesh(head.geometry,head.material,readers.length)
     radar.name='Radar'
     radar.instanceMatrix.setUsage(T.DynamicDrawUsage)

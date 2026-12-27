@@ -26,9 +26,9 @@ function canopy(rig,bay,pivot,{line,ink,twin}) {
     dampers.push({base,pin})
   }
   const axis=new T.Vector3(0,0,1),v=new T.Vector3()
-  return t=>{
+  return (t,work)=>{
     const a=wrap(t+4.93,27)
-    pivot.rotation.x=-(twin?1.038:1.174)*smoothstep(a,.61,3.767)*(1-smoothstep(a,18.119,21.72))
+    pivot.rotation.x=-(twin?1.038:1.174)*(work?.canopy??(smoothstep(a,.61,3.767)*(1-smoothstep(a,18.119,21.72))))
     for(const {base,pin} of dampers) {
       v.copy(pin.position).applyQuaternion(pivot.quaternion).add(pivot.position).sub(base.position)
       base.scale.z=v.length()
@@ -100,16 +100,16 @@ export function airframe(y,rig,bay,team) {
       ...fans.map((fan,i)=>['Fan'+i,fan]),
     ].map(([part,bone,tint])=>[prefix+part,bone,tint])
   }
-  function update(t) {
-    raise(t)
+  function update(t,work) {
+    raise(t,work)
     // A short control-surface sweep and idle run after the cartridge
     // is locked back in. Whole turns keep the fan angles continuous.
     const u=wrap(t+7.9,27)
-    const speed=smoothstep(u,1.631,5.714)
-    const sweep=smoothstep(u,1.634,2.683)*(1-smoothstep(u,4.381,5.926))
+    const speed=work?.spin??smoothstep(u,1.631,5.714)
+    const sweep=work?.sweep??(smoothstep(u,1.634,2.683)*(1-smoothstep(u,4.381,5.926)))
     if(twin)trim.rotation.x=sweep*.829
-    else trim.rotation.y=sweep*.629*sin(2.561*u)
-    for(let i=0;i<fans.length;i++)fans[i].rotation.z=(i===1?-1:1)*((.448+.216*i)*t+10*PI*speed)
+    else trim.rotation.y=sweep*.629*sin(2.561*(work?.at??u))
+    for(let i=0;i<fans.length;i++)fans[i].rotation.z=(i===1?-1:1)*(work?(16+i*2)*PI*speed:(.448+.216*i)*t+10*PI*speed)
   }
   return {mount,update}
 }

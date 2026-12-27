@@ -48,9 +48,22 @@ function createStage(quality,deckScene) {
   void renderer.compileAsync(feeds.meshes[0],camera,scene).catch(()=>{})
   void renderer.compileAsync(projectors.dome.group,camera,scene).catch(()=>{})
   let prev=-Infinity,previousView,previousStyle,previousFrame,steady=false,wasMoving=false
-  let queue,warmFailed=false
+  let queue,warmFailed=false,primed=false,cover=null
+  // A parked start has no approach to amortize upload across. Give each
+  // lens one frame behind the loading panel in the projector's GL context.
+  const lenses=['left','right','workshop','concourse','deck','target','rear']
+  function prime(i,game,settings,ms,time,reduced,budget) {
+    if(warmFailed)return false
+    primed=true
+    if(i>=lenses.length)return false
+    const size=outputSize(settings,innerWidth,innerHeight,devicePixelRatio,budget)
+    const rect=projectionRect(settings.frame)
+    feeds.prime(i,'bridge/'+lenses[i],game,settings,ms,time,reduced,size.width*rect.width,size.height*rect.height)
+    return true
+  }
   function prepare(game) {
-    if(!deckScene?.prepare||warmFailed)return
+    if(!game.player.berth)primed=false
+    if(!deckScene?.prepare||warmFailed||primed)return
     try {
       if(!queue&&game.player.berth)queue=deckPreparation(renderer)
       if(queue)deckScene.prepare(queue,game)
@@ -65,7 +78,8 @@ function createStage(quality,deckScene) {
   function reset() {
     queue?.cancel()
     queue=null
-    wasMoving=false
+    wasMoving=primed=false
+    cover=null
     glass.clear()
     feeds.reset()
     beacons.reset()
@@ -82,9 +96,8 @@ function createStage(quality,deckScene) {
     const low=lowDetail(settings,budget)
     const {width:w,height:h}=outputSize(settings,innerWidth,innerHeight,devicePixelRatio,budget)
     const changed=node.hidden || wasMoving || projectionStyle!==previousStyle || frame!==previousFrame || view!==previousView || node.width!==w || node.height!==h
-    // Camera feeds share the forward view's cadence. Hails and stable
-    // instruments keep their 30 Hz budget even on fast displays.
-    if (!changed && !projection.moving && !view.includes('/') && ms-prev<1000/30-2) return
+    const cadence=view && settings.quality==='high'?60:30
+    if (!changed && !projection.moving && !view.includes('/') && ms-prev<1000/cadence-2) return
     const state=powerState(game,time,reduced)
     // A healthy window changes only when we resample the reflected sky.
     // Keep the last composited frame between samples. Damage, lamp pulses,
@@ -109,6 +122,10 @@ function createStage(quality,deckScene) {
     // Wait for its top corner to clear the moving edge before showing it.
     document.body.classList.toggle('tv-feed-ready',view.includes('/') && projection.live && projection.phase>.88 && !projection.exchange?.waiting)
     const rect=projectionRect(frame)
+    // Only the fully settled interior has negligible light coming through
+    // from behind it. Never include the feathered edge, dropout or a fade.
+    cover=projection.phase===1 && !projection.exchange?.waiting &&
+      signal.brightness>=.92 && !signal.stress && !state.fault ? rect : null
     const optics=projectionOptics(projection,projectionStyle,signal)
     feeds.draw(game,signal,settings,ms,time,reduced,still,w,h,projection,rect,optics)
     shield.update(renderer,cue,time,frame)
@@ -128,7 +145,7 @@ function createStage(quality,deckScene) {
     camera.rotation.z=state.kick*state.side*.0036
     renderer.render(scene,camera)
   }
-  return {node,draw,reset,prepare}
+  return {node,draw,reset,prepare,prime,get cover(){return cover}}
 }
 
 export function viewscreen(windowCamera,deckScene) {
@@ -143,6 +160,7 @@ export function viewscreen(windowCamera,deckScene) {
   }
   function reset() {
     drive.reset()
+    windowCamera.userData.cover=null
     stage?.reset()
     capture(false)
   }
@@ -159,6 +177,7 @@ export function viewscreen(windowCamera,deckScene) {
     try {
       stage ||= createStage(settings.quality,deckScene)
       stage.draw(canvas,game,ms,time,settings,reduced,cue,budget,projection,still)
+      windowCamera.userData.cover=stage.cover
       if(!projection.id&&!still)stage.prepare(game)
       return projection.moving
     } catch (error) {
@@ -168,5 +187,18 @@ export function viewscreen(windowCamera,deckScene) {
       console.warn('Bridge surround unavailable',error)
     }
   }
-  return Object.assign(draw,{reset,prepare:()=>capture(!failed)})
+  function prime(i,game,settings,ms,time,reduced,budget){
+    if(failed||windowCamera.coordinateSystem!==T.WebGLCoordinateSystem)return false
+    try{
+      if(!stage){
+        stage=createStage(settings.quality,deckScene)
+        stage.node.hidden=true
+      }
+      return stage.prime(i,game,settings,ms,time,reduced,budget)
+    }catch(error){
+      console.warn('Dock camera preparation skipped',error)
+      return false
+    }
+  }
+  return Object.assign(draw,{reset,prime,prepare:()=>capture(!failed)})
 }

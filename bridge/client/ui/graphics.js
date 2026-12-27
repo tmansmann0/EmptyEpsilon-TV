@@ -1,4 +1,4 @@
-import {fsrModes,graphicsDefaults,resolutions,tuningDefaults} from '../graphics-settings.js'
+import {frameLimit,fsrModes,graphicsDefaults,resolutions,tuningDefaults} from '../graphics-settings.js'
 import {localRenderStats} from '../space/render-stats.js'
 import {dimensions,performanceLine,rendererName} from '../space/performance-hud.js'
 import {icon} from './icons.js'
@@ -80,7 +80,7 @@ export function graphicsPanel(state,ui={}) {
         ${choices(s,'quality','Graphics quality',qualities)}
         ${select(s,'resolution','Output limit',[['preset','Preset · '+size],...outputOptions])}
         ${select(s,'frameLimit','Flight limit',[['preset','Preset · '+hz+' fps'],...limits])}
-        <small>${s.quality==='auto' && s.resolution==='preset'?'Auto adjusts resolution to keep up with the scene.':'Output fits the TV without stretching.'} Hails and charts use up to 30 fps.</small>
+        <small>${s.quality==='auto' && s.resolution==='preset'?'Auto adjusts resolution to keep up with the scene.':'Output fits the TV without stretching.'} Hails and charts use up to ${frameLimit(s,1920,true,'hail',false)} fps.</small>
         <div class="graphics-tuning">${tuning(s)}</div>
         <button class="btn soft" data-act="resetGraphics"${customized?'':' disabled'}>Reset tuning</button>
       </section>

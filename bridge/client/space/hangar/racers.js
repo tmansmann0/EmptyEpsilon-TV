@@ -1,3 +1,4 @@
+import {pitShift} from './pit-shift.js'
 import { Hardware } from './overhaul-detail.js'
 import * as T from 'three'
 import { paint, glow, sides, disposeAssembly } from './assembly.js'
@@ -130,10 +131,12 @@ export function createRacers({seed=0}={}) {
     const robot=service(y,rig,bay,team)
     collect(fixed,y,bay.matrix)
     const display=cart(fixed,rig,root,team)
-    jobs.push(t=>{
-      const now=t+offset+(s>0?9.71:0)
-      display(robot(now))
-      skiff.update(now)
+    const shift=pitShift(seed,s)
+    jobs.push((t,docked)=>{
+      const work=docked?shift.read(t):null
+      const now=docked?t:t+offset+(s>0?9.71:0)
+      display(robot(now,work))
+      skiff.update(now,work)
     })
   }
   const pads=fixed.buildLit('Racers and stands',4.3)
@@ -143,9 +146,9 @@ export function createRacers({seed=0}={}) {
   const ready=mountHull(root,'racers',model=>{
     mountPair(model,skeleton,skiffs)
   })
-  function update(seconds=0) {
-    jobs[0](seconds)
-    jobs[1](seconds)
+  function update(seconds=0,docked=false) {
+    jobs[0](seconds,docked)
+    jobs[1](seconds,docked)
   }
   update(0)
   return {root,update,ready,dispose(){

@@ -7,6 +7,39 @@ import {syncSkins} from './pose-sync.js'
 const {min,max,abs,hypot,atan2}=Math
 const {smoothstep}=T.MathUtils
 
+// The apron has a pure control skeleton alongside its two (sometimes
+// three) skinned meshes. Three normally walks all the joints again twice:
+// once for world transforms and again looking for renderable children.
+// Shadows already need those exact world-space joints before either pass.
+// Pier actors can have parcels parented to the palm, so leave their
+// hierarchy traversable. A change of parent space always invalidates reuse.
+function apronPose(root) {
+  const bones=root.children.filter(o=>o.isBone)
+  if(!bones.length)return
+  for(const base of bones) {
+    let controls=true
+    base.traverse(o=>{if(!o.isBone)controls=false})
+    if(!controls)return
+  }
+  const parent=new T.Matrix4()
+  for(const base of bones) {
+    base.visible=false
+    const update=base.updateMatrixWorld
+    base.updateMatrixWorld=function(force){
+      if(root.visible && (!this.sampled || !parent.equals(root.matrixWorld)))update.call(this,force)
+      this.sampled=false
+    }
+  }
+  return ()=>{
+    root.updateWorldMatrix(true,false)
+    parent.copy(root.matrixWorld)
+    for(const base of bones){
+      base.updateWorldMatrix(false,true)
+      base.sampled=true
+    }
+  }
+}
+
 // Match the support points in the deck rig's stride and transition solvers.
 // A Skandar has both a control skeleton and a taller, bound boot assembly.
 // Work in the latter's bind axes and let the joint scale size the shoe.
@@ -60,7 +93,26 @@ function contact(marks,foot,inverse,base,scale) {
     width+spread,depth+spread,opacity)
 }
 
+// The parent of a pier actor is posed before casting its shadow. Avoid a
+// second descent into that unchanged armature during renderer traversal.
+function pierPose(root,body){
+  const last=new T.Matrix4(),update=body.updateMatrixWorld
+  let fresh=false
+  body.updateMatrixWorld=function(force){
+    if(this.visible&&(!fresh||!last.equals(root.matrixWorld)))update.call(this,force)
+    fresh=false
+  }
+  return ()=>{
+    // SkinnedMesh.updateMatrixWorld also refreshes the inverse bind
+    // matrix. updateWorldMatrix(..., true) alone bypasses that override.
+    root.updateWorldMatrix(true,false)
+    update.call(body,true)
+    last.copy(root.matrixWorld)
+    fresh=true
+  }
+}
 export function actorShadow(root,body) {
+  const pose=root===body?apronPose(root):body.parent===root?pierPose(root,body):null
   const hive=root.userData.species==='ktlitan'
   const ghost=root.userData.form==='floating'
   const bones=new Map(),poses=new Map(),parts=[],feet=[]
@@ -104,7 +156,8 @@ export function actorShadow(root,body) {
     const w=scale*(hive?1.32:ghost?.88:.94)
     marks.stamp('pool',x+.077,base+.029,z-.035,a,w,hive?w*1.46:w,ghost?.4:.62)
     if(!feet.length&&!parts.length)return
-    root.updateWorldMatrix(true,true)
+    if(pose)pose()
+    else root.updateWorldMatrix(true,true)
     // A broad overhead key normally casts short shadows. At the food
     // counter, the row of pendants casts out across the aisle. A flare
     // in an engine bay throws the mechanic's shadow away from the panel.

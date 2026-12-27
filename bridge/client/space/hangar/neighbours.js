@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { classicModel } from '../../classic-model.js'
+import { classicModel,nextVessel } from '../../classic-model.js'
 import { hullSize } from '../../hangars.js'
 
 import { landingGear } from './landing-gear.js'
@@ -130,6 +130,8 @@ export function hardstand(y,slot) {
 export function express(wing,slot,scale,traffic,glow,wake,target,staff,crew) {
   const lane=slot.lane
   const timetable=departures(traffic,slot)
+  const lookAhead=nextVessel()
+  let turn
   const watch=target&&skidWatch(slot,target,traffic,timetable,crew?.species.length?{crew}:{hands:0})
   const neighbour=target&&parkedFighter(target,wake)
   const rest=target&&{x:target.x,y:0,z:0,yaw:target.yaw,gear:1,thrust:0,shade:1}
@@ -177,6 +179,10 @@ export function express(wing,slot,scale,traffic,glow,wake,target,staff,crew) {
       return
     }
     select(order.i)
+    if(turn!==order.i){
+      turn=order.i
+      lookAhead(expressModel(slot,(turn+1)%timetable.schedule.length))
+    }
     let pose
     if(event){
       const poses=incidentPose(event,slot,target,stop,scale)
@@ -190,6 +196,7 @@ export function express(wing,slot,scale,traffic,glow,wake,target,staff,crew) {
     flash.update(pose.warpTime,pose.x,pose.y+ship.keel,-486,ship.root.position.z,134)
     return pose.gate
   },dispose(){
+    lookAhead()
     station?.dispose()
     motors?.dispose()
     medics?.dispose()

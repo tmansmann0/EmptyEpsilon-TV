@@ -1,3 +1,6 @@
+import {pitShift} from './pit-shift.js'
+import {taxiTimetable} from './cab-flights.js'
+import {encounter} from './encounters.js'
 import { seedOf } from '../../hangar-traffic.js'
 import { hullSize } from '../../hangars.js'
 import { unit } from './parking.js'
@@ -30,6 +33,22 @@ export function itinerary(origin,stops,speed=1.15) {
     p.start=period
     period+=p.wait+p.travel
   }
+  const swing={angle:0,travel:0,progress:0}
+  for(const [i,p] of points.entries()){
+    const prev=points[(i+points.length-1)%points.length]
+    const q=points[(i+1)%points.length]
+    p.entry=turn(prev.face,p.wait?p.yaw:p.face,1)-prev.face
+    p.exit=turn(p.yaw,p.face,1)-p.yaw
+    const seconds=a=>Math.abs(a)<.01?0:.2+.89*Math.abs(a)
+    p.inTime=min(seconds(p.entry),.48*(p.wait||p.travel))
+    p.outTime=min(seconds(p.exit),.48*p.wait)
+    p.run=hypot(q.x-p.x,q.z-p.z)
+  }
+  function pivot(person,heading,angle,u){
+    swing.progress=u;swing.angle=angle;swing.travel=0
+    person.yaw=heading+angle*u*u*(3-2*u)
+    person.turnStep=swing
+  }
   function sample(person,clock){
     const now=loop(clock,period)
     let i=points.length-1
@@ -37,11 +56,33 @@ export function itinerary(origin,stops,speed=1.15) {
     const p=points[i],q=points[(i+1)%points.length]
     const prev=points[(i+points.length-1)%points.length]
     const age=now-p.start
+    person.turnStep=null
+    person.time=clock
     if(age<p.wait){
-      const yaw=turn(prev.face,p.yaw,age*2.8)
       person.x=p.x;person.y=p.y;person.z=p.z
-      person.yaw=turn(p.face,yaw,(p.wait-age)*2.8)
+      person.yaw=p.yaw
       person.action=p.task
+      if(age<p.inTime)pivot(person,prev.face,p.entry,age/p.inTime)
+      else if(age>p.wait-p.outTime)pivot(person,p.yaw,p.exit,1-(p.wait-age)/p.outTime)
+    } else if(person.species==='ktlitan'){
+      // On the tight deck paths a Ktlitan turns before stepping off.
+      // Sample the body and all eight feet from the same distance curve.
+      const hold=p.wait?0:p.inTime
+      person.x=p.x;person.y=p.y;person.z=p.z
+      if(age<hold){
+        person.action='idle'
+        pivot(person,prev.face,p.entry,age/hold)
+        return person
+      }
+      const u=(age-p.wait-hold)/(p.travel-hold),f=u*u*(3-2*u)
+      person.x+=(q.x-p.x)*f
+      person.y+=(q.y-p.y)*f
+      person.z+=(q.z-p.z)*f
+      person.yaw=p.face
+      person.action=p.leave
+      person.time=f*p.run/1.15
+      swing.progress=u;swing.angle=0;swing.travel=p.run
+      person.turnStep=swing
     } else {
       const f=(age-p.wait)/p.travel
       person.x=p.x+(q.x-p.x)*f
@@ -50,7 +91,6 @@ export function itinerary(origin,stops,speed=1.15) {
       person.yaw=p.wait?p.face:turn(prev.face,p.face,age*3.2)
       person.action=p.leave
     }
-    person.time=clock
     return person
   }
   return {period,sample,points}
@@ -58,7 +98,7 @@ export function itinerary(origin,stops,speed=1.15) {
 
 export function population(crew,capacity=256,wake) {
   const movers=[],crowd=createCrowd({capacity})
-  let close,disposed=false
+  let close,disposed=false,sampled
   function loadDetail(){
     crowd.root.userData.ready=import('./apron-detail.js').then(({apronDetail})=>{
       if(disposed)return
@@ -66,18 +106,21 @@ export function population(crew,capacity=256,wake) {
       wake?.()
     }).catch(error=>console.warn('Nearby actors unavailable',error))
   }
-  function traveller(anchor,tag,stops,delay,tempo) {
+  function assign(anchor,tag,create,delay){
     const seed=seedOf(crew.seed,tag,anchor.x,anchor.z)
-    const route=itinerary(anchor,stops,tempo||1.04+seed%28*.01)
-    if(crew.species.length) {
+    const route=create(seed)
+    if(crew.species.length){
       const person={seed,species:crew.species[seed%crew.species.length],faction:crew.faction}
-      movers.push({person,route,delay:delay??(seed%36000*.01)})
+      movers.push({person,route,delay:delay??(seed%36000*.01),timed:true})
     }
     return route
   }
+  function traveller(anchor,tag,stops,delay,tempo){
+    return assign(anchor,tag,seed=>itinerary(anchor,stops,tempo||1.04+seed%28*.01),delay)
+  }
   // The two parties wait for each other. Change the speaker and who
   // replies as the conversation goes on, rather than moving in unison.
-  function gathering(anchor,x,z,count,y=0,direction=0,mood='chat') {
+  function gathering(anchor,x,z,count,y=0,direction=0,mood='chat',destinations) {
     if(!crew.species.length)return
     const r=count===2?1.04:1.37
     const key=seedOf(crew.seed,anchor.x,anchor.z,x,z)
@@ -86,25 +129,24 @@ export function population(crew,capacity=256,wake) {
       const seed=seedOf(key,i)
       const p=relative(anchor,x+r*sin(angle),z+r*cos(angle),y,angle+PI)
       const person={...p,seed,species:crew.species[seed%crew.species.length],faction:crew.faction}
-      const actions=['idle',mood,'inspect',mood,'point','idle','scan',mood,'greet']
-      const route={sample(actor,t) {
-        const round=t/(3.52+key%279*.01)
-        actor.yaw=p.yaw+.22*sin(t*.673+i)
-        actor.action=actions[Math.floor(round+i*3.73)%actions.length]
-        actor.time=t+i*1.78
-        return actor
-      }}
-      movers.push({person,route,delay:key%127})
+      const route=encounter(anchor,x,z,y,angle,r,i,count,key,mood,p,destinations)
+      movers.push({person,route,delay:key%127,timed:true})
     }
   }
   function scheduled(route) {
     if(crew.species.length)movers.push({person:{faction:crew.faction},route,delay:0})
   }
-  return {root:crowd.root,traveller,gathering,scheduled,get count(){return movers.length},
-    update(t,visible){
+  return {root:crowd.root,assign,traveller,gathering,scheduled,get count(){return movers.length},
+    update(t,visible,opening){
       close?.begin()
-      for(const {person,route,delay} of movers){
-        if(route.sample(person,t+delay)===false)continue
+      // Travel plans depend on station time alone. Camera-dependent jobs
+      // (disembarking, first responders, carried items) still resample.
+      const repeat=sampled===t
+      sampled=t
+      for(const mover of movers){
+        const {person,route,delay}=mover
+        if(!repeat||!mover.timed)mover.absent=route.sample(person,t+delay)===false
+        if(mover.absent)continue
         const size=visible?visible(person):Infinity
         if(!size)continue
         // Crowd impostors have no joint targets for a prone body or
@@ -114,7 +156,7 @@ export function population(crew,capacity=256,wake) {
         if(detail>=rigPixels&&Number.isFinite(detail)&&!crowd.root.userData.ready)loadDetail()
         if(!close?.offer(person,detail)&&!medical)crowd.add(person,size*2)
       }
-      close?.finish(crowd)
+      crowd.root.userData.buildingCrew=!!close?.finish(crowd,opening)
       return crowd.finish()
     },dispose(){
       if(disposed)return
@@ -161,7 +203,7 @@ export function taxiSteps(t,out={}) {
   return out
 }
 
-export function cabCall(people,anchor) {
+export function cabCall(people,anchor,track) {
   const {seed}=anchor
   const [x,,z]=taxiEntrance[0]
   const delay=seed%547*.19
@@ -176,10 +218,28 @@ export function cabCall(people,anchor) {
   const route=people.traveller(anchor,'cab driver',stops,delay,1.14)
   const {sample,period,points}=route,threshold=points[3],feet={}
   const end=threshold.start+threshold.wait
+  const flights=track&&taxiTimetable(anchor,track,route)
+  const vacancy=track&&itinerary(anchor,[
+    [3.23,-4.21,0,1.91,'inspect',-half],[3.58,-2.36,0,2.49,'scan',half],
+    [3.47,2.2,0,3.72,'inspect',-half],[3.39,-.19,0,2.73,'greet',half]
+  ])
+  const watch=['scan','idle','greet','inspect','idle']
   route.sample=(actor,clock)=>{
-    const t=loop(clock,period),age=min(t-threshold.start,end-t)
-    sample(actor,clock)
+    const run=flights?.(clock-delay)
+    const t=run?run.clock:loop(clock,period),age=min(t-threshold.start,end-t)
+    sample(actor,t)
     actor.feet=null
+    if(run?.away||run?.standby){
+      // Walk the empty lane, checking the marks, and clear it again
+      // before the inbound ever comes close to the deck.
+      if(run.away&&run.departed>=7&&run.departed<7+vacancy.period&&run.departed+run.arrival>=14+vacancy.period)
+        return vacancy.sample(actor,run.departed-7)
+      actor.action=run.away&&run.flight?.y<17?'guide':watch[Math.floor((clock+seed%15)/4.53)%watch.length]??'idle'
+      actor.time=clock
+      actor.turnStep=null
+      actor.yaw=anchor.yaw-half
+      return actor
+    }
     if(age<.47||actor.species==='ktlitan')return actor
     const u=age-.47
     taxiSteps(u,feet)
@@ -190,10 +250,12 @@ export function cabCall(people,anchor) {
     actor.y=feet.y
     return actor
   }
-  return time=>{
-    const t=loop(time+delay,period)
+  function open(time){
+    const t=flights?flights(time).clock:loop(time+delay,period)
     return step((t-wait+.43)/2.7)*step((end+3.21-t)/2.43)
   }
+  open.flights=flights
+  return open
 }
 
 export function standStaff(people,anchor,slot,fill) {
@@ -209,7 +271,16 @@ export function standStaff(people,anchor,slot,fill) {
     people.traveller(anchor,'pit crew',[[0,12,0,3.2,'point',PI],[0,-12],[12,-12,0,7,'scan',0],[0,-12,0,4.2,'idle',0],[0,12],[-17,12,0,3.4,'inspect',PI]],undefined,1.24)
     for(const s of [-1,1]) {
       people.gathering(anchor,5*s,13.5,3,0,PI*.27,'greet')
-      people.traveller(anchor,'pits'+s,[[s*11.46,10.15,0,18,'scan',PI],[s*11.46,12],[s*17,12,0,7,'inspect',PI],[s*11.46,12]])
+      const job=pitShift(slot.seed,s)
+      const c=cos(anchor.yaw),d=sin(anchor.yaw)
+      people.assign(anchor,'pits'+s,()=>({sample(p,time){
+        job.worker(p,time)
+        const {x,z}=p
+        p.x=anchor.x+c*x+d*z
+        p.z=anchor.z+c*z-d*x
+        p.yaw+=anchor.yaw
+        return p
+      }}),0)
     }
     return
   }

@@ -1,3 +1,4 @@
+import {counterVisit} from './counter.js'
 import { exchange,join } from './choreography.js'
 
 const {PI}=Math
@@ -97,10 +98,9 @@ function testRun(sheet,a,at) {
 function lunchBreak(sheet,a) {
   // Pass behind the bargaining table, sit facing the counter and walk
   // back through the same aisle. No cuts to an identical second diner.
-  a.go(.06,.42).go(.22,-6.27).go(5.16,-6.36).go(5.16,-7.94).hold(.59,'handoff',PI)
-  sheet.mark('lunch',a.at)
-  a.hold(10.4,'eat',PI).hold(.66,'relief',PI)
-    .go(5.16,-6.36).go(.22,-6.27).go(.06,.42)
+  a.go(.06,.42).go(.22,-6.27)
+  sheet.mark('lunch',counterVisit(a,0,sheet.diners.chief))
+  a.go(.22,-6.27).go(.06,.42)
 }
 
 function hoist(sheet,a,b) {

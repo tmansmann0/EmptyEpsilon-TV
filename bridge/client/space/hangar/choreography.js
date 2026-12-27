@@ -1,3 +1,4 @@
+import {counterPose} from './counter.js'
 // Positions are metres on the service deck, with +Z toward the observer.
 // A track is a function of station time. No frame counters or completion
 // callbacks: a projector which joins during a handoff sees the same parcel.
@@ -83,6 +84,8 @@ export function movement(home,role='idle') {
       out.action=b.action
       out.from=a.action
       out.blend=b.ramp&&a.action===b.action?1:ease(dt/min(.32,span||1))
+      out.counter=out.turnStep=null
+      if(b.counter)counterPose(out,b.counter,b.ramp?f:clamp(dt/span))
       return out
     },
   }

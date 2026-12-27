@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Assembly, paint, glow, mint, ice, white, red, gold, sides } from './assembly.js'
+import { Assembly, paint, glow, mint, ice, white, red, gold, sides, silver, steel, black, dark } from './assembly.js'
 
 // Shared trim sheet for the street furniture, pressure plant and terminal.
 // One UV set addresses paint, instrument light and recessed metalwork.
@@ -328,13 +328,25 @@ function makeMaps(){
     }
   })
   tile('radar',(w,h)=>{
-    rect('#1c2d3a',0,0,w,h)
-    for(let j=0;j<27;j++) {
-      const x=8+j*18.5
-      line('#657c92',13,x,55,x+8,7)
-      line('#a6b5b8',3,x+4,55,x+12,7)
-      line('#cdcdcd',12,x,55,x+8,7,heights)
-      if(j%6===1)line(cyan,5,x,55,x+8,7,light)
+    gradient(['#192c3a','#889498','#b8c5c6','#596b74','#23313c'],0,0,w,h)
+    rect('#1d2630',5,6,502,52)
+    rect('#383838',5,6,502,52,heights)
+    for(let i=0;i<6;i++){
+      const x=8+83*i
+      rect('#77868b',x,9,81,46)
+      rect('#bbbbbb',x,9,81,46,heights)
+      gradient(['#0f232f','#254459','#142633','#0c151b'],x+3,10,75,43)
+      rect('#303030',x+3,10,75,43,heights)
+      for(let k=0;k<4;k++)for(let j=0;j<7;j++){
+        const a=x+9+j*10+(k%2)*3,b=15+k*10
+        circle('#101d27',a,b,4.52)
+        circle('#587987',a,b,3.33)
+        circle('#173140',a+.6,b+.83,2.94)
+        circle('#828282',a,b,3.1,heights)
+        if((i+j*3+k*7)%17===0)circle('#6ed5df',a,b,1.6,light)
+      }
+      glow(i===1||i===4?'#fca346':'#83ebf8',x+14,52,21,2)
+      rect('#e0c394',x+61,52,11,2)
     }
   })
   tile('tread',(w,h)=>{
@@ -398,6 +410,42 @@ function useSurfaces(mat){
     }
   }
   mat.addEventListener('dispose',release)
+}
+
+// A pair of canted receiver wings and a central waveguide. The slotted
+// receivers, fasteners and lamps use the station bump and emissive maps.
+// The trunnion sits over the existing yaw bearing on either mast.
+export function approachArray(trim,span=1){
+  const y=new Station()
+  y.rod(black,[0,-.81,0],[0,-.39,0],.61,.626,6)
+  y.box(trim,0,.208,0,1.76,1.409,1.042,'flrtb')
+  y.box(steel,0,1.01,0,1.365,.225,.826,'flrtb')
+  y.post(dark,0,1.326,0,.542,.511)
+  y.post(gold,0,1.58,0,.406,.105)
+  for(const s of sides){
+    const left=.702*s,right=4.697*s*span
+    const edge=(x,h,z,d)=>[[x,h-.097,z-d],[x,h,z],[x,h-.097,z+d],
+      [x,-h+.097,z+d],[x,-h,z],[x,-h+.097,z-d]]
+    y.skin(steel,[edge(left,.98,0,.38),edge(right,.684,.723,.25)],true)
+    // Outer cheek guards, diagonally striped end-beacons and feedhorns.
+    y.box(trim,right,.007,.731,.32,1.397,.644,'flbrtd')
+    y.post(black,right,.728,.731,.247,.205)
+    y.post(red,right,.845,.731,.186,.106)
+    for(const k of sides){
+      const r=right-.166*s
+      const a=.91*s
+      const face=(u,v)=>y.skin('radar',[[[a,-u,k*.411],[r,-v,.696+k*.283]],
+        [[a,u,k*.411],[r,v,.696+k*.283]]])
+      face(.742,.469)
+      y.surface(silver,[a,.736,k*.422],[r,.467,.696+k*.302],
+        [a,.833,k*.422],[r,.538,.696+k*.302],3.9,.11)
+    }
+    y.rod(dark,[0,.196,.502*s],[0,.196,.885*s],.608,.451,6)
+    y.box(silver,0,.196,.871*s,.711,.647,.144,s>0?'flrtd':'blrtd')
+    y.face('inlet',0,.196,.947*s,.656,.598)
+    y.face(ice,0,-.282,.533*s,.47,.07)
+  }
+  return y
 }
 
 // Faces use f/b for the two frontages, l/r for the ends and t/d for the

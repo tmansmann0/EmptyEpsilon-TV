@@ -117,6 +117,25 @@ function acquire(name) {
   return record
 }
 
+// Prime the common hangar components while a docked start is selected.
+// These are ordinary leases on the same parsed scenes used by mountHull.
+// No clones, unattached animation rigs, or duplicate texture decodes.
+export function reserveHulls(names,parallel=4){
+  const owner={},held=[]
+  attachments.set(owner,held)
+  let cursor=0
+  async function next(){
+    while(attachments.has(owner)&&cursor<names.length){
+      const name=names[cursor++]
+      const record=acquire(name)
+      held.push({name,record})
+      try {await record.asset} catch { /* acquire reports unavailable art */ }
+    }
+  }
+  for(let i=0;i<parallel;i++)void next()
+  return ()=>releaseHulls(owner)
+}
+
 // Called once per mounting parent during the normal assembly teardown.
 // A late fetch must never attach to a hall already left by the player.
 export function releaseHulls(parent){

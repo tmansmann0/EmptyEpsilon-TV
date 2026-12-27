@@ -104,7 +104,11 @@ For a mission that requires clearance, call `port:setHangarManualEntry(false)` a
 
 ## Choose the traffic model
 
-Pick one mode per host. **Transit** is the default. It and **Parked** use two outboard service lanes. These scenic ships never enter the mission object list, appear on radar, take up a player berth, collide, draw fire or consume the Lua random stream. The vessels on maintenance stands are scenery in every mode.
+Pick one mode per host. **Transit** is the default. It and **Parked** both use the outboard service lanes. The scenic ships stay off radar and outside the mission object list. They cannot take a player berth, draw fire, cause mission damage or consume the Lua random stream. The vessels on maintenance stands are scenery in every mode.
+
+In **Transit**, nearby Kite taxis close their boarding steps and lift off between calls. Wespe, Adler and Lindwurm crews can clear a stand for launch where the hull fits and the flight path is free. Fuel connections and accident recovery take priority. Ships using overlapping corridors fly at separate heights, and taxis steer clear of visiting ships’ lift paths. The schedule follows station time, so changing screens or joining late shows the same flight. Boarding, safety checks and maintenance can extend a stay.
+
+When a player starts already parked, the TV prepares the first view and the projection cameras together. The simulation keeps running. Launching cancels preparation immediately.
 
 | Mode | Mission impact | Typical use |
 | --- | --- | --- |

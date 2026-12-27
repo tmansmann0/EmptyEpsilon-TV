@@ -1,3 +1,4 @@
+import {hiveStep} from './tread.js'
 import * as T from 'three'
 import { races, factions } from '../../peoples/catalog.js'
 import {gripX,gripZ,gripHeight} from './rider.js'
@@ -583,12 +584,13 @@ export function createCrowd({capacity=256}={}) {
     else box(boot,x,.061+rise,z+.053,.148,.122,feet?Math.min(.259,.233/sc):.259)
   }
 
+  const foothold={}
   function hive(side,cycle) {
     const fold=pose.seated||action==='kneel'
     for(let j=0;j<4;j++) {
       const p=cycle+j*.522
       const f=p-floor(p),u=max(0,(f-.56)/.44)
-      const lift=walking?.138*sin(PI*u)**2:0
+      let lift=walking?.138*sin(PI*u)**2:0
       const dz=walking?pose.stride*(.28-f+u*u*(3-2*u)):0
       let z=.302-.448*j,x=side*(j===0?.494:j===1?.735:j===2?.698:.446)
       let kz=.153-.301*j+.41*dz,sole=lift
@@ -610,6 +612,16 @@ export function createCrowd({capacity=256}={}) {
         }
         if(action==='crossleg'&&!j)x=-.125*side
         if(action==='lounge')z+=j?.025:.331
+      }
+      if(pose.spec.turnStep){
+        const foot=hiveStep(pose.spec.turnStep,side,j,x,z,sc,foothold)
+        kz+=.41*(foot.z-z-dz)
+        x+=(foot.x-x)*.42
+        z=foot.z
+        sole=lift=foot.y-.035
+        link(skin,side*.111,hip,.032-.162*j,x+side*(.072+.43*lift),hip+.278+.65*lift,kz,.142)
+        link(skin,x+side*(.072+.43*lift),hip+.29+.65*lift,kz,foot.x,foot.y,foot.z,.107,lift)
+        continue
       }
       const kx=x+side*(.072+.43*lift)+(fold&&j===0?.379*side:0)
       const ky=hip+(fold?.196:.278)+.65*lift

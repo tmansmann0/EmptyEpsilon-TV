@@ -1,3 +1,4 @@
+import {courseX as center,courseZ as nz,skiffCourse,padY,padX,padZ} from './skiff-course.js'
 import * as T from 'three'
 import { Assembly, paint, glow, sides, silver, steel, black, mint, safety, ice, gold, white, dark,
   plate, sign, disposeAssembly } from './assembly.js'
@@ -8,8 +9,38 @@ const {PI,cos,sin,sqrt,max,min,atan2}=Math, tau=PI*2
 const paper=paint(0xf4d5ad),turquoise=paint(0x218482),ochre=paint(0xc68133)
 const berry=paint(0xb13855),violet=glow(0xeb66c8,1.69),yellow=glow(0xffb646,1.79)
 const palette=[violet,mint,yellow,ice]
-const center=-5.77
-const nz=-4.86
+// Small folded leaves are vertex shaded in the shared stand batch.
+// Higher blades unfurl at the centre. Outer leaves arch over the rim.
+const frond=[0x205749,0x22795d,0x4a9b62,0x8bb959,0x609d69,0x327b71].map(c=>paint(c))
+function foliage(y,u,z,seed) {
+  y.box(black,u,1.002,z,1.65,.065,1.345)
+  y.box(steel,u,.177,z,1.749,.19,1.496)
+  for(let i=0;i<31;i++){
+    const a=i*2.39996+seed%7,b=rand(i+seed%347),d=sin(a),e=cos(a)
+    const reach=.34+.63*b,h=.32+.72*(1-b)+.18*rand(seed%799+3*i)
+    const x=u+.37*d*b,v=z+.315*e*b
+    const w=.058+.066*b
+    const tip=(r,Y,W)=>[x+reach*r*d+e*W,1.03+h*Y,v+reach*r*e-d*W]
+    const root=tip(0,0,0),mid=tip(.32,.815,0),end=tip(1,1-.547*b,0)
+    for(const sign of sides){
+      const edge=tip(.345,.699,w*sign)
+      y.quad(frond[(i+(sign>0?0:2))%5],root,edge,mid,end)
+    }
+  }
+}
+
+function cradle(y,j){
+  const x=padX(j),h=padY-.12,hue=j>0?yellow:ice
+  y.box(dark,x,.457,padZ,1.68,.798,1.58)
+  y.box(steel,x,h-.079,padZ,1.81,.13,1.686)
+  y.box(black,x,h-.012,padZ,1.724,.04,1.62)
+  for(const side of sides){
+    y.box(steel,x+side*.114,h+.028,padZ,.065,.056,.58)
+    y.box(hue,x+.74*side,h+.011,padZ,.065,.013,1.33)
+    y.box(hue,x+.609*side,.637,padZ+.799,.219,.047,.022)
+    y.box(steel,x+side*.649,.346,padZ+.792,.062,.576,.033)
+  }
+}
 const f=n=>n-Math.floor(n)
 const rand=k=>f(9341.913*sin(k*311.56))
 
@@ -30,9 +61,7 @@ function festival(y,seed) {
       const u=x-s*.56
       y.box(panels,u,.481,-10.213+j*1.58,1.721,.952,1.495)
       y.box(paper,u,.941,-10.213+j*1.58,1.816,.132,1.502)
-      for(let k=-3;k<=3;k++)
-        y.rod(k%2?turquoise:paint(0x4fa269),[u,.93,-10.213+j*1.58],
-          [u+sin(k*31)*.6,1.6+.39*cos(k*5.22+j),-10.213+j*1.58+.56*sin(k)],.071,.028)
+      foliage(y,u,-10.213+j*1.58,seed%701+21*j+3*s)
     }
   }
   for(const z of [-10.27,-3.69]) {
@@ -76,22 +105,20 @@ function flyers(root,s) {
       y.rod(hue,[.417*sign,.144,.181],[.417*sign,.144,.467],.097,.069,10)
       y.halo(.417*sign,.145,.462,.683,.663,hue===ice?0x62cdff:0xff962e,1.16)
     }
-    y.rod(hue,[0,0,.443],[0,0,.913],.085,.006)
+    y.rod(black,[0,0,.443],[0,0,.562],.085,.077)
+    y.rod(hue,[0,0,.557],[0,0,.57],.071,.063)
     const jet=y.buildFixed('Racing skiff')
-    jets.push(jet)
+    jet.scale.setScalar(.86)
+    jets.push({jet,plume:jet.children.find(o=>o.material?.blending===T.AdditiveBlending)})
     root.add(jet)
   }
+  const pose={}
   return t=>{
-    const stage=s.races.find(row=>row.at+row.duration>=t)??s.races.at(-1)
-    const q=clamp((t-stage.at)/stage.duration)
-    const scale=s.read('racers',t)
-    for(const [i,jet] of jets.entries()) {
-      jet.visible=scale>.01
-      const j=i?1:-1
-      const a=tau*q*stage.laps+(stage.winner!==j?-.57*q:0)+.62*sin(q*tau)*j*stage.curve
-      jet.position.set(center+(2.29+.355*j)*sin(a),1.92+.414*cos(2*a+.23)+.284*j,nz+1.97*cos(a))
-      jet.rotation.set(.24*sin(a),a-PI/2,.24+.17*cos(2*a),'YXZ')
-      jet.scale.setScalar(scale*.86)
+    for(const [i,{jet,plume}] of jets.entries()) {
+      const p=skiffCourse(s.races,i?1:-1,t,pose)
+      jet.position.set(p.x,p.y,p.z)
+      jet.rotation.set(p.pitch,p.yaw,p.bank,'YXZ')
+      if(plume)plume.material.opacity=p.thrust
     }
   }
 }
@@ -205,6 +232,7 @@ export function plaza(s) {
   const y=new Assembly()
   const {name,paint:seed}=s.job
   festival(y,seed)
+  if(s.races)for(const j of sides)cradle(y,j)
   const root=y.buildFixed('Market square',3.58)
   const label=s.races?'SKIFF CUP':s.cast.pet?'PET PARK':s.lights.planets?'STAR CLUB':
     s.lights.stage?'OPEN STAGE':s.lights.lanterns?'NIGHT LIGHTS':'ARRIVALS'

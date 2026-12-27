@@ -154,7 +154,6 @@ function races(s,a,b) {
     b.hold(duration,'negotiate',middle).hold(2.29,winner<0?'cheer':'help')
   }
   s.winner=score>0?1:-1
-  s.light('racers').pulse(start,a.at-start+4,1.41)
   s.light('confetti').pulse(a.at-1,5.2,.89)
   a.hold(3.55,score>0?'cheer':'applaud',middle).go(-4.57,-2.38)
   b.hold(3.55,score<0?'cheer':'applaud',middle).go(-6.23,-2.38)

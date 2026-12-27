@@ -36,9 +36,11 @@ export const adaptive=s=>s.quality==='auto' && (!s.resolution || s.resolution===
 export const lowDetail=(s,budget)=>s.quality==='low' || (adaptive(s) && budget<=960)
 
 export function frameLimit(s,budget,game,projection,moving) {
-  if (!game || (!moving && projection && !projection.includes('/'))) return 30
-  if (s.frameLimit && s.frameLimit!=='preset') return Number(s.frameLimit)
-  return lowDetail(s,budget)?30:60
+  if (!game) return 30
+  const cap=s.frameLimit && s.frameLimit!=='preset'?Number(s.frameLimit):lowDetail(s,budget)?30:60
+  // A settled chart or call still has a live physical window around it.
+  if (!moving && projection && !projection.includes('/')) return Math.min(s.quality==='high'?60:30,cap)
+  return cap
 }
 
 // All dimensions are physical pixels. A named limit fits inside 16:9 bounds.

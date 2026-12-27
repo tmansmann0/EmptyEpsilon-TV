@@ -67,7 +67,9 @@ test('only the flight camera and moving transitions use the flight limit',()=>{
   assert.equal(fps({quality:'high',frameLimit:'30'}),30)
   const fast={quality:'high',frameLimit:'120'}
   for (const projection of ['hail','tactical','longRange','strategic']) {
-    assert.equal(fps(fast,projection),30)
+    assert.equal(fps(fast,projection),60)
+    assert.equal(fps({quality:'high',frameLimit:'30'},projection),30)
+    assert.equal(fps({quality:'low'},projection),30)
     assert.equal(fps(fast,projection,true),120)
   }
   assert.equal(frameLimit(fast,1920,null,'',false),30)

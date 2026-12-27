@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { classicModel } from '../../classic-model.js'
+import { classicModel,nextVessel } from '../../classic-model.js'
 import { deckPose, hangars, mouth,bayCount } from '../../hangars.js'
 import { serviceTrack } from '../../hangar-traffic.js'
 import { disposeAssembly } from './assembly.js'
@@ -57,6 +57,7 @@ function shuttle(pass,scale,wake) {
 }
 
 export function createHangar(style,glow,wake) {
+  const approach=[nextVessel(),nextVessel()]
   const root=new T.Group(),bay=new T.Group(),{scale}=hangars[style]
   root.scale.setScalar(scale)
   root.add(bay)
@@ -118,6 +119,7 @@ export function createHangar(style,glow,wake) {
     if(tracks) {
       flights[0]=poses[0]=tracks[0](time)
       flights[4]=poses[1]=tracks[1](time)
+      for(let i=0;i<2;i++)approach[i](tracks[i].next?.())
       incidents?.update(time,poses,flights)
     }
     let next=bayCount+2
@@ -206,17 +208,18 @@ export function createHangar(style,glow,wake) {
   }
   // The main eye draws first. The projected camera then borrows this
   // same scene at the same instant with a different visible subset.
-  root.userData.selectView=(camera,preview=false)=>{
+  root.userData.selectView=(camera,preview=false,bearing)=>{
     if(!sampled||disposed)return
     const {time,host,observer,yaw}=sampled
     selectExterior(camera)
     room.userData.selectView(time,camera)
-    crew?.update(time,host,observer,yaw,camera,preview)
+    crew?.update(time,host,observer,bearing??yaw,camera,preview)
     room.userData.syncFloor()
   }
   root.userData.update=update
   root.userData.dispose=()=>{
     disposed=true
+    for(const release of approach)release()
     crew?.dispose()
     incidents?.dispose()
     wreck?.dispose()

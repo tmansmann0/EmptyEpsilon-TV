@@ -1,3 +1,5 @@
+import {stepAround} from './footwork.js'
+import {counterStep} from './counter.js'
 import * as T from 'three'
 import { createDeckActor,ghostForm } from '../cast/deck/index.js'
 import { raceBy } from '../../peoples/catalog.js'
@@ -25,10 +27,12 @@ export function pierCrew(group,wall=false) {
     const stature=species==='skandar'&&seed===202602?1:(raceBy(species)?.fullBody.scale??1)*(.895+.21*f)
     root.userData={...spec,form,stature}
     const person={...spec,form}
-    let rig,cast,detail
+    let rig,cast,detail,atCounter
+    const sidestep=r=>counterStep(r,atCounter)
+    const pivot=r=>stepAround(r,atCounter.turnStep)
     function update(t,action,transition){
       const {x,y,z}=root.position
-      const size=view?view.projected(x,y+1,z,2.91):Infinity
+      const size=view?view.person(x,y+1,z,2.91):Infinity
       if(size>=rigPixels){
         if(!rig) {
           if(preview&&preview.remaining--<=0){
@@ -43,7 +47,10 @@ export function pierCrew(group,wall=false) {
         }
         rig.root.visible=true
         detail(size)
-        rig.update(t,action,transition)
+        atCounter=transition
+        const turning=transition?.turnStep&&(!transition.turnStep.travel||species==='ktlitan')
+        pivot.baseAction=action
+        rig.update(t,turning?pivot:transition?.counter?sidestep:action,transition)
         casts.push(cast)
       }else{
         if(rig)rig.root.visible=false
@@ -53,6 +60,7 @@ export function pierCrew(group,wall=false) {
         person.z=z
         person.yaw=root.rotation.y
         person.action=action??role
+        person.turnStep=transition?.turnStep
         person.time=t
         crowd.add(person,size*2)
       }

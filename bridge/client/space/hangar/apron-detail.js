@@ -7,6 +7,7 @@ import {groundShadows} from './ground-shadows.js'
 import {actorShadow} from './actor-shadow.js'
 import {crowdAnchor,shoulderRoll} from './crowd.js'
 import {crewDetail,rigPixels,fullPixels} from './crew-detail.js'
+import {stepAround} from './footwork.js'
 import {hiveContact,hiveEvasion,hiveRamp} from './hive-contact.js'
 import {applyIncident} from './incident-contact.js'
 import {applyService} from './service-contact.js'
@@ -35,38 +36,6 @@ function overlay(fn,p){
 // Reserve the full rig for everyone close, even a large party arriving
 // together. The budget only limits the middle rows of the apron.
 const middleSeats=48
-
-// The pelvis turns continuously but a boot changes its bearing only
-// during its swing. Five alternating steps keep a half-turn off the heels.
-function stepAround(r,{progress,angle}){
-  if(!r.legs.length||r.kt||r.floating)return
-  const rate=progress*5
-  const weight=smooth(progress,0,.12)*(1-smooth(progress,.78,1))
-  const sign=Math.sign(angle),arc=smooth(progress,0,1)
-  r.head.rotation.y+=sign*.36*sin(PI*progress)
-  r.spine.rotation.y+=sign*.17*sin(PI*progress)
-  r.hip.position.x+=sign*.031*sin(PI*rate)*weight
-  r.hip.position.y-=.035*weight
-  for(const leg of r.legs){
-    const s=leg.side,lead=s===sign?0:1
-    const index=Math.floor((rate-lead)/2)*2+lead
-    const f=max(0,min(1,rate-index))
-    const lo=smooth((index-.44)/5,0,1),hi=smooth((index+1.56)/5,0,1)
-    const a=(lo+(hi-lo)*smooth(f,0,1)-arc)*angle
-    const width=.138*s
-    const height=.087+.083*sin(PI*f)**2
-    v.set(width*cos(a)-.048*sin(a),height,-width*sin(a)-.048*cos(a))
-      .sub(r.hip.position).applyQuaternion(inv.copy(r.hip.quaternion).invert())
-    attitude.setFromEuler(rot.set(0,a+s*.112,0)).premultiply(inv)
-    q.copy(leg.upper.quaternion)
-    levelHand.copy(leg.lower.quaternion)
-    inv.copy(leg.end.quaternion)
-    solve(leg,v.x,v.y,v.z,s*.29+.57*sin(a),0,cos(a),attitude)
-    leg.upper.quaternion.slerp(q,1-weight)
-    leg.lower.quaternion.slerp(levelHand,1-weight)
-    leg.end.quaternion.slerp(inv,1-weight)
-  }
-}
 
 // The rider faces the cab. Tilt the rig with the deck, and solve each
 // limb against physical points on it instead of playing a standing loop.
@@ -497,7 +466,7 @@ export function closeActor(person) {
   const nozzle=root.getObjectByName('Foam nozzle')
   const contact=root.getObjectByName('Handoff')
   const hand=root.getObjectByName('Forearm.L')??root.getObjectByName('Forearm.High.L')
-  let pose,prior={},resetChest=false
+  let pose,prior={},resetChest=false,poseKey,poseAction
   function customPose(r,lit){gesture(r,lit,pose)}
   function priorPose(r,lit){gesture(r,lit,prior)}
   function turning(r,lit){
@@ -544,6 +513,21 @@ export function closeActor(person) {
     root.visible=true
     root.position.set(p.x,p.y,p.z)
     root.rotation.set(0,p.yaw,-(p.ride?.pitch||0),'YXZ')
+    // At a distance fingers move only a fraction of a pixel per frame.
+    // Keep roots, yaw and custom contact work live, and stagger small
+    // joint solves across the fleet. The clock is absolute so sampling a
+    // secondary lens never advances a gait or consumes a frame of it.
+    const simple=size<32 && !p.incident && !p.service && !p.turnStep && !p.ride && !p.feet &&
+      !p.food && !p.parcel && !p.socket && !p.ball && !p.left && !p.right && !p.press &&
+      !p.bite && !p.serving && !p.road && !(p.from&&p.blend<1)
+    if(simple){
+      const hz=size<10?15:size<17?24:30
+      const tick=Math.floor((p.time??0)*hz+(p.seed%257)/257)
+      const key=tick*64+hz
+      if(poseAction===p.action&&key===poseKey)return
+      poseAction=p.action
+      poseKey=key
+    }else poseKey=undefined
     let cue=which(p.action)
     if(p.incident||p.service||custom.has(p.action)||p.left||p.right||p.bite||p.food||p.road||p.feet)cue=overlay(customPose,p)
     if(p.ride)cue.grasp=true
@@ -578,9 +562,22 @@ export function apronDetail(parent,wake){
   const inverse=new T.Matrix4()
   const residents=new Map(),candidates=[]
   const pool=new T.Group()
+  // Three descends through invisible parents for their matrix updates.
+  // There may be several cameras' worth of sleeping rigs in this pool.
+  // Update each visible, fully posed actor during the shadow pass instead.
+  const updatePool=pool.updateMatrixWorld
+  pool.updateMatrixWorld=function(force){
+    const held=this.children
+    const live=liveRigs
+    live.length=0
+    for(const actor of held)if(actor.visible)live.push(actor)
+    this.children=live
+    try{updatePool.call(this,force)}finally{this.children=held}
+  }
+  const liveRigs=[]
   pool.name='Nearby deckhands'
   parent.add(pool)
-  let pending=false,pass=0
+  let pending=false,pass=0,capacity=middleSeats*2
   function begin(){
     pass++
     candidates.length=0
@@ -593,7 +590,7 @@ export function apronDetail(parent,wake){
     candidates.push({p,size,key,priority})
     return true
   }
-  function finish(crowd) {
+  function finish(crowd,opening=false) {
     pending=false
     let built=0,middle=0
     if(candidates.length){
@@ -605,7 +602,7 @@ export function apronDetail(parent,wake){
       const {p,size,key}=candidates[i]
       let a=residents.get(key)
       const spare=size>=fullPixels||middle++<middleSeats
-      if(!spare||a?.root.visible||!a&&built>=2){
+      if(!spare||a?.root.visible||!a&&built>=(opening?24:2)){
         if(spare&&!a)pending=true
         if(!p.incident)crowd.add(p,size*2)
         continue
@@ -626,7 +623,10 @@ export function apronDetail(parent,wake){
     // One sweep of the three side windows can contain more than 96
     // different people. Protect the last sweep or the other two lenses
     // can evict every newly warmed rig before it is seen a second time.
-    while(residents.size>middleSeats*2) {
+    // Size the parked cache to the sightlines we actually visited. An
+    // ordinary scene or porthole set keeps the original 96-person bound.
+    if(opening)capacity=Math.min(middleSeats*6,Math.max(capacity,residents.size+middleSeats/2))
+    while(residents.size>capacity) {
       const key=residents.keys().next().value
       const oldest=residents.get(key)
       if(oldest.lastPass>=pass-2)break
@@ -634,6 +634,7 @@ export function apronDetail(parent,wake){
       residents.delete(key)
     }
     if(pending)wake?.()
+    return pending
   }
   return {begin,offer,finish,dispose(){
     for(const actor of residents.values())actor.dispose()

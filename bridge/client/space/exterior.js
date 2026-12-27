@@ -82,7 +82,7 @@ function remove(scene,mesh) {
 
 // A single sector per output, even when a bulkhead divides it into many windows.
 // Auxiliary displays only change the camera and what sits between it and the crew.
-export function exterior(scene,camera,{porthole=false}={}) {
+export function exterior(scene,camera,{porthole=false,borrowHangar}={}) {
   const background=sky(scene,camera)
   const fx=effects(scene,background.glow)
   const combat=ordnance(scene,camera,background.glow)
@@ -231,6 +231,9 @@ export function exterior(scene,camera,{porthole=false}={}) {
       // along the viewing direction, including wide and side projectors.
       const depth=(location.x-camera.position.x)*horizontal+(location.z-camera.position.z)*vertical
       if (game.classic && o.id!==game.target && depth>500*(o.collisionRadius || radius)) continue
+      // This camera still owns its sky, target, contact list and chase
+      // ship. Share just the station already sampled by the bow this frame.
+      if(o.hangar && borrowHangar?.(o,yaw))continue
       const distance2=location.distanceToSquared(camera.position)
       // Do not fetch a packed ship and four textures for a speck on
       // the horizon. Keep selected targets at full detail at any range.
@@ -307,6 +310,13 @@ export function exterior(scene,camera,{porthole=false}={}) {
     const pass=game.player.berth
     const dock=pass&&camera.coordinateSystem===T.WebGLCoordinateSystem&&contacts.get(pass.host)
     queue.prepare(scene,dock?.mesh?.visible&&dock.hangar?dock.mesh:null,pass,eyeTime)
+  }
+  deckScene.borrow=(eye,host,yaw)=>{
+    if(camera.coordinateSystem!==eye.coordinateSystem)return
+    const dock=contacts.get(host.id)
+    if(!dock?.mesh?.visible||dock.hangar!==host.hangar)return
+    dock.mesh.userData.selectView(eye,false,yaw)
+    return dock.mesh
   }
   return {sync,syncPilot,reset,draw,deckScene}
 }

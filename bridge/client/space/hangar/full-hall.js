@@ -1,7 +1,10 @@
+import {scoutRoutes,scoutStand} from './scout-flights.js'
+import {taxiRoutes} from './cab-flights.js'
 import * as T from 'three'
 import { seedOf } from '../../hangar-traffic.js'
 import { unit,floor,ground } from './parking.js'
 import { sightline } from './sightline.js'
+import { apronScreens } from './screening.js'
 import { parkedFleet } from './parked-fleet.js'
 import { createTerminalBlock } from './terminal-block.js'
 import { landingGear } from './landing-gear.js'
@@ -36,12 +39,14 @@ export function fullHall(style,host,glow,wake) {
   root.position.y=ground(scale)/scale
   root.scale.setScalar(unit/scale)
   const ships=[],moving=[],roadways=[],gates=[],feet=[]
-  const fleet=parkedFleet(root,wake)
+  const cabs=taxiRoutes(plan,traffic)
+  const fleet=parkedFleet(root,wake,cabs.size)
   const staff=population(crew,2048+plan.visitors.length*2,wake)
   const y=new Assembly()
   const marks=groundShadows(root,plan.ships.length*7+2*plan.stops.length+plan.visitors.length,wake)
   const pairs=skidNeighbours(plan,traffic),reserved=new Set(pairs.values())
-  const transit=groundShadows(root,(3+pairs.size)*5,wake)
+  const sorties=scoutRoutes(plan,traffic,cabs,reserved,crew.robots.length)
+  const transit=groundShadows(root,(3+pairs.size+sorties.size)*6,wake)
   root.add(staff.root)
   landingStrips(root,plan)
   const stops=createStops(plan,staff,marks)
@@ -102,14 +107,19 @@ export function fullHall(style,host,glow,wake) {
     hardstand(y,slot)
     // The adjacent real ship and its landing shoes must be able to move.
     if(reserved.has(slot))continue
+    if(sorties.has(slot)){
+      gates.push(scoutStand(root,slot,sorties.get(slot),traffic,staff,wake))
+      continue
+    }
     let craft
     if(slot.classicModel) {
       craft=parkedFighter(slot,wake,marks,feet)
       place(craft,anchor)
     } else {
       const job=life.jobs.get(slot)
-      const model=fleet.add(slot,anchor,type==='taxi'?cabCall(staff,slot):job?.craftState)
-      marks.stamp(model,anchor.x,.024,anchor.z,anchor.yaw)
+      const route=cabs.get(slot)
+      const model=fleet.add(slot,anchor,type==='taxi'?cabCall(staff,slot,route):job?.craftState)
+      if(!route)marks.stamp(model,anchor.x,.024,anchor.z,anchor.yaw)
       if(type==='taxi'||job)continue
     }
     const fill=crew.robots.length && seed%7<2 && refuellingPoint(slot)
@@ -132,14 +142,17 @@ export function fullHall(style,host,glow,wake) {
   // extras behind this particular window. Sample the same absolute time
   // when an actor crosses from one projector to another.
   const lens=sightline()
+  const screens=apronScreens(plan)
   function visible(p){
-    return lens.projected(p.x,p.y+1,p.z,2.92)
+    const size=lens.person(p.x,p.y+1,p.z,2.92)
+    return size&&screens.hidden(p)?0:size
   }
   let backend=false
   function selectView(t,camera,flights){
     const eye=lens.set(root,camera)
+    screens.select(root,camera)
     jacks.select(eye)
-    fleet.update(t,eye)
+    fleet.update(t,eye,flights)
     guests.update(t,eye,flights)
     pool.begin(eye)
     for(const road of roadways)road.update(t,camera,eye)
@@ -148,7 +161,7 @@ export function fullHall(style,host,glow,wake) {
     life.update(t,eye,backend)
     hotel.update(t,eye)
     visitors.update(t,eye)
-    staff.update(t,eye?visible:null)
+    staff.update(t,eye?visible:null,camera?.userData?.opening)
     life.finish?.()
   }
   return {root,plan,selectView,update(t,flights,camera,gpu=false){
@@ -156,7 +169,7 @@ export function fullHall(style,host,glow,wake) {
     selectView(t,camera,flights)
     for(const {craft,seed} of moving)craft.update(t+seed%218)
     for(const {craft,slot} of gates) {
-      const p=craft.update(t-traffic.at+slot.seed%93,transit,backend)
+      const p=craft.update(slot.type==='express'?t-traffic.at+slot.seed%93:t,transit,backend)
       const i=[2,1,3][slot.lane]
       if(p && Math.abs(p.depth)<Math.abs(flights[i]?.depth??Infinity))flights[i]=p
     }

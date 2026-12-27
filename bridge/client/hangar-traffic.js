@@ -90,7 +90,7 @@ export function serviceTrack(style,traffic,sign) {
   }
   const offset=sign<0 ? slots[0].departure-1.8+1.3*randomUnit(random) : 1.2*randomUnit(random)
   let j=0
-  return time=>{
+  const track=time=>{
     const clock=((time-at+offset)%end+end)%end
     if(clock<slots[j].start) j=0
     while(clock>=slots[j].end) j++
@@ -131,4 +131,8 @@ export function serviceTrack(style,traffic,sign) {
     dogleg(pose,sign)
     return pose
   }
+  // Use the same timetable cursor as the current sample. Looking ahead
+  // must never roll the generator, reserve a lane or change an arrival.
+  track.next=()=>slots[(j+1)%slots.length].craft.classicModel
+  return track
 }

@@ -21,7 +21,7 @@ const gateAt=[2,1,3]
 const jump=1.26
 const smooth=t=>{const u=clamp(t); return u*u*u*(10+u*(-15+6*u))}
 
-function clearance(slot,scale){
+export function visitorRoute(slot,scale){
   const profile=departures[slot.model]
   if(!profile)return
   // Keep outside the line of cranes, bulkhead braces and port/starboard
@@ -95,7 +95,7 @@ export function visitingFlights(plan,traffic){
   const routes=[]
   const start=traffic.at??0
   for(const slot of plan.visitors){
-    const route=clearance(slot,plan.scale)
+    const route=visitorRoute(slot,plan.scale)
     if(!route)continue
     route.clock=shipShift(slot)
     route.pause=0
