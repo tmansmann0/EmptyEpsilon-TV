@@ -1,5 +1,5 @@
 -- Name: Docked at Lantern Quay
--- Description: Start parked inside Lantern Quay. Watch the flight line for as long as you like, or launch from Helm and fly back to the approach waypoint.
+-- Description: Start parked inside Lantern Quay. Watch the flight line, queue accidents from the GM panel and follow them on Deck, or launch from Helm and fly back to the approach waypoint.
 -- Type: Training
 -- Setting[Ship]: Choose your starting ship. The station assigns a berth that fits the hull.
 -- Ship[MP52 Hornet|Default]: 60 m starfighter with a low view across the apron.
@@ -26,6 +26,29 @@ function init()
         staff = {"human", "kraylor", "skandar", "ktlitan", "osari"},
         robots = {"sweeper", "loader", "escort", "tug", "attendant"}
     })
+    -- Buttons belong to this test mission. Other docks keep their normal
+    -- odds unless their own script requests an event.
+    local function button(label, action)
+        addGMFunction(label, function()
+            if port:isValid() then
+                addGMMessage(action())
+            else
+                addGMMessage("Lantern Quay is no longer available.")
+            end
+        end)
+    end
+    local function queue(label, kind)
+        button("Queue "..label, function() return port:queueHangarEvent(kind) end)
+    end
+    queue("ship crash", "crash")
+    queue("thruster failure", "thruster")
+    queue("truck rollover", "rollover")
+    queue("tractor catch", "catch")
+    queue("wall strike", "strike")
+    queue("ferry collision", "graze")
+    button("Event queue", function() return port:getHangarEventQueue() end)
+    button("Clear pending", function() return port:clearHangarEvents() end)
+
     pilot:parkInHangar(port)
     pilot:addWaypoint(port:getHangarApproach())
     pilot:addToShipLog("Welcome to Lantern Quay. Try Deck, Concourse or Workshop on the main screen. Launch from Helm when ready. Waypoint 1 marks the return approach.", "Cyan")
