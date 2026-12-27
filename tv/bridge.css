@@ -1444,6 +1444,19 @@ body:has(#sheet[open]) { overflow: hidden }
   pointer-events: none;
 }
 #viewscreen[hidden] { display: none }
+.berth-assembly {
+  position:fixed; inset:0; z-index:4; pointer-events:none;
+  display:grid; place-content:center; gap:.4rem; text-align:left;
+  color:#f9f4e6; background:radial-gradient(ellipse at 50% 60%,#101d30,#04070e 75%);
+  text-transform:uppercase; font:600 clamp(20px,3.1vmin,46px)/1.1 var(--display);
+}
+.berth-assembly::before {
+  content:''; height:.34em; border-radius:1em; margin-bottom:.35em;
+  background:linear-gradient(to right,#89ddbc 74%,transparent 74% 75%,#92bfff 75% 89%,transparent 89% 90%,#ffb878 90%);
+}
+.berth-assembly span {
+  color:#94c5fc; font:500 .57em/1.5 Barlow,sans-serif; letter-spacing:.09em;
+}
 /* WebGL projects these sources into the live scene. Keep their actual
    canvas sizes for the waveform and the 3D caller, including in Safari. */
 .tv-game[data-signal=off] :is(.channel, #tactical-feed),
