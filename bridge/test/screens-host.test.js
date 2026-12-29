@@ -89,6 +89,41 @@ function connect(room,credential,width=1920,height=1080) {
   return peer
 }
 
+test('a second desktop uses the fleet code to add a ship and gets its own main screen',async t=>{
+  const site=await localHost(t)
+  if (!site)return
+  const tv=new SocketPeer(site,'/display'),screen=new SocketPeer(site,'/screens'),crew=new SocketPeer(site,'/crew')
+  await Promise.all([tv.opened,screen.opened,crew.opened])
+  await tv.wait(state(()=>true))
+  const id='legacy-00_basic'
+  await tv.command({type:'select',id},state(s=>s.selected===id))
+  const {state:staged}=await tv.command({type:'prepareFleet'},state(s=>s.fleet?.planning))
+  const fleetCode=staged.fleet.joinCode
+  assert.match(fleetCode,/^[A-HJ-NP-Z2-9]{8}$/)
+  const offer=packet=>packet.type==='fleetDisplayOffer'
+  const opened=await screen.command({type:'screenHello',fleetCode},offer)
+  assert.equal(opened.offer.ships[0].unavailable,'Host display')
+  assert.ok(opened.offer.templates.some(template=>template.id==='Phobos M3P'))
+  const claim={type:'screenFleet',template:'Phobos M3P',faction:'Human Navy'}
+  await crew.command(claim,error('Join the bridge'))
+  const ready=await screen.command(claim,packet=>packet.type==='fleetDisplayReady')
+  const credential=(await screen.wait(token)).token
+  const ship=(await tv.wait(state(s=>s.fleet?.ships.length===2))).state.fleet.ships[1]
+  assert.equal(ready.invite.code,ship.joinCode)
+  await screen.command(claim,error('already has a ship'))
+  await crew.command({type:'join',name:'Pilot',role:'helm',code:ship.joinCode},state(s=>s.me?.shipId===ship.id))
+  await tv.command({type:'start'},state(s=>s.status==='running' && s.game?.player.id===staged.fleet.hostShip))
+  await screen.wait(visual(s=>s.status==='running'&&s.game?.player.id===ship.id))
+  crew.send({type:'throttle',value:100})
+  await screen.wait(visual(s=>s.game?.player.id===ship.id&&s.game.player.speed>0))
+  assert.equal(tv.state.game.player.speed,0)
+  await screen.close()
+  const restored=new SocketPeer(site,'/screens')
+  await restored.opened
+  await restored.command({type:'screenHello',fleetCode,token:credential},packet=>packet.type==='fleetDisplayReady')
+  await restored.wait(visual(s=>s.game?.player.id===ship.id))
+})
+
 test('a LAN screen pairs independently of crew sessions and receives only sanitized visual telemetry',async t=>{
   const site=await localHost(t)
   if (!site) return
@@ -213,6 +248,8 @@ test('classic auxiliary displays follow the TV primary ship and receive only nat
   room.attach(tv)
   const screen=connect(room)
   await room.receive(tv,{type:'screenPair',code:screen.pendingCode,name:'Native window'})
+  const second=connect(room)
+  await room.receive(tv,{type:'screenPair',code:second.pendingCode,name:'Second bridge'})
   const secret='private-classic-screen-marker'
   room.engine=new Engine({legacy:true,setup(engine){
     const first=Object.assign(engine.state.player,{kind:'ship',classicType:'PlayerSpaceship',
@@ -263,16 +300,30 @@ test('classic auxiliary displays follow the TV primary ship and receive only nat
   assert.equal(game.events[1].size,9)
   assert.ok(!JSON.stringify(screen.packets).includes(secret))
   for(const key of ['classicCrew','classicCrews','classicPrimaryShip','target','scan','hail','log','story','objective'])assert.equal(game[key],undefined)
+  const device=tv.state.screens.devices.find(d=>d.name==='Second bridge')
+  await room.receive(tv,{type:'screenShip',id:device.id,shipId:'player'})
+  assert.equal(second.visual.game.player.id,'player')
+  assert.equal(second.visual.game.alert,'green')
+  assert.equal(screen.visual.game.player.id,'rival')
+  assert.equal(second.visual.screen.shipId,'player')
+  room.screens.detach(second)
+  const restored=connect(room,second.token)
+  assert.equal(restored.visual.game.player.id,'player')
+  await room.receive(tv,{type:'screenShip',id:device.id,shipId:'rival'})
+  assert.equal(restored.visual.game.player.id,'rival')
   assert.equal(room.engine.selectClassicPrimaryShip('player'),true)
   room.sync()
   assert.equal(screen.visual.game.player.id,'player')
   assert.equal(screen.visual.game.alert,'green')
   assert.deepEqual(screen.visual.game.damageZones,{})
+  assert.equal(restored.visual.game.player.id,'rival')
   room.engine.destroyClassicEntity('player')
   room.sync()
   assert.equal(screen.visual.game.player.id,'rival')
   room.engine.destroyClassicEntity('rival')
   room.sync()
+  assert.equal(restored.visual.game,null)
+  assert.equal(restored.visual.screen.shipId,'rival')
   assert.equal(screen.visual.game.player.id,'rival')
   assert.equal(screen.visual.game.player.x,55)
   assert.equal(screen.visual.game.player.y,34)
@@ -397,6 +448,7 @@ test('paused mission and replay keep paired visual state, while calibration surv
   await room.receive(tv,{type:'settings',patch:{voice:false}})
   await room.receive(tv,{type:'screenTest',id:screenId,test:'grid'})
   assert.equal(screen.visual.screen.test,'grid')
+  await room.receive(tv,{type:'select',id:'dawn'})
   await room.receive(tv,{type:'start'})
   assert.equal(screen.visual.screen.test,'off')
   const recording=room.archive.active
@@ -532,6 +584,7 @@ test('a recording keeps the original break pattern, repair time and remaining gl
     await room.receive(tv,{type:'screenPair',code:screen.pendingCode,name:preset,config:{preset}})
   }
   await room.receive(tv,{type:'settings',patch:{voice:false}})
+  await room.receive(tv,{type:'select',id:'dawn'})
   await room.receive(tv,{type:'start'})
   const recording=room.archive.active
   const engine=room.engine

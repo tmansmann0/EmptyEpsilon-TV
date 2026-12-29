@@ -3,6 +3,7 @@
 // a WebRTC key or a live microphone.
 import { BrowserRoom } from './room.js'
 import { classicMissions,exampleMissions } from '../../client/classic-missions.js'
+import { selectFleetDisplayShip } from '../../server/sim/fleet-lobby.js'
 
 const send=(type,...args)=>postMessage({type,args})
 const metadata=new Map([...classicMissions,...exampleMissions].map(m=>[m.id,m]))
@@ -86,19 +87,16 @@ async function save(force=false) {
 async function start({info,scenario,initial,saved}) {
   let imports=[]
   try {imports=await openDatabase()}catch {warning()}
-  if(imports.length) {
-    const registry=await catalog()
-    for(const pack of imports)registry.add(pack)
-  }
+  // The default and saved lobby selections can both be bundled Lua missions.
+  const registry=await catalog()
+  for(const pack of imports)registry.add(pack)
   if(saved?.stored && database)saved=await request(transaction('rooms').get(info.code))
-  // A lobby checkpoint has settings but no running Lua VM. Resolve the
-  // selection before restoring so a reload keeps the roster and options.
-  if(metadata.has(saved?.selected??scenario))await catalog()
   room=new BrowserRoom({
     room:info,library,scenario:saved?.selected??scenario,
-    emit(snapshot,views) { dirty=true;send('emit',snapshot,views) },
+    emit(snapshot,views,screens,access) { dirty=true;send('emit',snapshot,views,screens,access) },
     welcome:(...args)=>send('welcome',...args),
     shipLog:(...args)=>send('shipLog',...args),
+    shipVoice:(...args)=>send('shipVoice',...args),
     cast:(...args)=>send('cast',...args),
     notice:(...args)=>send('notice',...args),
     error:(...args)=>send('error',...args),
@@ -109,7 +107,6 @@ async function start({info,scenario,initial,saved}) {
   if(!saved||!room.restore(saved)) {
     if (saved)send('error','tv','Unable to restore the previous mission. Your imported files are still in the library.')
     if(metadata.has(scenario)) {
-      const registry=await catalog()
       // A share link can preselect authored options. Never load a new script
       // or bypass joining the room from URL parameters.
       const requested=new URLSearchParams(initial)
@@ -130,10 +127,23 @@ async function dispatch({type,args}) {
     return
   }
   if(type==='save')return save()
+  if(type==='screenShips')return room.requestScreens(args[0])
+  if(type==='fleetDisplay') {
+    const [id,action]=args
+    try {
+      const result=selectFleetDisplayShip(room.session.engine,room.session.status==='lobby',action)
+      if (result.id)room.publish()
+      send('fleetDisplay',id,result)
+    } catch {
+      send('fleetDisplay',id,{error:'The mission could not assign a ship to this display.'})
+    }
+    return
+  }
   if(type==='step') {
     const prior=room.session.engine
-    const transition=prior?.state.classicNextScenario
-    const ending=prior?.state.classicScriptShutdown
+    const live=room.session.status==='lobby'?null:prior?.state
+    const transition=live?.classicNextScenario
+    const ending=live?.classicScriptShutdown
     if (transition || ending) {
       await save(true).catch(warning)
       if (transition && !ending) {
@@ -174,7 +184,8 @@ async function dispatch({type,args}) {
   const id=action?.type==='select'?action.id:room.session.selected
   if ((metadata.has(id)||library?.get(id)) && (peer==='tv'||room.peers.has(peer)&&room.peers.get(peer)===room.admin())) {
     if(action?.type==='select')await catalog()
-    if(action?.type==='start' && room.session.status==='lobby' && room.peers.size) {
+    if(room.session.status==='lobby' && !room.session.engine &&
+      (action?.type==='prepareFleet' && library?.fleetRules(id).enabled || action?.type==='start' && room.peers.size)) {
       send('loading',true)
       await prepare(id)
     }
@@ -197,7 +208,7 @@ onmessage=({data})=>{
       else if(data.type==='save')warning()
       else send('error',data.type==='command'?data.args[0]:'tv',message)
     } finally {
-      if(data.type==='command' && data.args[1]?.type==='start')send('loading',false)
+      if(data.type==='command' && ['start','prepareFleet'].includes(data.args[1]?.type))send('loading',false)
       if(data.type==='step')send('stepped')
     }
   })

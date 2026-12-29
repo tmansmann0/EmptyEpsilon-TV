@@ -1,6 +1,7 @@
 import {chartRange, flightCameraMode, keyView, radarView, screenNames} from '../main-screen.js'
 import {projectionKey, projectorPowered} from '../space/projection.js'
 import {brand, icon} from './icons.js'
+import {fleetButton} from './fleet-lobby.js'
 import {activeBulletin, camera, control, esc, joinCard, mission, outcome, lossNotice, roles, stations} from './shared.js'
 
 function crewStrip(s) {
@@ -29,9 +30,11 @@ function lobby(s, ui) {
     ${tvControls(ui)}
     <nav class="launch" aria-label="Mission controls">
       <button data-act="start">${icon('play')} Start mission</button>
+      <button data-act="open" data-value="connectLobby">${icon('crew')} Connect to lobby</button>
       <button data-act="open" data-value="scenario">${icon('mission')}
-        <span><small>${mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}
+        <span><small>Play</small>${esc(mission(s).title)}</span>${icon('down')}
       </button>
+      ${fleetButton(s)}
       <button data-act="open" data-value="settings">${icon('settings')} Settings</button>
     </nav>
     ${joinCard(s.room)}

@@ -222,7 +222,7 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   await visitor.command({type:'start',tv:true},isError('Admin access required'))
   await visitor.command({type:'course',heading:90},isError('Join the bridge first'))
   const wrong=code==='ZZZZ'?'AAAA':'ZZZZ'
-  await admin.command({type:'join',name:'Imposter',role:'captain',code:wrong},isError('four-letter code'))
+  await admin.command({type:'join',name:'Imposter',role:'captain',code:wrong},isError('room code'))
   assert.equal(admin.latest.me,null)
   await admin.command({type:'join',name:'Captain',role:'invalid',code},isError('name and station'))
   let visitorMark=visitor.mark()
@@ -270,6 +270,8 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   assert.equal(Object.hasOwn(armed.room,'qr'),false)
   await tv.command({type:'armTV',enabled:false},isState(s=>s.settings.tvMic===false))
 
+  assert.equal(tv.latest.selected,'legacy-34_cadet')
+  await tv.command({type:'select',id:'tutorial'},isState(s=>s.selected==='tutorial'))
   visitorMark=visitor.mark()
   const displayStart=tv.mark()
   const adminStart=admin.mark()
@@ -356,6 +358,59 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   await Promise.all(livePeers.map(peer=>peer.closed))
 })
 
+test('the LAN TV stages bundled Basic Battle and the admin phone can remove a crew member',async t=>{
+  const site=await localHost(t)
+  if (!site) return
+  const tv=new Peer(site,'/display',{deltas:true}),admin=new Peer(site),crew=new Peer(site)
+  await Promise.all([tv.ready(),admin.ready(),crew.ready()])
+  const id='legacy-00_basic',code=tv.latest.room.code
+  await tv.command({type:'select',id},isState(s=>s.selected===id))
+  await tv.command({type:'prepareFleet'},isState(s=>s.fleet?.planning))
+  const multiplayerCode=tv.latest.fleet.joinCode
+  assert.match(multiplayerCode,/^[A-HJ-NP-Z2-9]{8}$/)
+  const hostShip=tv.latest.fleet.hostShip
+  assert.equal(tv.latest.game,null)
+  assert.equal(tv.latest.fleet.ships.length,1)
+  assert.equal(crew.latest.fleet,null)
+  await crew.command({type:'fleetLookup',code:multiplayerCode},isState(s=>s.fleetOffer?.ships[0]?.id===hostShip))
+  assert.equal(Object.hasOwn(crew.latest.fleetOffer,'templates'),false)
+  await join(admin,'Morgan','helm',code)
+  const {token,state}=await join(crew,'Sato','science',code)
+  assert.equal(state.me.shipId,hostShip)
+  const spawn={type:'fleetSpawn',template:'Phobos M3P',faction:'Kraylor'}
+  await admin.command(spawn,isError('Mission is not running'))
+  await tv.command(spawn,isError('Join the bridge'))
+  const screen=new Peer(site,'/screens')
+  await screen.opened
+  await screen.command({type:'screenHello',fleetCode:multiplayerCode},packet=>packet.type==='fleetDisplayOffer')
+  const ready=await screen.command({...spawn,type:'screenFleet'},packet=>packet.type==='fleetDisplayReady')
+  const {state:staged}=await tv.wait(isState(s=>s.fleet?.ships.length===2))
+  const wing=staged.fleet.ships.find(s=>s.id!==hostShip)
+  assert.equal(ready.invite.code,wing.joinCode)
+  assert.equal(staged.fleet.relations['Human Navy'].Kraylor,'hostile')
+  const guest=new Peer(site)
+  await guest.ready()
+  assert.match(wing.joinCode,/^[A-HJ-NP-Z2-9]{4}$/)
+  await guest.command({type:'join',fleet:true,code:multiplayerCode,shipId:wing.id,name:'Mei',role:'weapons'},
+    isState(s=>s.me?.shipId===wing.id))
+  assert.equal(guest.latest.me.admin,false)
+  assert.equal(guest.latest.room.code,wing.joinCode)
+  await crew.command({type:'classicBoard',id:wing.id,role:'weapons'},isError('already reserved'))
+  await crew.command({type:'role',role:'helm'},isError('already reserved'))
+  const duplicate=new Peer(site)
+  await duplicate.ready()
+  await duplicate.command({type:'join',name:'Wing',code:wing.joinCode,role:'weapons'},isError('already reserved'))
+  await guest.command({type:'leave'},isState(s=>s.me===null))
+  await crew.command({type:'classicBoard',id:wing.id},isState(s=>s.me?.shipId===wing.id))
+  await tv.command({type:'start'},isState(s=>s.status==='running' && s.fleet?.ships.length===2))
+  await tv.command({type:'pause'},isState(s=>s.status==='paused'))
+  const left=crew.mark()
+  await admin.command({type:'removeCrew',id:state.me.id},isState(s=>s.crew.length===1))
+  await crew.wait(p=>p.type==='token'&&p.reason==='removed',left)
+  await crew.command({type:'restore',token},isError('removed your station'))
+  assert.equal(tv.latest.room.code,code)
+})
+
 test('imported Huge Battlefield runs over the LAN with both full and delta clients',async t=>{
   const site=await localHost(t)
   if(!site)return
@@ -365,6 +420,8 @@ test('imported Huge Battlefield runs over the LAN with both full and delta clien
   const code=tv.latest.room.code
   await join(admin,'Anna','helm',code)
   await join(other,'Ben','science',code)
+  await tv.command({type:'select',id:'legacy-00_basic'},isState(s=>s.selected==='legacy-00_basic'))
+  await tv.command({type:'prepareFleet'},isState(s=>s.fleet?.planning))
   const name='scenario_99_battlefield.lua'
   const source=await readFile(new URL('../../scripts/'+name,import.meta.url),'utf8')
   const response=await fetch(site.http+'/import-lua',{method:'POST',body:JSON.stringify({scripts:[{name,source}]}),
@@ -373,6 +430,7 @@ test('imported Huge Battlefield runs over the LAN with both full and delta clien
   const {id}=await response.json()
   assert.match(id,/^import-/)
   await tv.wait(isState(state=>state.selected===id),0,'Lua upload')
+  assert.equal(tv.latest.fleet,null)
   const option=tv.latest.classicOptions.settings[0].options.findIndex(e=>e.value==='Huge')
   await tv.command({type:'classicOption',id,key:0,value:option},isState(s=>s.classicOptions?.values.Enemies==='Huge'))
   await tv.command({type:'classicOption',id,key:'seed',value:19023},isState(s=>s.classicOptions?.seed===19023))

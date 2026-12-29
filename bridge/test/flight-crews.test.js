@@ -6,6 +6,7 @@ import { classicAllowedRoles, classicBridge, classicCrewRoles, classicNativePosi
 import { configureClassicSystems } from '../server/sim/classic-systems.js';
 import { classicScanState, classicVisibility } from '../server/sim/classic-science.js';
 import { stationViews, streamId, syncCrews } from '../server/sim/observations.js';
+import { ShipCalls } from '../server/sim/ship-voice.js';
 
 const template = { reactor: {}, impulse_engine: {}, maneuvering_thrusters: {}, coolant: {}, science_scanner: {}, hacking_device: {}, scan_probe_launcher: {} };
 
@@ -35,6 +36,67 @@ const act = (engine, shipId, role, action) => {
   const result = engine.act(role, action, {shipId});
   assert.ok(result.ok, result.error);
 };
+
+test('player hails open private ship chat and authorize only those Comms seats for audio', () => {
+  const e=testWorld();
+  e.getObject('blue').x=3;
+  e.setClassicCrews([seat('red-comms','comms','player'),seat('blue-comms','comms','blue'),
+    seat('blue-helm','helm','blue')]);
+  const send=(id,type,fields)=>e.act(id==='blue-helm'?'helm':'comms',{type,...fields},{seatId:id});
+  assert.ok(send('red-comms','hail',{id:'blue'}).ok);
+  e.tick(2.2);
+  const red=bridge(e,'player').hail, blue=bridge(e,'blue').hail;
+  assert.equal(blue.ringing,true);
+  assert.equal(send('blue-comms','screen',{enabled:true}).ok,false);
+  assert.ok(send('blue-comms','screen',{enabled:false}).ok);
+  assert.equal(red.onScreen,false);
+  assert.equal(blue.onScreen,false);
+  assert.ok(send('red-comms','classicSend',{text:'Escort, hold formation.'}).ok);
+  assert.equal(blue.lines.at(-1).text,'Escort, hold formation.');
+  assert.ok(send('blue-comms','classicSend',{text:'Holding.'}).ok);
+  assert.equal(red.lines.at(-1).text,'Holding.');
+
+  const packets=[];
+  const calls=new ShipCalls((id,message)=>packets.push({id,message}));
+  const sdp='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
+  const voice=(id,session,signal,extra)=>calls.signal(e,id,{call:'call-1',session,signal,sdp,...extra});
+  assert.match(voice('blue-helm',blue.session,'offer'),/Open a player ship chat/);
+  assert.match(voice('red-comms',red.session,'offer',{sdp:sdp+'m=video 9 UDP/TLS/RTP/SAVPF 96'}),/Invalid/);
+  assert.equal(voice('red-comms',red.session,'offer'),null);
+  assert.deepEqual(packets.map(p=>[p.id,p.message.signal,p.message.session]),[['blue-comms','offer',blue.session]]);
+  assert.equal(voice('blue-comms',blue.session,'answer'),null);
+  assert.deepEqual(packets.at(-1),{id:'red-comms',message:{type:'shipVoice',call:'call-1',session:red.session,signal:'answer',sdp}});
+  assert.ok(send('blue-comms','hangup').ok);
+  calls.prune(e);
+  assert.equal(calls.calls.size,0);
+  assert.deepEqual(packets.slice(-2).map(p=>[p.id,p.message.signal]),[['red-comms','end'],['blue-comms','end']]);
+});
+
+test('native console assignments grant their combined controls and shield-only Engineering+ access', () => {
+  const e=testWorld();
+  const ship=e.state.player;
+  Object.assign(ship,{classicShieldMax:[100],classicShieldLevels:[100],shieldFrequency:0});
+  e.setClassicCrews([seat('pilot','helm','player'),seat('engineer','engineering','player'),seat('ops','science','player')]);
+  const command=(seatId,role,type,fields)=>e.act(role,{type,...fields},{seatId});
+  assert.equal(command('engineer','engineering','shields',{enabled:true}).ok,false);
+  assert.equal(e.selectClassicCrewRole('engineer','engineering','engineering+'),true);
+  assert.equal(command('engineer','engineering','shields',{enabled:true}).ok,true);
+  assert.equal(ship.shieldsUp,true);
+  assert.equal(command('engineer','engineering','frequency',{system:'shield',value:4}).ok,true);
+  assert.equal(ship.shieldFrequency,4);
+  assert.equal(command('engineer','engineering','frequency',{system:'beam',value:4}).ok,false);
+  assert.equal(command('engineer','engineering','power',{system:'impulse',value:120}).ok,true);
+
+  assert.equal(e.selectClassicCrewRole('pilot','helm','tactical'),true);
+  assert.equal(command('pilot','helm','throttle',{value:40}).ok,true);
+  assert.equal(command('pilot','helm','shields',{enabled:false}).ok,true);
+  assert.equal(command('pilot','helm','waypoint',{x:2,y:3}).ok,false);
+  assert.equal(e.selectClassicCrewRole('pilot','helm','single'),true);
+  assert.equal(command('pilot','helm','waypoint',{x:2,y:3}).ok,true);
+  assert.equal(command('ops','science','waypoint',{x:5,y:6}).ok,false);
+  assert.equal(e.selectClassicCrewRole('ops','science','operations'),true);
+  assert.equal(command('ops','science','waypoint',{x:5,y:6}).ok,true);
+});
 
 test('classic player ships have independent helm, engineering requests and station state', () => {
   const actions = [];

@@ -1,9 +1,10 @@
 import {hasHailVideo, sectorAt} from '../main-screen.js'
+import {classicConsolePanels, missionConsole} from '../classic-roles.js'
 import {screenControls} from './screen-controls.js'
-import {weapons as classicWeapons} from './classic-weapons.js'
+import {weapons as classicWeapons, engineeringShields} from './classic-weapons.js'
 import {helm as classicHelm, engineering as classicEngineering, flightSpeed} from './classic-flight.js'
 import {science as classicScience, relay as classicRelay, scienceReport} from './classic-sensors.js'
-import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts} from './shared.js'
+import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts, stations} from './shared.js'
 import {icon} from './icons.js'
 import {bearing, canHail, distance, km, objects, radar, rangeLabel, selection} from './scope.js'
 
@@ -206,7 +207,7 @@ function radioContact(g) {
   const known = !g.classic || !contact?.classicScanLevel || ['simple','full'].includes(contact.classicScanLevel)
   const speaker = hail.officer || (contact && contact.name === hail.name ? known && contact.faction : hail.name)
   return `<div class="radio-contact">
-    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.autonomy ? 'AI hail' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
+    <div class="radio-status" role="${hail.ringing ? 'alert' : 'status'}">${icon('comms')}${hail.ringing ? 'Incoming hail' : hail.dialing ? 'Hailing…' : hail.classicChat==='player' ? 'Ship chat' : hail.autonomy ? 'AI hail' : hail.classicChat || g.classic || !hail.canScreen ? 'Text channel' : 'Audio only'}</div>
     <div class="caller">
       <h2>${esc(contact?.name || hail.name)}</h2>
       ${contact && speaker ? `<p>${esc(speaker)}</p>` : ''}
@@ -222,6 +223,20 @@ function radioContact(g) {
 function transcriptLine({speaker, text, aside}) {
   const body = esc(text).split(/\r?\n(?:[ \t]*\r?\n)+/).join('</span><span>')
   return `<p><b>${esc(speaker)}</b> <span>${body}</span>${aside?`<span class="aside">${esc(aside)}</span>`:''}</p>`
+}
+
+function voiceControls(ui) {
+  if (!ui.voiceAvailable)return ''
+  const call=ui.voiceCall
+  if (!call)return `<div class="ship-voice">${button('shipVoice',icon('mic')+' Voice call','start')}</div>`
+  const labels={incoming:'Incoming voice call',calling:'Calling…',connecting:'Connecting voice…',live:'Voice connected'}
+  return `<div class="ship-voice">
+    <span role="status">${labels[call.phase]}</span>
+    <div>${call.phase==='incoming'?button('shipVoice','Answer voice','answer'):''}
+      ${call.phase==='live'&&!call.needsAudio?button('shipVoice',call.muted?'Unmute mic':'Mute mic','mute'):''}
+      ${call.needsAudio?button('shipVoice','Enable audio','audio'):''}
+      ${button('shipVoice',call.phase==='incoming'?'Decline voice':'End voice','end')}</div>
+  </div>`
 }
 
 function comms(s, ui, api) {
@@ -257,6 +272,7 @@ function comms(s, ui, api) {
         ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
         <button class="btn" data-act="hangup">End hail</button>
       </div>
+      ${hail.classicChat==='player'?voiceControls(ui):''}
     </div>
     <div class="dialogue">
       <div class="exchange">
@@ -272,13 +288,41 @@ function comms(s, ui, api) {
   </section>`
 }
 
+export function activeConsolePanel(s,ui) {
+  const role=s?.me?.role
+  if(!s?.game?.classic || !role)return role
+  const panels=classicConsolePanels(s.game.player,role,s.me.classicConsole)
+  if(panels.includes(ui.consolePanel))return ui.consolePanel
+  return panels.includes(role)?role:panels[0]
+}
+
 export function station(s, ui, api) {
+  const g=s.game
+  const kind=activeConsolePanel(s,ui)
+  const panels=g.classic?classicConsolePanels(g.player,s.me.role,s.me.classicConsole):[kind]
+  const controls=stationPanel(s,ui,api,kind)
+  if(panels.length<2)return controls
+  return `<div class="combined-console">
+    <div class="segments" role="group" aria-label="Console controls">
+      ${panels.map(panel=>`<button data-act="consolePanel" data-value="${panel}" aria-pressed="${panel===kind}">
+        ${icon(panel)} ${stations[panel][0]}</button>`).join('')}
+    </div>
+    ${controls}
+  </div>`
+}
+
+function stationPanel(s, ui, api, kind) {
   const g = s.game
-  switch (s.me.role) {
+  switch (kind) {
     case 'captain': return captain(s, ui)
     case 'helm': return classicHelm(g, ui)
     case 'weapons': return g.classic?classicWeapons(g,ui):weapons(g, ui)
-    case 'engineering': return g.classic?classicEngineering(g,ui):engineering(g)
+    case 'engineering': {
+      if(!g.classic)return engineering(g)
+      const shields=missionConsole(g.player,s.me.role,s.me.classicConsole)==='engineering+'
+        ? engineeringShields(g,ui) : ''
+      return shields?`<div class="engineering-advanced">${shields}${classicEngineering(g,ui)}</div>`:classicEngineering(g,ui)
+    }
     case 'science': return science(g, ui)
     case 'comms': return comms(s, ui, api)
   }

@@ -1,7 +1,7 @@
 import {sectorController} from './gm-map.js'
 import {audioDefaults} from '../audio-settings.js'
 import {graphicsValidators,tuningDefaults} from '../graphics-settings.js'
-import {canImport,filterOriginals,importFiles} from './mission-library.js'
+import {canImport,importFiles} from './mission-library.js'
 import {bindSensors} from './classic-sensors.js'
 import {bindManeuvers} from './classic-flight.js'
 import {bindRangeCommit} from './range-commit.js'
@@ -10,6 +10,8 @@ import {previewTime} from './archive.js'
 import {tv,bindMainScreen} from './tv.js'
 import {radarView, sameHail} from '../main-screen.js'
 import {phone} from './phone.js'
+import {stationActions, syncMissionActions} from './mission-tray.js'
+import {activeConsolePanel} from './stations.js'
 import {panel} from './panels.js'
 import {bindShipLog} from './log.js'
 import {screenControls} from './screens-ui.js'
@@ -19,16 +21,22 @@ import {animatePortrait, releasePortrait} from '../portraits.js'
 import {focusContact,tapScope} from './scope.js'
 import {bindScopeZoom,scopeController} from './scope-zoom.js'
 import {bindScrollHints} from './scroll-hints.js'
+import {fleetPageSize} from './fleet-lobby.js'
+import {shipVoice,shipVoiceAvailable} from './ship-voice.js'
 
 const display = document.querySelector('#display')
 const sheet = document.querySelector('#sheet')
 const toast = document.querySelector('#toast')
 const stationHints = bindScrollHints(display)
 const panelHints = bindScrollHints(sheet)
+const wideMissionTray = matchMedia('(min-width: 1320px) and (min-height: 600px)')
+const inPlayMenu = () => ['scenario','originals'].includes(ui.stack.at(-1))
 const ui = {
   stack: [], role: 'captain', muted: false, mics: [],
   loadingMics: false, micMessage: '', linking: false, dictating: false, arming: false,
   unread: false, gmDraft: '',
+  voiceAvailable:shipVoiceAvailable(),
+  fleetPage: 0, fleetColumns: fleetPageSize(innerWidth),
   focus: {}, zoom: 1, place: '', relay: '',
 }
 let state, timeout, samples, activeSlider, actor, vocalShape, amplitude = 0, lastAudio = -Infinity
@@ -45,7 +53,10 @@ function notify(message) {
 
 let shipLog, graphicsRefresh
 const scopeZoom = scopeController(ui,()=>state,action=>api.send(action))
+const calls=shipVoice({send:action=>api.send(action),change:value=>{ui.voiceCall=value;render()},error:notify})
+window.addEventListener('pagehide',()=>calls.end(false))
 const api = connect({
+  onShipVoice:packet=>void calls.receive(packet),
   onShipLog(packet) {
     if (!shipLog) return
     shipLog.receive(packet)
@@ -82,6 +93,11 @@ const api = connect({
   onState(snapshot) {
     const previous = state
     state = snapshot
+    if (state.selected!==previous?.selected || !state.fleet?.planning || state.me?.shipId!==previous?.me?.shipId)ui.fleetPage=0
+    if (ui.stack.at(-1)==='fleetBoard' && state.me?.shipId && state.me.shipId===ui.fleetBoard)ui.stack.pop()
+    calls.sync(state)
+    if(state.me?.role!==previous?.me?.role || state.me?.classicConsole!==previous?.me?.classicConsole || state.me?.shipId!==previous?.me?.shipId)
+      ui.consolePanel=undefined
     scopeZoom.sync()
     if (ui.openingMission===state.selected || state.status!=='lobby') ui.openingMission=null
     if (!state.tv && !state.me?.admin) ui.importError=null
@@ -108,7 +124,12 @@ const api = connect({
       const readingLog = ui.stack.at(-1) === 'log' && state.me && state.game &&
         state.me.id === previous?.me?.id && state.me.shipId === previous?.me?.shipId &&
         state.replay?.id === previous?.replay?.id && ['running','paused'].includes(state.status)
-      if (!readingLog && !((ui.stack.includes('screens') || mapping) && (state.tv || state.me?.admin))) ui.stack = []
+      const sameSeat = !!previous && state.me?.id === previous.me?.id
+      const fleetSetup = ui.stack.at(-1)==='fleet' && sameSeat && state.status==='lobby' &&
+        previous.status==='lobby' && state.selected===previous.selected
+      const pauseMenu = ui.stack.at(-1)==='admin' && sameSeat && ['running','paused'].includes(state.status) &&
+        ['running','paused'].includes(previous.status) && !state.replay && !previous.replay
+      if (!readingLog && !fleetSetup && !((pauseMenu || ui.stack.includes('screens') || mapping) && (state.tv || state.me?.admin))) ui.stack = []
       ui.place = ''
       ui.relay = ''
       ui.zoom = 1
@@ -119,6 +140,10 @@ const api = connect({
       }
       window.scrollTo(0, 0)
     }
+    if (state.game?.classicWaiting && ui.stack.at(-1)==='originalActions') ui.stack.pop()
+    syncMissionActions(state,ui,state.me?.id!==previous?.me?.id ||
+      state.me?.role!==previous?.me?.role || state.me?.classicConsole!==previous?.me?.classicConsole || state.me?.shipId!==previous?.me?.shipId ||
+      !!state.replay!==!!previous?.replay || state.game?.time<previous?.game?.time)
     if(!previous && state.tv && state.status==='lobby' && new URLSearchParams(location.search).get('library')==='1') {
       ui.stack=['originals']
     }
@@ -142,6 +167,14 @@ const api = connect({
 })
 
 bindMainScreen(()=>state,api)
+const send = api.send.bind(api)
+api.send = action => {
+  if (action.type==='classicTrack') {
+    const panel=activeConsolePanel(state,ui)
+    if(panel && panel!==state.me?.role)return send({...action,panel})
+  }
+  return send(action)
+}
 bindRangeCommit(document)
 bindScopeZoom(display,scopeZoom.change,render)
 bindManeuvers(action=>api.send(action))
@@ -152,9 +185,25 @@ const screens = screenControls({sheet, ui, send: action => api.send(action), not
 // Apply only changed attributes and text on simulation ticks. Retain keyboard
 // focus, field values, in-progress gestures, disclosure state and animated GIFs.
 function reconcile(root, next) {
+  let rows
+  if(root.hasAttribute?.('data-mission-items')) {
+    const wanted=new Set(Array.from(next.children,child=>child.dataset.key))
+    rows=new Map()
+    for(const child of [...root.children]) {
+      if(wanted.has(child.dataset.key))rows.set(child.dataset.key,child)
+      else child.remove()
+    }
+  }
   let i = 0
   for (const child of Array.from(next.childNodes)) {
-    const old = root.childNodes[i++]
+    let old = root.childNodes[i++]
+    const key=child.dataset?.key
+    if (rows && key && key!==old?.dataset?.key) {
+      const existing=rows.get(key)
+      root.insertBefore(existing??child,old??null)
+      if(!existing)continue
+      old=existing
+    }
     if (!old) root.append(child)
     else if (old.nodeName !== child.nodeName || old.dataset?.key !== child.dataset?.key) old.replaceWith(child)
     else if (child.nodeType === Node.TEXT_NODE) {
@@ -257,13 +306,19 @@ function renderPanel() {
     graphicsRefresh=undefined
   }
   if (state.tv && ui.stack.at(-1)==='graphics') graphicsRefresh=setTimeout(renderPanel,500)
-  const readingLog = ui.stack.at(-1) === 'log'
+  const activePanel=ui.stack.at(-1)
+  const docked=activePanel==='originalActions' && !state.tv && wideMissionTray.matches
+  const changedDock=sheet.hasAttribute('data-mission-dock')!==docked
+  if(changedDock && sheet.open && activePanel)sheet.close()
+  sheet.toggleAttribute('data-mission-dock',docked)
+  const readingLog = activePanel === 'log'
   if (shipLog && !readingLog) {
     shipLog.dispose()
     shipLog = null
   }
   if (ui.stack.length) {
-    const changed = sheet.firstElementChild?.dataset.key !== ui.stack.at(-1)
+    const changed = sheet.firstElementChild?.dataset.key !== activePanel || changedDock
+    const focused=activePanel==='originalActions' && sheet.contains(document.activeElement) ? document.activeElement : null
     const lastRadio = new Map(Array.from(sheet.querySelectorAll('[data-radio-log]'),node=>
       [node.dataset.radioLog,node.lastElementChild?.textContent || '']))
     const lastGM = sheet.querySelector('.gm-log')?.lastElementChild?.textContent || ''
@@ -274,14 +329,14 @@ function renderPanel() {
       shipLog ??= bindShipLog(sheet, action => api.send(action))
       shipLog.sync(state.game)
     }
-    const search=sheet.querySelector('#original-search')
-    if(search?.value)filterOriginals(search)
     if (toast.textContent) sheet.append(toast)
-    if (!sheet.open) sheet.showModal()
+    if (!sheet.open) docked ? sheet.show() : sheet.showModal()
     if (changed) {
       sheet.scrollTop = 0
       document.querySelector('#sheet-title').focus({preventScroll: true})
     }
+    if(focused && !changed && document.activeElement!==focused)
+      (focused.isConnected?focused:document.querySelector('#sheet-title'))?.focus({preventScroll:true})
     for (const log of sheet.querySelectorAll('[data-radio-log]')) showLatest(log,lastRadio.get(log.dataset.radioLog))
     const gmLog = sheet.querySelector('.gm-log')
     if (gmLog) {
@@ -370,7 +425,14 @@ document.addEventListener('submit', event => {
     return
   }
   if (event.target.id === 'join') {
-    api.send({type: 'join', name: data.get('name').trim(), role: ui.role, code: data.get('code').trim().toUpperCase()})
+    api.send({type: 'join', name: data.get('name').trim(), role: ui.role, code: data.get('code').trim().toUpperCase(),
+      access:data.get('access')||undefined})
+  } else if(event.target.id==='fleet-connect') {
+    ui.fleetTarget=undefined
+    api.send({type:'fleetLookup',code:data.get('code')})
+  } else if(event.target.id==='fleet-join') {
+    api.send({type:'join',fleet:true,code:data.get('code'),name:data.get('name').trim(),role:data.get('seat'),
+      shipId:event.target.dataset.fleetTarget,access:data.get('access')||undefined})
   } else if (event.target.hasAttribute('data-gm-radio')) {
     const {gmRadio:id,session}=event.target.dataset
     const operation=event.submitter?.value || (session?'send':'hail')
@@ -444,8 +506,8 @@ async function voice(action) {
 
 const set = patch => api.send({type: 'settings', patch})
 
-async function perform({act, value, mode, at}) {
-  if (ui.importProgress!=null && ['start','select','original'].includes(act))
+async function perform({act, value, mode, at},source) {
+  if (ui.importProgress!=null && ['start','select','original','prepareFleet'].includes(act))
     return notify('Wait for the mission import to finish.')
   switch (act) {
     case 'loadTube': return api.send({type:act,tube:Number(value),ammo:mode})
@@ -493,15 +555,63 @@ async function perform({act, value, mode, at}) {
     case 'manageDisplays':
       if (state.me?.admin && state.screens) ui.stack.push('screens')
       break
+    case 'prepareFleet':
+      if (!(state.tv||state.me?.admin)) return
+      if (ui.stack.at(-1)!=='fleet') ui.stack.push('fleet')
+      api.send({type:act})
+      break
+    case 'fleetTarget': ui.fleetTarget=value; break
+    case 'fleetPage':
+      if(source.getAttribute('aria-disabled')==='true')return
+      ui.fleetPage=Number(value)
+      break
+    case 'fleetCrew':
+      ui.fleetCrew=value
+      ui.stack.push('fleetCrew')
+      break
+    case 'fleetBoard':
+      ui.fleetBoard=value
+      ui.stack.push('fleetBoard')
+      break
+    case 'fleetStation': return api.send({type:'role',role:value})
+    case 'copyShipInvite': {
+      try {await navigator.clipboard.writeText(value);notify('Ship invite copied.')}
+      catch {notify('Use the ship invite link or share the code shown.')}
+      return
+    }
+    case 'copyFleetInvite': {
+      try {await navigator.clipboard.writeText(value);notify('Multiplayer invite copied.')}
+      catch {notify('Share the multiplayer code shown.')}
+      return
+    }
+    case 'removeCrew': {
+      const member=state.crew.find(crew=>crew.id===value)
+      if ((state.tv||state.me?.admin) && member && member.id!==state.me?.id &&
+          confirm('Remove '+member.name+' from the lobby?')) api.send({type:act,id:value})
+      return
+    }
     case 'open':
+      if(value==='originalActions') {
+        if(ui.stack.at(-1)===value) {ui.stack.pop();break}
+        if(!stationActions(state).length)return
+        ui.newMissionActions?.clear()
+        ui.missionAction=null
+      }
       if (value==='graphics') ui.graphicsPage='rendering'
       if(value==='originalSetup')ui.openingMission=null
-      if(value==='originals')ui.importError=null
+      if (value==='scenario' || value==='originals') {
+        ui.importError=null
+        ui.missionFilter=ui.missionCategory=ui.missionCrew=''
+        ui.missionQuery=ui.browsingMission=''
+      }
       ui.stack.push(value)
       break
     case 'close': ui.stack = []; break
     case 'back': ui.stack.pop(); break
-    case 'mute': api.mute(ui.muted = !ui.muted); break
+    case 'mute':
+      api.mute(ui.muted = !ui.muted)
+      calls.mute(ui.muted)
+      break
     case 'fullscreen':
       if (document.fullscreenElement) await document.exitFullscreen()
       else await document.documentElement.requestFullscreen()
@@ -538,6 +648,24 @@ async function perform({act, value, mode, at}) {
         ui.stack = []
       } else ui.role = value
       break
+    case 'missionConsole':
+      if(!state.me || state.replay)return
+      api.send({type:'role',role:state.me.role,position:value})
+      ui.stack=[]
+      break
+    case 'consolePanel':
+      ui.consolePanel=value
+      ui.place=''
+      break
+    case 'previewMission':
+      ui.browsingMission=value
+      renderPanel()
+      if (matchMedia('(max-width: 700px)').matches) {
+        const title=sheet.querySelector('#play-mission-title')
+        title?.focus({preventScroll:true})
+        sheet.querySelector('#play-preview')?.scrollIntoView({block:'start'})
+      }
+      return
     case 'original':
       if (!canImport(state)) return
       ui.openingMission=value
@@ -545,7 +673,14 @@ async function perform({act, value, mode, at}) {
       ui.stack.push('originalSetup')
       break
     case 'classicLaunch': return api.send({type:'classicSpawn',id:'Atlantis',x:0,y:24})
-    case 'classicObserve': case 'classicTransfer': case 'classicCustom': return api.send({type:act,id:value})
+    case 'classicObserve': case 'classicTransfer': return api.send({type:act,id:value})
+    case 'classicCustom': {
+      const action=stationActions(state).find(c=>c.id===value && c.type!=='info')
+      if(state.replay || !action)return
+      if(action.type==='button')ui.missionAction={id:action.id,label:action.label}
+      ui.newMissionActions?.delete(value)
+      return api.send({type:act,id:value})
+    }
     case 'classicGM': return api.send({type:act,id:Number(value)})
     case 'engineeringPage': case 'system': case 'crew':
       ui[act]=value
@@ -570,7 +705,7 @@ async function perform({act, value, mode, at}) {
     case 'focus':
       ui.place = ''
       ui.lastTap = null
-      focusContact(state.game,state.me.role,value,ui,api)
+      focusContact(state.game,activeConsolePanel(state,ui),value,ui,api)
       break
     case 'scienceExpand': ui.scienceExpanded = !ui.scienceExpanded; break
     case 'reportPage': {
@@ -587,7 +722,7 @@ async function perform({act, value, mode, at}) {
       ui.relay = ui.relay ? '' : state.game.hail?.id
       ui.place = ''
       break
-    case 'zoom': scopeZoom.change(state.me?.role,value==='in'?2:.5); break
+    case 'zoom': scopeZoom.change(activeConsolePanel(state,ui),value==='in'?2:.5); break
     case 'strafe': return api.send({type: act, direction: Number(value)})
     case 'shield': case 'beam': return api.send({type:'frequency', system: act, value: Number(value)})
     case 'tune': return api.send({type:act, value:Number(value)})
@@ -616,6 +751,7 @@ async function perform({act, value, mode, at}) {
     case 'warp': return api.send({type: act, enabled: !state.game.player.warp})
     case 'shields': return api.send({type: act, enabled: !state.game.player.shieldsUp})
     case 'answer': return api.send({type:'screen', enabled:value==='screen'})
+    case 'shipVoice': return calls.operate(value)
     case 'screen': return api.send({type: act, enabled: !state.game.hail?.onScreen})
     case 'fire': return api.send({type: act, weapon: value})
     case 'repair': return api.send({type: act, system: value || null})
@@ -630,7 +766,7 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button[data-act]')
   const action = button && !button.disabled ? {...button.dataset} : null
   api.unlock()
-  if (action) perform(action).catch(error => notify(error.message))
+  if (action) perform(action,button).catch(error => notify(error.message))
   const radar = event.target.closest('svg[data-scope]')
   if (radar && event.detail) {
     tapScope(event, radar, state, ui, api)
@@ -640,8 +776,8 @@ document.addEventListener('click', event => {
 
 document.addEventListener('input', ({target}) => {
   if (target.id === 'original-search') {
-    filterOriginals(target)
-    return panelHints()
+    ui.missionQuery=target.value
+    return renderPanel()
   }
   if (target.id === 'gm-message') ui.gmDraft = target.value
   if (target.hasAttribute('data-playhead')) {activeSlider=target;previewTime(target);return}
@@ -651,7 +787,15 @@ document.addEventListener('input', ({target}) => {
   target.closest('label').querySelector('output').textContent = target.value + target.dataset.unit
 })
 
+const playFilterKeys = {'play-filter':'missionFilter','play-category':'missionCategory','play-crew':'missionCrew'}
 document.addEventListener('change', ({target}) => {
+  if (Object.hasOwn(playFilterKeys,target.id)) {
+    ui[playFilterKeys[target.id]]=target.value
+    renderPanel()
+    const list=sheet.querySelector('.play-list')
+    if(list)list.scrollTop=0
+    return
+  }
   if (target.dataset.classicRule) {
     if (!target.checkValidity()) return target.reportValidity()
     return api.send({type:'classicOption',id:target.dataset.mission,key:target.dataset.classicRule,
@@ -670,18 +814,18 @@ document.addEventListener('change', ({target}) => {
       const percent=Math.round(fraction*100)
       if (percent===ui.importProgress) return
       ui.importProgress=percent
-      if (here() && ui.stack.at(-1)==='originals') renderPanel()
+      if (here() && inPlayMenu()) renderPanel()
     })
     renderPanel()
     pending.then(id=>{
       if (!here()) return
-      if (ui.stack.at(-1)==='originals') {
+      if (inPlayMenu()) {
         ui.openingMission=id
         ui.stack.push('originalSetup')
-      } else notify('Mission imported. Open Lua missions to review it.')
+      } else notify('Mission imported. Open Play to review it.')
     }).catch(error=>{
       if (!here()) return
-      if (ui.stack.at(-1)==='originals') ui.importError=error.message
+      if (inPlayMenu()) ui.importError=error.message
       else notify(error.message)
     }).finally(()=>{
       ui.importProgress=null
@@ -722,7 +866,18 @@ document.addEventListener('change', ({target}) => {
 
 document.addEventListener('pointercancel', () => { activeSlider = null })
 document.addEventListener('fullscreenchange', render)
+window.addEventListener('resize',()=>{
+  const columns=fleetPageSize(innerWidth)
+  if(columns===ui.fleetColumns)return
+  ui.fleetPage=Math.floor(ui.fleetPage*ui.fleetColumns/columns)
+  ui.fleetColumns=columns
+  if(state?.fleet?.planning)render()
+})
 document.addEventListener('keydown', event => {
+  if (event.key==='Escape' && sheet.open && sheet.hasAttribute('data-mission-dock')) {
+    event.preventDefault()
+    return perform({act:'back'})
+  }
   if (event.key === 'Escape' && !sheet.open && ui.place) {
     event.preventDefault()
     return perform({act:'place',value:''})
@@ -735,10 +890,12 @@ document.addEventListener('keydown', event => {
     event.preventDefault()
     event.target.querySelector('input[type="file"]')?.click()
   }
-  if (event.key === 'Escape' && state?.tv && (state.status === 'running' || state.replay) && !sheet.open) {
+  if (event.key === 'Escape' && (state?.tv || state?.me?.admin) && !sheet.open &&
+      (['running','paused','ended'].includes(state.status) || state.replay)) {
     event.preventDefault()
     perform({act: 'open', value: 'admin'})
   }
 })
 sheet.addEventListener('cancel', event => { event.preventDefault(); perform({act: 'back'}) })
 sheet.addEventListener('click', event => { if (event.target === sheet) perform({act: 'close'}) })
+wideMissionTray.addEventListener('change',()=>{if(ui.stack.at(-1)==='originalActions')renderPanel()})

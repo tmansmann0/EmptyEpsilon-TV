@@ -60,7 +60,9 @@ test('browser crew switch bridges, keep their logs and orders private, and resum
   const locked=a.tv.game.classicPlayerShips[1].id
   assert.equal(r.receive('b',{type:'classicBoard',id:locked,code:'wrong'}).ok,false)
   assert.equal(r.receive('b',{type:'classicObserve',id:locked}).ok,false)
-  assert.equal(a.station('Ben').player.name,'Osprey')
+  assert.equal(a.station('Anna').player.name,'Osprey')
+  assert.equal(a.station('Ben').classicWaiting,true)
+  assert.equal(a.station('Ben').player.id,null)
   command('b','classicBoard',{id:locked,code:'sToNe'})
   const pages=[]
   r.shipLog=(peer,seat,page)=>pages.push({peer,seat,page})

@@ -20,7 +20,14 @@
     <h1 id="title">Connecting to the bridge…</h1>
     <strong id="code" hidden></strong>
     <p id="hint"></p>
+    <form id="room" hidden>
+      <input id="room-code" aria-label="Room code" placeholder="Room code" autocomplete="off" autocapitalize="characters" maxlength="12" required>
+      <button type="submit">Connect display</button>
+    </form>
+    <div id="fleet-picker" hidden></div>
+    <a id="fleet-crew-invite" target="_blank" rel="noopener" hidden>Open crew join link</a>
     <div class="actions">
+      <button id="change" hidden>Change room</button>
       <button id="fullscreen">Full screen</button>
       <button id="separate" hidden>Use a separate screen</button>
       <button id="retry" hidden>Retry</button>

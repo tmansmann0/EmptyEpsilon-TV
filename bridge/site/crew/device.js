@@ -1,6 +1,7 @@
 import {roles} from '../../client/ui/shared.js'
 import {joinLink, supported} from './link.js'
-import {codeOf, expand, isCode, validNonce} from './protocol.js'
+import {expand, isCode, validNonce} from './protocol.js'
+import {crewInvite} from '../../client/fleet-invite.js'
 import {incompatible, info, withQR} from './room-info.js'
 import {seatMemory} from '../../client/seat-memory.js'
 import {ImportSender} from './import-transfer.js'
@@ -17,7 +18,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   let reservation, name = '', fallback = false, busyUntil = 0, suspended = false
   let importMember, waitingImport=false
   let room = info(api.code), pairing = supported() ? 'idle' : 'unsupported'
-  let problem = supported() ? '' : incompatible, occupancy = [], tries = 0, epoch = 0
+  let problem = supported() ? '' : incompatible, occupancy = [], fleetOffer, tries = 0, epoch = 0
   const authorizedImport=()=>connected&&pairing==='open'&&!!seat&&current?.state.status==='lobby'&&
     current.state.crew.some(member=>member.id===seat&&member.admin&&member.connected!==false)
   const authorizedCast=()=>connected&&pairing==='open'&&!!seat&&['running','paused'].includes(current?.state.status)&&!!current.state.game&&
@@ -60,11 +61,12 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       return
     }
     if (shield.open) shield.close()
-    const base = me ? state : {status:'lobby',game:null,settings:{volume:75},crew:occupancy,scenarios:[]}
-    api.publish({...base,room,pairing,problem,joinName:name,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
+    const base = me ? state : {status:'lobby',game:null,settings:{volume:75},crew:occupancy,scenarios:[],fleetOffer}
+    api.publish({...base,room:me&&state.room?.code?state.room:room,pairing,problem,joinName:name,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
   }
   function disconnect() {
     ++epoch
+    api.shipVoice?.(null)
     clearTimeout(timer)
     imports.cancel('The TV disconnected during the import. Try again.',false)
     link?.stop()
@@ -78,12 +80,14 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   function change(message = '') {
     disconnect()
     api.code = ''
+    api.ship = ''
     room = info('')
     seat = token = current = pending = null
     importMember = null
     reservation = null
     name = ''
     occupancy = []
+    fleetOffer=undefined
     pairing = supported() ? 'idle' : 'unsupported'
     problem = supported() ? message : incompatible
     history.replaceState(null,'',location.pathname)
@@ -167,6 +171,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       if(current)show()
     } else if (packet.kind === 'available' && !seat && Array.isArray(packet.roles)) {
       occupancy = packet.roles.slice(0,12).filter(r => roles.includes(r)).map(role => ({role}))
+      if(api.fleetMode)fleetOffer=packet.fleet??null
       show()
     } else if (packet.kind === 'error') {
       joining = false
@@ -197,7 +202,8 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       importMember={code:api.code,seat,token,adminLobby:authorizedImport()}
       if(!authorizedImport())imports.cancel('Import requires a connected admin in the lobby.')
       show()
-    } else if (packet.kind === 'silence') { speaking = null; api.silence() }
+    } else if (seat && packet.kind==='shipVoice') api.shipVoice?.(packet.packet)
+    else if (packet.kind === 'silence') { speaking = null; api.silence() }
     else if (current?.state.crew.some(c => c.id === seat && c.role === 'comms')) {
       const hail = current.state.game?.hail
       if (packet.kind === 'clip' && hail && packet.packet?.session === hail.session) {
@@ -238,13 +244,14 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
       claim()
     } catch { if (attempt === epoch) failed('unavailable') }
   }
-  function pair(code) {
+  function pair(code,ship='') {
     api.code = code
+    api.ship = ship
     room = info(code)
-    history.replaceState(null,'',location.pathname+'#'+code)
+    history.replaceState(null,'',location.pathname+location.search+'#'+code+(ship?'.'+ship:''))
     reservation = seatMemory(key(code))
     const saved = reservation.load()
-    token = !pending && saved.token || null
+    token = !pending && !(ship&&saved.fallback) && saved.token || null
     name = pending?.name || saved.name
     fallback = !!token && saved.fallback
     renderQR(room).then(invite => {
@@ -255,14 +262,24 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     retry()
   }
   function send(action) {
+    if(action.type==='fleetLookup') {
+      const {code,ship,valid}=crewInvite(action.code)
+      if (!valid || ship || !isCode(code))return api.error('Enter the eight-character multiplayer code.')
+      if(code===api.code&&connected)return
+      pending=null
+      fleetOffer=undefined
+      api.fleetMode=true
+      return pair(code)
+    }
     if (action.type === 'join') {
-      const code = codeOf(action.code)
+      const {code,ship,valid}=crewInvite(action.code)
+      if (!valid)return api.error('Check the ship invite code.')
       if (!isCode(code)) return api.error('Enter the eight characters on the TV. O, I, 0 and 1 are never used.')
       if (!action.name) return api.error('Enter your call sign.')
       if (joining) return
-      pending = {...action,code}
+      pending = {...action,code,...(ship&&{shipKey:ship})}
       problem = ''
-      if (code !== api.code || !connected) return pair(code)
+      if (code !== api.code || ship!==(api.ship||'') || !connected) return pair(code,ship)
       return claim()
     }
     if (!connected || !seat || pairing !== 'open') return api.error('Wait for your TV to reconnect.')
@@ -291,13 +308,13 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   addEventListener('focus',wake)
   document.addEventListener('visibilitychange',() => document.hidden ? suspend() : wake())
   addEventListener('hashchange',() => {
-    const code = codeOf(location.hash.slice(1))
-    if (code === api.code) return
+    const {code,ship,valid}=crewInvite(location.hash.slice(1))
+    if (code === api.code && ship===api.ship) return
     change()
-    if (isCode(code)) pair(code)
+    if (valid&&isCode(code)) pair(code,ship)
   })
   addEventListener('online',wake)
-  if (api.code && supported()) pair(api.code)
+  if (api.code && supported()) pair(api.code,api.ship)
   else show()
   function envelope(level,shape) {
     const hail = current?.state.game?.hail

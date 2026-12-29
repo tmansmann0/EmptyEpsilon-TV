@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { roster } from '../../client/ui/shared.js'
 import { BrowserRoom } from './room.js'
 import { graphicsDefaults } from '../../client/graphics-settings.js'
+import { MissionLibrary } from '../../legacy/library.js'
+import { fleetBoardPanel } from '../../client/ui/fleet-lobby.js'
+import { fleetOffer } from '../../client/fleet-invite.js'
+import { selectFleetDisplayShip } from '../../server/sim/fleet-lobby.js'
 
 const code = 'AB12CD34'
 const roles = ['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']
@@ -91,6 +95,123 @@ test('the last departure pauses a mission and the next crew resumes deliberately
   send('four', { type: 'resume' })
   send('tv', { type: 'removeCrew', id: b.member('four').id })
   assert.equal(b.state.status, 'paused')
+})
+
+test('multiplayer boards Lua ships before launch and honors station reservations', () => {
+  const library = new MissionLibrary()
+  const id = library.add({id:'fleet-test',scripts:[{name:'scenario_fleet_test.lua',source:`
+    function init()
+      PlayerSpaceship():setTemplate("Atlantis"):setCallSign("Aster"):setFaction("Human Navy"):setPosition(0,0)
+      PlayerSpaceship():setTemplate("Phobos M3P"):setCallSign("Beacon"):setFaction("Kraylor"):setPosition(2500,0):setControlCode("1234")
+    end
+  `}]})
+  const b = bridge({library})
+  const {room,send,reject,join,member}=b
+  send('tv',{type:'select',id})
+  send('tv',{type:'prepareFleet'})
+  const staged=room.session.engine
+  staged.state.fleetOpen=false // Older saves can still carry the former boarding setting.
+  assert.equal(b.state.status,'lobby')
+  assert.equal(b.state.game,null)
+  const {ships,relations}=b.state.fleet
+  const [aster,beacon]=ships
+  assert.equal(new Set([code,aster.joinCode,beacon.joinCode]).size,3)
+  assert.equal(beacon.locked,true)
+  assert.equal(Object.hasOwn(beacon,'controlCode'),false)
+  assert.equal(relations['Human Navy'].Kraylor,'hostile')
+  join('captain','captain','Morgan')
+  const wing=join('helm','helm','Sato')
+  assert.match(beacon.joinCode,/^[A-HJ-NP-Z2-9]{8}$/)
+  const invited={type:'join',code:beacon.joinCode,name:'Mei',role:'comms'}
+  reject('invite',{...invited,code:'NOTFOUND'},/room code/i)
+  reject('invite',invited,/control code/i)
+  send('invite',{...invited,access:'1234'})
+  assert.equal(member('invite').shipId,beacon.id)
+  reject('duplicate',{...invited,access:'1234'},/reserved/)
+  reject('helm',{type:'classicBoard',id:beacon.id,role:'comms',code:'1234'},/reserved/)
+  const picker=fleetBoardPanel({...b.state,me:member('helm')},{fleetBoard:beacon.id})
+  assert.doesNotMatch(picker,/<option value="comms"/)
+  assert.match(picker,/<option value="helm" selected/)
+  room.disconnect('invite')
+  reject('duplicate',{...invited,access:'1234'},/reserved/)
+  send('invite',{type:'restore',token:b.identities.get('invite').token})
+  send('invite',{type:'classicBoard',id:aster.id})
+  assert.equal(member('invite').shipId,aster.id)
+  reject('invite',{type:'role',role:'captain'},/reserved/)
+  send('invite',{type:'leave'})
+  reject('helm',{type:'classicBoard',id:beacon.id,code:'0000'},/code/i)
+  send('helm',{type:'classicBoard',id:beacon.id,code:'1234'})
+  assert.equal(member('helm').shipId,beacon.id)
+  const added=selectFleetDisplayShip(staged,true,{code:b.state.fleet.joinCode,template:'Phobos M3P',faction:'Human Navy'})
+  assert.ok(added.id,added.error)
+  room.publish()
+  assert.equal(b.state.fleet.ships.length,3)
+  const secondPhobos=b.state.fleet.ships.at(-1)
+  assert.notEqual(secondPhobos.joinCode,beacon.joinCode)
+  send('second',{type:'join',code:secondPhobos.joinCode,name:'Nora',role:'helm'})
+  assert.equal(member('second').shipId,secondPhobos.id)
+  send('second',{type:'leave'})
+  room.step(10)
+  assert.equal(staged.state.time,0)
+  send('tv',{type:'start'})
+  assert.equal(room.session.engine,staged)
+  assert.equal(b.state.game.time,0)
+  send('tv',{type:'classicObserve',id:beacon.id})
+  assert.equal(b.state.fleet.hostShip,aster.id)
+  assert.equal(member('helm').shipId,beacon.id)
+  send('captain',{type:'pause'})
+  reject('helm',{type:'removeCrew',id:member('captain').id},/Admin/)
+  send('captain',{type:'removeCrew',id:wing.id})
+  reject('helm',{type:'restore',token:wing.token},/removed/i)
+  assert.equal(b.state.status,'paused')
+  assert.equal(b.state.crew.length,1)
+})
+
+test('multiplayer invites board ships and additions come through the main-screen flow',()=>{
+  const library=new MissionLibrary()
+  const id=library.add({id:'fleet-invitation',scripts:[{name:'scenario_fleet_invitation.lua',source:`
+    function init()
+      PlayerSpaceship():setTemplate("Atlantis"):setCallSign("Aster")
+      PlayerSpaceship():setTemplate("Atlantis"):setCallSign("Orion"):setControlCode("secret")
+    end
+  `}]})
+  const b=bridge({library})
+  const {send,reject,member,join}=b
+  send('tv',{type:'select',id})
+  send('tv',{type:'prepareFleet'})
+  const {joinCode,ships}=b.state.fleet
+  assert.match(joinCode,/^[A-HJ-NP-Z2-9]{8}$/)
+  assert.equal(new Set([joinCode,...ships.map(ship=>ship.joinCode),code]).size,4)
+  assert.equal(fleetOffer(b.state.fleet,b.state.crew,ships[1].joinCode,'Title'),null)
+  const invite={type:'join',fleet:true,code:joinCode,role:'helm',shipId:ships[1].id,name:'Sato'}
+  reject('crew',{...invite,code},/multiplayer code/)
+  reject('crew',invite,/control code/)
+  send('crew',{...invite,access:'secret'})
+  assert.equal(member('crew').shipId,ships[1].id)
+  assert.equal(member('crew').admin,false)
+  const offer=()=>fleetOffer(b.state.fleet,b.state.crew,joinCode,'Title')
+  assert.deepEqual(offer().ships[1].roles,['captain','weapons','engineering','science','comms'])
+  assert.doesNotMatch(JSON.stringify(offer()),/Sato|secret|joinCode/)
+  const spawn={type:'fleetSpawn',template:'Atlantis',faction:'Human Navy'}
+  join('host','science')
+  assert.equal(member('host').admin,true)
+  reject('tv',spawn,/crew station/)
+  reject('host',spawn,/Mission is not running/)
+  reject('crew',spawn,/Mission is not running/)
+  const next={type:'join',fleet:true,code:joinCode,role:'helm',name:'Nora'}
+  reject('new',{...next,template:'Atlantis',faction:'Human Navy'},/available ship/)
+  const added=selectFleetDisplayShip(b.room.session.engine,true,{...spawn,code:joinCode})
+  assert.ok(added.id,added.error)
+  b.room.publish()
+  assert.equal(b.state.fleet.ships.length,3)
+  const newShip=b.state.fleet.ships[2].id
+  assert.equal(offer().ships[2].id,newShip)
+  send('new',{...next,shipId:newShip})
+  assert.equal(member('new').shipId,newShip)
+  assert.equal(member('new').role,'helm')
+  send('tv',{type:'start'})
+  reject('late',{...next,shipId:newShip},/multiplayer code/)
+  b.room.session.dispose()
 })
 
 test('six separate phones complete certification using only their assigned stations', () => {

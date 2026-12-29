@@ -5,7 +5,7 @@
 1. Start the installed TV app or run `npm start` from the repository's `bridge` directory after `npm ci`. For development, open [the local TV display](http://localhost:8080/tv) on the host. Click once to enable browser sound if needed.
 2. Use the same trusted Wi-Fi or wired LAN on all devices. Scan the join code with a phone camera, or open [epsilon.local](http://epsilon.local:8080/) and enter the four letters. If local names fail, use the numeric URL in Settings. Only the host can open the TV page.
 3. Pick any of the six stations. The first person to join gets **Admin** and can pick a scenario, start, pause, resume and return to the lobby from the phone. A sleeping phone or dropped connection reserves its seat and assigned ship for 15 minutes, and automatically reconnects when its tab returns. Reloading or reopening the room QR code in the same browser also reclaims an unambiguous offline seat. Admin passes to the next connected player after 30 seconds away, or immediately on an explicit departure. Use the station selector to change roles during play. A single person can work through the training mission this way.
-4. Begin with **Bridge Certification**. It runs locally with scripted guidance. **The Borrowed Dawn** is a 45-minute story. The clock runs while the crew deliberates. Pause the mission for breaks.
+4. Open **Play** and start **Cadet Patrol** for a guided first mission. Pause the mission for breaks.
 
 For Linux installation, startup, network changes, HTTPS and troubleshooting see [the TV box guide](linux.md). The room code is for local play. Do not expose the server to the internet. Anyone with the code on this network can join. Start a fresh host session for a new code.
 
@@ -93,6 +93,8 @@ Comms shows the ship's faction reputation and elapsed mission clock, including d
 
 With a ship or station selected, **Add waypoint** keeps **Hail** available. Tap the radar to plot, tap the waypoint control again to cancel, or tap **Hail** to call the selected contact.
 
+Hail another player ship and have its Comms station select **Answer** to open **Ship chat**. Use **Voice call** and **Answer voice** to talk from those two Comms devices. **End voice** leaves the text chat open. Voice uses a direct audio connection and requires microphone permission and HTTPS, or localhost. The main screens stay on gameplay.
+
 Text channels without a caller keep the transcript and reply buttons. **On screen** appears when the mission supplies a portrait, an officer is assigned, or the installed host can create a caller. Player and human GM chats stay text-only. A character appears on Comms and the TV only while the call is on screen. Turn off **Screen** to clear both pictures or **End hail** to close the channel.
 
 For Lua missions on an installed host, configure a provider and turn on **Settings → Enable AI**. Putting a crewed ship or station on screen creates a consistent officer if the mission has no caller. Lua still controls the conversation and the result of each reply. **Read on-screen dialogue aloud** sends the officer's current line to your selected speech provider, which may incur charges. Taking the call off screen stops that narration. Returning to the same line does not read it twice. The GitHub Pages host supports assigned characters and scripted text without provider keys.
@@ -143,7 +145,7 @@ The host uses a character’s configured custom voice ID when available. Open **
 
 ## Provider routes
 
-All internet services are opt-in. Set a key for each provider you intend to use in `~/.config/emptyepsilon-tv/.env` on Linux or `bridge/.env` in a checkout. Start from the included `config.env` template. Restart the host, select **The Borrowed Dawn** or a Lua mission, then enable AI in Settings. Choose the routes separately. With only one key, the host uses that provider where supported.
+All internet services are opt-in. Set a key for each provider you intend to use in `~/.config/emptyepsilon-tv/.env` on Linux or `bridge/.env` in a checkout. Start from the included `config.env` template. Restart the host, choose a Lua mission that supports AI, then enable AI in Settings. Choose the routes separately. With only one key, the host uses that provider where supported.
 
 | Function | Direct OpenAI | OpenRouter |
 | --- | --- | --- |

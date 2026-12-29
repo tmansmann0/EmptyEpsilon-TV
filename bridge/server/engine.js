@@ -35,7 +35,7 @@ const MAX_LINES = 50;
 
 const ACTION_FIELDS = {
   ...stationFields, ...classicWeaponFields,
-  classicCustom: ['id'], classicSend: ['text'], classicTrack:['id'],
+  classicCustom: ['id'], classicSend: ['text'], classicTrack:['id','panel'],
   alert: ['level'], view: ['view','camera'], chartZoom: ['view','zoom'], choose: ['id'], course: ['heading'], throttle: ['value'], deckLift: ['value'],
   warp: ['enabled', 'level'], navigate: ['id'], target: ['id'], fire: ['weapon'], shields: ['enabled'],
   combatStyle: ['shieldStyle', 'explosionStyle'],
@@ -313,7 +313,7 @@ export class Engine {
   enableClassicCrews(assignments = []) { return enableClassicCrews(this, assignments); }
   setClassicCrews(assignments) { return setClassicCrews(this, assignments); }
   selectClassicCrewShip(seatId, shipId, role) { return selectClassicCrewShip(this, seatId, shipId, role); }
-  selectClassicCrewRole(seatId, role) { return selectClassicCrewRole(this, seatId, role); }
+  selectClassicCrewRole(seatId, role, position) { return selectClassicCrewRole(this, seatId, role, position); }
   selectClassicPrimaryShip(shipId) { return selectClassicPrimaryShip(this, shipId); }
   transferClassicCrew(fromId, toId, role = null) { return transferClassicCrew(this, fromId, toId, role); }
   classicCrewSeat(seatId) { return this.state.classicCrews?.find(seat => seat.id === seatId) ?? null; }
@@ -784,12 +784,14 @@ export class Engine {
 
   act(role, action, { shipId, seatId } = {}) {
     if (this.state.outcome) return failure('This mission has ended.');
+    let classicConsole;
     if (classicMultiCrew(this) && seatId !== undefined) {
       const seat = this.classicCrewSeat(seatId);
       const boardedShip = this.classicCrewShip(seatId);
       if (!seat || seat.connected===false || !boardedShip || seat.role!==role || (shipId!==undefined && shipId!==boardedShip))
         return failure('This station is no longer assigned to your ship.');
       shipId = boardedShip;
+      classicConsole = seat.classicConsole;
     }
     const ship = classicMultiCrew(this) ? (shipId === undefined ? primaryClassicShip(this) : classicPlayerShips(this).find(candidate => candidate.id === shipId)) : this.state.player;
     if (!ship) return failure('Select an available player ship.');
@@ -801,11 +803,11 @@ export class Engine {
     let result;
     if (clean?.type === 'classicCustom') {
       const controls = this.state.classicControls?.filter(control => control.entity === ship.id).map(control => ({...control,entity:'player'})) ?? [];
-      const control = this.state.classic && missionControls({...this.state,player:ship,classicControls:controls},role).find(c => c.id === clean.id);
+      const control = this.state.classic && missionControls({player:ship,classicControls:controls},role,classicConsole).find(c => c.id === clean.id);
       if (!control || control.type === 'info') return failure('This control is no longer available at your station.');
       if (control.type === 'message') this.state.classicControls = this.state.classicControls.filter(c => !(c.entity === ship.id && c.id === control.id));
       result = success();
-    } else result = performCrewAction(this, role, clean, ship);
+    } else result = performCrewAction(this, role, clean, ship, classicConsole);
     if (!result.ok) return result;
     this.record('action', { role, action: clean, ...(this.operator && { operator:this.operator }), ...(classicMultiCrew(this) && { shipId: ship.id }) });
     const activeHail = bridge.hail;

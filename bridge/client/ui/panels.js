@@ -1,14 +1,17 @@
+import {missionConsolePicker, missionTray} from './mission-tray.js'
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
 import {graphicsEntry,graphicsPanel} from './graphics.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
-import {playerShips,missionShortcut, libraryButton, originals, originalSetup, missionGM, originalActions} from './mission-library.js'
+import {playerShips,missionShortcut, originals, moreMissions, originalSetup, missionGM} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
 import {screenEntry, screenPanel} from './screens-ui.js'
 import {activeBulletin, clock, audioControls, control, disabled, esc, joinCard, launchMenu, mission, missionClock, roster, stationPicker} from './shared.js'
 import {shipLogPanel} from './log.js'
+import {fleetButton,fleetPanel,fleetDetail,fleetCrewPanel,fleetBoardPanel,roomAdmin} from './fleet-lobby.js'
+import {fleetInvite} from '../fleet-invite.js'
 
 const hints = {
   captain: 'Use Main screen to select the camera, direction or radar. Target follows the Weapons lock. During a transmission, your choice appears when Comms takes the call off screen.',
@@ -23,9 +26,9 @@ function admin(s, ui) {
   if (s.replay) return playback(s, screenEntry(s))
   const playing = s.status === 'running' && !s.game?.classicScriptPaused
   const active = s.status === 'running' || s.status === 'paused'
-  return `<div class="menu">
+  const controls = `<div class="menu">
     ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
-    ${s.status === 'lobby' ? launchMenu(s) : `
+    ${s.status === 'lobby' ? launchMenu(s)+fleetButton(s) : `
       <h3>${esc(mission(s).title)}</h3>
       ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}">
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
@@ -39,8 +42,8 @@ function admin(s, ui) {
     ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     ${s.me?.admin && !mission(s).ai?.actors ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
-    <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
-  </div><h3>Bridge stations</h3>${roster(s)}`
+  </div>`
+  return roomAdmin(s,controls,joinCard(s.room))
 }
 
 function gmChat(s) {
@@ -76,24 +79,13 @@ function invite(s) {
   return `<div class="invite">${joinCard(s.room)}<p>Local address<br><b>${esc(s.room.address)}</b></p></div>`
 }
 
-function scenario(s) {
-  return libraryButton(s)+s.scenarios.filter(m=>!m.legacy).flatMap(m => {
-    const entry = (mode, label, summary, unavailable = false) => {
-      const current = s.selected === m.id && (mode === 'assisted') === !!(m.ai.text && s.settings.ai)
-      return `<button class="scenario" data-act="select" data-value="${esc(m.id)}" data-mode="${mode}" aria-pressed="${current}"${disabled(unavailable)}>
-        <span>${esc(m.duration)} · ${label}</span>
-        <h3>${esc(m.title)} ${current ? icon('check') : ''}</h3>
-        <p>${esc(summary)}</p>
-      </button>`
-    }
-    if (!m.ai.text) return entry('scripted', 'Training', m.description)
-    return [
-      entry('scripted', 'Scripted · Offline', m.description + ' Choose written replies and hear the recorded cast.'),
-      entry('assisted', 'AI-assisted', s.settings.hasKey ?
-        'Negotiate by text with ship captains and let the GM adapt the story. Enable two-way voice in settings.' :
-        'Add an OpenAI or OpenRouter key on the host for free-form negotiations and an AI game master.', !s.settings.hasKey)
-    ]
-  }).join('')
+function connectLobby(s) {
+  const fleet=fleetInvite(s.room,s.fleet)
+  return `<div class="connect-lobby">${joinCard(s.room)}
+    <a class="btn" href="${esc(fleet?.url??'/screen?fleet=1')}" target="_blank" rel="noopener">${icon('helm')} Join multiplayer</a>
+    <a class="btn" href="${esc(s.room.url)}" target="_blank" rel="noopener">${icon('crew')} Join as crew</a>
+    ${s.screens?`<button class="btn soft" data-sc="launch">${icon('tv')} Connect display</button>`:''}
+  </div>`
 }
 
 function settings(s, ui, api) {
@@ -211,20 +203,27 @@ export function panel(s, ui, api) {
     mainScreen: ['Main screen', mainScreenPanel],
     combatStyles: ['Shields &amp; explosions', combatPanel],
     invite: ['Invite crew', invite],
-    scenario: ['Choose a scenario', scenario],
+    connectLobby: ['Connect to lobby', connectLobby],
+    fleet: ['Multiplayer', (s,ui)=>fleetPanel(s,ui,joinCard(s.room))],
+    fleetCrew: ['Crew roster',fleetCrewPanel],
+    fleetBoard: ['Board ship',fleetBoardPanel],
+    scenario: ['Play', originals],
     briefing: ['Mission briefing', () => `<section class="scenario-setup"><h2>${esc(mission(s).title)}</h2><p>${esc(mission(s).description)}</p></section>`],
-    originals: ['EmptyEpsilon missions', originals],
+    originals: ['Play', originals],
+    moreMissions: ['More missions', moreMissions],
     originalSetup: ['Mission settings', originalSetup],
     missionGM: ['Game master', missionGM],
     gmMap: ['Sector map', sectorMap],
-    originalActions: ['Station actions',originalActions],
-    station: ['Change station', () => playerShips(s) + stationPicker(s, s.me.role) + '<h3>Crew</h3>' + roster(s)],
+    originalActions: ['Mission',missionTray],
+    station: ['Change station', () => s.fleet?.planning?fleetDetail(s,ui):playerShips(s) +
+      stationPicker(s, s.me.role) + missionConsolePicker(s) + '<h3>Crew</h3>' + roster(s)],
     end: ['End mission?', () => `<p>Returning to the lobby ends this mission for everyone.</p>
       <div class="menu"><button class="btn" data-act="back">Keep playing</button><button class="btn soft" data-act="lobby">End mission</button></div>`],
   }
   const [title, contents] = panels[id]
+  const more = ['scenario','originals'].includes(id) ? `<button class="play-more" data-act="open" data-value="moreMissions">More missions ${icon('right')}</button>` : ''
   return `<div class="sheet-body" data-key="${id}"><header>
     ${ui.stack.length > 1 ? control('back', 'right', 'Back') : ''}
-    <h2 id="sheet-title" tabindex="-1">${title}</h2>${control('close', 'close', 'Close menu')}
+    <h2 id="sheet-title" tabindex="-1">${title}</h2>${more}${control('close', 'close', 'Close menu')}
   </header>${contents(s, ui, api)}</div>`
 }

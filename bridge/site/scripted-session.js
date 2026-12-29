@@ -3,7 +3,9 @@ import { graphicsDefaults, graphicsValidators, configureGraphics } from '../clie
 import { maxChartZoom, radarView, defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
 import { classicBridge } from '../server/sim/classic-crews.js'
 import { missionCommand } from '../server/sim/mission-commands.js'
+import { fleetLobby,prepareFleet } from '../server/sim/fleet-lobby.js'
 import { Engine } from '../server/engine.js'
+import { defaultMission } from '../client/mission-catalog.js'
 import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
 import { recordings } from '../scenarios/recordings.js'
@@ -216,13 +218,14 @@ function classicCheckpoint(data, allowEnded) {
 // neither a connection nor any background timers.
 export class ScriptedSession {
   constructor({ emit = () => {}, error = () => {}, clip = () => {}, silence = () => {},
-    scenario = tutorial.id, role = 'captain', name = 'Player', settings, library } = {}) {
+    scenario, role = 'captain', name = 'Player', settings, library } = {}) {
     this.library = library
     this.emit = emit
     this.error = error
     this.clip = clip
     this.silence = silence
-    this.selected = (missions.some(mission => mission.id === scenario) || library?.get(scenario)) ? scenario : tutorial.id
+    const fallback = library?.get(defaultMission) ? defaultMission : dawn.id
+    this.selected = (missions.some(mission => mission.id === scenario) || library?.get(scenario)) ? scenario : fallback
     this.member = {
       id: 'local', name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 20) : 'Player',
       role: roles.includes(role) ? role : 'captain', admin: true,
@@ -243,14 +246,14 @@ export class ScriptedSession {
   }
 
   snapshot() {
-    const game = this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
+    const game = this.status==='lobby'?null:this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
     if (game?.hail) game.hail.pending = false
     return {
       tv: false,
       ...(this.library?.public(this.selected, catalogue, this.status==='lobby') ?? {scenarios:structuredClone(catalogue)}), selected: this.selected, settings: { ...this.settings },
       status: this.status, notice: '', me: { ...this.member }, crew: [{ ...this.member }],
       room: { code: '', url: '', address: '', local: '', qr: '' },
-      game, recording: false, roomMic: false, callMic: false,
+      game, fleet:fleetLobby(this.engine,this.status==='lobby',this.roomCode), recording: false, roomMic: false, callMic: false,
     }
   }
 
@@ -275,13 +278,23 @@ export class ScriptedSession {
     configureAudio(this.settings,patch)
   }
 
+  buildMission() {
+    const scenario=missions.find(m=>m.id===this.selected)??this.library?.build(this.selected)
+    if(!scenario)throw Error('Select a valid mission.')
+    return new Engine(scenario,{crew:this.activeSeats??this.crewRoles,multiCrew:!!this.activeSeats})
+  }
+
+  discardFleet() {
+    if(this.status!=='lobby' || !this.engine)return
+    this.engine.scenario.dispose?.(this.engine)
+    this.engine=null
+  }
+
   start() {
     if (this.disposed) return { ok: false }
     if (this.status !== 'lobby') return this.reject('Return to the lobby to start a mission.')
     try {
-      const scenario = missions.find(mission => mission.id === this.selected) ?? this.library?.build(this.selected)
-      if (!scenario) return this.reject('Select a valid mission.')
-      this.engine = new Engine(scenario, { crew:this.activeSeats ?? this.crewRoles, multiCrew:!!this.activeSeats })
+      this.engine??=this.buildMission()
     } catch(error) { return this.reject(String(error.message).slice(0,600)) }
     this.status = 'running'
     this.started = true
@@ -378,6 +391,12 @@ export class ScriptedSession {
         return { ok: true }
       case 'start':
         return this.start()
+      case 'prepareFleet':
+        if(this.status!=='lobby'||!this.activeSeats||!this.library?.fleetRules(this.selected).enabled)
+          return this.reject('Select a mission that supports fleet setup.')
+        try {this.engine??=prepareFleet(this.buildMission())}
+        catch(error){return this.reject(String(error.message).slice(0,600))}
+        break
       case 'pause':
         if (this.status === 'running') {
           this.status = 'paused'
@@ -400,6 +419,7 @@ export class ScriptedSession {
         if (this.status!=='lobby' || !this.library || action.id!==this.selected) return this.reject('Choose that scenario first.')
         try { this.library.configure(action.id,action.key,action.value) }
         catch (error) {return this.reject(error.message)}
+        this.discardFleet()
         break
       case 'classicMap': case 'classicGM': case 'classicChannel': case 'classicGMClick': case 'classicSpawn': case 'classicObserve': case 'classicTransfer': {
         if(!['running','paused'].includes(this.status))return this.reject('Start a mission first.')
@@ -410,15 +430,18 @@ export class ScriptedSession {
       case 'select':
         if (this.status !== 'lobby') return this.reject('Return to the lobby to choose a mission.')
         if (this.library?.get(action.id)) {
+          if(action.id!==this.selected)this.discardFleet()
           this.selected=this.library.select(action.id,this.library.options.get(action.id))
           break
         }
         if (!missions.some(mission => mission.id === action.id)) return this.reject('Select a valid mission.')
         if (action.mode !== undefined && action.mode !== 'scripted') return this.reject('Browser missions use scripted play.')
+        if(action.id!==this.selected)this.discardFleet()
         this.selected = action.id
         break
       case 'restart':
         this.engine?.scenario.dispose?.(this.engine)
+        this.engine=null
         this.stopPlayback()
         this.status = 'lobby'
         return this.start()

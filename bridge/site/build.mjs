@@ -138,13 +138,7 @@ await put('npc/index.html',archive
   .replace('<title>Faction archive', '<title>NPC editor')
   .replace('href="./peoples.css"', 'href="../peoples/peoples.css"'))
 const receiver=await consolePage('client/screen.html','screen/receiver',await read('site/projector/viewer.css'))
-await put('screen/index.html',receiver
-  .replace('<div class="actions">',`<form id="room" hidden>
-      <input id="room-code" aria-label="Room code" placeholder="Room code" autocomplete="off" autocapitalize="characters" maxlength="12" required>
-      <button type="submit">Connect display</button>
-    </form>
-    <div class="actions">
-      <button id="change" hidden>Change room</button>`))
+await put('screen/index.html',receiver)
 const consoleHTML=await consolePage('client/index.html','tv/bridge',await read('site/crew/crew.css'))
 for (const [mode,title] of [['tv','Host on TV'],['join','Join crew']]) {
   await put(mode+'/index.html',consoleHTML

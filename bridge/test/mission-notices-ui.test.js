@@ -5,6 +5,8 @@ import {phone, panel} from '../site/crew/ui.js'
 import {BrowserRoom} from '../site/crew/room.js'
 import {MissionLibrary} from '../legacy/library.js'
 import {commonScripts, scenarioSource} from '../server/original-data.js'
+import {syncMissionActions} from '../client/ui/mission-tray.js'
+import {unmappedMissionPositions} from '../client/classic-roles.js'
 
 const me={id:'a',name:'Pilot',role:'captain',shipId:'player'}
 const game={
@@ -81,11 +83,104 @@ end`} ]})
   send('resume')
   assert.match(sheet('admin'),/data-act="pause"/)
   const actions=()=>Array.from(sheet('originalActions').matchAll(/data-act="classicCustom" data-value="([^"]+)"/g),m=>m[1])
-  assert.deepEqual(actions(),['starboard','first','second','port'])
+  assert.deepEqual(actions(),['starboard','port','first','second'])
   send('classicCustom',{id:'first'})
-  assert.deepEqual(actions(),['starboard','second','port'])
+  assert.deepEqual(actions(),['starboard','port','second'])
   send('classicCustom',{id:'starboard'})
   assert.equal(room.snapshot().game.classicMessage.text,'Starboard ready')
   send('classicCustom',{id:'port'})
   assert.equal(room.snapshot().game.classicMessage.text,'Port ready')
+})
+
+test('the Mission tray shows the active console and gives a shared registration one action',()=>{
+  const control=(id,position,label,type='button',extra={})=>({entity:'player',id,position,label,type,...extra})
+  const controls=[
+    control('main','Engineering','Activate'),
+    control('backup','PowerManagement','Activate'),
+    control('joint','Engineering','Connect','button',{positions:['Engineering','PowerManagement','Relay']}),
+    control('other','DamageControl','Unavailable'),
+    control('unmapped','ExtraConsole','Private'),
+    control('charge','Engineering','Charge 40%','info'),
+    control('notice','Engineering','Confirm <status>','message'),
+  ]
+  const s={...state,me:{...me,role:'engineering'},game:{...game,classicMulticrew:true,classicPlayerShips:[],
+    player:{...game.player,name:'Meridian',classicAllowedPositions:['engineering','powermanagement']},
+    classicControls:controls}}
+  const ui={stack:['originalActions']}
+  syncMissionActions(s,ui,true)
+  const tray=panel(s,ui,{})
+  assert.match(tray,/data-kind="actions"/)
+  assert.match(tray,/data-kind="messages"/)
+  assert.match(tray,/data-kind="readouts"/)
+  assert.match(tray,/Engineering/)
+  assert.doesNotMatch(tray,/Power Management|data-value="backup"/)
+  assert.equal([...tray.matchAll(/data-act="classicCustom" data-value="joint"/g)].length,1)
+  assert.match(tray,/Confirm &lt;status&gt;/)
+  assert.doesNotMatch(tray,/Unavailable|Private/)
+  assert.deepEqual(unmappedMissionPositions(s.game),['ExtraConsole'])
+  const power={...s,me:{...s.me,classicConsole:'powermanagement'}}
+  const powerTray=panel(power,ui,{})
+  assert.match(powerTray,/Power Management/)
+  assert.match(powerTray,/data-value="backup"/)
+  assert.match(powerTray,/data-value="joint"/)
+  assert.doesNotMatch(powerTray,/Charge 40%|data-value="main"|Confirm/)
+  assert.match(panel(s,{stack:['station']},{}),/data-value="powermanagement"/)
+
+  ui.newMissionActions.clear()
+  controls.find(c=>c.id==='charge').label='Charge 41%'
+  syncMissionActions(s,ui)
+  assert.equal(ui.newMissionActions.size,0)
+  ui.missionAction={id:'main',label:'Activate'}
+  controls.splice(0,1)
+  controls.push(control('ready','Engineering','Send signal'))
+  syncMissionActions(s,ui)
+  assert.deepEqual([...ui.newMissionActions],['ready'])
+  assert.match(panel(s,ui,{}),/Charge 41%/)
+  assert.match(panel(s,ui,{}),/<b>Activate<\/b> sent/)
+  syncMissionActions({...s,game:{...s.game,classicWaiting:true}},ui)
+  assert.equal(ui.newMissionActions.size,0)
+  assert.doesNotMatch(panel({...s,game:{...s.game,classicWaiting:true}},ui,{}),/data-act="classicCustom"/)
+})
+
+test('browser crew actions require the assigned native console', t=>{
+  const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
+  const id=library.add({id:'console',scripts:[{name:'scenario_console.lua',source:`-- Name: Console check
+function init()
+  local ship=PlayerSpaceship():setTemplate("Atlantis")
+  ship:addCustomButton("Engineering","engineering","Activate",function() ship:removeCustom("engineering") end)
+  ship:addCustomButton("PowerManagement","power","Activate",function()
+    assert(ship:hasPlayerAtPosition("PowerManagement") and not ship:hasPlayerAtPosition("Engineering"))
+    ship:removeCustom("power")
+  end)
+end`} ]})
+  const room=new BrowserRoom({library,token:randomUUID})
+  t.after(()=>room.session.dispose())
+  const send=(type,fields={})=>room.receive('a',{type,...fields})
+  assert.ok(send('join',{name:'Engineer',role:'engineering',code:'CREWROOM'}).ok)
+  assert.ok(send('select',{id}).ok)
+  assert.ok(send('start').ok)
+  assert.equal(send('classicCustom',{id:'power',position:'powermanagement'}).ok,false)
+  assert.equal(send('role',{role:'engineering',position:'relay'}).ok,false)
+  assert.ok(send('role',{role:'engineering',position:'powermanagement'}).ok)
+  assert.equal(room.snapshot().crew[0].classicConsole,'powermanagement')
+  assert.equal(send('classicCustom',{id:'engineering'}).ok,false)
+  assert.ok(send('classicCustom',{id:'power'}).ok)
+  const snapshot=room.snapshot()
+  assert.equal(snapshot.crew[0].classicConsole,'powermanagement')
+  assert.deepEqual(snapshot.game.classicControls.map(control=>control.id),['engineering'])
+  assert.ok(!snapshot.game.classicCallbackErrors?.length)
+})
+
+test('the Mission footer prioritizes pending messages and stays hidden during boarding',()=>{
+  const controls=[
+    {entity:'player',position:'Captain',id:'check',type:'button',label:'Check'},
+    {entity:'player',position:'Captain',id:'warning',type:'message',label:'Incoming'},
+    {entity:'player',position:'Captain',id:'count',type:'info',label:'Stage 2'},
+  ]
+  const open=consoleHTML({game:{classicControls:controls}},{newMissionActions:new Set(['check'])})
+  assert.match(open,/data-attention="message"/)
+  assert.match(open,/aria-label="Mission, 3 items, 1 pending message, 1 new action"/)
+  assert.match(open,/Stage 2/)
+  const boarding=consoleHTML({game:{classicControls:controls,classicWaiting:true}})
+  assert.doesNotMatch(boarding,/class="station-action"/)
 })

@@ -29,29 +29,29 @@
   font: 600 1em/1.14 var(--display); text-transform: uppercase; text-align: left;
   min-height: max(45px, 3em); padding: .53em .76em;
 }
-.launch button:first-child {
+.launch button[data-act=start] {
   position: relative; overflow: hidden; padding-inline: .67em;
   background: var(--sun); color: #110f19; font-size: 1.17em; font-weight: 700;
   min-height: max(54px, 2.54em); gap: .53em; letter-spacing: .018em;
   border-radius: .4em 1.4em 1.4em .4em; margin-bottom: .44em;
   box-shadow: 0 .4em 1.4em #03061258;
 }
-.launch button:first-child::after {
+.launch button[data-act=start]::after {
   content: ''; position: absolute; right: -.6em; top: 0; width: 2.57em; height: 100%;
   transform: skewX(-22deg); background: linear-gradient(90deg, #ff9454 0 24%, #f77549 24% 48%, #d55343 48%);
 }
-.launch button:nth-child(2) { border-bottom: 1px solid #d6d8de44; border-radius: 0; padding-bottom: .72em }
+.launch button[data-value=scenario] { border-bottom: 1px solid #d6d8de44; border-radius: 0; padding-bottom: .72em }
 .launch button span { flex: 1 }
 .launch button small {
   display: block; font: 600 .51em/1 Barlow, sans-serif; text-transform: uppercase;
   letter-spacing: .15em; color: var(--sun); margin-bottom: .24em;
 }
 .launch button .icon:first-child { width: 1.03em; height: 1.03em }
-.launch button:not(:first-child) .icon:first-child { color: var(--sun) }
+.launch button:not([data-act=start]) .icon:first-child { color: var(--sun) }
 .launch button span + .icon { width: .74em; stroke-width: 2.4 }
 @media (hover:hover) {
-  .launch button:first-child:hover { box-shadow: 0 .35em 1.3em #ffb3692e }
-  .launch button:not(:first-child):hover { background: #fff1d918; box-shadow: none }
+  .launch button[data-act=start]:hover { box-shadow: 0 .35em 1.3em #ffb3692e }
+  .launch button:not([data-act=start]):hover { background: #fff1d918; box-shadow: none }
 }
 
 .join-card {
@@ -129,7 +129,7 @@
   .tv-lobby .join-card { top: 49%; --width: min(22vw, 34vh) }
   .crew-strip { bottom: 4%; row-gap: 1.5vh }
   .slot { font-size: 1.8vw }
-  .launch button:first-child { min-height: 45px }
+  .launch button[data-act=start] { min-height: 45px }
   .launch button { padding-block: .36em; min-height: 38px }
 }
 @media (max-aspect-ratio: 1/1), (max-width: 620px) {

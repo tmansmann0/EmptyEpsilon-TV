@@ -1,4 +1,4 @@
-import {ScreenRegistry,metadata,stored} from '../../server/sim/screen-registry.js'
+import {ScreenRegistry,metadata,screenActions,stored} from '../../server/sim/screen-registry.js'
 import {visualGame} from '../../server/sim/screen-scene.js'
 import {wallYaw} from '../../client/screens.js'
 import {cameraPoint} from '../../client/screen-eye.js'
@@ -6,7 +6,6 @@ import {Frames,nonce,write} from '../crew/protocol.js'
 import {congested} from '../crew/link.js'
 import {memory} from '../crew/room-info.js'
 
-const controls=new Set(['screenPair','screenUpdate','screenTest','screenRemove'])
 const manager=state=>state?.crew?.find(member=>member.admin && member.connected!==false)?.id
 
 // When an entire fleet fills one bearing, cap new rows at the precision
@@ -112,10 +111,11 @@ const credentials={
 // Projectors share the authenticated room link but never join the simulation
 // as a seat. A connection remains either a controller or a receiver for life.
 export class WebScreens extends ScreenRegistry {
-  constructor({code,clients,budget,show,error,address=new URL('../screen/',location.href).href,storage=memory}) {
+  constructor({code,clients,budget,show,error,fleetCommand,requestShips=()=>{},address=new URL('../screen/',location.href).href,storage=memory}) {
     super({code,url:address,credentials,changed:()=>this.refresh()})
-    Object.assign(this,{peers:clients,budget,show,error,storage})
+    Object.assign(this,{peers:clients,budget,show,error,storage,requestShips,fleetCommand})
     this.viewers=new Map()
+    this.requestedShips=[]
     this.key='epsilon-tv:web-screens:1:'+code
     const records=storage.load(this.key)
     if (records) try { this.restore(records) } catch {
@@ -124,7 +124,7 @@ export class WebScreens extends ScreenRegistry {
     }
   }
   persist(records) {
-    this.warning=this.storage.save(this.key,records.map(stored))?undefined:
+    this.warning=this.storage.save(this.key,records.filter(device=>!device.fleetCode).map(stored))?undefined:
       'Tab storage unavailable. Pair again if the TV reloads.'
     return true
   }
@@ -140,14 +140,19 @@ export class WebScreens extends ScreenRegistry {
       peer.send({kind:'screenAdmin',screens:authorized?this.snapshot():null})
     peer.hasScreens=authorized
   }
-  update(state) {
+  update(state,{mission,scenes}={}) {
     const previous=this.state
+    const previousScenes=this.shipScenes
     this.state=state
-    if (previous?.status==='lobby' && state.game && this.endCalibration()) this.refresh()
-    if (manager(state)!==manager(previous)) {
+    this.shipScenes=scenes
+    this.updateInvitations(state.fleet,state.room,state.scenarios?.find(entry=>entry.id===state.selected)?.title)
+    const fleetChanged=this.setFleet(mission,state.fleet?.ships??state.game?.classicPlayerShips??[])
+    const calibrationEnded=previous?.status==='lobby' && state.game && this.endCalibration()
+    if (fleetChanged || calibrationEnded) this.refresh()
+    else if (manager(state)!==manager(previous)) {
       for(const peer of this.peers()) if(peer.seat)this.admin(peer)
     }
-    if (this.frames && (state.game!==previous?.game || state.status!==previous?.status ||
+    if (this.frames && (state.game!==previous?.game || scenes!==previousScenes || state.status!==previous?.status ||
         state.settings.quality!==previous?.settings.quality || state.settings.reduced!==previous?.settings.reduced))
       this.dirty=true
   }
@@ -155,23 +160,36 @@ export class WebScreens extends ScreenRegistry {
     if (this.closed) return
     for (const peer of this.peers()) if(peer.seat)this.admin(peer)
     let active=false
+    const ships=new Set()
     for (const device of this.devices.values()) {
       const viewer=device.client
       if (!viewer)continue
       active=true
-      const {id,name,config,test,testAge}=metadata(device)
+      const {id,name,config,test,testAge,shipId,shipName}=metadata(device)
+      if (shipId) ships.add(shipId)
+      if (viewer.shipId!==shipId) {
+        viewer.shipId=shipId
+        viewer.base=null
+        viewer.revision=0
+        viewer.projected=false
+        viewer.layoutChanged=true
+      }
       if(viewer.config!==config) {
         viewer.config=config
         viewer.layoutChanged=true
       }
-      viewer.peer.send({kind:'screenLayout',screen:{id,name,config,test,testAge}})
+      viewer.peer.send({kind:'screenLayout',screen:{id,name,config,test,testAge,...(shipId&&{shipId,shipName})}})
     }
     if (active && !this.frames) { this.frames=new Frames();this.dirty=true }
     if (!active) this.frames=null
+    if (ships.size!==this.requestedShips.length || this.requestedShips.some(id=>!ships.has(id))) {
+      this.requestedShips=[...ships]
+      this.requestShips(this.requestedShips)
+    }
     this.show()
   }
   manage(action,peer) {
-    if (!controls.has(action?.type))return false
+    if (!screenActions.has(action?.type))return false
     const error=peer?message=>peer.send({kind:'error',message}):this.error
     if (peer && (!peer.seat || manager(this.state)!==peer.seat))
       error('Admin access required.')
@@ -183,7 +201,7 @@ export class WebScreens extends ScreenRegistry {
       if (packet.kind==='sync') {
         peer.projector.revision=0
         peer.projector.base=null
-      } else if(packet.kind==='projector' && packet.action?.type==='screenSize') {
+      } else if(packet.kind==='projector' && ['screenSize','screenFleet'].includes(packet.action?.type)) {
         super.receive(peer.projector,packet.action)
       } else peer.send({kind:'error',message:'Screens are display-only.'})
       return true
@@ -197,7 +215,8 @@ export class WebScreens extends ScreenRegistry {
         peer,revision:0,base:null,
         send:message=>{
           if(message.type==='screenPending') {viewer.revision=0;viewer.base=viewer.stream=null}
-          peer.send({kind:message.type,code:message.code,token:message.token})
+          const {type,...data}=message
+          peer.send({kind:type,...data})
         },
         close:()=>{
           viewer.base=viewer.stream=null
@@ -207,7 +226,9 @@ export class WebScreens extends ScreenRegistry {
       }
       this.viewers.set(id,viewer)
       this.attach(viewer)
-      super.receive(viewer,packet.action)
+      if(packet.action.fleetCode!==undefined && peer.code!==packet.action.fleetCode)
+        viewer.send({type:'fleetUnavailable'})
+      else super.receive(viewer,packet.action)
       return true
     }
     if (packet.kind==='command') {
@@ -231,8 +252,11 @@ export class WebScreens extends ScreenRegistry {
     for(const viewer of this.viewers.values()) {
       const {peer}=viewer, {link}=peer
       if(!viewer.device || !peer.ready || congested(link))continue
+      const shipId=viewer.device.shipId
+      const shipGame=shipId && this.ships.has(shipId) ? this.shipScenes?.[shipId]??null : null
+      const poseState=shipId?{...state,game:shipGame}:state
       if(!this.budget.ready(link,peers)) {
-        sendPose(viewer,state,this.budget)
+        sendPose(viewer,poseState,this.budget)
         continue
       }
       if(this.dirty) {
@@ -245,7 +269,7 @@ export class WebScreens extends ScreenRegistry {
       // The filtered set depends on the bearing of this receiver. Its
       // deltas must always compare against its own last successful frame.
       const stream=viewer.stream??=new Frames()
-      const snapshot=frames.current
+      const snapshot=shipId?{...frames.current,game:shipGame}:frames.current
       if(!snapshot.game || viewer.base?.selected!==snapshot.selected)viewer.projected=false
       const encode=project=>{
         stream.update(project?{...snapshot,game:projectScene(snapshot.game,viewer.config)}:snapshot)
@@ -267,7 +291,7 @@ export class WebScreens extends ScreenRegistry {
       }
       viewer.oversize=false
       if(!this.budget.take(link,payload)) {
-        sendPose(viewer,state,this.budget)
+        sendPose(viewer,poseState,this.budget)
         continue
       }
       if(write(link,payload)) {

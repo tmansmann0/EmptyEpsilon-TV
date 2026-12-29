@@ -66,7 +66,7 @@ async function copyLink(sheet, url, notify) {
 }
 
 function status(d) {
-  const summary = [d.online ? 'Online' : 'Offline', dimensions(d), testNames[d.test] && 'Test · ' + testNames[d.test], d.config.blank && 'Blackout']
+  const summary = [d.online ? 'Online' : 'Offline', d.shipName, dimensions(d), testNames[d.test] && 'Test · ' + testNames[d.test], d.config.blank && 'Blackout']
   return `<small class="sc-status" data-online="${d.online}">${summary.filter(Boolean).join(' · ')}</small>`
 }
 
@@ -299,7 +299,19 @@ function controls(c, tab, index, d, bayIndex) {
   }
 }
 
-function editor(model, d) {
+function shipPicker(device, ships = []) {
+  if (device.fleet)return `<p class="sc-ship">Fleet ship · ${esc(device.shipName)}</p>`
+  if (ships.length < 2 && !device.shipId) return ''
+  const available=ships.some(ship=>ship.id===device.shipId)
+  return `<label class="sc-ship">Ship
+    <select data-sc-ship>
+      <option value=""${!device.shipId?' selected':''}>Follow main TV</option>
+      ${device.shipId && !available?`<option value="${esc(device.shipId)}" selected disabled>${esc(device.shipName)} (unavailable)</option>`:''}
+      ${ships.map(ship=>`<option value="${esc(ship.id)}"${ship.id===device.shipId?' selected':''}>${esc(ship.name)}</option>`).join('')}
+    </select></label>`
+}
+
+function editor(model, d, ships) {
   const c = d.config, i = portAt(c, model.port)
   const bay = Math.min(model.bay || 0,c.panels-1)
   return `<div class="sc-editor">
@@ -321,6 +333,7 @@ function editor(model, d) {
       </div>
     </section>
     <section class="sc-controls">
+      ${shipPicker(d,ships)}
       <nav class="sc-segments" aria-label="Screen settings">
         ${Object.entries(tabs).map(([id, name]) => `<button data-sc="tab" data-value="${id}" aria-pressed="${model.tab === id}">${name}</button>`).join('')}
       </nav>
@@ -353,7 +366,7 @@ export function screenPanel(s, ui) {
         } else {
           title = esc(d.name)
           info = status(d)
-          content = editor(model, d)
+          content = editor(model, d, screens.ships)
         }
       }
     }
@@ -573,6 +586,8 @@ export function screenControls({sheet, ui, send, notify, refresh}) {
   sheet.addEventListener('change', ({target}) => {
     slider = null
     if (!screens || !target.matches('.sc select')) return
+    if (target.dataset.scShip!==undefined)
+      return send({type:'screenShip',id:model.id,shipId:target.value||null})
     const key = target.dataset.field
     if (target.name === 'preset') model.preset = target.value
     else {

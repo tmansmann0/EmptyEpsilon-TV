@@ -1,6 +1,6 @@
 # Lantern Quay and carrier hangars
 
-To start inside the station, open **Lua missions → EmptyEpsilon TV → Docked at Lantern Quay** on the TV or admin phone. Choose **Ship** before starting. The [Lua map](../examples/scenario_docked.lua) offers 13 hulls that fit the hangar and assigns an open berth automatically. The default **MP52 Hornet** gives a low view of the flight line. Try **Player Fighter** for a medium berth or **Phobos M3P** for a heavy one.
+To start inside the station, open **Play → More missions** on the TV or admin phone, then choose **Docked at Lantern Quay** under **EmptyEpsilon TV**. Choose **Ship** before starting. The [Lua map](../examples/scenario_docked.lua) offers 13 hulls that fit the hangar and assigns an open berth automatically. The default **MP52 Hornet** gives a low view of the flight line. Try **Player Fighter** for a medium berth or **Phobos M3P** for a heavy one.
 
 You can stay docked indefinitely. Use **Helm → Launch** to leave. Waypoint 1 marks the approach for a return visit.
 
@@ -33,7 +33,7 @@ Use `port:getHangarEventQueue()` to read the schedule and `port:clearHangarEvent
 
 ## Open Berth
 
-[Open Berth](../examples/scenario_open_berth.lua) is a playable Lua example for the TV edition. In **Lua missions**, search for **Open Berth**. Select **Orbital** for an automatic approach to Lantern Quay, or **Carrier** to start with two independently playable fighters aboard Halcyon.
+[Open Berth](../examples/scenario_open_berth.lua) is a playable Lua example for the TV edition. Find it under **EmptyEpsilon TV** in **Play → More missions**. Select **Orbital** for an automatic approach to Lantern Quay, or **Carrier** to start with two independently playable fighters aboard Halcyon.
 
 - To see the flight line at crew height, choose **Hornet** or **Lindworm** and bay 7. A **Fighter** at bay 4 gives a higher view. The standard frigate sits higher still. The original hull, camera mount and local deck height determine what the bridge can see.
 - On **Helm**, use **Abort approach** to back out along the same path. Once docked, use **Launch**. Fly back to the bow on impulse and request docking to meet another shift.

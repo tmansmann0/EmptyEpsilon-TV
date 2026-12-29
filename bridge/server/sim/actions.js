@@ -1,9 +1,10 @@
 import { screenAllowed } from '../../client/classic-rules.js';
+import { classicConsolePanels, missionConsole } from '../../client/classic-roles.js';
 import { maxChartZoom, radarView, screenNames, deckAvailable, deckViews } from '../../client/main-screen.js';
 import { acceptClassicChat, callPlayer, sendClassicChat } from './classic-comms.js';
 import { classicBridge, classicMultiCrew } from './classic-crews.js';
 import { isGMOffer, validOffer } from './hail-actors.js';
-import { classicWeaponAction } from './classic-weapons.js';
+import { classicWeaponAction, isClassicWeaponAction } from './classic-weapons.js';
 import { bandOf, inSensorRange, stations } from './stations.js';
 import { classicPower, classicRepair } from './classic-systems.js';
 import { classicVisible, startClassicScan } from './classic-science.js';
@@ -263,6 +264,7 @@ const handlers = {
     screen: (engine, action, {player,bridge}) => {
       if (!bridge.hail) return failure('No active communications channel.');
       if (typeof action.enabled !== 'boolean') return failure('Select whether the channel is on screen.');
+      if (action.enabled && bridge.hail.classicChat) return failure('This chat stays on Comms.');
       if (action.enabled && !engine.prepareHailVideo(bridge.hail))
         return failure('This channel has no video feed.');
       if (bridge.hail.classicChat) {
@@ -288,22 +290,30 @@ handlers.engineering.selfDestructCancel = (engine,action,{player}) => engine.sce
 for (const role of Object.keys(handlers)) handlers[role].selfDestructConfirm = (engine, action, {player}) =>
   engine.scenario.legacy && confirmClassicSelfDestruct(player, action.index, action.code, role) ? success() : failure('Incorrect authorization code or station.');
 
-export function performCrewAction(engine, role, action, player = engine.state.player) {
+export function performCrewAction(engine, role, action, player = engine.state.player, position) {
   if (!string(role) || !Object.hasOwn(handlers, role)) return failure('Select a valid crew role.');
   if (!plain(action) || typeof action.type !== 'string') return failure('Invalid action.');
   const bridge = classicBridge(engine, player);
+  const classic=engine.state.classic;
+  if (classic && missionConsole(player,role,position)==='engineering+' &&
+      (action.type==='shields' || action.type==='frequency' && action.system==='shield'))
+    return classicWeaponAction(engine,action,player,bridge);
+  const panels=classic?classicConsolePanels(player,role,position):[role];
   if (action.type==='classicTrack' && engine.state.classic) {
+    const panel=action.panel??(panels.includes(role)?role:panels[0]);
+    if(!panels.includes(panel))return failure('This console cannot use that radar.');
     const object=selectObject(engine,action.id,player);
     if(!object || object.internalDocked || !classicVisible(engine,object,player)) return failure('Radar contact lost.');
     bridge.classicTracks??={};
-    bridge.classicTracks[role]=object.id;
+    bridge.classicTracks[panel]=object.id;
     return success();
   }
-  if (role==='weapons' && engine.state.classic) {
-    const result = classicWeaponAction(engine,action,player,bridge);
-    if (result) return result;
-  }
-  if (!Object.hasOwn(handlers[role], action.type)) return failure('This station cannot perform that action.');
-  if (role === 'helm' && (player.docked || player.docking) && !['undock', 'selfDestructConfirm'].includes(action.type)) return failure('Undock before moving.');
-  return handlers[role][action.type](engine, action, {player,bridge});
+  const ordered=panels.includes(role)?[role,...panels.filter(panel=>panel!==role)]:panels;
+  const panel=ordered.find(panel=>Object.hasOwn(handlers[panel],action.type) ||
+    classic && panel==='weapons' && isClassicWeaponAction(action.type));
+  if (!panel) return failure('This station cannot perform that action.');
+  if (panel==='weapons' && classic && isClassicWeaponAction(action.type))
+    return classicWeaponAction(engine,action,player,bridge);
+  if (panel === 'helm' && (player.docked || player.docking) && !['undock', 'selfDestructConfirm'].includes(action.type)) return failure('Undock before moving.');
+  return handlers[panel][action.type](engine, action, {player,bridge});
 }

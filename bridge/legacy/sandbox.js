@@ -78,7 +78,7 @@ function setGlobalLibrary(L,name,opener) {
 }
 
 export class LegacySandbox {
-  constructor(dispatch,bootstrap) {
+  constructor(dispatch,bootstrap,startupCalls=INITIAL_BUDGET.calls) {
     // The allocator checks every Lua heap growth against a real byte limit.
     // LuaGlobal alone provides allocation tracing and no JS type extensions.
     this.global=new LuaGlobal(lua,true);
@@ -87,6 +87,7 @@ export class LegacySandbox {
     this.dispatch=dispatch;
     this.fatal=null;
     this.firstTick=true;
+    this.startupBudget={...INITIAL_BUDGET,calls:startupCalls};
     const L=this.L;
     setGlobalLibrary(L,'_G',lua.luaopen_base);
     setGlobalLibrary(L,'table',lua.luaopen_table);
@@ -175,9 +176,9 @@ export class LegacySandbox {
     if(this.fatal)throw Error(this.fatal);
     const L=this.L;
     const firstPositiveTick=event==='tick'&&this.firstTick&&args[0]>0;
-    const initial=event==='init'||firstPositiveTick;
+    const initial=event==='init'||event==='fleetSetup'||firstPositiveTick;
     if(firstPositiveTick)this.firstTick=false;
-    const budget=initial?INITIAL_BUDGET:GM_EVENTS.has(event)?GM_BUDGET:EVENT_BUDGET;
+    const budget=initial?this.startupBudget:GM_EVENTS.has(event)?GM_BUDGET:EVENT_BUDGET;
     return this.withBudget(budget,()=>{
       lua.lua_rawgeti(L,LUA_REGISTRYINDEX,BigInt(this.entry));
       pushValue(L,event);

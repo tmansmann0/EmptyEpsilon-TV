@@ -16,6 +16,8 @@ The following retrospectives and ranked lists informed the dramatic structure. T
 
 ## The Borrowed Dawn
 
+**Not play-tested yet.** Hidden from Play.
+
 The Osari are an amphibious migratory civilization with faceted blue crests and flared cheek fins. Seasonal atmospheric ion tides enrich the nursery waters in which their children develop. They consider access to those tides an inherited communal right. Veyra, an ochre ocean world with a blue atmospheric rim, hosts the multigenerational Cloud Haven Refuge. Its 18,000 inhabitants generate ion-enriched runoff in their atmosphere-conditioning mist nets. Its first 600 evacuees are aboard the ferry Hearthline.
 
 Marshal Ilyr Voss, wearing a dark uniform with a gold pauldron and bearing amber cheek fins, once watched children die on Osari nursery ships during a lean migration. He imposed a blockade through three orbital collectors. Voss genuinely believes that control of the shared resource is essential for his people's survival. His threat to the city gives this belief an unacceptable human cost. His command ship is the Crown of Cinders.

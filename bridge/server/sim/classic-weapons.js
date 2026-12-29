@@ -19,6 +19,7 @@ const endpoint = o => ({ id:o.id, x:o.x, y:o.y });
 const missileTypes = { homing:'HomingMissile', nuke:'Nuke', emp:'EMPMissile', hvli:'HVLI' };
 const loadOrder = ['emp','nuke','homing','hvli'];
 const weaponActions = ['frequency','subsystem','fire','shields','load','loadTube','unloadTube','fireTube','missileAim'];
+export const isClassicWeaponAction = type => weaponActions.includes(type);
 
 export const classicWeaponFields = {
   loadTube:['tube','ammo'], unloadTube:['tube'], fireTube:['tube','heading'], missileAim:['heading'],
@@ -33,7 +34,7 @@ function targetOf(engine,ship) {
 }
 
 export function classicWeaponAction(engine,action,p=engine.state.player) {
-  if (!weaponActions.includes(action.type)) return null;
+  if (!isClassicWeaponAction(action.type)) return null;
   switch (action.type) {
     case 'frequency': {
       if (engine.state.classicFrequencies===false || !Number.isInteger(action.value) || !inRange(action.value,0,20)) return failure('Choose a frequency from 400 to 800 THz.');

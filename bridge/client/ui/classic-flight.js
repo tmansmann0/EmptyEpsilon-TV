@@ -143,6 +143,7 @@ function thrusters(p,locked,classic) {
 
 function docking(g,locked,dest) {
   const p=g.player
+  if(p.docked && p.classicProperties?.canDock===false)return action('undock','Undocking disabled','',true)
   if (p.berth) {
     const {phase,launchBlocked}=p.berth
     if(launchBlocked)return action('undock','<span>Launch<small>'+esc(launchBlocked)+'</small></span>','',true)

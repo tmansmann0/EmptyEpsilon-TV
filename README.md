@@ -8,7 +8,7 @@ Fly a starship together. One browser runs the mission and fills the TV with a vi
 
 1. Open [Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/) on the big screen and select **Enable sound**. Keep this tab open.
 2. Scan the TV’s QR code on each phone, or open [Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/) and enter the eight-character code. Choose a name and station. Turn the phone sideways.
-3. The first player has admin controls on their phone. Start [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=tutorial) to learn the six stations, or choose [The Borrowed Dawn](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=dawn) for a longer mission. Tap your station name to change roles.
+3. The first player has admin controls on their phone. Open **Play** to browse missions by difficulty, crew size and faction. **Cadet Patrol** is the starting selection. Open [Bridge Certification](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=tutorial) directly to learn the six stations. Tap your station name to change roles.
 
 Use an internet connection and a modern browser with WebGL 2 on the TV. The crew connects directly where possible, with an encrypted relay for networks that block direct connections. The TV can restore a paused checkpoint on a same-tab reload when browser storage is available. [Browser guide and relay setup](bridge/site/README.md).
 
@@ -16,11 +16,11 @@ Switch between calls, charts and camera feeds without closing the projector. To 
 
 ## Fly an EmptyEpsilon mission
 
-In the lobby, tap **Lua missions** on the admin phone or open [EmptyEpsilon missions](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?library=1) on the TV. Pick one of the 40 original scenarios or import a Lua file with its helpers. The TV saves the imported library. Tap **Enable sound** on the browser TV to hear adaptive music, engine sounds and mission transmissions. Set the scenario options before starting. If the script leaves ship creation to the GM, the first player can launch an Atlantis or use the GM controls to set up other ships. See [Lua support and known limitations](bridge/docs/lua-reference.md).
+Open **Play** in the lobby to browse the 40 original scenarios. On the TV or admin phone, use **Import Lua** to add a mission with its helpers. The TV saves the imported library. Tap **Enable sound** on the browser TV to hear adaptive music, engine sounds and mission transmissions. Set the scenario options before starting. If the script leaves ship creation to the GM, the first player can launch an Atlantis or use the GM controls to set up other ships. See [Lua support and known limitations](bridge/docs/lua-reference.md).
 
 **[Huge Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=legacy-99_battlefield&Enemies=Huge&seed=19023)** starts with 1,066 CPU ships, two stations and 30 mines. Scan the QR code, start the mission and choose **Launch Atlantis** on the admin phone. Steer toward 180° to enter the battle. [Flight, GM controls and repeatable performance tests](bridge/docs/battlefield.md).
 
-**[Continuous Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=continuous&seed=19023)** keeps 500 ships on each side by replacing losses for two, five or ten minutes. Choose **EmptyEpsilon missions → Continuous Battlefield** on the TV. On version 0.3.0, download [the standalone Lua file](bridge/examples/scenario_continuous_battlefield.lua) and select **EmptyEpsilon missions → Import Lua** on your TV.
+**[Continuous Battlefield](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=continuous&seed=19023)** keeps 500 ships on each side by replacing losses for two, five or ten minutes. Search for **Continuous Battlefield** in Play on the TV. On version 0.3.0, download [the standalone Lua file](bridge/examples/scenario_continuous_battlefield.lua) and select **EmptyEpsilon missions → Import Lua** on your TV.
 
 **[Starboard Light](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=starboard-light)** runs a 20-second drill for the TV and paired projectors. Watch three shield patterns lose charge, then compare combustion and plasma explosions. Use **Mission GM controls** to send hits to another wall. See the [Lua example](bridge/examples/scenario_starboard_light.lua) and [shield and explosion settings](bridge/docs/combat-styles.md).
 
@@ -59,8 +59,8 @@ npm start
 Crew devices join on the same LAN via the QR code or [epsilon.local](http://epsilon.local:8080/). Use the displayed IP address if local name resolution is unavailable. The QR code in this screenshot is an example. Use the one from your running host.
 
 - **Bridge Certification** takes about 8–12 minutes and teaches all six stations. Players can switch stations during training.
-- **The Borrowed Dawn** is an original 45-minute episode. A city is losing its air, an alien marshal controls the skies and a ferry carrying 600 evacuees needs safe passage.
-- Both missions run offline after installation. **The Borrowed Dawn** includes a recorded dialogue tree. Optional OpenAI and OpenRouter routes add live two-way hails, free-form messages, ship decisions and a game master. The admin can co-direct a mission privately. WLED lights can follow alerts, warp and damage.
+- **Cadet Patrol** starts with station clearance and docking. The crew returns for assignments and upgrades as the patrol escalates.
+- The bundled missions run offline after installation. Optional OpenAI and OpenRouter routes can add live two-way hails, free-form messages, ship decisions and a game master for supported missions. WLED lights can follow alerts, warp and damage.
 - **Sessions save automatically on the host.** Active microphone audio and both sides of a voice link are kept with the replay without automatic deletion. Recording the whole room requires a separate opt-in on the TV. See [microphones and recording](bridge/docs/host.md#microphones-and-recording).
 
 ![Marshal Voss on the bridge during red alert](bridge/docs/main-screen.webp)

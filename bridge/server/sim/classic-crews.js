@@ -1,4 +1,4 @@
-import { classicAllowedRoles, classicRoleAllowed } from '../../client/classic-roles.js';
+import { classicAllowedRoles, classicRoleAllowed, missionConsoleAllowed } from '../../client/classic-roles.js';
 import { observerBerth } from './hangar-view.js';
 import { updateLoss } from './ship-loss.js';
 import { appendShipLog } from './ship-log.js';
@@ -45,6 +45,15 @@ export function primaryClassicShip(engine) {
   if (!classicMultiCrew(engine)) return engine.state.player;
   const id = engine.state.classicPrimaryShip;
   return classicPlayerShips(engine).find(ship => ship.id === id) ?? classicPlayerShips(engine)[0] ?? null;
+}
+
+export function classicBoardingAllowed(engine, shipId, seat) {
+  return engine.scenario.fleetRules?.enabled!==false || seat?.shipId===shipId || primaryClassicShip(engine)?.id===shipId;
+}
+
+export function classicStationTaken(engine, shipId, role, seatId) {
+  return !!shipId && engine.scenario.fleetRules?.enabled===true &&
+    (engine.state.classicCrews??[]).some(seat=>seat.id!==seatId && seat.shipId===shipId && seat.role===role);
 }
 
 // The TV and paired viewports keep the last observed pose when a scenario
@@ -114,6 +123,7 @@ export function setClassicCrews(engine, assignments) {
     const assignment = { id: seat.id, role, requestedRole: seat.role, connected: seat.connected ?? old?.connected ?? true,
       shipId: old?.shipId ?? null, faction: old?.faction ?? null, waiting: old?.waiting ?? false };
     if (old?.loss) assignment.loss = old.loss;
+    if (old?.role === role && old.classicConsole) assignment.classicConsole = old.classicConsole;
     if (Object.hasOwn(seat, 'shipId')) {
       const ship = classicPlayerShips(engine).find(candidate => candidate.id === seat.shipId);
       if (ship && classicRoleAllowed(ship, role)) Object.assign(assignment, { shipId: ship.id, faction: ship.faction, waiting: false });
@@ -133,20 +143,25 @@ export function selectClassicCrewShip(engine, seatId, shipId, role) {
   const seat = engine.state.classicCrews?.find(entry => entry.id === seatId);
   const ship = classicPlayerShips(engine).find(candidate => candidate.id === shipId);
   const selectedRole = role ?? seat?.role;
-  if (!seat || !ship || !classicRoleAllowed(ship, selectedRole)) return false;
+  if (!seat || !ship || !classicBoardingAllowed(engine,shipId,seat) || !classicRoleAllowed(ship, selectedRole) ||
+      classicStationTaken(engine,shipId,selectedRole,seatId)) return false;
+  if (seat.role !== selectedRole) delete seat.classicConsole;
   Object.assign(seat, { role:selectedRole, requestedRole: selectedRole, shipId: ship.id, faction: ship.faction, waiting: false });
   classicBridge(engine, ship);
   reconcileClassicCrews(engine);
   return true;
 }
 
-export function selectClassicCrewRole(engine, seatId, role) {
+export function selectClassicCrewRole(engine, seatId, role, position) {
   if (!classicMultiCrew(engine) || !ROLES.has(role)) return false;
   const seat = engine.state.classicCrews?.find(entry => entry.id === seatId);
   if (!seat) return false;
   const ship = classicPlayerShips(engine).find(candidate=>candidate.id===seat.shipId);
-  if (ship && !classicRoleAllowed(ship,role)) return false;
+  if (ship && (!classicRoleAllowed(ship,role) || classicStationTaken(engine,ship.id,role,seatId))) return false;
+  if (position !== undefined && !missionConsoleAllowed(ship,role,position)) return false;
   Object.assign(seat,{role,requestedRole:role});
+  if (position === undefined) delete seat.classicConsole;
+  else seat.classicConsole = position;
   reconcileClassicCrews(engine);
   return true;
 }
@@ -169,15 +184,21 @@ export function transferClassicCrew(engine, fromId, toId, role = null) {
   if (!allowed.length) return false;
   const assignments = engine.state.classicCrews ?? [];
   const roles = Array.isArray(role) ? role : role ? [role] : null;
+  const moving=assignments.filter(seat=>seat.shipId===fromId && (!roles || roles.includes(seat.role)));
+  const exclusive=engine.scenario.fleetRules?.enabled===true;
+  const available=allowed.filter(role=>!classicStationTaken(engine,toId,role));
+  if (exclusive) moving.sort((a,b)=>Number(available.includes(b.role))-Number(available.includes(a.role)));
   let moved = 0;
-  for (const seat of assignments) {
-    if (seat.shipId !== fromId || roles && !roles.includes(seat.role)) continue;
+  for (const seat of moving) {
+    if (!available.length) break;
     seat.requestedRole ??= seat.role;
-    if (!allowed.includes(seat.role)) seat.role = allowed.find(candidate=>candidate!=='captain') ?? allowed[0];
+    if (!available.includes(seat.role)) seat.role = available.find(candidate=>candidate!=='captain') ?? available[0];
+    if (exclusive) available.splice(available.indexOf(seat.role),1);
     Object.assign(seat, { shipId: toId, faction: target.faction, waiting: false });
     moved++;
   }
-  if (engine.state.classicPrimaryShip === fromId && (!roles || !assignments.some(seat => seat.shipId === fromId))) engine.state.classicPrimaryShip = toId;
+  if (moving.length && !moved) return false;
+  if (engine.state.classicPrimaryShip === fromId && !assignments.some(seat => seat.shipId === fromId)) engine.state.classicPrimaryShip = toId;
   classicBridge(engine, target);
   reconcileClassicCrews(engine);
   if (moved) engine.record('crewTransfer', { from: fromId, to: toId, roles, count: moved });
@@ -196,9 +217,16 @@ export function reconcileClassicCrews(engine) {
   const living = new Map(ships.map(ship => [ship.id, ship]));
   for (const ship of ships) classicBridge(engine, ship);
   const assignments = engine.state.classicCrews ??= [];
+  const exclusive=engine.scenario.fleetRules?.enabled===true;
+  const occupied=new Set();
+  // Keep established reservations before looking for berths for new arrivals.
   for (const seat of assignments) {
-    if (living.has(seat.shipId) && classicRoleAllowed(living.get(seat.shipId),seat.role)) {
-      seat.faction = living.get(seat.shipId).faction;
+    const ship=living.get(seat.shipId);
+    const key=seat.shipId+'/'+seat.role;
+    if (ship && classicRoleAllowed(ship,seat.role) && (!exclusive || !occupied.has(key))) {
+      if (exclusive) occupied.add(key);
+      seat.faction = ship.faction;
+      if (seat.classicConsole && !missionConsoleAllowed(ship,seat.role,seat.classicConsole)) delete seat.classicConsole;
       continue;
     }
     if (seat.shipId) {
@@ -207,8 +235,20 @@ export function reconcileClassicCrews(engine) {
       seat.shipId = null;
       seat.waiting = true;
     }
-    const replacement = ships.find(ship => !ship.classicProperties?.controlCode && classicRoleAllowed(ship,seat.role) && (!seat.faction || ship.faction === seat.faction));
-    if (replacement) Object.assign(seat, { shipId: replacement.id, faction: replacement.faction, waiting: false });
+  }
+  for (const seat of assignments) {
+    if (seat.shipId) continue;
+    // A generic room invite lands on the host ship. Boarding a wing ship
+    // requires choosing that hull or using its own room code.
+    const candidates=exclusive && !seat.faction?ships.slice(0,1):ships;
+    const replacement = candidates.find(ship => !ship.classicProperties?.controlCode && classicBoardingAllowed(engine,ship.id,seat) &&
+      classicRoleAllowed(ship,seat.role) && (!seat.faction || ship.faction === seat.faction) &&
+      (!exclusive || !occupied.has(ship.id+'/'+seat.role)));
+    if (replacement) {
+      if (exclusive) occupied.add(replacement.id+'/'+seat.role);
+      if (seat.classicConsole && !missionConsoleAllowed(replacement,seat.role,seat.classicConsole)) delete seat.classicConsole;
+      Object.assign(seat, { shipId: replacement.id, faction: replacement.faction, waiting: false });
+    }
   }
   const selected = living.get(engine.state.classicPrimaryShip) ?? living.get(assignments.find(seat => seat.shipId)?.shipId) ?? ships[0];
   engine.state.classicPrimaryShip = selected?.id ?? null;

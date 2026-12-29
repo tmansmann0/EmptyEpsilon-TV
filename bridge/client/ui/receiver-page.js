@@ -56,6 +56,13 @@ function failure(error){
   byId('retry').hidden=false
 }
 function display(state){
+  const {shipId,shipName,test}=state.screen
+  if (shipId && !state.game && state.status!=='lobby' && test==='off') {
+    const title=shipName||'Assigned ship'
+    if (pair.hidden || byId('title').textContent!==title)
+      notice(title,'Waiting for the assigned ship.')
+    return
+  }
   const changed=state.screen.config
   if(!last || ['tilt','keystoneX','keystoneY'].some(k=>changed[k]!==last.screen.config[k])){
     last=state

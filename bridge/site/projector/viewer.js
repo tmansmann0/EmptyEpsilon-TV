@@ -3,13 +3,21 @@ import {screenConfig} from '../../client/screens.js'
 import {joinLink,supported} from '../crew/link.js'
 import {codeOf,expand,isCode} from '../crew/protocol.js'
 import {incompatible,memory} from '../crew/room-info.js'
+import {fleetDisplay} from '../../client/ui/fleet-display.js'
 
 const form=byId('room'), input=byId('room-code'), change=byId('change')
-const slot=new URLSearchParams(location.search).get('slot')
+const params=new URLSearchParams(location.search)
+const slot=params.get('slot'),fleetMode=params.get('fleet')==='1'
 const label=/^[\w-]{1,32}$/.test(slot||'')?slot:'default'
-const key=()=> 'epsilon-tv:web-projector:1:'+code+':'+label
+const key=()=> 'epsilon-tv:web-projector:1:'+code+':'+label+(fleetMode?':fleet':'')
 let code=codeOf(location.hash.slice(1)),link,generation=0,retry,attempts=0
 let current,layout,pose,clock,paired=false,connected=false,relayed=false,resize
+const fleet=fleetMode?fleetDisplay(send,choose):null
+if(fleet) {
+  input.setAttribute('aria-label','Multiplayer code')
+  input.placeholder='Multiplayer code'
+  form.querySelector('button').textContent='Join multiplayer'
+}
 
 function stop() {
   ++generation
@@ -21,6 +29,7 @@ function stop() {
 }
 function choose(message) {
   stop()
+  fleet?.reset()
   code=''
   paired=false
   attempts=0
@@ -28,7 +37,7 @@ function choose(message) {
   form.hidden=false
   change.hidden=true
   byId('separate').hidden=true
-  notice('Connect a display',message || 'Use the eight-character room code from the main TV.')
+  notice(fleet?'Join multiplayer':'Connect a display',message || (fleet?'Enter the code from the host’s Multiplayer lobby.':'Use the eight-character room code from the main TV.'))
   input.focus()
 }
 function fail(reason) {
@@ -44,11 +53,13 @@ function fail(reason) {
 }
 function redraw() {
   if(!current || !layout)return
+  if(fleet?.waiting(current.state))return
   const testAge=layout.test==='off'?0:layout.testAge+(performance.now()-clock)/1000
   display({...current.state,game:pose??current.state.game,poseOnly:!!pose,relayed,screen:{...layout,testAge}})
 }
 function receive(packet) {
   if(!byId('retry').hidden)return
+  if(fleet?.receive({...packet,type:packet.kind}))return
   switch(packet.kind) {
     case 'screenToken':
       if(!packet.token || /^[a-f0-9]{64}$/.test(packet.token))memory.save(key(),packet.token||null)
@@ -65,6 +76,10 @@ function receive(packet) {
       return notice('Display open elsewhere','Another window is using this view. Choose a separate screen to pair a second window.')
     case 'screenLayout':
       if(!packet.screen?.config || !Number.isFinite(packet.screen.testAge))return fail('protocol')
+      if(layout && layout.shipId!==packet.screen.shipId) {
+        current=pose=null
+        hide()
+      }
       layout={...packet.screen,config:screenConfig(packet.screen.config)}
       paired=true
       attempts=0
@@ -121,7 +136,7 @@ async function connect() {
         if(epoch!==generation)return
         connected=true
         relayed=mode==='relay'
-        send({type:'screenHello',token:memory.load(key()),...dimensions()})
+        send({type:'screenHello',token:memory.load(key()),...dimensions(),...(fleet&&{fleetCode:code})})
         void wake()
       },
       message(packet){if(epoch===generation)receive(packet)},
@@ -139,7 +154,10 @@ form.addEventListener('submit',e=>{
   history.replaceState(null,'',location.pathname+location.search+'#'+code)
   void connect()
 })
-change.onclick=()=>choose()
+change.onclick=()=>{
+  if(fleet&&code)memory.save(key(),null)
+  choose()
+}
 window.addEventListener('pagehide',stop)
 window.addEventListener('resize',()=>{
   clearTimeout(resize)

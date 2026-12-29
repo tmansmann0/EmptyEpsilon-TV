@@ -1,10 +1,12 @@
 import {WebScreens} from '../projector/host.js'
 import {RelayBudget} from './relay-budget.js'
 import {stationState,streamId} from '../../server/sim/observations.js'
+import {shipVoicePacketLimit} from '../../server/sim/ship-voice.js'
 import {hostLinks, supported, congested} from './link.js'
 import {Frames, isCode, newCode, nonce, validNonce, write} from './protocol.js'
 import {incompatible, info, memory, withQR} from './room-info.js'
 import {ImportReceiver} from './import-transfer.js'
+import {fleetOffer} from '../../client/fleet-invite.js'
 
 const checkpoint = 'epsilon-tv:web-room:1'
 const retryMessage = 'Reconnecting to the room directory. Keep this TV open and check your internet connection.'
@@ -23,16 +25,29 @@ export async function start(api) {
     if (!last) return null
     const seat=last.crew.find(s=>s.id===client.seat)
     if (!seat) return null
-    return streams.get(last.game?.classicMulticrew?streamId(seat):'bridge')
+    return streams.get(last.game?.classicMulticrew?streamId(seat):seat.admin&&fleetAccess?'bridge/admin':'bridge')
   }
-  let last, links, render, speaker, closed = false, warned = false, busy = false, loading = false
+  let last, fleetAccess, links, render, speaker, closed = false, warned = false, busy = false, loading = false
   let pairing = supported() ? 'opening' : 'unsupported'
   let problem = supported() ? '' : incompatible
-  const clients = () => links?.clients.values() || []
+  const peers = new Map()
+  const shipLinks = new Map()
+  const fleetRequests=new Map()
+  let fleetRequestId=0
+  const savedShipLinks = new Map((Array.isArray(saved?.shipLinks)?saved.shipLinks:[])
+    .filter(entry=>isCode(entry?.code)&&validNonce(entry.resume)&&Array.isArray(entry.seats))
+    .map(entry=>[entry.code,entry]))
+  const clients = () => peers.values()
   const authorizedCast=client=>!closed&&['running','paused'].includes(last?.status)&&!!last?.game&&client?.ready&&client.link.open&&
     !!client.seat&&last.crew.some(member=>member.id===client.seat&&member.admin&&member.connected)
   const relayCount=()=>[...clients()].filter(c=>c.ready&&(c.seat||c.projector?.device)&&!c.link.direct).length
-  const screens=new WebScreens({code,clients,budget:relayBudget,show,error:api.error})
+  const screens=new WebScreens({code,clients,budget:relayBudget,show,error:api.error,
+    fleetCommand:(action,resolve)=>{
+      const id=++fleetRequestId
+      fleetRequests.set(id,resolve)
+      send('fleetDisplay',id,action)
+    },
+    requestShips:ids=>send('screenShips',ids)})
   const room=info(code)
   // The static build fingerprints the simulation separately from the UI.
   const worker=new Worker(new URL(document.body.dataset.worker, document.baseURI), {type:'module',name:'EmptyEpsilon simulation'})
@@ -42,7 +57,7 @@ export async function start(api) {
   const imports=new ImportReceiver({
     authorized(peer,client) {
       return !closed&&!loading&&last?.status==='lobby'&&client.ready&&client.link.open&&!!client.seat&&
-        links?.clients.get(peer)===client&&last.crew.some(member=>member.id===client.seat&&member.admin&&member.connected)
+        peers.get(peer)===client&&last.crew.some(member=>member.id===client.seat&&member.admin&&member.connected)
     },
     available:()=>!upload,
     commit:(peer,client,scripts)=>importOnWorker(scripts,peer,client.seat),
@@ -56,6 +71,11 @@ export async function start(api) {
     })
   }
   const handlers={
+    fleetDisplay(id,result) {
+      const resolve=fleetRequests.get(id)
+      fleetRequests.delete(id)
+      resolve?.(result)
+    },
     ready:resolveReady,
     failed(message){rejectReady(Error(message))},
     loading(value){loading=value;imports.check();show()},
@@ -63,23 +83,27 @@ export async function start(api) {
     imported(id){upload?.resolve(id);upload=null},
     importFailed(message){upload?.reject(Error(message));upload=null},
     checkpoint(data) {
-      if(!closed && !memory.save(checkpoint,{...data,resumeKey}) && !warned) {
+      const aliases=[...shipLinks].map(([code,link])=>({code,resume:link.resume,seats:[...link.seats]}))
+      if(!closed && !memory.save(checkpoint,{...data,resumeKey,shipLinks:aliases}) && !warned) {
         warned=true
         api.error('Tab storage is unavailable. Keep this page open to preserve your room.')
       }
     },
-    emit(state,views) {
+    emit(state,views,feeds,access) {
       if (closed) return
       last = state
+      fleetAccess=access
+      syncShipLinks()
       imports.check()
-      screens.update(state)
+      screens.update(state,feeds)
       show()
       render?.(state)
       const active = views ?? {bridge:stationState(state.game,undefined,{instrumentsOnly:true})}
+      if(fleetAccess)active['bridge/admin']=active.bridge
       for (const key of streams.keys()) if (!Object.hasOwn(active,key)) streams.delete(key)
       for (const [key,game] of Object.entries(active)) {
         if(!streams.has(key))streams.set(key,new Frames())
-        streams.get(key).update({...state,game})
+        streams.get(key).update({...state,game,...(key==='bridge/admin'&&fleetAccess&&{fleetAccessCodes:fleetAccess})})
       }
       for (const client of clients()) {
         if (client.seat) transmit(client)
@@ -87,9 +111,10 @@ export async function start(api) {
       }
     },
     welcome(peer,{id,token,reason}) {
-      const client = links?.clients.get(peer)
+      const client = peers.get(peer)
       if (!client) return
       client.seat = id
+      if(id)shipLinks.get(client.code)?.seats.add(id)
       client.castReplies=[]
       imports.check()
       client.revision = 0
@@ -99,12 +124,16 @@ export async function start(api) {
     },
     shipLog(peer,seatId,page) {
       if (peer==='tv') return api.shipLog?.(page)
-      const client=links?.clients.get(peer)
+      const client=peers.get(peer)
       if (client?.seat && client.seat===seatId) client.send({kind:'shipLog',page})
+    },
+    shipVoice(peer,seatId,packet) {
+      const client=peers.get(peer)
+      if (client?.seat===seatId)client.send({kind:'shipVoice',packet})
     },
     cast(peer,seatId,page) {
       if(peer==='tv')return api.cast?.(page)
-      const client=links?.clients.get(peer)
+      const client=peers.get(peer)
       if(authorizedCast(client)&&client.seat===seatId) {
         const type=page.contacts&&page.roster?'initial':page.contacts?'contacts':'roster'
         const replies=client.castReplies??=[]
@@ -118,12 +147,12 @@ export async function start(api) {
     },
     notice(peer,seatId,message) {
       if(peer==='tv')return api.error(message)
-      const client=links?.clients.get(peer)
+      const client=peers.get(peer)
       if(authorizedCast(client)&&client.seat===seatId)client.send({kind:'notice',message})
     },
     error(peer,message) {
       if (peer === 'tv') api.error(message)
-      else links?.clients.get(peer)?.send({kind:'error',message})
+      else peers.get(peer)?.send({kind:'error',message})
     },
     clip(packet) {
       if (last.game?.hail?.onScreen && api.audioReady) return api.playback(packet)
@@ -157,15 +186,17 @@ export async function start(api) {
   send('start',{info:room,scenario:params.get('mission'),initial:location.search.slice(0,2048),saved})
 
   function show() {
-    if (last && !closed) api.publish({...last,tv:true,pairing,problem,loading,screens:screens.snapshot()})
+    if (last && !closed) api.publish({...last,tv:true,pairing,problem,loading,screens:screens.snapshot(),
+      ...(fleetAccess&&{fleetAccessCodes:fleetAccess})})
   }
   function availability(client) {
-    // A scanned but unclaimed invitation receives occupancy only.
-    const roles = last.crew.map(member => member.role)
-    const key = roles.join('/')
+    const invitedShip=last.fleet?.ships.find(ship=>ship.joinCode===client.code)
+    const roles = last.crew.filter(member=>!invitedShip||member.shipId===invitedShip.id).map(member=>member.role)
+    const fleet=fleetOffer(last.fleet,last.crew,client.code,last.scenarios.find(mission=>mission.id===last.selected)?.title)
+    const key = JSON.stringify([roles,fleet])
     if (client.occupancy === key) return
     client.occupancy = key
-    client.send({kind:'available',roles})
+    client.send({kind:'available',roles,...(fleet&&{fleet})})
   }
   function transmit(client) {
     if (!client.ready || !client.seat || congested(client.link)) return
@@ -221,23 +252,20 @@ export async function start(api) {
     send('command',peer,action)
   }
 
-  let generation = 0
-  async function connect() {
-    if (closed || !supported()) return
-    const attempt = ++generation
-    status('opening')
-    links?.stop()
-    try {
-      const next = await hostLinks(code,{
-        status,
-        connected(id,client) { availability(client) },
+  function openLink(inviteCode,roomStatus,resume) {
+    return hostLinks(inviteCode,{
+        status:roomStatus,
+        connected(id,client) { client.code=inviteCode; peers.set(id,client); availability(client) },
         allowLarge:(id,client,packet,length)=>imports.acceptsChunk(id,client,packet)||
+          (length<=shipVoicePacketLimit&&!!client.seat&&packet.kind==='command'&&packet.action?.type==='shipVoice')||
           (length<=4096&&packet.kind==='command'&&packet.action?.type==='posting'&&authorizedCast(client)),
         message(id,client,packet) {
           if(imports.receive(id,client,packet))return
           if(screens.receive(id,client,packet))return
           if (packet.kind === 'command') {
             client.deflate=packet.deflate===true
+            if(packet.action?.type==='join'&&packet.action.code!==inviteCode)
+              return client.send({kind:'error',message:'Check the room code on the TV.'})
             command(id,packet.action)
           }
           // When a TV still needs a user gesture to unlock audio, Comms
@@ -255,8 +283,45 @@ export async function start(api) {
             transmit(client)
           }
         },
-        closed(id) { imports.disconnect(id);if (!closed && !screens.detach(id)) send('disconnect',id) },
-      },resumeKey)
+        closed(id) { peers.delete(id);imports.disconnect(id);if (!closed && !screens.detach(id)) send('disconnect',id) },
+      },resume)
+  }
+
+  function syncShipLinks() {
+    if(!supported())return
+    const live=new Set(last.fleet?.ships.map(ship=>ship.joinCode)??[])
+    if(last.fleet?.joinCode)live.add(last.fleet.joinCode)
+    const seats=new Set(last.crew.map(member=>member.id))
+    for (const [alias,link] of shipLinks) {
+      for(const id of link.seats)if(!seats.has(id))link.seats.delete(id)
+      if(live.has(alias)||link.seats.size||[...peers.values()].some(client=>client.code===alias&&client.projector?.device))continue
+      shipLinks.delete(alias)
+      link.connections?.stop()
+    }
+    for (const entry of savedShipLinks.values()) {
+      if(entry.seats.some(id=>seats.has(id)))live.add(entry.code)
+    }
+    for(const alias of live) {
+      if(!isCode(alias)||alias===code||shipLinks.has(alias))continue
+      const restored=savedShipLinks.get(alias)
+      const link={resume:restored?.resume??nonce(),seats:new Set(restored?.seats.filter(id=>seats.has(id)))}
+      shipLinks.set(alias,link)
+      openLink(alias,()=>{},link.resume).then(connections=>{
+        if(closed||shipLinks.get(alias)!==link)connections.stop()
+        else link.connections=connections
+      }).catch(()=>{ if(shipLinks.get(alias)===link)shipLinks.delete(alias) })
+    }
+    savedShipLinks.clear()
+  }
+
+  let generation = 0
+  async function connect() {
+    if (closed || !supported()) return
+    const attempt = ++generation
+    status('opening')
+    links?.stop()
+    try {
+      const next = await openLink(code,status,resumeKey)
       if (closed || attempt !== generation) next.stop()
       else links = next
     } catch { status('failed') }
@@ -306,6 +371,8 @@ export async function start(api) {
     screens.close()
     worker.terminate()
     links?.stop()
+    for(const link of shipLinks.values())link.connections?.stop()
+    shipLinks.clear()
     api.silence()
   }
   addEventListener('pagehide',() => { save(); stop() },{once:true})

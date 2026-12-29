@@ -89,7 +89,8 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
     if (page === 'index.html') {
       assert.match(html, /<nav[^>]*id="navigation">[^]*?href="\.\/npc\/">NPC editor<\/a>[^]*?<\/nav>/)
       assert.ok(!html.includes('./play/'))
-      for (const path of ['./tv/','./join/','./tv/?mission=dawn','./tv/?mission=tutorial','./screen/','./tv/?library=1','./cast/','./peoples/','./npc/#skandar',
+      assert.doesNotMatch(html, /The Borrowed Dawn|mission=dawn/)
+      for (const path of ['./tv/','./join/','./tv/?mission=legacy-34_cadet','./tv/?mission=tutorial','./screen/','./tv/?library=1','./cast/','./peoples/','./npc/#skandar',
         './tv/?mission=legacy-99_battlefield&amp;Enemies=Huge&amp;seed=19023',
         './tv/?mission=continuous&amp;seed=19023','./tv/?mission=starboard-light','./tv/?mission=open-berth',
         './tv/?mission=docked','./deck/']) assert.ok(html.includes('"'+path+'"'),path)

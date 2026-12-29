@@ -1052,7 +1052,7 @@ return function(event,...)
         assert(cb,"Expired GM action")
         hailActions[targetId][key]=nil
         commsContext(sourceId,targetId,session,cb)
-    elseif event=="gm" then
+    elseif event=="gm" or event=="fleetSetup" then
         local cb=gmCallbacks[args[1]]
         if cb then cb() end
     elseif event=="gmClick" then if gmClick then gmClick(args[1],args[2]) end
