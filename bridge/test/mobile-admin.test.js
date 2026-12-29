@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {playMissions} from '../client/mission-catalog.js'
 import {displayLink, displayShortcut, screenEntry} from '../client/ui/screens-ui.js'
-import {canImport, importFiles, originals, missionShortcut, originalSetup} from '../client/ui/mission-library.js'
+import {canImport, importFiles, originals, moreMissions, missionShortcut, originalSetup} from '../client/ui/mission-library.js'
 import {audioControls} from '../client/ui/shared.js'
 import {castingPage, assignable} from '../server/cast.js'
 
@@ -65,6 +65,26 @@ test('Play sorts by difficulty, filters by faction and crew, and keeps TV traini
   const solo=originals(state,{missionFilter:'competitive',missionCrew:'1'})
   assert.match(solo,/data-act="previewMission" data-value="legacy-58_race"/)
   assert.doesNotMatch(solo,/data-value="legacy-(60_captureflag|81_pvp|88_chaos)"/)
+})
+
+test('Play filters by original scenario type and More missions restores the TV and development groups',()=>{
+  const rows=html=>Array.from(html.matchAll(/data-act="previewMission" data-value="([^"]+)"/g),match=>match[1])
+  const state={...phone,selected:'legacy-34_cadet'}
+  const catalogue=originals(state)
+  for(const category of ['Basic','Mission','Replayable Mission','Race','PvP','Development'])
+    assert.ok(catalogue.includes(`<option value="${category}">${category}</option>`))
+  assert.deepEqual(rows(originals(state,{missionCategory:'Race'})),['legacy-58_race'])
+  assert.deepEqual(rows(originals(state,{missionCategory:'PvP',missionFilter:'docking',missionCrew:'8'})),['legacy-81_pvp'])
+  const replayable=rows(originals(state,{missionCategory:'Replayable Mission'}))
+  assert.ok(replayable.includes('legacy-31_payload'))
+  assert.ok(!replayable.includes('legacy-00_basic'))
+
+  const more=moreMissions(state,{browsingMission:'docked'})
+  assert.match(more,/<h3>EmptyEpsilon TV<\/h3>/)
+  assert.match(more,/<h3>Development<\/h3>/)
+  assert.deepEqual(rows(more),['continuous','starboard-light','open-berth','docked','atlantis-watch','legacy-10_empty','legacy-99_battlefield'])
+  assert.match(more,/data-act="original" data-value="docked"/)
+  assert.doesNotMatch(more,/The Borrowed Dawn|Bridge Certification|missions\/docked\.webp/)
 })
 
 test('each visible bundled mission has its own WebP cover',()=>{

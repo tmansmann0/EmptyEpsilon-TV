@@ -1,6 +1,6 @@
 import { driveName, missionRules } from '../classic-rules.js'
 import { unmappedMissionPositions } from '../classic-roles.js'
-import { crewSizes, defaultMission, difficulties, missionBriefing, playFilters, playMissions } from '../mission-catalog.js'
+import { crewSizes, defaultMission, difficulties, missionBriefing, moreMissionGroups, playFilters, playMissions } from '../mission-catalog.js'
 import { factionBy } from '../peoples/catalog.js'
 import { battlefieldFleet } from '../battlefield.js'
 import { esc, mission, missionClock, lossNotice, disabled, stations } from './shared.js'
@@ -65,7 +65,7 @@ function playRow(m, current, selected) {
 }
 
 function missionHero(m, titleId, briefing) {
-  const category = {story:'Story mission',combat:'Combat',training:'Training',competitive:m.category,sandbox:'Sandbox',imported:'Imported Lua'}[m.group] || 'Lua mission'
+  const category = {story:'Story mission',combat:'Combat',training:'Training',competitive:m.category,sandbox:'Sandbox',imported:'Imported Lua'}[m.group] || m.category || 'Lua mission'
   const summary = m.summary || m.filename
   return `<div class="play-cover">
     ${cover(m)}
@@ -126,10 +126,13 @@ export function originals(s,ui={}) {
   </section>`
   const missions = playMissions(s)
   const filter = ui.missionFilter || 'all'
+  const category = ui.missionCategory || ''
+  const categories = [...new Set(missions.map(m=>m.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b))
   const crew = Number(ui.missionCrew) || 0
   const query = (ui.missionQuery || '').toLowerCase().match(/\S+/g) || []
   const matches = missions.filter(m=>{
     if (filter !== 'all' && (filter === 'docking' ? !m.docking : m.group !== filter)) return false
+    if (category && m.category !== category) return false
     if (crew && !(m.crewRange && crew>=m.crewRange[0] && crew<=m.crewRange[1])) return false
     if (!query.length) return true
     const factions = [...(m.player || []), ...(m.involved || [])].map(id=>factionBy(id)?.title)
@@ -146,6 +149,10 @@ export function originals(s,ui={}) {
       <select id="play-filter" aria-label="Filter missions">
         ${playFilters.map(([id,label])=>`<option value="${id}"${filter===id?' selected':''}>${label}</option>`).join('')}
       </select>
+      <select id="play-category" aria-label="Filter by original mission category">
+        <option value=""${!category?' selected':''}>All categories</option>
+        ${categories.map(label=>`<option value="${esc(label)}"${category===label?' selected':''}>${esc(label)}</option>`).join('')}
+      </select>
       <select id="play-crew" aria-label="Filter by total crew size">
         <option value=""${!crew?' selected':''}>Any crew size</option>
         ${crewSizes.map(size=>`<option value="${size}"${crew===size?' selected':''}>${size} ${size===1?'player':'players'}</option>`).join('')}
@@ -160,10 +167,27 @@ export function originals(s,ui={}) {
     </div>
     ${ui.importError ? `<p class="library-error" role="alert">${esc(ui.importError)}</p>` : ''}
     <div class="play-layout">
-      ${current ? playPreview(current,s) : '<p class="play-empty" role="status">No missions match your search.</p>'}
+      ${current ? playPreview(current,s) : '<p class="play-empty" role="status">No missions match these filters.</p>'}
       ${current ? `<section class="play-list" aria-label="Mission catalog" tabindex="0">
         ${matches.map(m=>playRow(m,m.id===current.id,m.id===s.selected)).join('')}
       </section>` : ''}
+    </div>
+  </div>`
+}
+
+export function moreMissions(s,ui={}) {
+  const groups = moreMissionGroups(s)
+  const active = ui.browsingMission || s.selected
+  const current = groups.flatMap(([,missions])=>missions).find(m=>m.id===active) || groups[0][1][0]
+  return `<div class="play-menu">
+    <div class="play-layout">
+      ${playPreview(current,s)}
+      <section class="play-list" aria-label="More missions catalog" tabindex="0">
+        ${groups.map(([name,missions])=>`<section class="play-group">
+          <h3>${name}</h3>
+          ${missions.map(m=>playRow(m,m.id===current.id,m.id===s.selected)).join('')}
+        </section>`).join('')}
+      </section>
     </div>
   </div>`
 }

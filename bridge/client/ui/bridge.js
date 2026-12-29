@@ -601,7 +601,8 @@ async function perform({act, value, mode, at},source) {
       if(value==='originalSetup')ui.openingMission=null
       if (value==='scenario' || value==='originals') {
         ui.importError=null
-        ui.missionFilter=ui.missionCrew=ui.missionQuery=ui.browsingMission=''
+        ui.missionFilter=ui.missionCategory=ui.missionCrew=''
+        ui.missionQuery=ui.browsingMission=''
       }
       ui.stack.push(value)
       break
@@ -786,10 +787,10 @@ document.addEventListener('input', ({target}) => {
   target.closest('label').querySelector('output').textContent = target.value + target.dataset.unit
 })
 
+const playFilterKeys = {'play-filter':'missionFilter','play-category':'missionCategory','play-crew':'missionCrew'}
 document.addEventListener('change', ({target}) => {
-  if (target.id==='play-filter' || target.id==='play-crew') {
-    if(target.id==='play-filter') ui.missionFilter=target.value
-    else ui.missionCrew=target.value
+  if (Object.hasOwn(playFilterKeys,target.id)) {
+    ui[playFilterKeys[target.id]]=target.value
     renderPanel()
     const list=sheet.querySelector('.play-list')
     if(list)list.scrollTop=0

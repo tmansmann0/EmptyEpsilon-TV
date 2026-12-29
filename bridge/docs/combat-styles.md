@@ -4,7 +4,7 @@ EmptyEpsilon TV supports an independent shield graphic and explosion graphic on 
 
 ## Try the effects
 
-Open [Starboard Light](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=starboard-light) or select it from **EmptyEpsilon missions** on an installed host. Keep the TV facing forward. The three ships ahead use Ion Ripple, Amber Lattice and Mottled Light from left to right. Each 20-second pass includes a bow hit, three hits along the starboard wall and two explosions.
+Open [Starboard Light](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/?mission=starboard-light) or select it under **EmptyEpsilon TV** in **Play → More missions**. Keep the TV facing forward. The three ships ahead use Ion Ripple, Amber Lattice and Mottled Light from left to right. Each 20-second pass includes a bow hit, three hits along the starboard wall and two explosions.
 
 Open **Mission GM controls** to change the wall or pause the pattern cycle. Choosing a different shield in **Settings → Shields & explosions** also holds that pattern until the GM resumes the cycle. The [Lua source](../examples/scenario_starboard_light.lua) shows how to script the sequence.
 

@@ -170,11 +170,22 @@ export function missionBriefing(m) {
   return {...m, ...info, startingShip:startingShips[m.id], summary:info?.summary || m.description?.split('\n')[0]}
 }
 
+function catalogMission(m,scenarios) {
+  const loaded = m.legacy || m.filename ? scenarios.find(entry=>entry.id===m.id) : undefined
+  return missionBriefing({...m, ...loaded, legacy:!!(m.legacy || m.filename)})
+}
+
 export function playMissions({scenarios = [], imports = []} = {}) {
   const bundled = [...scenarios.filter(m=>!m.legacy), ...classicMissions, ...exampleMissions]
     .filter(m=>Object.hasOwn(briefings, m.id.replace(/^legacy-/, '')))
-  return [...bundled, ...imports.map(m=>({...m, legacy:true, group:'imported'}))].map(m=>{
-    const loaded = m.legacy || m.filename ? scenarios.find(entry=>entry.id===m.id) : undefined
-    return missionBriefing({...m, ...loaded, legacy:!!(m.legacy || m.filename)})
-  }).sort((a,b)=>difficultyRank(a) - difficultyRank(b) || priority(a) - priority(b))
+  return [...bundled, ...imports.map(m=>({...m, legacy:true, group:'imported'}))]
+    .map(m=>catalogMission(m,scenarios))
+    .sort((a,b)=>difficultyRank(a) - difficultyRank(b) || priority(a) - priority(b))
+}
+
+export function moreMissionGroups({scenarios = []} = {}) {
+  return [
+    ['EmptyEpsilon TV', exampleMissions.map(m=>catalogMission(m,scenarios))],
+    ['Development', classicMissions.filter(m=>m.category==='Development').map(m=>catalogMission(m,scenarios))],
+  ]
 }

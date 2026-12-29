@@ -3,7 +3,7 @@ import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
 import {graphicsEntry,graphicsPanel} from './graphics.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
-import {playerShips,missionShortcut, originals, originalSetup, missionGM} from './mission-library.js'
+import {playerShips,missionShortcut, originals, moreMissions, originalSetup, missionGM} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
@@ -210,6 +210,7 @@ export function panel(s, ui, api) {
     scenario: ['Play', originals],
     briefing: ['Mission briefing', () => `<section class="scenario-setup"><h2>${esc(mission(s).title)}</h2><p>${esc(mission(s).description)}</p></section>`],
     originals: ['Play', originals],
+    moreMissions: ['More missions', moreMissions],
     originalSetup: ['Mission settings', originalSetup],
     missionGM: ['Game master', missionGM],
     gmMap: ['Sector map', sectorMap],
@@ -220,8 +221,9 @@ export function panel(s, ui, api) {
       <div class="menu"><button class="btn" data-act="back">Keep playing</button><button class="btn soft" data-act="lobby">End mission</button></div>`],
   }
   const [title, contents] = panels[id]
+  const more = ['scenario','originals'].includes(id) ? `<button class="play-more" data-act="open" data-value="moreMissions">More missions ${icon('right')}</button>` : ''
   return `<div class="sheet-body" data-key="${id}"><header>
     ${ui.stack.length > 1 ? control('back', 'right', 'Back') : ''}
-    <h2 id="sheet-title" tabindex="-1">${title}</h2>${control('close', 'close', 'Close menu')}
+    <h2 id="sheet-title" tabindex="-1">${title}</h2>${more}${control('close', 'close', 'Close menu')}
   </header>${contents(s, ui, api)}</div>`
 }
