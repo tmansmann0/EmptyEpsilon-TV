@@ -4,6 +4,7 @@ const regions = [
   '.console > section', '.console .bank:not(.science-report)', '.console .contacts',
   '.system-list', '.db-list', '.classic-database article', '.transcript', '.replies',
   '.log-reader', '.gm-log', '.boarding-list', '.sc-list', '.sc-picker', '.sc-fields',
+  '.play-list',
 ].join(',')
 
 export function scrollHint({clientHeight:h,scrollHeight:total,scrollTop}) {
@@ -28,7 +29,10 @@ export function bindScrollHints(root) {
     // animation loop and no observer walking every SVG radar update.
     const measurements=[]
     for (const el of regionsInView) {
-      const hint=scrollHint(el)
+      // The borderless Play catalog only needs a cue with overlay scrollbars.
+      // If the browser reserves a gutter, keep its visible, draggable rail.
+      const nativeRail=el.classList.contains('play-list') && el.offsetWidth>el.clientWidth
+      const hint=nativeRail ? null : scrollHint(el)
       measurements.push([el,hint && getComputedStyle(el).overflowY==='auto' ? hint : null])
     }
     for (const [el,hint] of measurements) {
