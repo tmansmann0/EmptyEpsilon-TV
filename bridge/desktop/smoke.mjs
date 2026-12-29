@@ -99,7 +99,7 @@ try {
   crew.send(JSON.stringify({ type: 'join', name: 'Smoke test captain', role: 'captain', code: display.room.code }))
   assert.equal((await admitted).me.role, 'captain')
 
-  const running = state(tv, s => s.status === 'running' && s.recording)
+  const running = state(tv, s => s.status === 'running' && s.recording && s.selected === display.selected)
   tv.send(JSON.stringify({ type: 'start' }))
   await running
   async function command(action, predicate) {
@@ -145,7 +145,7 @@ try {
   const db = new DatabaseSync(join(data, 'recordings', 'campaign.sqlite'), { readOnly: true })
   try {
     const sessions = db.prepare('SELECT scenario, report FROM sessions ORDER BY rowid').all()
-    assert.deepEqual(sessions.map(s=>s.scenario),['tutorial','starboard-light',id,'continuous'])
+    assert.deepEqual(sessions.map(s=>s.scenario),[display.selected,'starboard-light',id,'continuous'])
     assert.ok(sessions.every(s=>s.report), 'All missions were saved during shutdown.')
   } finally { db.close() }
   console.log(`Desktop smoke passed on ${process.platform} ${process.arch}.`)
