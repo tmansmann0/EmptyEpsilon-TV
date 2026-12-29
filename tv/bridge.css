@@ -2786,14 +2786,17 @@ body[data-mode=phone] .fleet-slot { height: 38px }
 .play-actions .btn { min-height: 46px; padding: 8px 17px; border-radius: 8px; font-size: 19px }
 .play-continue { background: var(--play-accent); color: #091c23 }
 .play-list {
+  --tint: var(--play-accent);
   display: grid;
+  grid-auto-rows: max-content;
   gap: 6px;
   align-content: start;
-  max-height: min(66dvh, 625px);
+  /* Let the preview size the grid row, then fill it with the scrolling catalog. */
+  contain: size;
+  align-self: stretch;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #49617d transparent;
+  scrollbar-color: var(--play-accent) var(--play-line);
 }
 .play-group { display: grid; gap: 6px }
 .play-group + .play-group { margin-top: 12px }
@@ -2838,7 +2841,7 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   .sheet-body:has(.play-menu) > header { padding: 6px 0 }
   .sheet-body:has(.play-menu) #sheet-title { font-size: 30px }
   .play-layout { grid-template-columns: 1fr; gap: 12px }
-  .play-list { max-height: none; overflow: visible }
+  .play-list { contain: none; overflow: visible }
   .play-cover { min-height: 218px }
   .play-facts { gap: 10px 13px; padding: 11px 13px }
 }
@@ -2864,7 +2867,6 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   .play-cover { min-height: 182px }
   .play-cover h3 { font-size: 32px }
   .play-cover-copy { padding: 13px }
-  .play-list { max-height: 80dvh }
 }
 
 
