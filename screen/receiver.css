@@ -17,6 +17,42 @@ p:empty{display:none}
 button{background:#212e41;color:inherit;border:1px solid #475670;padding:.48em 1em;font:inherit;border-radius:3em;cursor:pointer}
 button:focus-visible{outline:.15em solid #ffb363;outline-offset:.1em}
 @media(max-height:420px){img{margin-bottom:.5vmin;width:35vh}#pair{gap:1.2vmin}.actions{margin-top:.7vmin}strong{font-size:22vmin}}
+#room {display:flex;flex-wrap:wrap;justify-content:center;gap:.55em}
+#room input,#fleet-picker input,#fleet-picker select {font:inherit;background:#0b1320;color:#fff3de;border:1px solid #647799;border-radius:.4em;padding:.42em .6em;min-width:0;width:100%}
+#room input {width:9em;text-align:center;text-transform:uppercase}
+#pair:has(:is(#fleet-picker,#fleet-crew-invite):not([hidden])) {
+  justify-content:safe center;overflow:auto;gap:1.35vmin;font-size:clamp(16px,2.2vmin,24px);
+  background:radial-gradient(ellipse at 50% 55%,#192a41,#080d16 78%);
+}
+#pair:has(:is(#fleet-picker,#fleet-crew-invite):not([hidden])) img {margin:0 0 1vmin;width:min(32vw,24vh)}
+#fleet-picker {display:flex;flex-wrap:wrap;justify-content:center;gap:16px;width:min(100%,52em);text-align:left;margin-top:.6em}
+#fleet-picker form {
+  --accent:#9fc6ff;display:flex;flex-direction:column;gap:.8em;flex:1 1 280px;max-width:28em;min-width:0;
+  padding:.85em;border:1px solid #455976;border-radius:1em;background:#101a29;
+}
+#fleet-picker #fleet-display-add {--accent:#ffba76}
+#fleet-picker header {
+  background:#17263f center/cover;padding:.9em;border-radius:.65em;border:1px solid #394258;
+  border-left:5px solid var(--accent);overflow-wrap:anywhere;
+}
+#fleet-picker h2 {font:600 1.55em/1.12 Condensed,sans-serif;text-transform:uppercase;margin:0;color:var(--accent)}
+#fleet-picker small {font-size:.9em;color:#e3ecfc}
+#fleet-picker label {display:grid;gap:.2em;color:#cfdaee}
+#fleet-picker select:disabled {opacity:.8}
+#fleet-picker button {
+  margin-top:auto;min-height:44px;color:#0a101d;background:var(--accent);border:none;
+  font:600 1.18em/1.15 Condensed,sans-serif;text-transform:uppercase;
+}
+#fleet-picker button:disabled {opacity:.55;cursor:wait}
+#fleet-picker :is(select,input):focus-visible,#fleet-crew-invite:focus-visible {outline:2px solid #ffba76;outline-offset:3px}
+#pair:has(#fleet-crew-invite:not([hidden])) #code {
+  margin-top:1.4vmin;font-size:min(18vmin,14vw);white-space:nowrap;
+}
+#pair:has(#fleet-crew-invite:not([hidden])) #code::before {
+  content:'Crew room code';display:block;font:600 clamp(17px,3vmin,40px)/1.3 Condensed,sans-serif;
+  text-transform:uppercase;letter-spacing:.12em;color:#9fc6ff;
+}
+#fleet-crew-invite {color:#9fc6ff;text-underline-offset:.25em;padding:.4em;min-height:44px}
 
 #room{display:flex;align-items:center;gap:.55em;max-width:100%;flex-wrap:wrap;justify-content:center}
 #room input{font:600 1.2em Condensed,sans-serif;letter-spacing:.08em;width:9em;text-align:center;text-transform:uppercase;background:#080e18;color:#fff3de;padding:.48em .6em;border:1px solid #647799;border-radius:.4em}

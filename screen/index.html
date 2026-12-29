@@ -45,8 +45,8 @@
 })()
 </script>
   <link rel="icon" type="image/svg+xml" href="../client/assets/logo.svg">
-  <link rel="stylesheet" href="./receiver.css?v=997844ff530e">
-  <script type="module" src="../client/ui/receiver.js?v=74f1a855fd73"></script>
+  <link rel="stylesheet" href="./receiver.css?v=37908a407862">
+  <script type="module" src="../client/ui/receiver.js?v=39d70b16252d"></script>
 </head>
 <body>
   <main id="projection" hidden>
@@ -62,6 +62,8 @@
       <input id="room-code" aria-label="Room code" placeholder="Room code" autocomplete="off" autocapitalize="characters" maxlength="12" required>
       <button type="submit">Connect display</button>
     </form>
+    <div id="fleet-picker" hidden></div>
+    <a id="fleet-crew-invite" target="_blank" rel="noopener" hidden>Open crew join link</a>
     <div class="actions">
       <button id="change" hidden>Change room</button>
       <button id="fullscreen">Full screen</button>
