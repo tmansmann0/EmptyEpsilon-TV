@@ -10,9 +10,11 @@ import { Engine } from '../server/engine.js'
 import { Room } from '../server/room.js'
 import { commonScripts,scenarioSource } from '../server/original-data.js'
 import { sectorCoordinates,sectorName } from '../legacy/ecs-compat.js'
-import { classicBridge } from '../server/sim/classic-crews.js'
+import { classicBridge, classicPlayerShips } from '../server/sim/classic-crews.js'
 import { stationState } from '../server/sim/observations.js'
 import { originalSetup } from '../client/ui/mission-library.js'
+import { fleetInvitation, fleetButton, fleetPanel } from '../client/ui/fleet-lobby.js'
+import { fleetLobby, prepareFleet, selectFleetDisplayShip } from '../server/sim/fleet-lobby.js'
 
 const scripts=[
   {name:'journey/scenario_harbor.lua',source:`-- Name: The harbor at daybreak
@@ -82,6 +84,128 @@ test('Lua imports stay inside their own virtual tree and display metadata only',
   assert.throws(()=>validatePackage({id:'x',scripts:[{name:'../outside.lua',source:'function init() end'}]}))
   assert.throws(()=>validatePackage({id:'x',scripts:[...scripts,scripts[0]]}),/Duplicate/)
   assert.throws(()=>lib.configure(id,0,8),/Invalid/)
+})
+
+test('bundled fleet setup follows the scenario and its selected starting fleet',()=>{
+  const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
+  let snapshot,access
+  const room=new BrowserRoom({library,emit:(state,views,screens,codes)=>{snapshot=state;access=codes}})
+  const run=action=>{
+    const result=room.receive('tv',action)
+    assert.ok(result.ok,result.error)
+  }
+  const choose=id=>run({type:'select',id})
+  const stage=()=>run({type:'prepareFleet'})
+  const button=()=>fleetButton({...snapshot,tv:true})
+  const add=(faction='Human Navy')=>{
+    const result=selectFleetDisplayShip(room.session.engine,true,{code:snapshot.fleet.joinCode,template:'Atlantis',faction})
+    if (result.id)room.publish()
+    return result
+  }
+
+  choose('legacy-79_kessler')
+  assert.equal(button(),'')
+  assert.match(room.receive('tv',{type:'prepareFleet'}).error,/supports fleet setup/)
+  assert.equal(room.session.engine,null)
+
+  const early='legacy-33_early'
+  choose(early)
+  assert.equal(button(),'')
+  const setting=snapshot.classicOptions.settings.findIndex(entry=>entry.id==='Ships')
+  run({type:'classicOption',id:early,key:setting,value:1})
+  assert.match(button(),/Multiplayer/)
+  const settingsPage=originalSetup({...snapshot,tv:true})
+  assert.match(settingsPage,/data-act="prepareFleet"[^>]*>[^]*?Multiplayer/)
+  assert.doesNotMatch(settingsPage,/data-act="fleetOpen"/)
+  stage()
+  const invitation=fleetInvitation({...snapshot,tv:true,room:{url:'https://example.test/join/#A2BC3DEF'}})
+  assert.match(invitation,/Multiplayer code/)
+  assert.match(invitation,/data-act="copyFleetInvite"/)
+  assert.doesNotMatch(invitation,/role="switch"/)
+  assert.deepEqual(snapshot.fleet.ships.map(ship=>ship.template),['Atlantis','Atlantis'])
+  assert.equal(snapshot.fleet.shipLimit,2)
+  assert.match(fleetPanel({...snapshot,tv:true},{},''),/2 \/ 2 ships/)
+  assert.equal(new Set(snapshot.fleet.ships.map(ship=>ship.joinCode)).size,2)
+  assert.equal(snapshot.fleet.spawnable.length,0)
+  assert.match(add().error,/does not allow adding/)
+
+  choose('legacy-56_carrierturret')
+  stage()
+  assert.equal(snapshot.fleet.ships.length,3)
+  assert.equal(snapshot.fleet.spawnable.length,0)
+
+  choose('legacy-60_captureflag')
+  stage()
+  assert.deepEqual(snapshot.fleet.factions,['Human Navy'])
+  assert.equal(snapshot.fleet.shipLimit,32)
+  assert.match(add('Kraylor').error,/available faction/)
+  assert.ok(add().id)
+  assert.deepEqual(snapshot.fleet.ships.map(ship=>[ship.faction,ship.template]),[
+    ['Human Navy','Atlantis'],['Kraylor','Atlantis'],
+  ])
+  assert.ok(add().id)
+  assert.equal(snapshot.fleet.ships.length,4)
+
+  choose('legacy-00_basic')
+  stage()
+  const hostPanel=fleetPanel({...snapshot,tv:true},{},'')
+  assert.equal(snapshot.fleet.shipLimit,null)
+  assert.match(hostPanel,/data-layout="single"/)
+  assert.match(hostPanel,/1 ship · No mission cap/)
+  assert.match(hostPanel,/Multiplayer code/)
+  assert.doesNotMatch(hostPanel,/<button[^>]*>[^<]*Add ship|fleetSpawn/)
+  assert.match(hostPanel,/data-act="start"/)
+
+  const chaos='legacy-88_chaos'
+  choose(chaos)
+  const teamSetting=snapshot.classicOptions.settings.findIndex(entry=>entry.id==='Teams')
+  const playersSetting=snapshot.classicOptions.settings.findIndex(entry=>entry.id==='Players')
+  run({type:'classicOption',id:chaos,key:teamSetting,value:2})
+  run({type:'classicOption',id:chaos,key:playersSetting,value:0})
+  run({type:'classicOption',id:chaos,key:'seed',value:19023})
+  stage()
+  assert.equal(new Set(snapshot.fleet.ships.map(ship=>ship.faction)).size,4)
+  assert.equal(snapshot.fleet.ships.length,4)
+  assert.equal(snapshot.fleet.shipLimit,4)
+  assert.equal(snapshot.fleet.spawnable.length,0)
+  assert.ok(snapshot.fleet.ships.every(ship=>ship.locked&&access[ship.id]))
+  assert.equal(Object.hasOwn(snapshot,'fleetAccessCodes'),false)
+  const ship=snapshot.fleet.ships.at(-1)
+  assert.equal(room.receive('wing',{type:'join',code:ship.joinCode,name:'Sato',role:'helm',access:access[ship.id]}).ok,true)
+  assert.equal(snapshot.crew[0].shipId,ship.id)
+  run({type:'start'})
+  assert.equal(snapshot.game.time,0)
+  assert.equal(snapshot.fleet.ships.length,4)
+  assert.equal(access,undefined)
+  room.step(.1)
+  assert.equal(snapshot.status,'running')
+  assert.equal(snapshot.game.classicScriptError,undefined)
+  const restored=new BrowserRoom({library})
+  assert.equal(restored.restore(room.checkpoint()),true)
+  assert.equal(restored.snapshot().fleet.ships.length,4)
+  restored.session.dispose()
+  room.session.dispose()
+})
+
+test('bundled ship caps apply to fleet setup and both game master spawn paths',()=>{
+  const library=new MissionLibrary({helpers:commonScripts(),read:scenarioSource})
+  for(const [id,cap] of [['legacy-79_kessler',0],['legacy-81_pvp',0],['legacy-57_shoreline',8]]) {
+    const scenario=library.build(id,{seed:19023})
+    const engine=prepareFleet(new Engine(scenario,{multiCrew:true}))
+    const ship={template:'Atlantis',faction:'Human Navy',x:4,y:4}
+    if(cap) {
+      const code=fleetLobby(engine,true,'CREWROOM').joinCode
+      for(let count=classicPlayerShips(engine).length;count<cap;count++)
+        assert.ok(selectFleetDisplayShip(engine,true,{code,template:ship.template,faction:ship.faction}).id)
+      assert.equal(fleetLobby(engine,true,'CREWROOM').ships.length,cap)
+      assert.equal(fleetLobby(engine,true,'CREWROOM').spawnable.length,0)
+    }
+    assert.equal(scenario.spawnPlayer(engine,ship),null)
+    assert.equal(scenario.gmCreate(engine,{...ship,kind:'PlayerSpaceship'}),null)
+    assert.equal(scenario.gmCatalog(engine).kinds.includes('PlayerSpaceship'),false)
+    assert.ok(scenario.gmCreate(engine,{kind:'SpaceStation',x:4,y:4}))
+    scenario.dispose(engine)
+  }
 })
 
 test('web crew loads an independent mission with a helper, hails, uses a station callback and resumes its Lua locals',()=>{

@@ -2,15 +2,21 @@ import {lanDecoder,lanProtocol} from './game-delta.js'
 import {Radio} from './radio.js'
 import {speechLevel,articulation} from './performance.js'
 import {seatMemory,seatToken} from './seat-memory.js'
+import {crewInvite} from './fleet-invite.js'
 
-export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
+export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog,onShipVoice}) {
   const tv=location.pathname==='/tv'
   const read=key=>{try{return sessionStorage.getItem(key)}catch{return null}}
   const write=(key,value)=>{try{value==null?sessionStorage.removeItem(key):sessionStorage.setItem(key,value)}catch{}}
-  let code=(new URLSearchParams(location.search).get('room')||read('epsilon-seat:room')||'').toUpperCase()
+  const params=new URLSearchParams(location.search)
+  const fleetPage=params.get('fleet')==='1'
+  const initial=crewInvite(params.get('room')||(!fleetPage&&read('epsilon-seat:room'))||'')
+  let fleetCode=fleetPage?initial.code:''
+  let code=initial.valid?initial.code:'', ship=initial.valid?initial.ship:''
   const memory=()=>seatMemory('epsilon-seat:2:'+code)
   let reservation=memory(), saved=reservation.load(), token=saved.token, name=saved.name, fallback=saved.fallback
-  if(!token && seatToken(read('epsilon-seat')))token=read('epsilon-seat')
+  if(!fleetPage && !token && seatToken(read('epsilon-seat')))token=read('epsilon-seat')
+  if(ship&&fallback)token=null
   let socket, retry=400, render, last, reconnect, lastSeen=Date.now(), awaiting=false, busyUntil=Date.now()+(fallback?3000:25000)
   function rememberRoom(value) {
     if(!value || value===code)return
@@ -22,9 +28,19 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
   const transmit=action=>socket.send(action instanceof ArrayBuffer?action:JSON.stringify(action))
   const send=action=>{
     if (socket?.readyState!==WebSocket.OPEN || awaiting) return onError('Reconnecting to the host…')
-    if (action.type==='join') {
-      if(!action.code)action.code=code
-      rememberRoom(action.code)
+    if(action.type==='fleetLookup') {
+      const invite=crewInvite(action.code)
+      if(!invite.valid || invite.ship || !/^[A-HJ-NP-Z2-9]{8}$/.test(invite.code))return onError('Enter the eight-character multiplayer code.')
+      fleetCode=invite.code
+      radio.fleetMode=true
+      action={type:'fleetLookup',code:fleetCode}
+    } else if (action.type==='join') {
+      const invite=crewInvite(action.code||radio.code)
+      if(!invite.valid)return onError('Check the ship invite code.')
+      rememberRoom(invite.code)
+      ship=invite.ship
+      radio.code=ship?code+'.'+ship:code
+      action={...action,code,shipKey:ship||undefined}
       name=action.name
     }
     if(action.type==='leave' && !tv) {
@@ -91,11 +107,13 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
       retry=400
       if(!tv)transmit({type:'heartbeat'})
       if (awaiting) transmit({type:'restore',token,offlineOnly:true})
+      else if(!tv && fleetCode)transmit({type:'fleetLookup',code:fleetCode})
     }
     ws.onclose=event=>{
       if(socket!==ws)return
       socket=null
       stopMedia()
+      onShipVoice?.(null)
       if (event.code===4000) {
         reservation.forget(token,{sharedToken:false})
         token=null
@@ -142,7 +160,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
           if(awaiting && !state.me)return
           awaiting=false
           if(!tv && state.me) {
-            rememberRoom(state.room.code)
+            if(!radio.fleetMode)rememberRoom(state.room.code)
             name=state.me.name
             if(token)reservation.remember(token,name)
             write('epsilon-seat:room',code)
@@ -166,6 +184,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
         case 'cast':onCast?.(message); break
         case 'archive':onArchive?.(message); break
         case 'shipLog':onShipLog?.(message); break
+        case 'shipVoice':onShipVoice?.(message); break
         case 'notice':onError(message.message); break
         case 'error':
           if (radio.live && !radio.confirmed) radio.stop()
@@ -254,5 +273,6 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog}) {
       request.send(JSON.stringify({scripts}))
     })
   }
-  return Object.assign(radio,{tv,code,importScripts})
+  return Object.assign(radio,{tv,code:ship?code+'.'+ship:code,importScripts,
+    fleetMode:fleetPage,getFleetCode:()=>fleetCode})
 }

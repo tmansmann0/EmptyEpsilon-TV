@@ -94,6 +94,7 @@ function maneuver(engine,a,{player:p}) {
 function dock(engine,a,{player:p}) {
   if (a.type==='undock') {
     if (engine.scenario.legacy) {
+      if (p.docked && p.classicProperties?.canDock === false) return failure('Undocking is disabled.');
       const host=engine.getObject(p.docked)
       if (p.berth?.phase==='parked' && inTransit(host)) return failure('Wait for the carrier to return to impulse.')
       if (p.berth?.phase==='parked' && host && laneBusy(engine,host,p.berth.lane)) return failure('Wait for traffic to clear the launch lane.')

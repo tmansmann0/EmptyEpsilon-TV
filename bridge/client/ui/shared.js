@@ -68,13 +68,15 @@ export function joinCard(room) {
 }
 
 export function stationPicker(s, selected) {
-  const allowed=s.game?.classicPlayerShips?.find(ship=>ship.id===s.me?.shipId)?.allowedRoles
+  const ship=(s.fleet?.ships??s.game?.classicPlayerShips)?.find(ship=>ship.id===s.me?.shipId)
+  const allowed=ship?.allowedRoles
   return `<div class="station-grid">${roles.filter(role=>!allowed||allowed.includes(role)).map(role => {
     const [title, detail] = stations[role]
     const count = s.crew.filter(c => c.role === role && (!s.me?.shipId||s.me.shipId===c.shipId)).length
-    return `<button type="button" class="tile" data-act="station" data-value="${role}" data-role="${role}" aria-pressed="${role === selected}">
+    const reserved=!!s.fleet && !!ship && s.crew.some(c=>c.id!==s.me?.id && c.shipId===ship.id && c.role===role)
+    return `<button type="button" class="tile" data-act="station" data-value="${role}" data-role="${role}" aria-pressed="${role === selected}"${disabled(reserved)}>
       <div>${icon(role)} <b>${title}</b></div>
-      <small>${count ? count + ' on duty' : detail}</small>${role === selected ? icon('check') : ''}
+      <small>${reserved?'Reserved':count ? count + ' on duty' : detail}</small>${role === selected ? icon('check') : ''}
     </button>`
   }).join('')}</div>`
 }
@@ -99,7 +101,7 @@ export function audioControls(settings) {
 export function launchMenu(s) {
   return `<div class="launch-menu">
     <button class="btn" data-act="open" data-value="scenario">${icon('mission')}
-      <span><small>${mission(s).legacy ? 'EmptyEpsilon' : mission(s).ai.text ? s.settings.ai ? 'AI-assisted' : 'Scripted · Offline' : 'Training'}</small>${esc(mission(s).title)}</span>${icon('down')}</button>
+      <span><small>Play</small>${esc(mission(s).title)}</span>${icon('down')}</button>
     <button class="btn" data-act="start">${icon('play')} Start mission</button>
   </div>`
 }

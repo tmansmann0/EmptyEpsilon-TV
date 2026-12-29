@@ -2,7 +2,9 @@ import {screenEntry} from '../../client/ui/screens-ui.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,combatEntry} from '../../client/ui/screen-controls.js'
 import {renderReadout} from '../../client/space/render-stats.js'
 import {graphicsEntry} from '../../client/ui/graphics.js'
-import {missionShortcut, libraryButton} from '../../client/ui/mission-library.js'
+import {missionShortcut} from '../../client/ui/mission-library.js'
+import {fleetButton,fleetPanel,roomAdmin,shipAccessField} from '../../client/ui/fleet-lobby.js'
+import {fleetJoinPage} from '../../client/ui/fleet-join.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
 import {tv as originalTV} from '../../client/ui/tv.js'
 import {phone as originalPhone} from '../../client/ui/phone.js'
@@ -61,8 +63,19 @@ function start(s) {
 function choose(s) {
   const m = mission(s)
   return `<button class="btn" data-act="open" data-value="scenario">${icon('mission')}
-    <span><small>${m.legacy ? 'EmptyEpsilon' : m.ai.text ? 'Scripted' : 'Training'}</small>${esc(m.title)}</span>${icon('down')}
+    <span><small>Play</small>${esc(m.title)}</span>${icon('down')}
   </button>`
+}
+
+function connectLobby() {
+  return `<form id="connect-lobby" class="connect-lobby">
+    <label>Room code<input name="code" required maxlength="22" placeholder="ABCD EFGH"
+      autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+    <p role="alert" hidden></p>
+    <button class="btn" type="submit" value="fleet">${icon('helm')} Join multiplayer</button>
+    <button class="btn soft" type="submit" value="crew">${icon('crew')} Join as crew</button>
+    <button class="btn soft" type="submit" value="display">${icon('tv')} Connect display</button>
+  </form>`
 }
 
 export function tv(s, ui, outgoing) {
@@ -81,7 +94,9 @@ export function tv(s, ui, outgoing) {
       ${empty ? `<section class="empty-bridge" role="status">
         <h2>${icon('pause')} Mission paused</h2>
         <p>Reconnect a phone or scan the code to rejoin the crew.</p>
-      </section>` : start(s) + choose(s)}
+      </section>` : start(s)}
+      <button data-act="open" data-value="connectLobby">${icon('crew')} Connect to lobby</button>
+      ${empty?'':choose(s)+fleetButton(s)}
       <button data-act="open" data-value="settings">${icon('settings')} Settings</button>
       ${empty ? `<button data-act="open" data-value="end">${icon('leave')} Return to lobby</button>` : ''}
     </nav>
@@ -91,11 +106,12 @@ export function tv(s, ui, outgoing) {
 
 function join(s, ui, api) {
   const code = codeOf(api.code)
+  const displayed=code?pretty(code)+(api.ship?'.'+api.ship:''):''
   const linked = s.pairing === 'open'
   const pending = s.pairing === 'opening' || s.pairing === 'retrying'
   const fixed = code && (linked || pending)
   const note = s.problem || (pending ? 'Connecting to the TV…' :
-    linked && s.crew.length ? 'You can switch stations during play.' : 'The first phone to join gets admin controls.')
+    linked && s.crew.length ? 'You can switch stations during play.' : 'The first phone using the host room code gets admin controls.')
   return `<div class="phone dock boarding" data-role="${ui.role}" data-key="join">
     <header>
       <a href="../" aria-label="EmptyEpsilon TV home">${brand()}</a><i class="stripe"></i>
@@ -107,9 +123,10 @@ function join(s, ui, api) {
         <h1>Join the crew</h1>
         <div class="form-row">
           <label>Call sign<input id="name" name="name" required value="${esc(s.joinName||'')}" placeholder="Your name" maxlength="20" autocapitalize="words" enterkeyhint="${fixed ? 'go' : 'next'}"></label>
-          <label>Room code<input id="code" name="code" required minlength="8" maxlength="12" placeholder="ABCD EFGH"
-            data-key="${esc(code)}" value="${code ? esc(pretty(code)) : ''}" autocapitalize="characters" spellcheck="false"${fixed ? ' readonly' : ''}></label>
+          <label>Room code<input id="code" name="code" required minlength="8" maxlength="22" placeholder="ABCD EFGH"
+            data-key="${esc(displayed)}" value="${esc(displayed)}" autocapitalize="characters" spellcheck="false"${fixed ? ' readonly' : ''}></label>
         </div>
+        ${shipAccessField()}
       </section>
       <section class="pick">
         <div class="between"><h2>Choose a station</h2><small>${linked ? s.crew.length + ' aboard' : ''}</small></div>
@@ -125,7 +142,7 @@ function join(s, ui, api) {
 }
 
 export function phone(s, ui, api) {
-  if (!s.me) return join(s, ui, api)
+  if (!s.me) return api.fleetMode?fleetJoinPage(s,ui,api):join(s, ui, api)
   if (s.status !== 'lobby') return originalPhone(s, ui, api)
   const lobby = {...s, room: {...s.room, code: pretty(s.room.code)}}
   return originalPhone(lobby, ui, api).replace('<small>Scripted · Offline</small>', '<small>Scripted</small>')
@@ -134,8 +151,8 @@ export function phone(s, ui, api) {
 function admin(s) {
   const playing = s.status === 'running' && !s.game?.classicScriptPaused
   const active = s.status === 'running' || s.status === 'paused'
-  return `<div class="menu">
-    ${s.status === 'lobby' ? `<div class="launch-menu">${choose(s)}${start(s)}</div>` : `
+  const controls = `<div class="menu">
+    ${s.status === 'lobby' ? `<div class="launch-menu">${choose(s)}${start(s)}</div>${fleetButton(s)}` : `
       <h3>${esc(mission(s).title)}</h3>
       ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}"${disabled(!playing && !s.crew.some(c => c.connected))}>
         ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
@@ -147,14 +164,8 @@ function admin(s) {
     ${screenEntry(s)}
     ${active ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
     <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
-    <button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew</button>
-  </div><h3>Bridge stations</h3>
-  <div class="roster">${s.crew.map(member => `<div data-role="${member.role}">
-    ${icon(member.role)}
-    <span>${esc(member.name)}${member.admin ? '<small>Admin</small>' : ''}${member.connected === false ? '<small>Rejoining…</small>' : ''}</span>
-    <b>${stations[member.role][0]}</b>
-    ${member.id !== s.me?.id ? `<button class="round" data-crew="remove" data-id="${esc(member.id)}" aria-label="Remove ${esc(member.name)}">${icon('close')}</button>` : ''}
-  </div>`).join('') || '<p>Waiting for crew</p>'}</div>`
+  </div>`
+  return roomAdmin(s,controls,lobbyInvite(s))
 }
 
 function settings(s, ui) {
@@ -182,13 +193,6 @@ function settings(s, ui) {
   </section>`
 }
 
-function scenario(s) {
-  return libraryButton(s)+s.scenarios.filter(m=>!m.legacy).map(m => `<button class="scenario" data-act="select" data-value="${esc(m.id)}" data-mode="scripted" aria-pressed="${m.id === s.selected}">
-    <span>${esc(m.duration)} · ${m.ai.text ? 'Scripted' : 'Training'}</span>
-    <h3>${esc(m.title)} ${m.id === s.selected ? icon('check') : ''}</h3><p>${esc(m.description)}</p>
-  </button>`).join('')
-}
-
 function invite(s) {
   return `<div class="invite">
     ${invitation(s)}
@@ -196,11 +200,17 @@ function invite(s) {
   </div>`
 }
 
+function lobbyInvite(s) {
+  return invitation(s) + (s.pairing === 'open' ?
+    '<button class="btn soft" data-crew="copy">Copy invite link</button>' : '')
+}
+
 export function panel(s, ui, api) {
   const id = ui.stack.at(-1)
   const panels = {
     admin: ['Admin menu', admin], settings: ['Settings', settings],
-    scenario: ['Choose a mission', scenario], invite: ['Invite crew', invite],
+    invite: ['Invite crew', invite], connectLobby: ['Connect to lobby', connectLobby],
+    fleet: ['Multiplayer', (s,ui)=>fleetPanel(s,ui,invitation(s))],
   }
   if (!Object.hasOwn(panels, id)) return originalPanel(s, ui, api)
   const [title, contents] = panels[id]

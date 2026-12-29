@@ -79,6 +79,7 @@ export async function acceptUpload(req,res,room) {
     if(room.status!=='lobby')return busy()
     const {scripts}=JSON.parse(Buffer.concat(chunks).toString('utf8'))
     const id=room.library.upload(scripts)
+    room.discardFleet()
     room.selected=room.library.select(id)
     room.configure({ai:false})
     room.sync()

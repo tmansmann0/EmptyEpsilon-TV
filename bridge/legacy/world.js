@@ -19,6 +19,7 @@ import { classicBridge, classicCrewRoles, classicMultiCrew, primaryClassicShip, 
 import { classicTubeAction } from '../server/sim/classic-weapons.js';
 import { firingSolution, tubeBearing } from '../client/classic-ballistics.js';
 import { driveSet } from '../client/classic-rules.js';
+import { missionConsole, nativePosition } from '../client/classic-roles.js';
 import { explosionStyleFor, shieldStyleFor } from '../client/combat-styles.js';
 import { setStyleOverride, validStyleOverride } from '../server/sim/combat-style.js';
 import { addClassicWaypoint, classicWaypointLabel, moveClassicWaypoint, removeWaypointAt } from '../server/sim/classic-waypoints.js';
@@ -454,7 +455,7 @@ export class LegacyWorld {
         const positions=role=>Array.isArray(o.classicAllowedPositions)&&role!=='captain'
           ? o.classicAllowedPositions.filter(position=>this.stationRoles(position).includes(role))
           : [roleName[role]??role];
-        if(classicMultiCrew(e))return [(e.state.classicCrews??[]).filter(seat=>seat.shipId===physical&&seat.connected!==false&&classicRoleAllowed(o,seat.role)).map(seat=>[seat.name??seat.id,positions(seat.role)])];
+        if(classicMultiCrew(e))return [(e.state.classicCrews??[]).filter(seat=>seat.shipId===physical&&seat.connected!==false&&classicRoleAllowed(o,seat.role)).map(seat=>[seat.name??seat.id,[missionConsole(o,seat.role,seat.classicConsole)]])];
         return [(classicCrewRoles(e,o)??[]).map(role=>[role,positions(role)])];
       }
       case 'hasShieldsForFrequency':return [o.classicType!=='SpaceStation'&&shieldMax(o).length>0];
@@ -519,6 +520,11 @@ export class LegacyWorld {
       case 'getMissileSize':return [o.scale===2?'large':o.scale===.5?'small':'medium'];
       case 'hasPlayerAtPosition': {
         if(o.classicType!=='PlayerSpaceship'||!classicNativePositionAllowed(o,a[0]))return [false];
+        if(classicMultiCrew(e)) {
+          const position=nativePosition(a[0]);
+          return [(e.state.classicCrews??[]).some(seat=>seat.shipId===physical&&seat.connected!==false&&
+            missionConsole(o,seat.role,seat.classicConsole)===position)];
+        }
         const roles=classicCrewRoles(e,o), mapped=this.stationRoles(a[0]);
         return [mapped.length>0&&(roles===null||mapped.some(role=>roles.includes(role)))];
       }

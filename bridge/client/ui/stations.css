@@ -78,7 +78,6 @@
 .orders .hail-slot:empty { display: none }
 .orders .hail-shortcut { padding-inline: .75em; background: var(--gold); white-space: nowrap; line-height: 1.06 }
 .orders:has(.hail-shortcut):has(.station-action) { --word: clamp(16px, min(4.5vmin, 3vw), 24px) }
-.orders .station-action small { color: inherit; font: inherit }
 .orders:has(.hail-shortcut) .station-action { padding-inline: .4em }
 .hail-shortcut small { display: flex; align-items: center; justify-content: center; color: inherit; font: 700 .9em/1.1 var(--display) }
 .hail-shortcut small .icon { width: 1em; height: 1em; stroke-width: 3 }
@@ -155,6 +154,9 @@
 .transport .btn:first-child { border-radius: var(--round) 0 0 var(--round) }
 .transport .btn:last-child { background: #fc997d; border-radius: 0 var(--round) var(--round) 0 }
 .transport .btn:only-child { border-radius: var(--round) }
+.ship-voice { display: grid; gap: var(--gap); padding-block: var(--gap); color: var(--tint) }
+.ship-voice > div { display: flex; flex-wrap: wrap; gap: var(--gap) }
+.ship-voice .btn { flex: 1; min-height: 44px; padding: .3em .6em; font-size: clamp(15px, 3.8vmin, 20px) }
 .console .toggle { background: #2c2841; color: var(--tint) }
 .console .toggle[aria-pressed=true] { background: var(--tint); color: var(--ink) }
 .console .toggle b { font: 700 .8em var(--display) }
@@ -236,7 +238,6 @@
 @media (max-aspect-ratio: 4/3), (max-width: 680px) {
   .orders .hail-shortcut { padding-inline: .4em; font-size: clamp(16px, 3vw, 24px) }
   .orders .hail-shortcut > .icon { display: none }
-  .orders:has(.hail-shortcut) .station-action small { display: block }
   .orders strong:has(small) { flex-direction: column; justify-content: center; padding-inline: .4em; font-size: min(1em, 24px) }
   .orders strong:has(small) .icon { display: none }
 }
@@ -442,6 +443,28 @@
 .helm .drive .btn { font-size: calc(var(--word) * .87); letter-spacing: -.01em; gap: .2em }
 .captain { grid-template-columns: minmax(0, .96fr) minmax(0, 1.25fr) minmax(0, 1.32fr) }
 .segments { margin-bottom: var(--gap) }
+.combined-console, .engineering-advanced {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
+  overflow: auto;
+}
+.combined-console > :last-child, .engineering-advanced > :last-child { min-height: 0 }
+.combined-console > .segments { margin-bottom: 0 }
+.combined-console > .segments button { min-height: 44px; min-width: 0 }
+.combined-console > .segments .icon { width: 1em; height: 1em; vertical-align: -.12em }
+.engineering-shields {
+  min-width: 0;
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--tint);
+  border-radius: 6px 14px 14px 6px;
+}
 .segments [data-value=green] { --tint: var(--green) }
 .segments [data-value=red] { --tint: var(--coral) }
 .captain .left .stat:nth-last-child(2) { margin-top: auto }
@@ -552,6 +575,29 @@
 .boarding .stripe { background: #393e4f; align-self: center; height: 1px; margin-inline: 1vw }
 .boarding .dock-rail { height: clamp(5px, 1.25vmin, 12px); border-radius: var(--round); overflow: hidden }
 .boarding .dock-rail i { border-radius: 0 }
+.fleet-join-main {
+  width: min(100%, 680px); justify-self: center; align-self: start;
+  display: grid; gap: 12px; padding-bottom: 12px;
+}
+.fleet-join-main h1 { font-size: clamp(32px, 7vmin, 58px) }
+.fleet-join-main h2 { font-size: 24px; margin-block-start: 6px }
+.fleet-join-main p { margin: 0; color: var(--muted) }
+.fleet-join-main a, .fleet-join-page header a, #join footer a { color: var(--lavender) }
+.fleet-join-main p a { margin-inline-start: 10px }
+.fleet-join-main form, .fleet-join-main label { display: grid; gap: 8px; min-width: 0 }
+.fleet-join-main form { gap: 12px }
+.fleet-join-main label { font-size: 15px; font-weight: 700 }
+.fleet-join-main :is(input,select) {
+  width: 100%; min-width: 0; min-height: 44px; padding: 7px 12px;
+  color: var(--paper); background: var(--surface); border: 1px solid #4b5670; border-radius: 9px; font-size: 16px;
+}
+.fleet-join-targets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,245px),1fr)); gap: 8px }
+.fleet-join-targets .tile { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 8px 10px; text-align: left }
+.fleet-join-targets .tile > :is(img,.icon) { width: 26px; height: 26px; flex: none; object-fit: contain }
+.fleet-join-targets .tile span { flex: 1; min-width: 0 }
+.fleet-join-targets .tile span :is(b,small) { display: block; overflow-wrap: anywhere }
+.fleet-join-targets .tile > small { flex: none; white-space: nowrap }
+#join footer a { justify-self: center; padding: 7px 12px }
 #join, .waiting {
   display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.15fr);
   gap: clamp(14px, 4.2vmin, 56px) clamp(20px, 4.6vw, 96px);

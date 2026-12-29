@@ -190,6 +190,10 @@
 .sc-fields > label:has(select) { flex-direction: row; justify-content: space-between; align-items: center }
 .sc-fields > label select { width: 60% }
 .sc-fields > label select[data-field=mode] { width: 67% }
+.sc label.sc-ship {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center;
+  padding: 0 var(--gap); color: var(--lavender);
+}
 .sc-fields .switch { margin: 0; padding: 0; justify-content: space-between; background: transparent }
 .sc-fields small { color: var(--muted) }
 .sc-fields h3 { margin-top: var(--gap) }

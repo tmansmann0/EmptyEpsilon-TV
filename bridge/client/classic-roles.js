@@ -1,12 +1,12 @@
-// Native seat aliases. A combined station's mission-specific controls should
-// remain available when the crew use the six dedicated bridge consoles.
-const seats={
-  captain:['captain','mainScreen','shiplog','single','singlepilot','database','observer'],
-  helm:['helm','helms','tactical','singlepilot','single'],
-  weapons:['weapons','weaponscontrol','tactical','singlepilot','single'],
+// Each web layout can represent several native consoles. The first console
+// is the standard assignment, and a crew member operates one at a time.
+const layouts={
+  captain:['captain','mainscreen','shiplog','single','database','observer'],
+  helm:['helms','tactical','single'],
+  weapons:['weapons','weaponscontrol','tactical','single'],
   engineering:['engineering','engineering+','damagecontrol','damagecontrol+','powermanagement','single'],
   science:['science','operations','database','scanner','single'],
-  comms:['relay','altrelay','comms','commsonly','operations','shiplog','singlepilot','single'],
+  comms:['relay','altrelay','commsonly','operations','shiplog','single'],
 }
 // The native enum order matters when a scenario transfers somebody to a ship
 // that prohibits their former crew position. Combined consoles map to their
@@ -14,7 +14,7 @@ const seats={
 const NATIVE_POSITIONS = [
   [['helms','helm','helmsofficer'], ['helm']],
   [['weapons','weaponsofficer'], ['weapons']],
-  [['engineering','engineeringsofficer'], ['engineering']],
+  [['engineering','engineeringofficer','engineeringsofficer'], ['engineering']],
   [['science','scienceofficer'], ['science']],
   [['relay','relayofficer'], ['comms']],
   [['tactical','tacticalofficer'], ['helm','weapons']],
@@ -25,13 +25,13 @@ const NATIVE_POSITIONS = [
   [['powermanagement'], ['engineering']],
   [['database','databaseview'], ['science']],
   [['altrelay'], ['comms']],
-  [['commsonly'], ['comms']],
+  [['commsonly','comms'], ['comms']],
   [['shiplog'], ['comms']],
 ];
 
 export function classicAllowedRoles(ship) {
   if (!ship) return [];
-  if (!Array.isArray(ship.classicAllowedPositions)) return Object.keys(seats);
+  if (!Array.isArray(ship.classicAllowedPositions)) return Object.keys(layouts);
   const positions = new Set(ship.classicAllowedPositions.map(value=>String(value).replaceAll(' ','').toLowerCase()));
   const allowed = new Set();
   for (const [names, roles] of NATIVE_POSITIONS) if (names.some(name=>positions.has(name))) {
@@ -44,7 +44,7 @@ export function classicAllowedRoles(ship) {
 }
 
 export function classicRoleAllowed(ship, role) {
-  if (!ship || !Object.hasOwn(seats,role)) return false;
+  if (!ship || !Object.hasOwn(layouts,role)) return false;
   if (!Array.isArray(ship.classicAllowedPositions)) return true;
   return classicAllowedRoles(ship).includes(role);
 }
@@ -62,9 +62,59 @@ export function classicNativePositionAllowed(ship,position) {
   return ['captain','mainscreen','main_screen','observer'].includes(key)&&classicRoleAllowed(ship,'captain');
 }
 
-export function missionControls(game,role) {
-  const keys=seats[role]
-  if(!keys||!game?.classicControls||game.player&&!classicRoleAllowed(game.player,role))return []
-  return game.classicControls.filter(c=>c.entity==='player' &&
-    (c.positions??[c.position]).some(pos=>classicNativePositionAllowed(game.player,pos)&&keys.some(k=>k.toLowerCase()===String(pos).replaceAll(' ','').toLowerCase())))
+const positionKey = position => String(position).replaceAll(' ','').toLowerCase()
+const positionAliases = new Map(NATIVE_POSITIONS.flatMap(([names])=>names.map(name=>[name,names[0]])))
+positionAliases.set('main_screen','mainscreen')
+positionAliases.set('mainscreen','mainscreen')
+export const nativePosition = position => positionAliases.get(positionKey(position)) ?? positionKey(position)
+const recognizedPositions = new Set(Object.values(layouts).flat())
+const controlPositions = control => (control.positions ?? [control.position]).map(nativePosition)
+
+const consoleNames = new Map(Object.entries({
+  helms:'Helms', engineering:'Engineering', 'engineering+':'Engineering+', weapons:'Weapons', science:'Science',
+  tactical:'Tactical', operations:'Operations', relay:'Relay', altrelay:'Strategic Map', shiplog:'Ship’s Log',
+  damagecontrol:'Damage Control', 'damagecontrol+':'Damage Control+', powermanagement:'Power Management',
+  single:'Single Pilot', database:'Database', mainscreen:'Main Screen', captain:'Captain', observer:'Observer',
+  weaponscontrol:'Weapons Control', commsonly:'Comms Only', scanner:'Scanner',
+}))
+
+export const missionConsoleName = position => consoleNames.get(position) ?? ''
+
+const combinedPanels = new Map([
+  ['tactical',['helm','weapons']],
+  ['single',['helm','weapons','comms']],
+  ['operations',['science','comms']],
+])
+
+export function classicConsolePanels(ship, role, selected) {
+  return combinedPanels.get(missionConsole(ship,role,selected)) ?? [role]
+}
+
+export function missionConsoleAllowed(ship,role,position) {
+  return classicRoleAllowed(ship,role) && layouts[role].includes(position) && classicNativePositionAllowed(ship,position)
+}
+
+export function missionConsole(ship,role,selected) {
+  if(!Object.hasOwn(layouts,role))return undefined
+  if(selected && missionConsoleAllowed(ship,role,selected))return selected
+  return layouts[role].find(position=>missionConsoleAllowed(ship,role,position))
+}
+
+export function missionConsoleChoices(game,role,selected) {
+  const active=missionConsole(game?.player,role,selected)
+  if(!active || !game.classicMulticrew || game.classicWaiting)return []
+  const livePositions=new Set((game.classicControls??[]).filter(control=>control.entity==='player').flatMap(controlPositions))
+  return layouts[role].filter(position=>missionConsoleAllowed(game.player,role,position) &&
+    (position===active || position===layouts[role][0] || positionAliases.has(position) || livePositions.has(position)))
+}
+
+export function missionControls(game,role,selected) {
+  const console=missionConsole(game?.player,role,selected)
+  if(!console)return []
+  return (game.classicControls??[]).filter(control=>control.entity==='player' && controlPositions(control).includes(console))
+}
+
+export function unmappedMissionPositions(game) {
+  return [...new Set((game?.classicControls ?? []).flatMap(control=>control.positions ?? [control.position])
+    .filter(position=>position && !recognizedPositions.has(nativePosition(position))))]
 }

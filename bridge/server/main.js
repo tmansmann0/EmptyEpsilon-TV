@@ -12,6 +12,7 @@ import { acceptUpload } from './mission-library.js'
 import { Room } from './room.js'
 import { configuration, invitation, announce } from './lan.js'
 import { MAX_SCREEN_CONNECTIONS } from './screen-host.js'
+import { shipVoicePacketLimit } from './sim/ship-voice.js'
 import { createLabSession, createLabVoice, labLocal } from './live-lab.js'
 
 const root=resolve(import.meta.dirname,'..')
@@ -142,6 +143,7 @@ export async function host(config=configuration()) {
           return
         }
         if (data.length>3000 && a?.type!=='dictate' && !(client.tv && a?.type==='hostDictation') &&
+            !(a?.type==='shipVoice' && data.length<=shipVoicePacketLimit) &&
             !(a?.type==='posting' && data.length<=10000)) return
         if (a?.type==='join') {
           const attempts=failures.get(addr) || []

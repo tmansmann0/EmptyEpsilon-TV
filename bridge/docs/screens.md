@@ -4,13 +4,21 @@
 
 Open [Pair a display](https://tmansmann0.github.io/EmptyEpsilon-TV/screen/) in a second browser and enter the TV’s eight-character room code. Open **Screens & projectors** on the TV or admin phone and match the four letters shown by that display. Choose a layout and select **Pair screen**. The [projector test](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) runs a separate demonstration.
 
-The receiver renders the exterior of the primary ship, including in Lua missions. Pairing a screen does not take a crew seat. During a large battle, a relayed screen prioritizes the direction of its own windows and nearby combat. The simulation continues to track every ship. Keep the TV tab open and visible. Browser pairings belong to the current room.
+Pairing a screen does not take a crew seat. During a large battle, a relayed screen prioritizes the direction of its own windows and nearby combat. The simulation continues to track every ship. Keep the TV tab open and visible. Browser pairings belong to the current room.
 
 ## Installed hosts
 
 Use one TV for the forward viewscreen and a second output for a wall of windows. Each additional browser renders a view of the same sector, even during a hail, a tactical view or a recording. It has no crew station, microphone, dialogue, game controls or sound.
 
 ![A starboard wall with three projected windows, a rotating alarm and a damaged breaker bay](projector.webp)
+
+## A full-screen view for each ship
+
+Start a Lua mission with multiple player ships. In **Screens & projectors**, pair an extra display using **Open viewport** for a full-screen exterior, then open that display’s settings and select its **Ship**. Each display can follow a different ship in the same room. **Follow main TV** follows the host’s current ship.
+
+Browser rooms support displays on other networks through the room’s direct connection or relay. Share the display link from **Screens & projectors**, then approve the four-letter code when it appears. Installed hosts serve displays on the host’s LAN.
+
+Ship selections apply to the current mission and survive a display disconnect. If the assigned ship is lost, the display waits for that ship. Pick another ship in **Screens & projectors** to give it a new view.
 
 ## First setup
 

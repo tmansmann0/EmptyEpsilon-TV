@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { ScriptedSession } from './scripted-session.js'
+import { MissionLibrary } from '../legacy/library.js'
 
 function bridge(options = {}) {
   let state
@@ -92,8 +93,9 @@ function bridge(options = {}) {
   }
 }
 
-test('scripted session certifies a player by exercising every station', () => {
-  const b = bridge()
+test('a session with the mission library opens on Cadet Patrol and still supports explicit training', () => {
+  assert.equal(new ScriptedSession({library:new MissionLibrary()}).snapshot().selected, 'legacy-34_cadet')
+  const b = bridge({scenario:'tutorial'})
   const { act, power, navigate, scan, until } = b
   assert.equal(b.state.me.admin, true)
   assert.equal(b.state.crew.length, 1)

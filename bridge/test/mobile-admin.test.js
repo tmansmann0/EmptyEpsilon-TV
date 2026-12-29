@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {playMissions} from '../client/mission-catalog.js'
 import {displayLink, displayShortcut, screenEntry} from '../client/ui/screens-ui.js'
 import {canImport, importFiles, originals, missionShortcut, originalSetup} from '../client/ui/mission-library.js'
 import {audioControls} from '../client/ui/shared.js'
@@ -26,6 +28,52 @@ test('an admin phone can set up screens or pick Lua missions without touching th
     assert.doesNotMatch(originals(state),/data-scripts=/)
   }
   assert.doesNotMatch(originalSetup({selected:'earlier'}, {openingMission:'incoming'}),/data-act="start"/)
+})
+
+test('Play sorts by difficulty, filters by faction and crew, and keeps TV training entries hidden',()=>{
+  const state={...phone,selected:'legacy-34_cadet',settings:{hasKey:true},scenarios:[
+    {id:'dawn',title:'The Borrowed Dawn',duration:'45–50 min',description:'Escort the ferry.',ai:{text:true}},
+    {id:'tutorial',title:'Bridge Certification'},
+  ]}
+  const catalogue=originals(state)
+  assert.equal([...catalogue.matchAll(/data-act="previewMission"/g)].length,42)
+  assert.doesNotMatch(catalogue,/The Borrowed Dawn|Bridge Certification|Open Berth|Docked at Lantern Quay|Starboard Light/)
+  assert.match(catalogue,/Story rating/)
+  assert.match(catalogue,/missions\/legacy-34_cadet\.webp/)
+  assert.match(catalogue,/flags\/navy\.webp/)
+  const docking=originals(state,{missionFilter:'docking',missionQuery:'Arlenians edge'})
+  assert.match(docking,/data-act="original" data-value="legacy-06_edgeofspace"/)
+  assert.match(docking,/flags\/navy\.webp/)
+  assert.match(docking,/flags\/kraylor\.svg/)
+  assert.match(docking,/Recommended crew/)
+  assert.doesNotMatch(docking,/data-value="dawn"/)
+
+  const ranks=playMissions(state).map(m=>m.level || 4)
+  assert.deepEqual(ranks,[...ranks].sort((a,b)=>a-b))
+  assert.equal(playMissions(state)[0].id,'legacy-34_cadet')
+
+  const smallerCrew=originals(state,{missionFilter:'docking',missionCrew:'2'})
+  assert.match(smallerCrew,/data-act="previewMission" data-value="legacy-34_cadet"/)
+  assert.doesNotMatch(smallerCrew,/data-value="legacy-47_scavenger"/)
+  const biggerCrew=originals(state,{missionFilter:'docking',missionCrew:'5'})
+  assert.match(biggerCrew,/data-act="previewMission" data-value="legacy-47_scavenger"/)
+  assert.doesNotMatch(biggerCrew,/data-value="legacy-34_cadet"/)
+
+  const teams=originals(state,{missionFilter:'competitive',missionCrew:'8'})
+  assert.match(teams,/data-act="previewMission" data-value="legacy-60_captureflag"/)
+  assert.match(teams,/data-act="previewMission" data-value="legacy-81_pvp"/)
+  const solo=originals(state,{missionFilter:'competitive',missionCrew:'1'})
+  assert.match(solo,/data-act="previewMission" data-value="legacy-58_race"/)
+  assert.doesNotMatch(solo,/data-value="legacy-(60_captureflag|81_pvp|88_chaos)"/)
+})
+
+test('each visible bundled mission has its own WebP cover',()=>{
+  for (const mission of playMissions()) {
+    const path=new URL('../client/assets/missions/'+mission.id+'.webp',import.meta.url)
+    const image=readFileSync(path)
+    assert.equal(image.toString('ascii',8,12),'WEBP',mission.id)
+    assert.ok(image.length>4096,mission.id)
+  }
 })
 
 test('display invitations contain only the display endpoint and optional browser room code',()=>{

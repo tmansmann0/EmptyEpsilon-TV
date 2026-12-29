@@ -2,9 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {ScreenRegistry,metadata,stored} from './sim/screen-registry.js'
-import {visualGame} from './sim/screen-scene.js'
-import { classicBridge, classicObserverView, primaryClassicShip } from './sim/classic-crews.js'
-import { classicVisibility } from './sim/classic-science.js'
+import {displayScene,displayShips} from './sim/screen-scene.js'
 
 export const MAX_SCREEN_CONNECTIONS=24
 
@@ -41,7 +39,7 @@ export class ScreenHost extends ScreenRegistry {
     if (!this.file) return true
     const temporary=this.file+'.'+randomUUID()+'.tmp'
     try {
-      writeFileSync(temporary,JSON.stringify(records.map(stored)),{flag:'wx',mode:0o600})
+      writeFileSync(temporary,JSON.stringify(records.filter(device=>!device.fleetCode).map(stored)),{flag:'wx',mode:0o600})
       renameSync(temporary,this.file)
       this.warning=undefined
       return true
@@ -51,21 +49,25 @@ export class ScreenHost extends ScreenRegistry {
       return false
     }
   }
+  updateFleet(room,fleet,title) {
+    this.updateInvitations(fleet,room.invite,title)
+    const mission=room.replay?null:room.engine
+    this.setFleet(mission,displayShips(mission))
+  }
   sync(room) {
     if (![...this.devices.values()].some(device=>device.client)) return
     const {settings,status,selected,replay}=room
-    const source=status==='lobby'?null:room.engine?.state
-    const observer=source?.classic?primaryClassicShip(room.engine):null
-    const pilot=source?.classic?classicObserverView(room.engine):source?.player
-    const bridge=source?.classic?observer?classicBridge(room.engine,observer):source.classicWreck??{alert:'green'}:source
-    const canSee=source?.classic?classicVisibility(room.engine,pilot):null
-    const game=visualGame(source,pilot,bridge,room.engine?.projectiles,canSee)
-    const state={settings:{quality:settings.quality,reduced:settings.reduced},status,selected,game}
+    const source=status==='lobby'?null:room.engine
+    const scenes=new Map()
+    const state={settings:{quality:settings.quality,reduced:settings.reduced},status,selected}
     if (replay) state.replay={revision:replay.revision,hold:replay.cursor.frame.status==='paused'}
     for (const device of this.devices.values()) {
       if (!device.client) continue
-      const {id,name,config,test,testAge}=metadata(device)
-      device.client.send({type:'screenState',state:{...state,screen:{id,name,config,test,testAge}}})
+      const {id,name,config,test,testAge,shipId,shipName}=metadata(device)
+      const key=shipId??null
+      if (!scenes.has(key)) scenes.set(key,displayScene(source,key))
+      device.client.send({type:'screenState',state:{...state,game:scenes.get(key),
+        screen:{id,name,config,test,testAge,...(shipId&&{shipId,shipName})}}})
     }
   }
 }

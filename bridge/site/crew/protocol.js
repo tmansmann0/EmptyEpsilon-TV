@@ -1,15 +1,15 @@
 import {deltaFrom,expandDelta} from '../../client/game-delta.js'
 import {deflateSync,inflateSync} from 'three/addons/libs/fflate.module.js'
+import {newCrewCode,prettyCrewCode} from '../../client/fleet-invite.js'
 
 // The invite is only carried in the URL fragment. The service sees an opaque
 // rendezvous ID. Both devices verify the code before exchanging game data.
-const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const encoder = new TextEncoder()
 const version = 'eetv1'
 export const codeOf = value => String(value || '').toUpperCase().replace(/[-\s]/g, '')
 export const isCode = code => /^[A-HJ-NP-Z2-9]{8}$/.test(code)
-export const pretty = code => code.slice(0,4) + ' ' + code.slice(4)
-export const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map(n => alphabet[n & 31]).join('')
+export const pretty = prettyCrewCode
+export const newCode = newCrewCode
 export const nonce = () => crypto.randomUUID()
 export const validNonce = x => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)
 const hex = data => [...new Uint8Array(data)].map(n => n.toString(16).padStart(2,'0')).join('')

@@ -114,16 +114,24 @@ function shieldBank(p,tune) {
       ${delay>0?'Retuning '+Math.ceil(delay)+'s':'Shields '+(p.shieldsUp?'up':'down')}</button></div>`
 }
 
-function frequencies(p,ui) {
+function frequencies(p,ui,shieldsOnly = false) {
   const current=p.shieldFrequency??0, next=ui.shieldBand??current
   const select=(key,title,value,off=false)=>`<label class="fc-frequency">${title}
     <select data-select="${key}"${disabled(off)}>${Array.from({length:21},(_,n)=>option(n,frequencyText(n),value)).join('')}</select></label>`
   return `<div class="fc-tuning">
-    ${p.classicBeamWeapons?.length?select('beamBand','Beam frequency',p.beamFrequency??0):''}
+    ${!shieldsOnly&&p.classicBeamWeapons?.length?select('beamBand','Beam frequency',p.beamFrequency??0):''}
     ${p.classicShieldMax?.length?`${select('shieldBand','Shield frequency',next,p.classicCalibration>0)}
     <button class="btn" data-act="shield" data-value="${next}"${disabled(current===next||p.classicCalibration>0)}>Calibrate</button>
     <small>${p.classicCalibration>0?'Shields offline · '+Math.ceil(p.classicCalibration)+'s':'Shields offline for '+(p.classicCalibrationTime??25)+'s at 100%.'}</small>`:''}
   </div>`
+}
+
+export function engineeringShields(g,ui) {
+  if(!g.player.classicShieldMax?.length)return ''
+  const canTune=g.classicFrequencies!==false
+  return `<section class="engineering-shields" aria-label="Shield controls">
+    ${shieldBank(g.player,false)}${canTune?frequencies(g.player,ui,true):''}
+  </section>`
 }
 
 export function weapons(g,ui) {

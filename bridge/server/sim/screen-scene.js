@@ -1,5 +1,25 @@
 import {objectId,plain,SYSTEMS} from './rules.js'
 import { hangarView, observerBerth, exitView } from './hangar-view.js'
+import { classicBridge, classicMultiCrew, classicObserverView, classicPlayerShips, primaryClassicShip } from './classic-crews.js'
+import { classicVisibility } from './classic-science.js'
+
+export function displayShips(engine) {
+  if (!engine || !classicMultiCrew(engine)) return []
+  const observing=engine.scenario.fleetRules?.enabled===false?primaryClassicShip(engine):null
+  return classicPlayerShips(engine).filter(ship=>!observing||ship===observing).map(({id,name})=>({id,name}))
+}
+
+export function displayScene(engine, shipId = null) {
+  if (!engine) return null
+  const {state,projectiles}=engine
+  if (!state.classic) return shipId===null?visualGame(state,state.player,state,projectiles):null
+  const observer=shipId===null?primaryClassicShip(engine):engine.getObject(shipId)
+  if (shipId!==null && (observer?.classicType!=='PlayerSpaceship' || observer.classicDestroyed || observer.hull<=0))
+    return null
+  const pilot=observer??classicObserverView(engine)
+  const bridge=observer?classicBridge(engine,observer):state.classicWreck??{alert:'green'}
+  return visualGame(state,pilot,bridge,projectiles,classicVisibility(engine,pilot))
+}
 
 const zoneNames=['port1','port2','port3','starboard1','starboard2','starboard3','aft1','aft2','forward1','forward2','forward3']
 const numbers=(object,fields)=>Object.fromEntries(fields.filter(key=>Number.isFinite(object?.[key])).map(key=>[key,object[key]]))

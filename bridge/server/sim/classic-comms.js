@@ -6,7 +6,7 @@ import {failure,success,string} from './rules.js'
 
 const openSeconds=2
 const live=ship=>isClassicPlayer(ship) && !ship.classicDestroyed && ship.hull>0
-function partner(engine,player,channel) {
+export function classicChatPartner(engine,player,channel) {
   if (channel?.classicChat!=='player')return
   const peer=engine.getObject(channel.id)
   if (!live(peer))return
@@ -28,7 +28,7 @@ export function tickClassicRadio(engine,player) {
   const channel=player.classicStationState?.hail
   if (channel?.classicChat!=='player')return
   if (channel.peerSession!==undefined) {
-    if (!partner(engine,player,channel)) {
+    if (!classicChatPartner(engine,player,channel)) {
       engine.log('Communication channel broken.',player)
       engine.closeHail(player)
     }
@@ -62,7 +62,7 @@ export function acceptClassicChat(engine,player,channel) {
   if (channel.dialing)return failure('Waiting for the other crew to answer.')
   if (!channel.ringing)return success()
   if (channel.classicChat==='player') {
-    const link=partner(engine,player,channel)
+    const link=classicChatPartner(engine,player,channel)
     if (!link) {
       engine.closeHail(player)
       return failure('That ship has closed the channel.')
@@ -76,7 +76,7 @@ export function acceptClassicChat(engine,player,channel) {
 }
 
 export function endClassicChat(engine,player,channel) {
-  const link=partner(engine,player,channel)
+  const link=classicChatPartner(engine,player,channel)
   if (link) {
     engine.log(channel.ringing?player.name+' declined the hail.':'Communication channel closed by '+player.name+'.',link.peer)
     // The initiating bridge has already dropped its reference.
@@ -91,7 +91,7 @@ export function sendClassicChat(engine,{text},{player,bridge}) {
     return failure('Open a ship or GM channel first.')
   if(!string(text,500))return failure('Enter a message of up to 500 characters.')
   if(channel.classicChat==='player') {
-    const link=partner(engine,player,channel)
+    const link=classicChatPartner(engine,player,channel)
     if(!link||link.paired.ringing||link.paired.dialing)return failure('The other ship is unavailable.')
     if(!engine.addLine(player.id,player.name,text,link.peer,'comms','in'))return failure('Unable to transmit.')
   }

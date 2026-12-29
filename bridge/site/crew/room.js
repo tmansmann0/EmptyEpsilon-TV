@@ -2,8 +2,12 @@ import { validProjectionStyle } from '../../client/main-screen.js'
 import { audioDefaults, isVolume } from '../../client/audio-settings.js'
 import { graphicsValidators } from '../../client/graphics-settings.js'
 import { mapSelection } from '../../server/sim/classic-gm.js'
-import { boardShip } from '../../server/sim/mission-commands.js'
+import { boardShip, stationChangeError } from '../../server/sim/mission-commands.js'
+import { assignInvitedCrew, fleetAccessCodes, joinFleet, shipForInvite } from '../../server/sim/fleet-lobby.js'
 import { stationViews, syncCrews } from '../../server/sim/observations.js'
+import { displayScene } from '../../server/sim/screen-scene.js'
+import { objectId } from '../../server/sim/rules.js'
+import { ShipCalls } from '../../server/sim/ship-voice.js'
 import { ScriptedSession } from '../scripted-session.js'
 import { roles } from '../../client/ui/shared.js'
 import { seatGraceMs, adminGraceMs } from '../../client/seat-memory.js'
@@ -12,7 +16,8 @@ import { morphs, npcChoices, npcKey, normalizeNPC } from '../../client/npc.js'
 
 const maxCrew = 12
 const checkpointVersion = 1
-const adminActions = new Set(['select', 'start', 'pause', 'resume', 'lobby', 'settings', 'removeCrew', 'classicOption', 'classicMap', 'classicGM', 'classicChannel', 'classicGMClick', 'classicSpawn', 'classicObserve', 'classicTransfer'])
+const adminActions = new Set(['select', 'start', 'pause', 'resume', 'lobby', 'settings', 'removeCrew', 'classicOption', 'classicMap', 'classicGM', 'classicChannel', 'classicGMClick', 'classicSpawn', 'classicObserve', 'classicTransfer',
+  'prepareFleet'])
 const record = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{16,128}$/.test(value)
 const validName = value => typeof value === 'string' && !!value.trim() && !/[\u0000-\u001f\u007f]/.test(value.trim())
@@ -109,7 +114,7 @@ function validAction(action) {
 // One authoritative room runs entirely on the TV. The transport assigns
 // opaque peer identifiers. Only the local adapter uses the reserved 'tv' ID.
 export class BrowserRoom {
-  constructor({ room = {}, emit = () => {}, error = () => {}, welcome = () => {}, shipLog = () => {}, cast = () => {}, notice = () => {},
+  constructor({ room = {}, emit = () => {}, error = () => {}, welcome = () => {}, shipLog = () => {}, shipVoice = () => {}, cast = () => {}, notice = () => {},
     clip = () => {}, silence = () => {}, now = () => Date.now(),
     token = () => globalThis.crypto.randomUUID(), reconnectGraceMs = seatGraceMs, adminTransferMs = adminGraceMs,
     scenario, settings, library } = {}) {
@@ -132,25 +137,31 @@ export class BrowserRoom {
     }
     this.seats = new Map()
     this.peers = new Map()
+    this.shipCalls=new ShipCalls((id,packet)=>{
+      for (const [peer,seat] of this.peers) if (seat.id===id) shipVoice(peer,id,packet)
+    })
     this.revoked = new Map()
     this.attach(new ScriptedSession({ scenario, settings, library }))
   }
 
   attach(session) {
     this.session = session
+    session.roomCode=this.room.code
     session.emit = snapshot => this.publish(snapshot)
     session.clip = this.clip
     session.silence = this.silence
   }
 
   admin() {
-    return this.seats.values().next().value
+    return [...this.seats.values()].find(seat=>!seat.fleetGuest)
   }
 
   snapshot(state = this.session.snapshot()) {
-    const crew = [...this.seats.values()].map(({ id, name, role, peer }, index) => ({
-      id, name, role, admin: index === 0, connected: peer !== null,
-    }))
+    const admin=this.admin()
+    const crew = [...this.seats.values()].map(seat => {
+      const {id,name,role,peer}=seat
+      return {id,name,role,admin:seat===admin,connected:peer!==null}
+    })
     syncCrews(this.session.engine,crew)
     if(this.session.engine?.state.classicMulticrew) {
       let i=0
@@ -161,7 +172,21 @@ export class BrowserRoom {
 
   publish(state) {
     const snapshot=this.snapshot(state)
-    this.emit(snapshot,stationViews(this.session.engine,snapshot.crew,snapshot.game,{instrumentsOnly:true}))
+    const engine=this.session.engine
+    this.shipCalls.prune(snapshot.status==='running'?engine:null)
+    if (this.screenEngine!==engine) {
+      this.screenEngine=engine
+      this.screenMission=(this.screenMission??0)+1
+    }
+    const screens={mission:engine?this.screenMission:null,scenes:Object.fromEntries(
+      (snapshot.status!=='lobby'&&engine?.state.classicMulticrew?this.screenShips??[]:[]).map(id=>[id,displayScene(engine,id)]))}
+    this.emit(snapshot,stationViews(engine,snapshot.crew,snapshot.game,{instrumentsOnly:true}),screens,
+      fleetAccessCodes(this.session.engine,snapshot.fleet?.planning))
+  }
+
+  requestScreens(ids) {
+    this.screenShips=[...new Set(ids.filter(objectId))].slice(0,16)
+    this.publish()
   }
 
   reject(peer, message) {
@@ -192,7 +217,7 @@ export class BrowserRoom {
   }
 
   transferAdmin() {
-    const next = [...this.seats.values()].find(seat => seat.peer !== null)
+    const next = [...this.seats.values()].find(seat => seat.peer !== null && !seat.fleetGuest)
     if (!next || next === this.admin()) return false
     const others = [...this.seats].filter(([token]) => token !== next.token)
     this.seats = new Map([[next.token, next], ...others])
@@ -209,14 +234,19 @@ export class BrowserRoom {
 
   join(peer, action) {
     if (this.peers.has(peer)) return this.reject(peer, 'You already have a bridge station.')
-    if (action.code !== this.room.code) return this.reject(peer, 'Check the room code on the TV.')
     if (!validName(action.name) || !roles.includes(action.role)) return this.reject(peer, 'Choose a name and station.')
     if (this.seats.size >= maxCrew) return this.reject(peer, 'Bridge full.')
     const id = this.uniqueIdentifier(), token = this.uniqueIdentifier()
     if (!id || !token || id === token) return this.reject(peer, 'Unable to reserve a station. Try again.')
-    const seat = { id, token, name: action.name.trim().slice(0, 20), role: action.role, peer, expiresAt: null }
+    const engine=this.session.engine
+    const {ship,error}=action.fleet===true?
+      joinFleet(engine,this.session.status==='lobby',action):shipForInvite(engine,action,this.room.code)
+    if(error)return this.reject(peer,error)
+    const seat = { id, token, name: action.name.trim().slice(0, 20), role:action.role, peer, expiresAt: null,
+      fleetGuest:action.fleet===true||!!ship }
     this.seats.set(token, seat)
     this.peers.set(peer, seat)
+    if(ship)assignInvitedCrew(this.session.engine,ship,seat)
     if (this.adminWaiting()) this.transferAdmin()
     this.welcome(peer, { id, token })
     this.publish()
@@ -330,6 +360,12 @@ export class BrowserRoom {
   receive(peer, action) {
     if (typeof peer !== 'string' || !peer || peer.length > 128) return { ok: false, error: 'Invalid connection.' }
     this.expire()
+    if (action?.type==='shipVoice') {
+      const seat=this.peers.get(peer)
+      if(!seat)return this.reject(peer,'Join a Comms station first.')
+      const error=this.shipCalls.receive(this.session.status==='running'?this.session.engine:null,seat.id,action)
+      return error?this.reject(peer,error):{ok:true}
+    }
     if (!validAction(action)) return this.reject(peer, 'Invalid browser action or settings.')
     if(action.type==='cast'||action.type==='posting')return this.editCast(peer,action)
     if (action.type === 'shipLog') {
@@ -363,8 +399,12 @@ export class BrowserRoom {
     }
     if (action.type === 'role') {
       if (!roles.includes(action.role)) return this.reject(peer, 'Select a valid crew role.')
-      if (this.session.engine?.state.classicMulticrew && !this.session.engine.selectClassicCrewRole(seat.id,action.role))
-        return this.reject(peer,'That station is disabled on your ship.')
+      if (action.position!==undefined && !this.session.engine?.state.classicMulticrew)
+        return this.reject(peer,'Choose a native console during a live mission.')
+      if (this.session.engine?.state.classicMulticrew) {
+        const message=stationChangeError(this.session.engine,seat.id,action.role,action.position)
+        if (message) return this.reject(peer,message)
+      }
       seat.role = action.role
       this.publish()
       return { ok: true }
@@ -385,7 +425,8 @@ export class BrowserRoom {
       ...(this.library?.get(this.session.selected) && { options:this.library.options.get(this.session.selected),
         rules:this.library.rules.get(this.session.selected),corrected:this.library.corrected(this.session.selected),seed:this.library.seeds.get(this.session.selected) }),
       settings: savedSettings(this.session.settings),
-      seats: [...this.seats.values()].map(({ id, token, name, role, expiresAt }) => ({ id, token, name, role, expiresAt })),
+      seats: [...this.seats.values()].map(({ id, token, name, role, expiresAt, fleetGuest }) => (
+        {id,token,name,role,expiresAt,...(fleetGuest&&{fleetGuest})})),
       revoked:[...this.revoked].map(([token,entry])=>({token,...entry})),
       mission: this.session.checkpoint({ allowEnded: true }),
     }
@@ -410,13 +451,14 @@ export class BrowserRoom {
     for (const saved of data.seats) {
       if (!record(saved) || !identifier(saved.id) || !identifier(saved.token) || saved.id === saved.token ||
           identifiers.has(saved.id) || identifiers.has(saved.token) || !validName(saved.name) || saved.name.length > 20 ||
-          !roles.includes(saved.role) || !(saved.expiresAt === null || Number.isFinite(saved.expiresAt))) return false
+          !roles.includes(saved.role) || !(saved.expiresAt === null || Number.isFinite(saved.expiresAt)) ||
+          (saved.fleetGuest!==undefined && typeof saved.fleetGuest!=='boolean')) return false
       identifiers.add(saved.id)
       identifiers.add(saved.token)
       if (saved.expiresAt !== null && saved.expiresAt <= now) continue
       const { id, token, name, role } = saved
       const expiresAt = Math.min(saved.expiresAt ?? Infinity, now + this.reconnectGraceMs)
-      seats.set(token, { id, token, name, role, peer: null, expiresAt })
+      seats.set(token, { id, token, name, role, peer: null, expiresAt,fleetGuest:saved.fleetGuest===true })
     }
     if(data.revoked!==undefined) {
       if(!Array.isArray(data.revoked) || data.revoked.length>64)return false

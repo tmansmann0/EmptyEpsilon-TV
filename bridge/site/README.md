@@ -4,7 +4,11 @@
 
 1. Open [Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/) in a current browser with WebGL 2. Select **Enable sound** on the TV if you want to hear the ship and on-screen calls. Keep the tab open and visible.
 2. Each player scans the TV’s QR code, or opens [Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/) and enters the eight-character code. Choose a name and station. Phones work best in landscape. Tap your station name to change roles.
-3. The first phone gets **Admin**. Choose **Bridge Certification** for training or **The Borrowed Dawn** for the full episode. Start the mission from the admin phone or the TV. Use **Admin → Invite crew** to bring someone in later.
+3. The first phone gets **Admin**. Open **Play** to choose a mission. **Cadet Patrol** is selected by default. Start the mission from the admin phone or the TV. During play, press **Escape** on the TV or open **Admin** on the phone for the QR code, room code, and crew roster. Either admin can remove a crew member.
+
+Use **Connect to lobby** on the TV home screen to enter another host’s room code. Choose **Join as crew** for a station or **Connect display** to request pairing for this screen.
+
+For Lua missions with fleet support, open **Multiplayer** in Mission Settings to see the multiplayer code and inspect each ship in 3D. Another desktop can use that code to join with its own main screen and add a ship when the mission permits it. A ship’s crew room code or invite takes crew directly to that ship after they choose a station. To switch teams, select the other ship in the phone lobby or open the station menu during play.
 
 The TV runs the simulation for up to 12 players across six stations. Several people can share one station. Use the same Wi-Fi when possible. Everyone needs internet access to load the game and join the room.
 
@@ -30,7 +34,9 @@ With browser storage enabled, reloading the same TV tab restores the room paused
 
 GitHub Pages serves the game files. The TV generates the QR code locally. Its invitation code is in the URL fragment. Anyone with the link or code can join while the room is available, so share it only with the crew.
 
-The TV and phones use a [small room service](relay/server.ts) on Railway to find one another. They verify the invitation and encrypt communications between browsers. WebRTC attempts a direct data channel using STUN for address discovery. When a direct route is unavailable, encrypted packets travel over the WebSocket relay. Game content and voice assets load from the site. Browser play does not capture microphones or send commands to an AI provider.
+The TV and phones use a [small room service](relay/server.ts) on Railway to find one another. They verify the invitation and encrypt communications between browsers. WebRTC attempts a direct data channel using STUN for address discovery. When a direct route is unavailable, encrypted packets travel over the WebSocket relay. Game content and prerecorded voice assets load from the site.
+
+Player-ship hails open **Ship chat** in Comms. **Voice call** asks the other Comms station to answer before connecting audio directly between the two microphones. If a network blocks direct audio, text chat stays available over the room relay. Ship chats and calls stay off the main screens.
 
 The room service keeps routing information in memory. It has no game database or replay archive. Network providers can see connection metadata such as IP addresses. Running the relay incurs hosting and bandwidth usage, especially with relayed players. An existing direct connection can keep playing through a directory interruption. New players need the directory to be reachable.
 

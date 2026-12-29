@@ -179,7 +179,7 @@ export function abortClassicDock(ship,time) {
 }
 
 export function undockClassic(ship,time,host,engine) {
-  if (!ship.docked || classicEffectiveness(ship, 'impulse') < .1) return false;
+  if (!ship.docked || ship.classicProperties?.canDock === false || classicEffectiveness(ship, 'impulse') < .1) return false;
   if (ship.berth) return !inTransit(host) && !(engine && host && laneBusy(engine,host,ship.berth.lane)) && departHangar(ship,time);
   ship.docked = null;
   ship.internalDocked = false;

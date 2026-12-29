@@ -74,7 +74,7 @@ test('Docked at Lantern Quay starts on the flight line with no approach or timed
 test('each admin Ship option starts in a fitting berth and can launch and return from Helm',t=>{
   const missions=new MissionLibrary({read:scenarioSource})
   const phone={status:'lobby',me:{admin:true},selected:missions.select('docked')}
-  assert.match(originals(phone),/data-value="docked"/)
+  assert.doesNotMatch(originals(phone),/data-value="docked"/)
   const state={...phone,...missions.public('docked',[],true)}
   assert.match(originalSetup(state),/Ship<select data-classic-option="0" data-mission="docked"/)
   const {options}=state.classicOptions.settings[0]

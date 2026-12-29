@@ -374,12 +374,36 @@ function registerModelPreview() {
   customElements.define('ee-ship-preview', class extends HTMLElement {
     connectedCallback() {
       const root = this.shadowRoot || this.attachShadow({mode:'open'})
+      if (this.hasAttribute('data-fleet-preview') && typeof IntersectionObserver==='function') {
+        this.visibility=new IntersectionObserver(([entry])=>{
+          if (entry.isIntersecting) this.mount(root)
+          else if (this.connection) this.unmount()
+        })
+        this.visibility.observe(this)
+      } else this.mount(root)
+    }
+    mount(root) {
+      if (this.connection)return
+      const connection = this.connection = {}
       root.textContent = 'Loading model…'
       import('./classic-preview.js').then(({preview}) => {
-        if (this.isConnected) this.dispose = preview(root, this.dataset.model)
-      }).catch(() => { root.textContent = 'Model unavailable' })
+        if (this.connection === connection) this.dispose = preview(root, this.dataset.model,{
+          turntable:this.hasAttribute('data-turntable'), reduced:this.hasAttribute('data-reduced-motion'),
+          rotationToggle:!this.hasAttribute('data-fleet-preview')
+        })
+      }).catch(() => { if (this.connection === connection) root.textContent = 'Model unavailable' })
     }
-    disconnectedCallback() { this.dispose?.() }
+    disconnectedCallback() {
+      this.visibility?.disconnect()
+      this.visibility=null
+      this.unmount()
+    }
+    unmount() {
+      this.connection = null
+      this.dispose?.()
+      this.dispose = null
+      this.shadowRoot.replaceChildren()
+    }
   })
 }
 

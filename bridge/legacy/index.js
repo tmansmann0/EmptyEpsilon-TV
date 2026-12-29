@@ -17,6 +17,19 @@ const MAX_EVENTS = 1000000;
 const MAX_GM_SELECTION = 2048;
 const fatalText = error => String(error?.message ?? error).slice(0, 1000);
 
+function allowManualShip(engine,world) {
+  const rules=engine.scenario.fleetRules;
+  if(!rules)return true;
+  if(!world.store.allowNew||engine.state.outcome||!rules.manualLimit)return false;
+  if(rules.manualLimit===Infinity)return true;
+  const [players]=world.get('players');
+  if(players.length>=rules.manualLimit)return false;
+  // Capture the Flag assigns alternating native slots and creates the
+  // Kraylor twin during the same zero-delta update as the manual spawn.
+  return !rules.paired || (players.length===world.store.players.length && players.length%2===0 && players.every((id,index)=>
+    world.object(id).faction===(index%2?'Kraylor':'Human Navy')));
+}
+
 function equal(a,b) {
   if (Object.is(a,b)) return true;
   if (!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length) return false;
@@ -85,7 +98,7 @@ class Runtime {
     this.current=null;
     this.active=false;
     this.queue=[];
-    this.sandbox=new LegacySandbox((...args)=>this.dispatch(...args),bootstrap);
+    this.sandbox=new LegacySandbox((...args)=>this.dispatch(...args),bootstrap,engine.scenario.fleetRules?.startupCalls);
   }
   random() {
     let x=this.seed;
@@ -451,11 +464,15 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
       }
     },
     onTeleportation(engine,id,otherId){const world=runtimes.get(engine)?.world;if(world&&engine.getObject(id)?.classicCallbacks?.teleport)run(engine,'teleport',world.logicalId(id),world.logicalId(otherId));},
-    spawnableTemplates(engine) {return runtimes.get(engine)?.world.spawnableTemplates()??[];},
+    spawnableTemplates(engine) {
+      const world=worldFor(engine);
+      return world&&allowManualShip(engine,world)?world.spawnableTemplates():[];
+    },
     syncPlayers(engine) {runtimes.get(engine)?.world.updatePlayers();},
     spawnPlayer(engine,{template,faction='Human Navy',x=0,y=0}={}) {
       const world=runtimes.get(engine)?.world;
-      if(!world||engine.state.outcome||!world.spawnableTemplates().some(t=>t.id===template)||!Number.isFinite(x)||!Number.isFinite(y))return null;
+      if(!world||engine.state.outcome||!allowManualShip(engine,world)||this.fleetRules?.paired&&faction!=='Human Navy'||
+        !world.spawnableTemplates().some(t=>t.id===template)||!Number.isFinite(x)||!Number.isFinite(y))return null;
       const before=new Set(world.store.players);
       run(engine,'spawnPlayer',template,faction,x*SCALE,-y*SCALE);
       const logical=world.store.players.find(id=>!before.has(id));
@@ -471,14 +488,22 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
       run(engine,'transferCrew',logical,from,station??null);
       return world.store.transferResult===true;
     },
-    gmCatalog(engine) {return worldFor(engine)?.gmCatalog()??{kinds:[],templates:[],factions:[],orders:[]};},
+    gmCatalog(engine) {
+      const world=worldFor(engine);
+      if(!world)return {kinds:[],templates:[],factions:[],orders:[]};
+      const catalog=world.gmCatalog();
+      if(allowManualShip(engine,world))return catalog;
+      return {...catalog,kinds:catalog.kinds.filter(kind=>kind!=='PlayerSpaceship'),
+        templates:catalog.templates.filter(template=>template.kind!=='PlayerSpaceship')};
+    },
     gmCreate(engine,{kind,template,faction,heading,x,y}={}) {
-      const world=worldFor(engine),catalog=world?.gmCatalog();
+      const world=worldFor(engine),catalog=this.gmCatalog(engine);
       if(!world||engine.state.outcome||!catalog.kinds.includes(kind)||!gmCoordinate(x)||!gmCoordinate(y)||heading!=null&&!Number.isFinite(heading)||faction!=null&&!catalog.factions.includes(faction))return null;
       if(['PlayerSpaceship','SpaceStation','CpuShip'].includes(kind)) {
         template??={PlayerSpaceship:'Atlantis',SpaceStation:'Small Station',CpuShip:'MT52 Hornet'}[kind];
         if(!catalog.templates.some(entry=>entry.id===template&&entry.kind===kind))return null;
       } else if(template!=null)return null;
+      if(kind==='PlayerSpaceship'&&this.fleetRules?.paired)return this.spawnPlayer(engine,{template,faction,x,y});
       world.store.gmCreated=null;
       run(engine,'gmCreate',kind,template??null,faction??null,x*SCALE,-y*SCALE,heading??null);
       const created=world.store.gmCreated;
@@ -525,7 +550,9 @@ export function createLegacyScenario({filename,source,files={},settings={},seed,
       run(engine,'hailAction',world.logicalId(sourceId),world.logicalId(targetId),session,key);
       return !runtime.stopped&&runtime.tape[offset]?.event==='hailAction'&&!runtime.tape[offset].error;
     },
-    invokeGM(engine,id) {if(engine.state.classicGM?.buttons.some(b=>b.id===Number(id)))run(engine,'gm',Number(id));},
+    invokeGM(engine,id,{fleetSetup=false}={}) {
+      if(engine.state.classicGM?.buttons.some(b=>b.id===Number(id)))run(engine,fleetSetup?'fleetSetup':'gm',Number(id));
+    },
     invokeGMClick(engine,x,y) {run(engine,'gmClick',x*SCALE,-y*SCALE);},
     invokeCustom(engine,id,physicalShipId) {const world=runtimes.get(engine)?.world;if(world)run(engine,'custom',id,world.logicalId(physicalShipId??primaryClassicShip(engine)?.id??'player'));},
     checkpoint(engine) {return runtimes.get(engine)?.checkpoint()??null;},

@@ -1,18 +1,33 @@
-import {classicRoleAllowed} from './classic-crews.js'
+import {classicBoardingAllowed,classicRoleAllowed,classicStationTaken} from './classic-crews.js'
 import {gmMapCommand} from './classic-gm.js'
 import {classicGMChannel} from './classic-comms.js'
 // The connection supplies the authenticated seat id. A client cannot submit
 // somebody else's seat id or bypass a scenario's ship access code.
 export function boardShip(engine,seatId,action) {
   const ship=engine?.getObject(action.id)
-  if (!engine?.state.classicMulticrew || !seatId || !ship || ship.classicType!=='PlayerSpaceship' || ship.classicDestroyed || ship.hull<=0)
-    return 'Select a live player ship.'
-  const code=ship.classicProperties?.controlCode
-  if(code && (typeof action.code!=='string'||action.code.toLowerCase()!==code))return 'Incorrect ship control code.'
-  if(!classicRoleAllowed(ship,action.role??engine.classicCrewSeat(seatId)?.role))return 'Choose an available station for this ship.'
-  if(!engine.selectClassicCrewShip(seatId,ship.id,action.role??undefined))return 'That station is no longer assigned.'
+  const seat=seatId&&engine?.classicCrewSeat(seatId)
+  const error=boardingError(engine,ship,seat,action.role??seat?.role,action.code)
+  if(error)return error
+  if(!seat || !engine.selectClassicCrewShip(seatId,ship.id,action.role??undefined))return 'That station is no longer assigned.'
   engine.record('board',{seat:seatId,shipId:ship.id})
   return null
+}
+
+export function boardingError(engine,ship,seat,role,controlCode) {
+  if (!engine?.state.classicMulticrew || !ship || ship.classicType!=='PlayerSpaceship' || ship.classicDestroyed || ship.hull<=0)
+    return 'Select a live player ship.'
+  const code=ship.classicProperties?.controlCode
+  if (!classicBoardingAllowed(engine,ship.id,seat))return 'This mission manages its own player ship.'
+  if(code && (typeof controlCode!=='string'||controlCode.toLowerCase()!==code))return 'Incorrect ship control code.'
+  if(!classicRoleAllowed(ship,role))return 'Choose an available station for this ship.'
+  if(classicStationTaken(engine,ship.id,role,seat?.id))return 'That station is already reserved on this ship.'
+  return null
+}
+
+export function stationChangeError(engine,seatId,role,position) {
+  if (classicStationTaken(engine,engine.classicCrewShip(seatId),role,seatId))
+    return 'That station is already reserved on your ship.'
+  return engine.selectClassicCrewRole(seatId,role,position)?null:'That station is disabled on your ship.'
 }
 
 // Called only after a local TV or a joined admin has been authenticated.
@@ -21,6 +36,8 @@ export function missionCommand(engine,action) {
   if(!gm||engine.state.outcome)return 'Start a Lua mission first.'
   const scenario=engine.scenario
   const positionOK=[action.x,action.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)
+  if (scenario.fleetRules?.enabled===false && ['classicObserve','classicTransfer'].includes(action.type) &&
+      action.id!==engine.primaryClassicShip()?.id) return 'This mission manages its own player ship.'
   switch(action.type) {
     case 'classicMap':return gmMapCommand(engine,action)
     case 'classicChannel': return classicGMChannel(engine,action)

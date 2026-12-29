@@ -161,7 +161,9 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
     if(state.classicMessage)view.classicMessage=state.classicMessage
     view.classicGM={...state.classicGM,radio:gmRadio(engine)}
     attachGMMap(engine,view)
-    view.classicPlayerShips=classicPlayerShips(engine).map(o=>({
+    view.classicPlayerShips=classicPlayerShips(engine)
+      .filter(o=>engine.scenario.fleetRules?.enabled!==false || o===ship || o.id===state.classicPrimaryShip)
+      .map(o=>({
       id:o.id,name:o.name,template:o.classicTemplate,faction:o.faction,locked:!!o.classicProperties?.controlCode,
       drives:driveSet(o.classicWarpDrive,o.classicJumpDrive),
       controlled:o.id===state.classicPrimaryShip,aboard:o===ship,
@@ -301,6 +303,7 @@ export function syncCrews(engine,crew) {
     seat.shipId=engine.classicCrewShip(seat.id)
     const assignment=engine.classicCrewSeat(seat.id)
     seat.role=assignment?.role??seat.role
+    if(assignment?.classicConsole) seat.classicConsole=assignment.classicConsole
     if(assignment?.loss) seat.lossId=assignment.loss.id
     else delete seat.lossId
   }

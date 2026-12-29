@@ -4,7 +4,7 @@ import { graphicsDefaults, configureGraphics } from '../client/graphics-settings
 import { randomUUID } from 'node:crypto'
 import { classicBridge } from './sim/classic-crews.js'
 import { openRadios, primaryRadio, sameTranscript, speechParts } from './radio-lines.js'
-import { boardShip, missionCommand } from './sim/mission-commands.js'
+import { boardShip, missionCommand, stationChangeError } from './sim/mission-commands.js'
 import { InstalledLibrary } from './mission-library.js'
 import { stationState, stationViews, streamId, syncCrews } from './sim/observations.js'
 import { Engine } from './engine.js'
@@ -14,7 +14,12 @@ import { Director } from './agents.js'
 import { GMChat } from './gm-chat.js'
 import { Wled } from './wled.js'
 import { ScreenHost } from './screen-host.js'
+import { screenActions } from './sim/screen-registry.js'
+import { ShipCalls } from './sim/ship-voice.js'
+import { assignInvitedCrew,fleetAccessCodes,fleetLobby,joinFleet,prepareFleet,selectFleetDisplayShip,shipForInvite } from './sim/fleet-lobby.js'
+import { fleetOffer,shipInvite } from '../client/fleet-invite.js'
 import { LiveHail, speak, transcribe, hailVoiceConfig } from './voice.js'
+import { defaultMission } from '../client/mission-catalog.js'
 import tutorial from '../scenarios/tutorial.js'
 import dawn from '../scenarios/dawn.js'
 import { recordings } from '../scenarios/recordings.js'
@@ -26,7 +31,8 @@ import { seatGraceMs, adminGraceMs } from '../client/seat-memory.js'
 
 const missions = [tutorial,dawn]
 const roles = ['captain','helm','weapons','engineering','science','comms']
-const admin = ['start','pause','resume','lobby','select','settings','classicOption','classicMap','classicGM','classicChannel','classicGMClick','classicTransfer','classicSpawn','classicObserve']
+const admin = ['start','pause','resume','lobby','select','settings','classicOption','classicMap','classicGM','classicChannel','classicGMClick','classicTransfer','classicSpawn','classicObserve',
+  'prepareFleet','removeCrew']
 const capabilities = ['gm','ships','duplex','voice','text']
 const catalogue = missions.map(({id,title,duration,description,ai})=>({id,title,duration,description,
   ai:Object.fromEntries(capabilities.map(k=>[k,!!ai[k]]))}))
@@ -64,7 +70,7 @@ export class Room {
     this.tvInputs=[]
     this.speechQueue=[]
     this.radioLines=new Map()
-    this.selected=tutorial.id
+    this.selected=defaultMission
     this.status='lobby'
     this.wled=new Wled(config.wled,text=>this.notify(text))
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
@@ -75,6 +81,19 @@ export class Room {
       provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
     this.configure(config.routes || {})
     this.screens=new ScreenHost(config.saveDir,invite,config.tls,()=>this.sync(null,true))
+    this.screens.fleetCommand=(action,reply)=>{
+      let result
+      try {
+        result=selectFleetDisplayShip(this.replay?null:this.engine,this.status==='lobby',action)
+        if(result.id)this.sync()
+      } catch {
+        result={error:'The mission could not assign a ship to this display.'}
+      }
+      reply(result)
+    }
+    this.shipCalls=new ShipCalls((id,packet)=>{
+      for (const member of this.sessions.values()) if (member.id===id) member.client?.send(packet)
+    })
   }
   routes() {
     const {provider,liveProvider,audioProvider}=this.settings
@@ -118,10 +137,10 @@ export class Room {
     return director
   }
   adminSession() {
-    return this.sessions.values().next().value
+    return [...this.sessions.values()].find(session=>!session.fleetGuest)
   }
   transferAdmin() {
-    const next=[...this.sessions.values()].find(session=>session.client)
+    const next=[...this.sessions.values()].find(session=>session.client&&!session.fleetGuest)
     if(!next || next===this.adminSession())return false
     this.sessions=new Map([[next.token,next],...([...this.sessions].filter(([token])=>token!==next.token))])
     return true
@@ -129,7 +148,7 @@ export class Room {
   expireSeats(publish=true) {
     const previous=this.adminSession(), now=this.seatClock()
     let changed=false
-    for(const [token,expiresAt] of this.revokedSeats)if(now>=expiresAt)this.revokedSeats.delete(token)
+    for(const [token,{expiresAt}] of this.revokedSeats)if(now>=expiresAt)this.revokedSeats.delete(token)
     for(const [token,session] of this.sessions) {
       if(!session.client && now>=session.expiresAt) {
         this.sessions.delete(token)
@@ -228,25 +247,43 @@ export class Room {
     finally { this.dictating=false }
   }
   leave(client) {
-    if (this.microphone===client) this.stopAudio()
-    if (this.pendingDictation?.client===client) this.cancelDictation()
-    if (client.member) {
-      const wasAdmin=this.joinedAdmin(client)
-      if (wasAdmin) {
-        this.gmChat.clear()
-        this.director?.cancelPrivateGM()
-      }
-      this.sessions.delete(client.member.token)
-      this.revokedSeats.set(client.member.token,this.seatClock()+seatGraceMs)
-      if(this.revokedSeats.size>128)this.revokedSeats.delete(this.revokedSeats.keys().next().value)
-      client.member=null
-      if(wasAdmin)this.transferAdmin()
-      client.send({type:'token',token:'',reason:'left'})
+    if (client.member)this.removeMember(client.member,'left')
+  }
+  removeMember(member,reason) {
+    const client=member.client, wasAdmin=member===this.adminSession()
+    if (client && this.microphone===client) this.stopAudio()
+    if (client && this.pendingDictation?.client===client) this.cancelDictation()
+    if (wasAdmin) {
+      this.gmChat.clear()
+      this.director?.cancelPrivateGM()
     }
+    this.sessions.delete(member.token)
+    this.revokedSeats.set(member.token,{reason,expiresAt:this.seatClock()+seatGraceMs})
+    if(this.revokedSeats.size>128)this.revokedSeats.delete(this.revokedSeats.keys().next().value)
+    if (client) {
+      client.member=null
+      client.send({type:'token',token:'',reason})
+      if(reason==='removed')client.error('The bridge admin removed your station.')
+    }
+    if(wasAdmin)this.transferAdmin()
+  }
+  buildMission() {
+    const scenario=missions.find(m=>m.id===this.selected)??this.library.build(this.selected)
+    return new Engine(scenario,{autoCast:callersEnabled(scenario,this.settings),multiCrew:!!scenario.legacy,
+      crew:[...this.sessions.values()].map(m=>scenario.legacy?{id:m.id,role:m.role}:m.role)})
+  }
+  discardFleet() {
+    if(this.status!=='lobby' || !this.engine)return
+    this.engine.scenario.dispose?.(this.engine)
+    this.engine=null
   }
   sync(only,screenChange=false) {
     if (this.gmChat.setOwner(this.adminSession()?.id || null)) this.director?.cancelPrivateGM()
-    const crew=[...this.sessions.values()].map(({id,name,role,client},i)=>({id,name,role,connected:!!client,admin:i===0}))
+    const admin=this.adminSession()
+    const crew=[...this.sessions.values()].map(member=>{
+      const {id,name,role,client}=member
+      return {id,name,role,connected:!!client,admin:member===admin}
+    })
     if(!this.replay) {
       syncCrews(this.engine,crew)
       if(this.engine?.state.classicMulticrew) {
@@ -261,7 +298,10 @@ export class Room {
       }
     }
     if (this.archive.active && !only && !screenChange) this.archive.capture(this)
-    const game=this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
+    this.shipCalls.prune(this.status==='running'&&!this.replay?this.engine:null)
+    const game=this.status==='lobby'?null:this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
+    const fleet=this.replay?null:fleetLobby(this.engine,this.status==='lobby',this.invite.code)
+    const access=fleetAccessCodes(this.engine,fleet?.planning)
     const views=!this.replay && stationViews(this.engine,crew,game)
     const instruments=views?null:stationState(game)
     for(const view of [game,...Object.values(views||{})]) {
@@ -274,20 +314,27 @@ export class Room {
       if(mission&&this.engine.story.hailCast)Object.assign(mission.ai,{actors:true,text:true,gm:true,voice:true,duplex:true})
       if(mission&&this.engine.story.scriptChoices)mission.ai.choices=true
     }
+    this.screens.updateFleet(this,fleet,common.scenarios.find(entry=>entry.id===this.selected)?.title)
     const screens=this.screens.snapshot()
     for (const client of only?[only]:this.clients) {
       const managesScreens=client.tv || this.joinedAdmin(client)
       if (screenChange && !managesScreens) continue
       const me=crew.find(c=>c.id===client.member?.id) || null
       const admitted=!!me || client.tv
-      const room=admitted ? this.invite : {code:'',url:'',address:'',local:'',qr:''}
+      const guest=client.member?.fleetGuest
+      const guestCode=guest&&(fleet?.ships.find(ship=>ship.id===me?.shipId)?.joinCode??client.member.inviteCode)
+      const room=guestCode?{...this.invite,code:guestCode,url:shipInvite(this.invite,{joinCode:guestCode})?.url??'',qr:''}:
+        admitted ? this.invite : {code:'',url:'',address:'',local:'',qr:''}
       client.send({type:'state',state:{...common,room,me,tv:client.tv,
         crew:admitted ? crew : crew.map(()=>({})),game:client.tv ? game : admitted ? (views ? views[streamId(me)] : instruments) : null,
+        fleet:admitted?fleet:null,
+        ...(!admitted&&client.fleetLookup&&{fleetOffer:fleetOffer(fleet,crew,client.fleetLookup,
+          common.scenarios.find(scenario=>scenario.id===this.selected)?.title)}),
         replay:admitted ? this.replay?.summary : undefined, recording:!!this.archive.active,
         storageWarning:this.storageWarning,
         roomMic:!!this.roomSource, callMic:!!this.pendingDictation || !!this.live?.ready,
         hostInputs:me?.role==='comms'?this.tvInputs:undefined,
-        ...(managesScreens ? {screens} : {}),
+        ...(managesScreens ? {screens,...(access&&{fleetAccessCodes:access})} : {}),
         ...(this.joinedAdmin(client) ? {gmChat:this.gmChat.snapshot()} : {})}})
     }
     if (!only) this.screens.sync(this)
@@ -297,6 +344,13 @@ export class Room {
   }
   admin(client,action) {
     if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
+    if(action.type==='removeCrew') {
+      const member=[...this.sessions.values()].find(seat=>seat.id===action.id)
+      if(!member)return client.error('That station is no longer on the bridge.')
+      if(member===client.member)return client.error('Use Leave crew to leave your own station.')
+      this.removeMember(member,'removed')
+      return this.sync()
+    }
     if (this.replay) {
       if (action.type==='pause' && this.status==='running') return this.replay.pause()
       if (action.type==='resume') {
@@ -323,6 +377,13 @@ export class Room {
         if (this.status!=='lobby' || action.id!==this.selected) return
         try {this.library.configure(this.selected,action.key,action.value)}
         catch(error) {return client.error(error.message)}
+        this.discardFleet()
+        break
+      case 'prepareFleet':
+        if(this.status!=='lobby'||!this.library.fleetRules(this.selected).enabled)
+          return client.error('Select a mission that supports fleet setup.')
+        try {this.engine??=prepareFleet(this.buildMission())}
+        catch(error){return client.error(String(error.message).slice(0,500))}
         break
       case 'classicMap': case 'classicGM': case 'classicChannel': case 'classicGMClick': case 'classicSpawn': case 'classicObserve': case 'classicTransfer': {
         if(!['running','paused'].includes(this.status))return
@@ -335,6 +396,7 @@ export class Room {
         if (this.status!=='lobby') return
         if(this.library.get(action.id)) {
           this.configure({ai:false,gm:false,gmChat:false,ships:false,duplex:false})
+          if(action.id!==this.selected)this.discardFleet()
           this.selected=this.library.select(action.id,this.library.options.get(action.id))
           break
         }
@@ -344,16 +406,14 @@ export class Room {
           this.configure({ai:true,gm:true,ships:true})
         } else if (action.mode==='scripted') this.configure({ai:false})
         else if (action.mode!==undefined) return client.error('Select a valid mission mode.')
+        if(action.id!==this.selected)this.discardFleet()
         this.selected=action.id
         break
       case 'start':
         if (this.status!=='lobby') return
         this.gmChat.clear()
-        try {
-          const scenario=missions.find(m=>m.id===this.selected)??this.library.build(this.selected)
-          this.engine=new Engine(scenario,{autoCast:callersEnabled(scenario,this.settings),multiCrew:!!scenario.legacy,
-            crew:[...this.sessions.values()].map(m=>scenario.legacy?{id:m.id,role:m.role}:m.role)})
-        } catch(error) {return client.error(String(error.message).slice(0,500))}
+        try {this.engine??=this.buildMission()}
+        catch(error) {return client.error(String(error.message).slice(0,500))}
         this.director=this.createDirector()
         this.screens.endCalibration()
         this.status='running'
@@ -395,9 +455,15 @@ export class Room {
       const page=this.engine?.readShipLog(a,client.tv || this.replay ? undefined : client.member.id)
       return page ? client.send(page) : client.error('That log is unavailable.')
     }
-    if (['screenPair','screenUpdate','screenTest','screenRemove'].includes(a.type)) {
+    if (screenActions.has(a.type)) {
       if (!client.tv && !this.joinedAdmin(client)) return client.error('Admin access required.')
       return this.screens.manage(client,a)
+    }
+    if (a.type==='shipVoice') {
+      if (!client.member || client.member.client!==client)return client.error('Join a Comms station first.')
+      const error=this.shipCalls.receive(this.status==='running'&&!this.replay?this.engine:null,client.member.id,a)
+      if(error)client.error(error)
+      return
     }
     if (a.type==='clipEnd') {
       if (client===this.playback && this.clip && a.playId===this.clip.playId) {
@@ -496,18 +562,27 @@ export class Room {
         client.send({type:'token',token:session.token})
         return this.sync()
       }
-      const reason=this.revokedSeats.has(a.token)?'left':'expired'
+      const reason=this.revokedSeats.get(a.token)?.reason??'expired'
       client.send({type:'token',token:'',reason})
-      client.error(reason==='left'?'You left this station. Join the crew again.':'Your station reservation expired. Join the crew again.')
+      client.error(reason==='removed'?'The bridge admin removed your station.':
+        reason==='left'?'You left this station. Join the crew again.':'Your station reservation expired. Join the crew again.')
+      return this.sync(client)
+    }
+    if (a.type==='fleetLookup' && !client.tv && !client.member) {
+      client.fleetLookup=typeof a.code==='string' && a.code.length<=8 ? a.code : null
       return this.sync(client)
     }
     if (a.type==='join' && !client.tv && !client.member) {
-      if (a.code!==this.invite.code) return client.error('Check the four-letter code on the TV.')
       if (typeof a.name!=='string' || !a.name.trim() || !roles.includes(a.role)) return client.error('Choose a name and station.')
       if (this.sessions.size>=32) return client.error('Bridge full.')
+      const engine=this.replay?null:this.engine
+      const {ship,error}=a.fleet===true?joinFleet(engine,this.status==='lobby',a):shipForInvite(engine,a,this.invite.code)
+      if(error)return client.error(error)
       const token=randomUUID()
-      client.member={id:randomUUID(),token,name:a.name.trim().slice(0,20),role:a.role,client,expiresAt:null}
+      client.member={id:randomUUID(),token,name:a.name.trim().slice(0,20),role:a.role,client,expiresAt:null,
+        fleetGuest:a.fleet===true||!!ship,inviteCode:a.code}
       this.sessions.set(token,client.member)
+      if(ship)assignInvitedCrew(engine,ship,client.member)
       this.expireSeats(false)
       client.send({type:'token',token})
       return this.sync()
@@ -526,8 +601,12 @@ export class Room {
       return this.sync()
     }
     if (a.type==='role' && roles.includes(a.role)) {
-      if(!this.replay&&this.engine?.state.classicMulticrew&&!this.engine.selectClassicCrewRole(client.member.id,a.role))
-        return client.error('That station is disabled on your ship.')
+      if(a.position!==undefined && (this.replay || !this.engine?.state.classicMulticrew))
+        return client.error('Choose a native console during a live mission.')
+      if(!this.replay&&this.engine?.state.classicMulticrew) {
+        const message=stationChangeError(this.engine,client.member.id,a.role,a.position)
+        if(message)return client.error(message)
+      }
       if (this.microphone===client) this.stopAudio()
       if (this.pendingDictation?.client===client) this.cancelDictation()
       client.member.role=a.role
@@ -535,7 +614,7 @@ export class Room {
       return this.sync()
     }
     if (this.replay) return client.error('This is a recording. Continue from this point to take command.')
-    if (a.type==='classicBoard' && ['running','paused'].includes(this.status)) {
+    if (a.type==='classicBoard' && this.engine && ['lobby','running','paused'].includes(this.status)) {
       const message=boardShip(this.engine,client.member.id,a)
       if(message)return client.error(message)
       if (this.microphone===client) this.stopAudio()

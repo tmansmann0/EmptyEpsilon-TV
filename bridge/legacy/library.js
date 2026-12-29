@@ -4,6 +4,7 @@ import { corrections } from './stock-corrections.js'
 import { missionRules,normalizedRules } from '../client/classic-rules.js'
 import { classicMissions,exampleMissions } from '../client/classic-missions.js'
 import { battlefieldFleet } from '../client/battlefield.js'
+import { fleetRulesFor } from '../client/fleet-policy.js'
 import { prepareLegacyFiles, readLegacyMetadata, validateScriptName } from './metadata.js'
 import { createLegacyScenario } from './index.js'
 
@@ -85,6 +86,11 @@ export class MissionLibrary {
   }
 
   get(id) { return this.imports.get(id)?.meta ?? builtins.get(id) }
+
+  fleetRules(id) {
+    const meta=this.get(id)
+    return fleetRulesFor(meta?.id,this.options.get(id)??(meta&&byKey(meta.settings)))
+  }
 
   // setScenario may choose another leg of the current import, or a known
   // stock entry. Resolution never crosses into a different user's package.
@@ -172,7 +178,8 @@ export class MissionLibrary {
       if(this.imports.size)result.imports=[...this.imports.values()].map(({meta:m})=>({
         id:m.id,title:m.title.slice(0,140),filename:m.filename,category:m.category.slice(0,60),
       }))
-      if(meta) result.classicOptions={settings:meta.settings,values,rules:this.rules.get(id)??normalizedRules(),seed:this.seeds.get(id)??null,corrected:this.corrected(id)}
+      if(meta) result.classicOptions={settings:meta.settings,values,rules:this.rules.get(id)??normalizedRules(),seed:this.seeds.get(id)??null,
+        corrected:this.corrected(id)}
     }
     return result
   }
@@ -201,6 +208,7 @@ export class MissionLibrary {
     const scenario=createLegacyScenario({filename:meta.filename,source,id,files,settings:values,seed:runSeed,
       title:fleet?.title,description:fleet?.description})
     scenario.corrected=applyFix
+    scenario.fleetRules=fleetRulesFor(id,scenario.legacySettings)
     scenario.classicRules=normalizedRules(rules??this.rules.get(id))
     const setup=scenario.setup
     scenario.setup=engine=>{

@@ -34,12 +34,12 @@ function state(time=1) {
 const roomCode='ABCDEFGH'
 const hello=(host,id,peer,token)=>host.receive(id,peer,{kind:'projector',action:{
   type:'screenHello',width:1920,height:1080,token}})
-function setup(t,{memory=new Map(),budget=new RelayBudget()}={}) {
+function setup(t,{memory=new Map(),budget=new RelayBudget(),requestShips}={}) {
   const admin=connection('a'),crew=connection('b'),viewer=connection()
   const clients=[admin,crew,viewer]
   const storage={load:key=>memory.get(key),save(key,records){memory.set(key,structuredClone(records));return true}}
   const host=new WebScreens({storage,code:roomCode,address:'https://example.test/screen/',
-    clients:()=>clients.values(),budget,error:assert.fail,show(){}})
+    clients:()=>clients.values(),budget,error:assert.fail,requestShips,show(){}})
   host.update(state())
   t.after(()=>host.close())
   return {admin,crew,viewer,clients,host}
@@ -93,6 +93,59 @@ test('browser room invitations and crew seats cannot authorize a projector',t=>{
   const stale=connection()
   hello(host,4,stale,token)
   assert.ok(stale.last('screenPending'))
+})
+
+test('online displays independently follow a ship on direct and relayed links',t=>{
+  let ready=true
+  const requests=[]
+  const {host,admin,crew,viewer,clients}=setup(t,{
+    budget:{ready:()=>ready,take:()=>true},requestShips:ids=>requests.push(ids)})
+  const remote=connection(null,false)
+  clients.push(remote)
+  const roster=[{id:ship.id,name:'Lead'},{id:'escort',name:'Escort'}]
+  const update=(time,ships=roster,mission=1)=>{
+    const s=state(time)
+    s.game.classicPlayerShips=ships
+    const escort=visualGame({...s.game,alert:'red',player:{...ship,id:'escort',x:100+time}})
+    host.update(s,{mission,scenes:{escort}})
+  }
+  update(1)
+  for (const [index,p] of [viewer,remote].entries()) {
+    hello(host,index,p)
+    host.manage({type:'screenPair',name:'Screen '+index,code:p.last('screenPending').code})
+  }
+  const {id}=host.snapshot().devices[1]
+  const assign={kind:'command',action:{type:'screenShip',id,shipId:'escort'}}
+  host.receive(3,crew,assign)
+  assert.match(crew.last('error').message,/Admin/)
+  host.receive(4,admin,assign)
+  assert.equal(admin.last('screenAdmin').screens.devices[1].shipName,'Escort')
+  assert.deepEqual(requests,[['escort']])
+  host.tick()
+  const primary=expand(null,viewer.packets.at(-1))
+  const first=expand(null,remote.packets.at(-1))
+  assert.equal(primary.state.game.player.id,ship.id)
+  assert.equal(first.state.game.player.id,'escort')
+  assert.equal(first.state.game.alert,'red')
+  assert.ok(!JSON.stringify(first).includes(privateData))
+  ready=false
+  update(2)
+  host.tick()
+  assert.deepEqual(remote.last('screenPose').motion,[2,102,0,0,1])
+  assert.deepEqual(viewer.last('screenPose').motion,[2,2,0,0,1])
+  ready=true
+  host.tick()
+  const next=expand(first,remote.packets.at(-1))
+  assert.equal(next.state.game.player.x,102)
+  update(3,roster.slice(0,1))
+  host.tick()
+  assert.equal(expand(null,remote.packets.at(-1)).state.game,null)
+  assert.equal(remote.last('screenLayout').screen.shipId,'escort')
+  update(4,roster,2)
+  host.tick()
+  assert.deepEqual(requests,[['escort'],[]])
+  assert.equal(remote.last('screenLayout').screen.shipId,undefined)
+  assert.equal(expand(null,remote.packets.at(-1)).state.game.player.id,ship.id)
 })
 
 test('saved layouts resume on reload, move to one receiver and revoke the old connection',t=>{
