@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {start} from './device.js'
 import {connect as lan} from '../../client/connection.js'
-import {seatMemory} from '../../client/seat-memory.js'
+import {rememberCallSign,savedCallSign,seatMemory} from '../../client/seat-memory.js'
 
 const store=()=>{
   const data=new Map()
@@ -12,6 +12,12 @@ const store=()=>{
 
 function browser(t,url,Socket=globalThis.WebSocket) {
   const window=new EventTarget(), document=new EventTarget()
+  const cookies=[]
+  Object.defineProperty(document,'cookie',{
+    configurable:true,
+    get:()=> 'other=1; '+(cookies.at(-1)?.split(';')[0]??''),
+    set:value=>cookies.push(value),
+  })
   const dialog={open:false,addEventListener(){},setAttribute(){},querySelector(){return {}},showModal(){this.open=true},close(){this.open=false}}
   Object.assign(document,{hidden:false,createElement:()=>dialog,body:{dataset:{},append(){}},querySelector:()=>null})
   const globals={window,document,location:new URL(url),history:{replaceState(){}},
@@ -24,9 +30,59 @@ function browser(t,url,Socket=globalThis.WebSocket) {
       else delete globalThis[key]
     }
   })
-  return {window,document,dialog,hide(){document.hidden=true;document.dispatchEvent(new Event('visibilitychange'))},
+  return {window,document,dialog,cookies,hide(){document.hidden=true;document.dispatchEvent(new Event('visibilitychange'))},
     wake(){document.hidden=false;document.dispatchEvent(new Event('visibilitychange'))}}
 }
+
+test('web phone remembers only approved call signs across rooms, leaving local handheld boarding separate',async t=>{
+  const b=browser(t,'https://example.test/join/')
+  let state,link
+  const startPhone=(code,autoRole)=>start({code,publish:value=>{state=value},silence(){},error:assert.fail},{
+    autoRole,renderQR:async room=>room,
+    async openLink(_,handlers){
+      link=handlers
+      return {send:()=>true,stop(){}}
+    },
+  })
+  const welcome=()=>link.message({kind:'welcome',id:randomUUID(),token:randomUUID()})
+  const code='ABCDEFGH',name='Zoë; = & 🪐'
+  const first=await startPhone(code)
+  link.connected('direct')
+  assert.equal(state.joinName,'')
+  first.send({type:'join',code,name,role:'helm',accessCode:'private'})
+  assert.equal(b.cookies.length,0)
+  welcome()
+  assert.deepEqual(b.cookies,['epsilon-call-sign='+encodeURIComponent(name)+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure'])
+  first.change()
+  assert.equal(state.joinName,name)
+  const next=await startPhone('ABCD2345')
+  link.connected('relay')
+  assert.equal(state.joinName,name)
+  const edit={type:'join',code:'ABCD2345',name:'Ada',role:'helm'}
+  next.send(edit)
+  link.message({kind:'error',message:'Bridge full.'})
+  assert.equal(savedCallSign(),name)
+  next.send(edit)
+  welcome()
+  assert.equal(savedCallSign(),'Ada')
+  await startPhone('ABCD6789','helm')
+  link.connected('direct')
+  welcome()
+  assert.equal(b.cookies.length,2)
+})
+
+test('malformed and disabled cookies do not block phone joins',async t=>{
+  const b=browser(t,'https://example.test/join/')
+  b.document.cookie='epsilon-call-sign=%FF'
+  assert.equal(savedCallSign(),'')
+  b.document.cookie='epsilon-call-sign=A%0DB'
+  assert.equal(savedCallSign(),'')
+  assert.equal(rememberCallSign('  1234567890123456789012  '),'12345678901234567890')
+  const blocked=()=>{throw Error('Cookies disabled')}
+  Object.defineProperty(b.document,'cookie',{get:blocked,set:blocked})
+  assert.equal(savedCallSign(),'')
+  assert.equal(rememberCallSign('Ada'),'Ada')
+})
 
 test('web phone wakes on foreground and reclaims a station across relay and direct paths',async t=>{
   const code='ABCDEFGH', token=randomUUID(), id=randomUUID()
@@ -68,6 +124,7 @@ test('web phone wakes on foreground and reclaims a station across relay and dire
   b.window.dispatchEvent(new Event('pageshow'))
   await Promise.resolve()
   acknowledge(links[2],'relay')
+  assert.equal(b.cookies.length,0)
   controller.send({type:'leave'})
   assert.equal(links[2].sent.at(-1).action.type,'leave')
   assert.equal(seatMemory('epsilon-tv:web-seat:1:'+code).load().token,null)
@@ -79,9 +136,8 @@ test('web phone wakes on foreground and reclaims a station across relay and dire
   b.hide()
 })
 
-test('installed phone uses foreground events and a fresh decoder; leave stops automatic restoration',t=>{
-  const sockets=[]
-  class Socket {
+function mockSocket(sockets) {
+  return class Socket {
     static OPEN=1
     constructor(){this.readyState=0;this.sent=[];sockets.push(this)}
     open(){this.readyState=1;this.onopen()}
@@ -89,7 +145,34 @@ test('installed phone uses foreground events and a fresh decoder; leave stops au
     receive(packet){this.onmessage({data:JSON.stringify(packet)})}
     close(code=1000){this.readyState=3;this.onclose?.({code})}
   }
-  const b=browser(t,'http://localhost/?room=TEST',Socket)
+}
+
+test('installed phone saves a name on confirmed LAN join and prefills another room without claiming a seat',t=>{
+  const sockets=[]
+  const b=browser(t,'http://localhost/?room=TEST',mockSocket(sockets))
+  let state
+  const connect=()=>lan({onState:value=>{state=value},onError(){},onAudio(){}})
+  const first=connect()
+  sockets[0].open()
+  first.send({type:'join',code:'TEST',name:'Rejected',role:'science'})
+  sockets[0].receive({type:'error',message:'Bridge full.'})
+  assert.equal(b.cookies.length,0)
+  first.send({type:'join',code:'TEST',name:'Bo',role:'helm'})
+  sockets[0].receive({type:'token',token:randomUUID()})
+  assert.deepEqual(b.cookies,['epsilon-call-sign=Bo; Path=/; Max-Age=31536000; SameSite=Lax'])
+  first.send({type:'leave'})
+  location.search='?room=NEXT'
+  connect()
+  sockets[1].open()
+  assert.deepEqual(sockets[1].sent,[{type:'heartbeat'}])
+  sockets[1].receive({type:'state',state:{me:null,room:{code:'NEXT'},settings:{volume:75},status:'lobby',game:null}})
+  assert.equal(state.joinName,'Bo')
+  b.hide()
+})
+
+test('installed phone uses foreground events and a fresh decoder; leave stops automatic restoration',t=>{
+  const sockets=[]
+  const b=browser(t,'http://localhost/?room=TEST',mockSocket(sockets))
   const token=randomUUID(), id=randomUUID(), info=seatMemory('epsilon-seat:2:TEST')
   info.remember(token,'Bo')
   let state
@@ -107,6 +190,7 @@ test('installed phone uses foreground events and a fresh decoder; leave stops au
   assert.equal(sockets[0].readyState,3)
   b.wake()
   admit(sockets[1])
+  assert.equal(b.cookies.length,0)
   assert.equal(state.me.id,id)
   assert.equal(state.me.role,'science')
   sockets[0].receive(snapshot(null)) // an old connection cannot overwrite it

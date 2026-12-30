@@ -3,7 +3,7 @@ import {joinLink, supported} from './link.js'
 import {expand, isCode, validNonce} from './protocol.js'
 import {crewInvite} from '../../client/fleet-invite.js'
 import {incompatible, info, withQR} from './room-info.js'
-import {seatMemory} from '../../client/seat-memory.js'
+import {rememberCallSign,savedCallSign,seatMemory} from '../../client/seat-memory.js'
 import {ImportSender} from './import-transfer.js'
 
 const lost = 'Couldn’t reach the TV. Check the code and make sure both devices are online.'
@@ -16,6 +16,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR,autoRole}={})
   let screens, speaking, lastMouth = -Infinity
   let seat, token, link, current, timer, pending, connected = false, joining = false
   let reservation, name = '', fallback = false, busyUntil = 0, suspended = false
+  let preferredName = autoRole ? '' : savedCallSign()
   let importMember, waitingImport=false
   let room = info(api.code), pairing = supported() ? 'idle' : 'unsupported'
   let problem = supported() ? '' : incompatible, occupancy = [], fleetOffer, tries = 0, epoch = 0
@@ -64,7 +65,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR,autoRole}={})
     }
     if (shield.open) shield.close()
     const base = me ? state : {status:'lobby',game:null,settings:{volume:75},crew:occupancy,scenarios:[],fleetOffer}
-    api.publish({...base,room:me&&state.room?.code?state.room:room,pairing,problem,joinName:name,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
+    api.publish({...base,room:me&&state.room?.code?state.room:room,pairing,problem,joinName:name || preferredName,me:me || null,browserCrew:true,screens:me?.admin?screens:null})
   }
   function disconnect() {
     ++epoch
@@ -146,6 +147,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR,autoRole}={})
       current = null
       seat = packet.id
       if (seat) {
+        if (submitted && !autoRole) preferredName = rememberCallSign(submitted)
         token = packet.token
         name = submitted || name
         fallback = false

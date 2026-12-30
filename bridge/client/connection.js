@@ -1,7 +1,7 @@
 import {lanDecoder,lanProtocol} from './game-delta.js'
 import {Radio} from './radio.js'
 import {speechLevel,articulation} from './performance.js'
-import {seatMemory,seatToken} from './seat-memory.js'
+import {rememberCallSign,savedCallSign,seatMemory,seatToken} from './seat-memory.js'
 import {crewInvite} from './fleet-invite.js'
 
 export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog,onShipVoice}) {
@@ -14,6 +14,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog,onSh
   let fleetCode=fleetPage?initial.code:''
   let code=initial.valid?initial.code:'', ship=initial.valid?initial.ship:''
   const memory=()=>seatMemory('epsilon-seat:2:'+code)
+  let preferredName=tv?'':savedCallSign()
   let reservation=memory(), saved=reservation.load(), token=saved.token, name=saved.name, fallback=saved.fallback
   if(!fleetPage && !token && seatToken(read('epsilon-seat')))token=read('epsilon-seat')
   if(ship&&fallback)token=null
@@ -136,6 +137,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog,onSh
         case 'token': {
           if(tv)break
           if(seatToken(message.token)) {
+            if(!token)preferredName=rememberCallSign(name)
             token=message.token
             fallback=false
             awaiting=false
@@ -165,7 +167,7 @@ export function connect({onState,onError,onAudio,onCast,onArchive,onShipLog,onSh
             if(token)reservation.remember(token,name)
             write('epsilon-seat:room',code)
           }
-          if(!state.me && !tv)state.joinName=name
+          if(!state.me && !tv)state.joinName=name || preferredName
           if (state.room.qr===undefined) state.room.qr=inviteQR
           else inviteQR=state.room.qr
           radio.hostAvailable=state.settings.tvMic
