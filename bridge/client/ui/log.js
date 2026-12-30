@@ -4,7 +4,7 @@ import {matchesLog} from '../log-match.js'
 
 export {matchesLog}
 
-export function shipLogPanel() {
+export function shipLogPanel(nested=false) {
   return `<div class="sheet-body" data-key="log">
     <header>
       <h2 id="sheet-title" tabindex="-1">Ship’s log</h2>
@@ -17,7 +17,7 @@ export function shipLogPanel() {
         </select>
       </div>
       <button class="log-latest" hidden>${icon('down')}<span>Latest</span></button>
-      ${control('close', 'close', 'Close ship’s log')}
+      ${nested ? control('back', 'right', 'Back') : control('close', 'close', 'Close ship’s log')}
     </header>
     <div class="log-reader" role="region" aria-label="Log entries, newest first" tabindex="0">
       <ol id="log-entries" class="log" role="list"></ol>

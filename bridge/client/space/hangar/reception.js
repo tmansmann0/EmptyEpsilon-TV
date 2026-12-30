@@ -10,6 +10,7 @@ import { roadway } from './gangway.js'
 import { paintLayout } from './plan.js'
 import { connections,sockets } from './couplings.js'
 import { sightline } from './sightline.js'
+import {handheldDeck} from '../mobile-graphics.js'
 import { district } from './district.js'
 
 // The tow motor rests on two tyres and a caster. The separate power
@@ -77,7 +78,9 @@ export function reception(plan,gpu,wake) {
       const eye=observer?.berth
       let selected
       for(const p of host.deck||[]){
-        if(p.phase==='manual'||p.phase==='wake')continue
+        // Nearby ships still move on the same clock. Only the player's
+        // service roads and boarding crew need individual rigs on Android.
+        if(p.phase==='manual'||p.phase==='wake'||(handheldDeck&&!p.own))continue
         const site=berths[(p.bay??p.lane+1)-1]
         const crew=p.own?eye?.crew:p.team
         if(!site||!crew)continue
@@ -92,6 +95,7 @@ export function reception(plan,gpu,wake) {
         gear.update(time,p,Math.max(0,elapsed),camera)
         active.add(key)
         for(const zone of site.platforms) {
+          if(handheldDeck && zone.side!=='bow')continue
           work.set(zone,{crew,elapsed})
           if(p.own && zone.side===sideOf(yaw))selected=zone
         }
@@ -99,6 +103,7 @@ export function reception(plan,gpu,wake) {
       // The public gallery also runs when the berth beside it is empty.
       // Its deck camera remains at the terminal even from a distant berth.
       for(const zone of terminalsByRail)if(zone && !work.has(zone) && floor) {
+        if(handheldDeck && (eye?.host!==host.id||eye.lane!==berths[zone.bay-1].lane))continue
         const nearby=eye?.host===host.id && eye.lane===berths[zone.bay-1].lane && eye.crew
         const crew={...floor,
           seed:seedOf(floor.seed,zone.bay),
@@ -113,6 +118,7 @@ export function reception(plan,gpu,wake) {
         const key=zone.bay+'-'+zone.side+'-'+crew.seed
         keys.add(key)
         let area=sites.get(key)
+        if(handheldDeck && !area && view && view.projected(zone.x,zone.y+3,zone.z,34)<5)continue
         if(!area) {
           area=district(crew,zone,berths[zone.bay-1].lane,factionBy(crew.faction).colors[2],gpu,wake)
           root.add(area.root)

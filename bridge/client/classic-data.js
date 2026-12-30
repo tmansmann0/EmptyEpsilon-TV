@@ -27,7 +27,17 @@ const whole=new Map()
 let index
 async function range(archive,start,end) {
   if (whole.has(archive)) return (await whole.get(archive)).subarray(start,end+1)
-  const response=await fetch('/classic/packs/'+archive,{headers:{Range:'bytes='+start+'-'+end}})
+  const url='/classic/packs/'+archive
+  if (typeof __ANDROID_BUILD__!=='undefined' && __ANDROID_BUILD__) {
+    // WebView can seek a Range request again after shouldInterceptRequest
+    // has already sliced the stream. Request an exact local resource instead.
+    const response=await fetch(url+'?slice='+start+'-'+end)
+    if (!response.ok) throw Error('Unavailable local pack slice: '+archive+' ('+response.status+')')
+    const bytes=new Uint8Array(await response.arrayBuffer())
+    if(bytes.length!==end-start+1)throw Error('Incomplete local pack slice: '+archive)
+    return bytes
+  }
+  const response=await fetch(url,{headers:{Range:'bytes='+start+'-'+end}})
   if (!response.ok) throw Error('Resource pack unavailable: '+archive)
   // A static server is permitted to ignore Range and return the entire file.
   if (response.status===200) {

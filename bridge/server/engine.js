@@ -1,5 +1,6 @@
 import { estimateMusicThreat } from '../client/threat-music.js';
 import { hasHailVideo } from '../client/main-screen.js';
+import { qwenCaller } from './sim/qwen-cast.js';
 import { canCastCaller, castCaller } from './cast.js';
 import { styleHail, rememberHail } from './sim/hail-actors.js';
 import { endClassicChat, tickClassicRadio } from './sim/classic-comms.js';
@@ -140,6 +141,11 @@ export class Engine {
       return object;
     });
     if (state.hail) {
+      const experimental=qwenCaller(this,state.hail);
+      if (experimental) {
+        state.hail.npc=structuredClone(experimental.npc);
+        state.hail.qwen=true;
+      }
       const video = hasHailVideo(state.hail,this.state.classicRules);
       state.hail.canScreen = video || canCastCaller(this,state.hail);
       if (!video) state.hail.onScreen = false;
@@ -444,7 +450,7 @@ export class Engine {
   }
 
   prepareHailVideo(hail) {
-    return hasHailVideo(hail,this.state.classicRules) || castCaller(this,hail);
+    return !!qwenCaller(this,hail) || hasHailVideo(hail,this.state.classicRules) || castCaller(this,hail);
   }
 
   setHail(id, dialogue = {}, shipId) {

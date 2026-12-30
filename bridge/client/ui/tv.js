@@ -18,7 +18,7 @@ function crewStrip(s) {
 
 function tvControls(ui, game) {
   return `<div class="tv-controls">
-    ${game ? control('open', 'settings', 'Admin menu', 'admin') : ''}
+    ${game ? control('open', 'menu', 'Menu', 'admin') : ''}
     ${control('mute', ui.muted ? 'mute' : 'volume', ui.muted ? 'Unmute audio' : 'Mute audio')}
     ${document.fullscreenEnabled ? control('fullscreen', document.fullscreenElement ? 'shrink' : 'fullscreen', 'Toggle fullscreen') : ''}
   </div>`

@@ -37,6 +37,7 @@ Open **Play** in the lobby to browse the 40 original scenarios. On the TV or adm
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
 - **Linux** · The offline archive includes Node and the game dependencies for x86-64 and ARM64. Install Chromium on the TV box and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). To build the archive yourself, use `./bridge/linux/build.sh --offline`.
+- **Android / AYN Thor** · Build a sideloadable APK for offline play. The Thor uses its top panel for the viewscreen and its lower touchscreen for bridge stations. [Android build and testing guide](bridge/android/README.md)
 
 On the installed host, open **Settings → Live Comms Lab** to rehearse calls with the cast, preview voices or simulate damage. [Lab setup and requirements](bridge/docs/host.md#live-comms-lab) cover the optional online services.
 

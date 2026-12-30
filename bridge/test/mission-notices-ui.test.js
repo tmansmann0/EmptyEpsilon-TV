@@ -7,6 +7,7 @@ import {MissionLibrary} from '../legacy/library.js'
 import {commonScripts, scenarioSource} from '../server/original-data.js'
 import {syncMissionActions} from '../client/ui/mission-tray.js'
 import {unmappedMissionPositions} from '../client/classic-roles.js'
+import {crewRoleSwitch} from '../client/ui/shared.js'
 
 const me={id:'a',name:'Pilot',role:'captain',shipId:'player'}
 const game={
@@ -15,6 +16,12 @@ const game={
 }
 const state={status:'running', me, crew:[me], settings:{}, game}
 const consoleHTML=(patch, ui={})=>phone({...state, ...patch, game:{...game,...patch.game}}, ui, {})
+
+test('the host sees the role lock switched off unless explicitly enabled',()=>{
+  assert.match(crewRoleSwitch({tv:true}),/aria-checked="false"/)
+  assert.match(crewRoleSwitch({me:{admin:true},settings:{lockCrewRoles:true}}),/aria-checked="true"/)
+  assert.equal(crewRoleSwitch(state),'')
+})
 
 test('only offer a ringing Comms shortcut on an unattended ship with an eligible station',()=>{
   const hail={ringing:true,name:'Port <control>'}
@@ -27,6 +34,7 @@ test('only offer a ringing Comms shortcut on an unattended ship with an eligible
   assert.match(consoleHTML({game:{hail},crew:[me,{...comms,connected:false}]}),shortcut)
   assert.match(consoleHTML({game:{hail},crew:[me,{...comms,shipId:'other'}]}),shortcut)
   assert.doesNotMatch(consoleHTML({game:{hail},crew:[me,comms]}),shortcut)
+  assert.doesNotMatch(consoleHTML({game:{hail},settings:{lockCrewRoles:true}}),shortcut)
   assert.doesNotMatch(consoleHTML({game:{hail},replay:{id:'a'}}),shortcut)
   assert.doesNotMatch(consoleHTML({game:{hail:{...hail,ringing:false}}}),shortcut)
   assert.doesNotMatch(consoleHTML({game:{hail,classicPlayerShips:[{id:'player',allowedRoles:['helm','captain']}]}}),shortcut)
@@ -79,7 +87,8 @@ end`} ]})
   send('start')
   assert.equal(room.snapshot().status,'running')
   assert.match(sheet('admin'),/data-act="resume">/)
-  assert.match(sheet('admin'),/data-act="open" data-value="end"/)
+  assert.match(sheet('admin'),/data-act="open" data-value="missionMenu"/)
+  assert.match(sheet('missionMenu'),/data-act="open" data-value="end"/)
   send('resume')
   assert.match(sheet('admin'),/data-act="pause"/)
   const actions=()=>Array.from(sheet('originalActions').matchAll(/data-act="classicCustom" data-value="([^"]+)"/g),m=>m[1])

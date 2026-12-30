@@ -1,19 +1,26 @@
 import { driveName, missionRules } from '../classic-rules.js'
-import { unmappedMissionPositions } from '../classic-roles.js'
+import { crewRolesLocked, stationReserved } from '../crew-settings.js'
+import { fighterPilot, unmappedMissionPositions } from '../classic-roles.js'
 import { crewSizes, defaultMission, difficulties, missionBriefing, moreMissionGroups, playFilters, playMissions } from '../mission-catalog.js'
 import { factionBy } from '../peoples/catalog.js'
 import { battlefieldFleet } from '../battlefield.js'
-import { esc, mission, missionClock, lossNotice, disabled, stations } from './shared.js'
+import { crewRoleSwitch, esc, mission, missionClock, lossNotice, disabled, roles, stations } from './shared.js'
 import { icon } from './icons.js'
 import { fleetButton, openFleetStations } from './fleet-lobby.js'
 import { templates, models } from '../../legacy/catalog-data.js'
 
+// On Android the station is paired with its own host viewscreen.
+// An admin phone joining from the web can still manage missions.
+export function canChooseMission(s) {
+  return !!(s.tv || (!s.handheld && s.me?.admin))
+}
+
 export function canImport(s) {
-  return !!(s.status==='lobby' && !s.replay && !s.loading && (s.tv || s.me?.admin))
+  return s.status==='lobby' && !s.replay && !s.loading && canChooseMission(s)
 }
 
 export function missionShortcut(s,compact=false) {
-  if(!s.me?.admin || s.tv || s.status!=='lobby' || s.replay)return ''
+  if(!canChooseMission(s) || s.tv || s.status!=='lobby' || s.replay)return ''
   return `<button class="${compact?'mission-entry':'btn soft'}" data-act="open" data-value="originals">
     ${icon('mission')} <span>Mission library</span> <small>Browse &amp; import</small> ${icon('right')}
   </button>`
@@ -95,18 +102,20 @@ function missionFacts(m,showDuration=true) {
   if (!m.crew) return ''
   return `<dl class="play-facts">
     ${m.level ? `<div><dt>Difficulty</dt><dd>${difficulty(m)}</dd></div>` : ''}
-    <div><dt>Recommended crew</dt><dd>${icon('crew')} ${esc(m.crew)}</dd></div>
+    <div><dt aria-label="Recommended crew"><span>Recommended </span>crew</dt><dd>${icon('crew')} ${esc(m.crew)}</dd></div>
     ${showDuration && m.duration ? `<div><dt>Time</dt><dd>${esc(m.duration)}</dd></div>` : ''}
-    ${m.story ? `<div><dt>Story rating</dt><dd class="play-rating">${m.story}<span> / 5</span></dd></div>` : ''}
+    ${m.story ? `<div><dt aria-label="Story rating">Story<span> rating</span></dt><dd class="play-rating">${m.story}<span> / 5</span></dd></div>` : ''}
   </dl>`
 }
 
 function playPreview(m, s) {
   const available = canImport(s)
   return `<article class="play-preview" id="play-preview" aria-labelledby="play-mission-title">
-    ${missionHero(m,'play-mission-title')}
-    ${missionFacts(m)}
-    ${factionBrief(m)}
+    <div class="play-body" data-key="${esc(m.id)}" tabindex="0" role="region" aria-labelledby="play-mission-title">
+      ${missionHero(m,'play-mission-title')}
+      ${missionFacts(m)}
+      ${factionBrief(m)}
+    </div>
     <div class="play-actions">
       <button class="btn play-continue" data-act="${m.legacy?'original':'select'}" data-value="${esc(m.id)}" data-mode="scripted"${disabled(!available)}>
         ${icon(m.legacy?'settings':'check')} ${m.legacy?'Mission settings':m.id===s.selected&&!s.settings?.ai?'Keep this mission':'Select mission'}
@@ -142,22 +151,28 @@ export function originals(s,ui={}) {
   })
   const active = ui.browsingMission || s.selected || defaultMission
   const current = matches.find(m=>m.id===active) || matches[0]
-  return `<div class="play-menu">
+  const filterCount = [filter !== 'all',category,crew].filter(Boolean).length
+  return `<div class="play-menu play-catalog">
     <div class="play-tools">
-      <input id="original-search" type="search" placeholder="Search missions or factions" aria-label="Search missions or factions"
+      <input id="original-search" type="search" placeholder="Mission or faction" aria-label="Search missions or factions"
         value="${esc(ui.missionQuery || '')}" autocomplete="off" spellcheck="false">
-      <select id="play-filter" aria-label="Filter missions">
-        ${playFilters.map(([id,label])=>`<option value="${id}"${filter===id?' selected':''}>${label}</option>`).join('')}
-      </select>
-      <select id="play-category" aria-label="Filter by original mission category">
-        <option value=""${!category?' selected':''}>All categories</option>
-        ${categories.map(label=>`<option value="${esc(label)}"${category===label?' selected':''}>${esc(label)}</option>`).join('')}
-      </select>
-      <select id="play-crew" aria-label="Filter by total crew size">
-        <option value=""${!crew?' selected':''}>Any crew size</option>
-        ${crewSizes.map(size=>`<option value="${size}"${crew===size?' selected':''}>${size} ${size===1?'player':'players'}</option>`).join('')}
-      </select>
-      ${allowed ? `<details class="play-import"><summary>Import Lua ${icon('down')}</summary>
+      <button class="play-filter-toggle" data-act="playFilters" aria-expanded="${!!ui.playFiltersOpen}" aria-controls="play-filters">
+        Filters${filterCount?' · '+filterCount:''} ${icon('down')}
+      </button>
+      <div class="play-filters" id="play-filters">
+        <select id="play-filter" aria-label="Filter missions">
+          ${playFilters.map(([id,label])=>`<option value="${id}"${filter===id?' selected':''}>${label}</option>`).join('')}
+        </select>
+        <select id="play-category" aria-label="Filter by original mission category">
+          <option value=""${!category?' selected':''}>Category</option>
+          ${categories.map(label=>`<option value="${esc(label)}"${category===label?' selected':''}>${esc(label)}</option>`).join('')}
+        </select>
+        <select id="play-crew" aria-label="Filter by total crew size">
+          <option value=""${!crew?' selected':''}>Crew size</option>
+          ${crewSizes.map(size=>`<option value="${size}"${crew===size?' selected':''}>${size} ${size===1?'player':'players'}</option>`).join('')}
+        </select>
+      </div>
+      ${allowed ? `<details class="play-import"><summary aria-label="Import Lua"><span>Import<span> Lua</span></span> ${icon('down')}</summary>
         <div>
           <p>Choose a Lua mission and its helpers, or their folder.</p>
           <label class="btn soft" tabindex="0" role="button">Select files<input hidden type="file" multiple data-scripts="files"></label>
@@ -179,7 +194,7 @@ export function moreMissions(s,ui={}) {
   const groups = moreMissionGroups(s)
   const active = ui.browsingMission || s.selected
   const current = groups.flatMap(([,missions])=>missions).find(m=>m.id===active) || groups[0][1][0]
-  return `<div class="play-menu">
+  return `<div class="play-menu play-catalog">
     <div class="play-layout">
       ${playPreview(current,s)}
       <section class="play-list" aria-label="More missions catalog" tabindex="0">
@@ -306,6 +321,7 @@ export function originalSetup(s,ui={}) {
         ${options.length?`<section class="mission-options"><h4>Mission options</h4>
           <div class="mission-field-grid">${options.join('')}</div>
         </section>`:''}
+        ${s.tv || s.me?.admin ? `<div class="mission-options">${crewRoleSwitch(s)}</div>` : ''}
         ${m.ai?.actors || m.ai?.choices ? `<section class="mission-options"><h4>Communications</h4>${hailSettings(s)}</section>` : ''}
         ${corrected===undefined?'':`<div class="mission-field mission-source">
           <label>Mission source<select data-classic-rule="corrected" data-mission="${esc(m.id)}" aria-describedby="mission-source-help">
@@ -350,7 +366,43 @@ export async function importFiles(input,api,onProgress) {
 }
 
 function shipLabel(ship) {
-  return [ship.template||ship.label,driveName(ship.drives)].filter(Boolean).map(esc).join(' · ')
+  return [ship.fighter?'Fighter':'',ship.template||ship.label,driveName(ship.drives)].filter(Boolean).map(esc).join(' · ')
+}
+
+export function pilotChoices(s) {
+  if(!s.me || s.replay || !s.game?.classicMulticrew)return []
+  return (s.game.classicPlayerShips??[]).filter(ship=>ship.fighter && (!ship.aboard || !fighterPilot(s.game,s.me)))
+}
+
+function shipCode(ship) {
+  return ship.locked&&!ship.aboard?`<input type="password" name="passcode" placeholder="Ship code" aria-label="Control code for ${esc(ship.name)}" maxlength="120" autocomplete="off" required>`:''
+}
+
+export function returnStation(s) {
+  const home=s.me?.returnStation
+  const ship=home && s.game?.classicPlayerShips?.find(ship=>ship.id===home.shipId)
+  if(!ship || s.replay)return ''
+  return `<form class="ship-choice" data-key="return-station" data-ship="${esc(ship.id)}">
+    <input type="hidden" name="seat" value="${esc(home.role)}">
+    ${shipCode(ship)}
+    <button type="submit" class="btn">Return to ${esc(stations[home.role][0])} · ${esc(ship.name)}</button>
+  </form>`
+}
+
+export function fighterPicker(s) {
+  const ships=pilotChoices(s)
+  if(!ships.length)return '<p>No other fighters are available.</p>'
+  return `<section class="boarding-list"><p>Take Helm to fly. Tap your station name to return to your crew.</p>
+    ${ships.map(ship=>{
+      const open=!stationReserved(s,ship.id,'helm')
+      return `<form class="ship-choice" data-key="pilot-${esc(ship.id)}" data-ship="${esc(ship.id)}">
+        <div><b>${esc(ship.name)}</b><small>${esc(ship.faction)} · ${shipLabel(ship)}</small></div>
+        <input type="hidden" name="seat" value="helm">
+        ${open?shipCode(ship):''}
+        <button type="submit" class="btn"${disabled(!open)}>${open?'Fly as Helm':'Helm taken'}</button>
+      </form>`
+    }).join('')}
+  </section>`
 }
 
 export function playerShips(s) {
@@ -358,21 +410,26 @@ export function playerShips(s) {
   if(!game?.classicMulticrew||s.replay)return ''
   const ships=game.classicPlayerShips
   const own=ships.find(ship=>ship.aboard)
+  const locked=crewRolesLocked(s)
+  const home=returnStation(s)
+  if(locked && home)return game.classicWaiting?`<section class="boarding-list">${lossNotice(game,s.settings.reduced)}${home}</section>`:''
   if(!game.classicWaiting && ships.length===1)return `<section class="boarding-list"><h3>${esc(ships[0].name)}</h3><small>${shipLabel(ships[0])}</small></section>`
   const launch=!ships.length && s.me?.admin && game.classicSpawnable?.find(ship=>ship.id==='Atlantis')
-  return `<section class="boarding-list${game.classicWaiting&&game.shipLoss?' awaiting-ship':''}">${game.classicWaiting?lossNotice(game,s.settings.reduced):''}<h3>${game.classicWaiting?'Choose a ship':'Switch team'}</h3>
+  return `<section class="boarding-list${game.classicWaiting&&game.shipLoss?' awaiting-ship':''}">${game.classicWaiting?lossNotice(game,s.settings.reduced)+home:''}<h3>${game.classicWaiting?'Choose a ship':ships.some(ship=>ship.fighter)?'Ships &amp; fighters':'Switch team'}</h3>
     ${ships.map(ship=>{
       const members=s.crew.filter(c=>c.shipId===ship.id&&c.connected!==false).length
-      const allowed=s.fleet?openFleetStations(s,ship):ship.allowedRoles
+      const allowed=s.fleet?openFleetStations(s,ship):
+        locked?(ship.allowedRoles??roles).filter(role=>role===s.me?.role):ship.allowedRoles
       const unavailable=allowed?.length===0
+      const preferred=ship.fighter && allowed?.includes('helm')?'helm':s.me?.role
       return `<form class="ship-choice" data-ship="${esc(ship.id)}">
         <div><b>${esc(ship.name)}</b><small>${esc(ship.faction)} · ${shipLabel(ship)} · ${members} aboard</small></div>
-        ${allowed && !ship.aboard && !unavailable ?
+        ${allowed && !locked && !ship.aboard && !unavailable ?
           `<select name="seat" aria-label="Station on ${esc(ship.name)}">${allowed.map(role=>
-            `<option value="${esc(role)}"${role===s.me?.role?' selected':''}>${esc(stations[role]?.[0])}</option>`).join('')}</select>` : ''}
-        ${ship.locked&&!ship.aboard&&!unavailable?`<input type="password" name="passcode" placeholder="Ship code" aria-label="Control code for ${esc(ship.name)}" maxlength="120" autocomplete="off" required>`:''}
+            `<option value="${esc(role)}"${role===preferred?' selected':''}>${ship.fighter&&role==='helm'?'Helm · Fighter pilot':esc(stations[role]?.[0])}</option>`).join('')}</select>` : ''}
+        ${unavailable?'':shipCode(ship)}
         <button type="submit" class="btn${ship.aboard?' soft':''}"${disabled(ship.aboard||unavailable)}>${ship.aboard?'Aboard':unavailable?
-          ship.allowedRoles?.length===0?'No crew stations':'All stations reserved':own?(own.faction===ship.faction?'Switch ship':'Switch team'):'Board'}</button>
+          locked?'Assigned role unavailable':ship.allowedRoles?.length===0?'No crew stations':'All stations reserved':own?(own.faction===ship.faction?'Switch ship':'Switch team'):'Board'}</button>
       </form>`
     }).join('')||(launch?`<p>There’s no player ship in this sector. Launch the Atlantis${launch.drives?' ('+driveName(launch.drives)+')':''} or choose another ship in Mission controls.</p>
       <div class="menu"><button class="btn" data-act="classicLaunch">${icon('play')} Launch Atlantis</button>

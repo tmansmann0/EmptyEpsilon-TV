@@ -1,7 +1,7 @@
 import {hasHailVideo, sectorAt} from '../main-screen.js'
 import {classicConsolePanels, missionConsole} from '../classic-roles.js'
 import {screenControls} from './screen-controls.js'
-import {weapons as classicWeapons, engineeringShields} from './classic-weapons.js'
+import {weapons as classicWeapons, engineeringShields, shieldButton} from './classic-weapons.js'
 import {helm as classicHelm, engineering as classicEngineering, flightSpeed} from './classic-flight.js'
 import {science as classicScience, relay as classicRelay, scienceReport} from './classic-sensors.js'
 import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts, stations} from './shared.js'
@@ -126,7 +126,7 @@ function weapons(g, ui) {
     ${radar(g, false, 'weapons', ui)}
     <div class="bank right">
       ${frequencies('shield', 'Shield frequency', p.shieldFrequency)}
-      ${toggle('shields', 'Shields', p.shieldsUp, 'shield')}
+      ${shieldButton(p,' toggle')}
       ${frequencies('beam', 'Beam frequency', p.beamFrequency)}
       ${selector('Beam target', 'subsystem', [['hull','Hull'],['engines','Engines'],['weapons','Weapons']], p.subsystem)}
       ${fire('beam')}
@@ -239,6 +239,18 @@ function voiceControls(ui) {
   </div>`
 }
 
+function qwenHailStatus(s,api) {
+  if (!s.handheld || !s.game.hail.qwen || s.game.hail.ringing) return ''
+  const {phase,percent,job}=api.qwen?.state??{}
+  const message=api.qwen?.available===false || phase==='unavailable' ? 'Qwen Voice · Runtime unavailable' :
+    !s.settings.voice ? 'Hail voices are off' :
+    phase==='download' || phase==='off' ? `Qwen Voice · Downloading model (${percent??0}%)` :
+    phase==='error' ? 'Qwen Voice · Model download failed' :
+    job==='synthesizing' ? 'Qwen Voice · Preparing audio' :
+    job==='error' ? 'Qwen Voice · Audio unavailable' : ''
+  return message ? `<p class="qwen-hail" role="status">${message}</p>` : ''
+}
+
 function comms(s, ui, api) {
   const g = s.game, hail = g.hail
   const map = g.classic ? classicRelay : relay
@@ -262,16 +274,20 @@ function comms(s, ui, api) {
   const primary = !g.classicMulticrew || g.classicPrimaryShip === g.player.id
   const text = hail.classicChat || (assisted && s.settings.ai && flags?.text && s.settings.hasKey)
   const live = assisted && primary && !hail.verbatim && !hail.classicChat && (api.live || (s.settings.ai && s.settings.duplex && flags?.duplex && s.settings.hasLiveKey))
+  const openRelay=button('relay', 'Relay ' + icon('right'))
+  const transport=`<div class="transport">
+    ${s.handheld?openRelay:''}
+    ${video ? toggle('screen', 'Screen', hail.onScreen, 'tv') : ''}
+    ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
+    <button class="btn" data-act="hangup">End hail</button>
+  </div>`
   return `<section class="comms" data-key="hail-${esc(hail.id)}-${esc(hail.session)}">
     <div class="monitor">
+      ${qwenHailStatus(s,api)}
       ${video && hail.onScreen && hasHailVideo(hail,g.classicRules) ? camera(hail) : radioContact(g)}
-      ${button('relay', 'Relay ' + icon('right'))}
+      ${s.handheld?'':openRelay}
       ${relayReadouts(g, true)}
-      <div class="transport">
-        ${video ? toggle('screen', 'Screen', hail.onScreen, 'tv') : ''}
-        ${live ? toggle('live', ui.linking ? 'Link…' : api.tvMic ? 'Live · Host' : 'Live · Local', api.live, 'mic') : ''}
-        <button class="btn" data-act="hangup">End hail</button>
-      </div>
+      ${s.handheld?'':transport}
       ${hail.classicChat==='player'?voiceControls(ui):''}
     </div>
     <div class="dialogue">
@@ -285,43 +301,59 @@ function comms(s, ui, api) {
         <button class="round" type="submit" aria-label="Send message"${disabled(hail.pending)}>${icon('send')}</button>
       </form>` : ''}
     </div>
+    ${s.handheld?transport:''}
   </section>`
 }
 
 export function activeConsolePanel(s,ui) {
   const role=s?.me?.role
-  if(!s?.game?.classic || !role)return role
-  const panels=classicConsolePanels(s.game.player,role,s.me.classicConsole)
+  if(!role)return
+  const panels=crewConsolePanels(s)
   if(panels.includes(ui.consolePanel))return ui.consolePanel
   return panels.includes(role)?role:panels[0]
 }
 
-export function station(s, ui, api) {
-  const g=s.game
-  const kind=activeConsolePanel(s,ui)
-  const panels=g.classic?classicConsolePanels(g.player,s.me.role,s.me.classicConsole):[kind]
-  const controls=stationPanel(s,ui,api,kind)
-  if(panels.length<2)return controls
-  return `<div class="combined-console">
-    <div class="segments" role="group" aria-label="Console controls">
+export function crewConsolePanels(s) {
+  const {role,classicConsole}=s.me
+  return s.game?.classic ? classicConsolePanels(s.game.player,role,classicConsole) : [role]
+}
+
+export function consolePanelPicker(panels,kind) {
+  return `<div class="segments" role="group" aria-label="Console controls">
       ${panels.map(panel=>`<button data-act="consolePanel" data-value="${panel}" aria-pressed="${panel===kind}">
         ${icon(panel)} ${stations[panel][0]}</button>`).join('')}
-    </div>
-    ${controls}
+    </div>`
+}
+
+export function hasEngineeringShields(s) {
+  const player=s.game?.player
+  return Boolean(player?.classicShieldMax?.length &&
+    missionConsole(player,s.me.role,s.me.classicConsole)==='engineering+')
+}
+
+export function station(s, ui, api, {compactDeck=false,externalReadouts=false,hideConsolePicker=false}={}) {
+  const kind=activeConsolePanel(s,ui)
+  const panels=crewConsolePanels(s)
+  const controls=stationPanel(s,ui,api,kind,compactDeck,externalReadouts)
+  if(compactDeck || hideConsolePicker || panels.length<2)return controls
+  return `<div class="combined-console">
+    ${consolePanelPicker(panels,kind)}${controls}
   </div>`
 }
 
-function stationPanel(s, ui, api, kind) {
+function stationPanel(s, ui, api, kind, compactDeck, externalReadouts) {
   const g = s.game
   switch (kind) {
     case 'captain': return captain(s, ui)
-    case 'helm': return classicHelm(g, ui)
+    case 'helm': return classicHelm(g,ui,undefined,{compact:compactDeck,externalReadouts})
     case 'weapons': return g.classic?classicWeapons(g,ui):weapons(g, ui)
     case 'engineering': {
       if(!g.classic)return engineering(g)
-      const shields=missionConsole(g.player,s.me.role,s.me.classicConsole)==='engineering+'
-        ? engineeringShields(g,ui) : ''
-      return shields?`<div class="engineering-advanced">${shields}${classicEngineering(g,ui)}</div>`:classicEngineering(g,ui)
+      const shields=hasEngineeringShields(s)?engineeringShields(g,ui):''
+      if (compactDeck && shields && ui.handheldPane==='engineering') return shields
+      const controls=classicEngineering(g,ui,{compact:compactDeck})
+      if (compactDeck)return controls
+      return shields?`<div class="engineering-advanced">${shields}${controls}</div>`:controls
     }
     case 'science': return science(g, ui)
     case 'comms': return comms(s, ui, api)

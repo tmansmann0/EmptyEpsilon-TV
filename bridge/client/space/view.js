@@ -9,6 +9,8 @@ import { firstBerth } from './hangar/opening.js'
 import { viewscreen } from './viewscreen.js'
 import { resolutionBudget } from './quality.js'
 import { startRenderStats } from './render-stats.js'
+import { flatChart, flatTactical, thorDisplayState, thorSampler } from './thor-diagnostics.js'
+import { paintTactical } from '../ui/tactical.js'
 import { performanceHud } from './performance-hud.js'
 import { adaptive, outputSize, inputSize, frameLimit, lowDetail } from '../graphics-settings.js'
 
@@ -40,6 +42,15 @@ async function backend(canvas,scene,camera,mode,antialias) {
 
 export async function createView(canvas) {
   const stats=startRenderStats()
+  const sample=thorSampler(stats)
+  const fault=code=>globalThis.EpsilonDiagnostics?.graphicsFault?.(code)
+  if (sample) {
+    // Capture attached canvases only. MSAA changes intentionally discard
+    // the old GL context after removing its canvas from the document.
+    document.addEventListener('webglcontextlost',()=>fault('context-lost'),true)
+    document.addEventListener('webglcontextrestored',()=>fault('context-restored'),true)
+  }
+  let chart,latest
   const hud=performanceHud(stats)
   const scene=new T.Scene()
   const camera=new T.PerspectiveCamera(50,1,.1,700)
@@ -73,6 +84,7 @@ export async function createView(canvas) {
     try {
       staged=await backend(target,scene,camera,fallback?'webgl':mode,mode!=='webgl')
       if (mode==='fsr2' && target.dataset.backend==='webgl') {
+        fault('fallback')
         target.title='FSR 2 unavailable. Using WebGL.'
         console.warn(target.title)
       }
@@ -82,6 +94,7 @@ export async function createView(canvas) {
         return prepare(mode,true)
       }
       console.warn('Graphics unavailable',error)
+      fault('backend-failed')
       if (!driver || canvas.dataset.backend!=='webgl') {
         driver?.dispose()
         driver=null
@@ -106,7 +119,10 @@ export async function createView(canvas) {
     dirty=true
   }
   function resize() {
-    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
+    // clientWidth rounds CSS pixels before DPR scaling, which can make
+    // the compositor resample an otherwise native fullscreen canvas.
+    const rect=canvas.getBoundingClientRect()
+    const w=Math.max(1,rect.width),h=Math.max(1,rect.height)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     const {settings}=state
@@ -145,7 +161,29 @@ export async function createView(canvas) {
   function frame(ms) {
     requestAnimationFrame(frame)
     if (!state || document.hidden) return
+    if (flatTactical(state)) {
+      if (!chart) {
+        opening.stop()
+        surround.reset()
+        projecting=false
+        chart=flatChart(stats,paintTactical)
+      }
+      chart(ms,document.getElementById('tactical-feed'),state,devicePixelRatio)
+      hud(state,ms)
+      sample?.(ms,state)
+      return
+    }
+    if (chart) {
+      chart=null
+      stats.device(ms,'starting')
+      budget.reset()
+      lastDraw=-Infinity
+      prev=ms
+      next=0
+      needsSync=dirty=wake=true
+    }
     hud(state,ms)
+    sample?.(ms,state)
     if (loading) return
     const {game,settings,status}=state
     const aa=settings.antialias==='on' || (settings.antialias!=='off' && settings.quality!=='low' && !autoLean)
@@ -221,6 +259,7 @@ export async function createView(canvas) {
       if (canvas.dataset.backend.startsWith('webgpu')) {
         void prepare('fsr2',true)
       } else {
+        fault('backend-failed')
         driver.dispose()
         driver=null
         stats.device(performance.now(),'failed')
@@ -228,7 +267,9 @@ export async function createView(canvas) {
     }
   }
   requestAnimationFrame(frame)
-  return snapshot=>{
+  function update(raw) {
+    latest=raw
+    const snapshot=thorDisplayState(raw)
     const before=state?.settings, after=snapshot.settings
     if (before?.quality!==after.quality || before?.resolution!==after.resolution ||
         before?.antialias!==after.antialias || before?.renderScale!==after.renderScale) {
@@ -251,7 +292,7 @@ export async function createView(canvas) {
     }
     // Hide raw radar/portrait sources before the DOM is reconciled.
     // Otherwise a full-screen frame can flash ahead of the aperture.
-    if (driver && snapshot.game) surround.prepare()
+    if (driver && snapshot.game && !flatTactical(snapshot)) surround.prepare()
     const ms=performance.now()
     opening.sync(snapshot,switchShip||!state?.game,ms)
     stats.update(ms,snapshot,document.hidden,!!reset)
@@ -272,4 +313,6 @@ export async function createView(canvas) {
     state=snapshot
     needsSync=true
   }
+  if (sample) window.addEventListener('thor-compare',()=>{if(latest)update(latest)})
+  return update
 }

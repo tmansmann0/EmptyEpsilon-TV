@@ -2,6 +2,27 @@ export const seatGraceMs=15*60*1000
 export const adminGraceMs=30*1000
 export const seatToken=value=>typeof value==='string' && /^[0-9a-f-]{36}$/.test(value)
 
+// A call sign is only a form default. Room codes and seat tokens stay out
+// of this host-wide preference and are never inferred from it.
+const callSignCookie='epsilon-call-sign='
+const callSign=value=>typeof value==='string' && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim().slice(0,20) : ''
+
+export function savedCallSign() {
+  try {
+    const entry=document.cookie.split(/;\s*/).find(item=>item.startsWith(callSignCookie))
+    return entry ? callSign(decodeURIComponent(entry.slice(callSignCookie.length))) : ''
+  } catch {return ''}
+}
+
+export function rememberCallSign(value) {
+  const name=callSign(value)
+  if(name)try {
+    const secure=location.protocol==='https:'?'; Secure':''
+    document.cookie=callSignCookie+encodeURIComponent(name)+'; Path=/; Max-Age=31536000; SameSite=Lax'+secure
+  } catch {} // A browser that blocks cookies can still join.
+  return name
+}
+
 // Tab storage is authoritative for this browser tab. Shared browser storage
 // is just a hint for a QR code opened in a new tab; the host must confirm an
 // offline seat before that tab may reclaim it. Multiple remembered seats are

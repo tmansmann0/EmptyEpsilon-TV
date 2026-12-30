@@ -16,10 +16,11 @@ test('both host menus expose ship visuals in flight and distinguish them from so
   for (const panel of [installed,hosted]) {
     const show=(s,key)=>panel(s,{stack:[key],mics:[]},{})
     assert.match(show(captain,'settings'),/data-value="combatStyles"/)
-    assert.match(show(admin,'admin'),/data-value="combatStyles"/)
+    assert.match(show(admin,'admin'),/data-value="settings"/)
+    assert.match(show(admin,'settings'),/data-value="combatStyles"/)
     assert.match(show({...admin,me:null,tv:true},'settings'),/data-value="combatStyles"/)
     assert.match(show(captain,'combatStyles'),/Shields &amp; explosions/)
-    assert.doesNotMatch(show({...admin,status:'paused'},'admin'),/data-value="combatStyles"/)
+    assert.doesNotMatch(show({...admin,status:'paused'},'settings'),/data-value="combatStyles"/)
   }
 })
 

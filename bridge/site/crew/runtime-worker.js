@@ -9,6 +9,7 @@ const send=(type,...args)=>postMessage({type,args})
 const metadata=new Map([...classicMissions,...exampleMissions].map(m=>[m.id,m]))
 const sources=new Map(),storage=new Map()
 let database,library,room,dirty=false,unavailable=false
+const handheldCheckpoint='handheld'
 const request=op=>new Promise((success,failure)=>{
   op.onsuccess=()=>success(op.result)
   op.onerror=()=>failure(op.error)
@@ -79,20 +80,27 @@ async function save(force=false) {
       storage.set(snapshot.selected,state.storage)
       await persist('storage',snapshot.selected,state.storage)
     }
-    if (await persist('rooms',snapshot.code,snapshot)) {
+  }
+  if (room.handheld || snapshot.mission?.classic) {
+    if (await persist('rooms',room.handheld?handheldCheckpoint:snapshot.code,snapshot)) {
       send('checkpoint',{code:snapshot.code,stored:true,selected:snapshot.selected})
-    } else warning()
+    } else if (snapshot.mission?.classic) warning()
+    else send('checkpoint',snapshot)
   } else send('checkpoint',snapshot)
 }
-async function start({info,scenario,initial,saved}) {
+async function start({info,scenario,initial,saved,settings,handheld}) {
   let imports=[]
   try {imports=await openDatabase()}catch {warning()}
   // The default and saved lobby selections can both be bundled Lua missions.
   const registry=await catalog()
   for(const pack of imports)registry.add(pack)
+  if (handheld && database) {
+    const cached=await request(transaction('rooms').get(handheldCheckpoint)).catch(()=>null)
+    if (cached?.code===info.code) saved=cached
+  }
   if(saved?.stored && database)saved=await request(transaction('rooms').get(info.code))
   room=new BrowserRoom({
-    room:info,library,scenario:saved?.selected??scenario,
+    room:info,library,scenario:saved?.selected??scenario,settings,handheld,
     emit(snapshot,views,screens,access) { dirty=true;send('emit',snapshot,views,screens,access) },
     welcome:(...args)=>send('welcome',...args),
     shipLog:(...args)=>send('shipLog',...args),
@@ -191,8 +199,9 @@ async function dispatch({type,args}) {
     }
   }
   if(action?.type==='lobby' && room.session.engine?.state.classic)await save(true).catch(warning)
-  room.receive(peer,action)
-  if(['start','pause','resume','lobby','select','join','leave','role','classicOption','posting'].includes(action?.type))await save().catch(warning)
+  const result=room.receive(peer,action)
+  if(['start','pause','resume','lobby','select','join','leave','role','classicOption','posting'].includes(action?.type) ||
+      result.ok && action?.type==='settings' && typeof action.patch?.lockCrewRoles==='boolean')await save().catch(warning)
 }
 
 // Serialized delivery prevents an incoming start from racing an import,

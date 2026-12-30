@@ -54,6 +54,11 @@ test('native Carrier and Fighters mission starts with two docked player fighters
   assert.equal(fighter.docked,null);
   assert.ok(Math.hypot(fighter.x-launchX,fighter.y-launchY)>1);
   assert.equal(wingman.docked,carrier.id);
+  const station={seatId:'fighter-helm'};
+  assert.equal(e.act('helm',{type:'shields',enabled:true},station).ok,true);
+  assert.equal(fighter.shieldsUp,true);
+  assert.equal(e.selectClassicCrewRole('fighter-helm','helm','helms'),true);
+  assert.equal(e.act('helm',{type:'shields',enabled:false},station).ok,false);
 });
 
 test('native empty space waits for host-created ships and admits late crews',t=>{

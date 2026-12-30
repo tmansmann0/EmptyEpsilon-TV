@@ -1,3 +1,4 @@
+import {handheldDeck} from '../mobile-graphics.js'
 import {footways} from './footways.js'
 import {transferPier} from './transfer-pier.js'
 import {scoutRoutes,scoutStand} from './scout-flights.js'
@@ -29,6 +30,79 @@ import { roadside } from './roadside.js'
 import { dockLife } from './dock-life.js'
 import { refuel,refuellingPoint } from './refuel.js'
 
+function streetRoute(pool,street,crew) {
+  return createBusway({pool,length:street.length,covered:true,
+    seed:seedOf(crew.seed,street.x,street.z,'loop'),density:street.density,robots:crew.robots})
+}
+
+// Preserve the surveyed berths, moving departures and real hulls. The
+// foreground uses the same reception, crew and launch choreography. Avoid
+// simulating a second city of passengers behind the handheld's windows.
+function mobileHall(root,plan,traffic,crew,wake) {
+  const lens=sightline(),feet=[],craft=[],lines=new Assembly()
+  const marks=groundShadows(root,plan.ships.length*7,wake)
+  const cabs=taxiRoutes(plan,traffic)
+  const fleet=parkedFleet(root,wake,cabs.size)
+  // Keep moving ground traffic along the main runways. The three
+  // arterial roads share one instance pool instead of per-car models.
+  const pool=motorPool(root,wake)
+  const roads=plan.streets.slice(0,3).map(street=>{
+    const route=streetRoute(pool,street,crew)
+    const start=offset(street,-street.length/2)
+    route.root.position.set(start.x,0,start.z)
+    route.root.rotation.y=start.yaw
+    root.add(route.root)
+    return route
+  })
+  const staff=population(crew,256,wake)
+  root.add(staff.root)
+  landingStrips(root,plan)
+  let crews=0
+  for(const slot of plan.ships) {
+    const {type,seed}=slot
+    if(type==='race'||slot.face)continue
+    const anchor=type==='courier'?offset(slot,0,2.52):slot
+    hardstand(lines,slot)
+    if(slot.classicModel) {
+      const ship=parkedFighter(slot,wake,marks,feet)
+      ship.root.position.set(slot.x,0,slot.z)
+      ship.root.rotation.y=slot.yaw
+      root.add(ship.root)
+      craft.push(ship)
+    } else {
+      const route=cabs.get(slot)
+      const open=type==='taxi'?cabCall(staff,slot,route):undefined
+      const model=fleet.add(slot,anchor,open)
+      if(!route)marks.stamp(model,anchor.x,.024,anchor.z,anchor.yaw)
+    }
+    if(type!=='taxi' && crews<12 && seed%4===0 && crew.species.length) {
+      staff.gathering(anchor,0,slot.d+1,2,0,Math.PI,'inspect')
+      crews++
+    }
+  }
+  const jacks=landingGear(root,feet,wake)
+  fleet.prepare()
+  marks.finish()
+  root.add(lines.buildFixed('Flight line markings'))
+  function selectView(t,camera,flights) {
+    const eye=lens.set(root,camera)
+    jacks.select(eye)
+    fleet.update(t,eye,flights)
+    pool.begin(eye)
+    for(const road of roads)road.update(t,camera,eye)
+    pool.finish()
+    staff.update(t,eye?p=>eye.person(p.x,p.y+1,p.z,2.92):null,camera?.userData?.opening)
+  }
+  return {root,plan,selectView,update(t,flights,camera){selectView(t,camera,flights)},dispose(){
+    for(const road of roads)road.dispose()
+    pool.dispose()
+    for(const ship of craft)ship.dispose()
+    fleet.dispose()
+    staff.dispose()
+    disposeAssembly(root)
+  }}
+}
+
 // A single, continuously running flight line. None of these assignments
 // follow the player. An unoccupied port and a packed one use the same plan.
 export function fullHall(style,host,glow,wake) {
@@ -40,6 +114,7 @@ export function fullHall(style,host,glow,wake) {
   root.name='Flight line'
   root.position.y=ground(scale)/scale
   root.scale.setScalar(unit/scale)
+  if(handheldDeck)return mobileHall(root,plan,traffic,crew,wake)
   const ships=[],moving=[],roadways=[],gates=[],feet=[]
   const staff=population(crew,2048+plan.visitors.length*2,wake)
   const walkways=crew.species.length?footways(plan):null
@@ -81,8 +156,7 @@ export function fullHall(style,host,glow,wake) {
     ships.push(craft)
   }
   for(const [i,street] of plan.streets.entries()) {
-    const route=createBusway({pool,length:street.length,covered:true,seed:seedOf(crew.seed,street.x,street.z,'loop'),
-      density:street.density,robots:crew.robots})
+    const route=streetRoute(pool,street,crew)
     place(route,offset(street,-street.length/2))
     roadways.push(route)
     if(i<3) {

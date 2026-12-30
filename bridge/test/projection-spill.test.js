@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createTube } from '../client/space/crt.js'
 import { projectionSpill } from '../client/space/projection-spill.js'
 
-function rig(t) {
+function rig(t,holdWindow=false) {
   const sky=[]
   const original=globalThis.document
   globalThis.document={createElement:()=>({getContext:()=>({drawImage:(...args)=>sky.push(args)})})}
@@ -12,7 +12,7 @@ function rig(t) {
     else globalThis.document=original
   })
   const meshes=[createTube({}).mesh,createTube({}).mesh]
-  const light=projectionSpill(meshes)
+  const light=projectionSpill(meshes,holdWindow)
   const prior={}
   let target=prior
   const passes=[]
@@ -34,13 +34,32 @@ function rig(t) {
     }
   }
   const bow={}
-  function draw(ms,phase,id='hail') {
-    light.update(renderer,bow,ms,false,{phase,id})
+  function draw(ms,phase,id='hail',key) {
+    light.update(renderer,bow,ms,false,{phase,id},key)
     assert.equal(renderer.getRenderTarget(),prior)
     for (const m of meshes) assert.equal(m.material.uniforms.metering.value,false)
   }
   return {light,draw,bow,sky,renderer,meshes,passes,prior}
 }
+
+test('handheld trim retains one sky sample while moving feeds still render',t=>{
+  const {draw,sky,passes,light}=rig(t,true)
+  draw(0,0,'','deck')
+  draw(133,0,'','deck')
+  draw(900,0,'','deck')
+  assert.equal(sky.length,1)
+  draw(920,0,'','flight')
+  draw(1100,.3,'hail','flight')
+  draw(1250,.7,'hail','flight')
+  assert.equal(passes.length,2)
+  assert.equal(sky.length,2)
+  draw(1300,1,'hail','flight')
+  draw(1350,.8,'hail','flight')
+  assert.equal(sky.length,3)
+  light.reset()
+  draw(1400,0,'','flight')
+  assert.equal(sky.length,4)
+})
 
 test('edge light uses both actual phosphor passes on the switch frame, even below the sky sampling interval',t=>{
   const {draw,sky,meshes,passes}=rig(t)

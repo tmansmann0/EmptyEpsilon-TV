@@ -1,3 +1,4 @@
+import {handheldDeck} from './mobile-graphics.js'
 import { shipDestroyed } from '../ship-loss.js'
 import { lowDetail, outputSize } from '../graphics-settings.js'
 import { forwardBreak } from './forward-break.js'
@@ -17,7 +18,7 @@ import { buildConsole } from './console.js'
 import { powerState, practicals } from './practicals.js'
 
 function createStage(quality,deckScene) {
-  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:!handheldDeck,powerPreference:'high-performance'})
   const node=renderer.domElement
   node.style.removeProperty('display')
   node.id='viewscreen'
@@ -37,7 +38,7 @@ function createStage(quality,deckScene) {
   const beacons=bridgeBeacons(surround,quality)
   const projectors=buildProjectors(surround,wall)
   const feeds=projectionFeeds(renderer,projectors.point,deckScene)
-  const feed=projectionSpill(feeds.meshes)
+  const feed=projectionSpill(feeds.meshes,handheldDeck)
   const alarm=lightFrame(wall,desk,feed,beacons,projectors)
   const lights=practicals(scene,desk,beacons)
   const shield=createShield()
@@ -48,6 +49,7 @@ function createStage(quality,deckScene) {
   void renderer.compileAsync(feeds.meshes[0],camera,scene).catch(()=>{})
   void renderer.compileAsync(projectors.dome.group,camera,scene).catch(()=>{})
   let prev=-Infinity,previousView,previousStyle,previousFrame,steady=false,wasMoving=false
+  let previousLight
   let queue,warmFailed=false,primed=false,cover=null
   // A parked start has no approach to amortize upload across. Give each
   // lens one frame behind the loading panel in the projector's GL context.
@@ -62,6 +64,9 @@ function createStage(quality,deckScene) {
     return true
   }
   function prepare(game) {
+    // A second GL context must not upload a complete copy of the deck
+    // for cameras that the handheld pilot may never open.
+    if(handheldDeck)return
     if(!game.player.berth)primed=false
     if(!deckScene?.prepare||warmFailed||primed)return
     try {
@@ -104,7 +109,14 @@ function createStage(quality,deckScene) {
     // shields and incoming video still update at the full monitor rate.
     const coasting=!reduced && beacons.moving
     const quiet=frame && !coasting && !view && !cue && !state.alarm && !state.fault && !state.hit
-    if (quiet && steady && !changed && ms-prev<(low?400:125)) return
+    // Android stalls the forward WebGL context when the trim samples its
+    // image every eighth refresh. Hold a real reflection between changes
+    // in the scene. The forward view and animated effects remain live.
+    const light=handheldDeck ? [game.player.id,game.player.berth?.host,state.warp,
+      game.hail?.onScreen?2:game.hail?1:0,reduced].join('/') : null
+    if (quiet && steady && !changed &&
+        (handheldDeck ? previousLight===light : ms-prev<(low?400:125))) return
+    previousLight=light
     steady=quiet
     if (frame!==previousFrame) {
       beacons.reset()
@@ -135,7 +147,7 @@ function createStage(quality,deckScene) {
       beacons.update(state)
       projectors.update(optics,reduced?0:time)
       alarm.value=state.redLight
-      feed.update(renderer,canvas,ms,low,projection)
+      feed.update(renderer,canvas,ms,low,projection,light)
     }
     feed.uniforms.uBrightness.value=(view ? .65+.35*signal.brightness**1.8 : 1)*(1-.26*state.redLight)
     if (node.dataset.projection!==(view||'window')) node.dataset.projection=view||'window'
@@ -188,7 +200,7 @@ export function viewscreen(windowCamera,deckScene) {
     }
   }
   function prime(i,game,settings,ms,time,reduced,budget){
-    if(failed||windowCamera.coordinateSystem!==T.WebGLCoordinateSystem)return false
+    if(handheldDeck||failed||windowCamera.coordinateSystem!==T.WebGLCoordinateSystem)return false
     try{
       if(!stage){
         stage=createStage(settings.quality,deckScene)

@@ -6,6 +6,7 @@ import {rotateShoulder} from '../cast/deck/shoulders.js'
 import {groundShadows} from './ground-shadows.js'
 import {actorShadow} from './actor-shadow.js'
 import {crowdAnchor,shoulderRoll} from './crowd.js'
+import {handheldDeck} from '../mobile-graphics.js'
 import {crewDetail,rigPixels,fullPixels} from './crew-detail.js'
 import {taxiContact} from './taxi-contact.js'
 import {stepAround,plantHiveFeet} from './footwork.js'
@@ -38,9 +39,6 @@ function overlay(fn,p){
   fn.seated=p.action==='lounge'||p.action==='crossleg'||p.action==='perch'
   return fn
 }
-// Reserve the full rig for everyone close, even a large party arriving
-// together. The budget only limits the middle rows of the apron.
-const middleSeats=48
 
 // The rider faces the cab. Tilt the rig with the deck, and solve each
 // limb against physical points on it instead of playing a standing loop.
@@ -674,7 +672,11 @@ export function closeActor(person) {
 
 // Retain recently seen actors across adjacent lenses. A convoy passing
 // through the frame must not leave its entire wardrobe in GPU memory.
-export function apronDetail(parent,wake){
+export function apronDetail(parent,wake,handheld=handheldDeck){
+  // A sweep across the apron can bring hundreds of different people into
+  // frame. Keep the nearest eight detailed on mobile and batch the rest.
+  // Emergency responders need joint targets even at a distance.
+  const middleSeats=handheld?8:48
   const shade=new T.Group()
   parent.add(shade)
   const marks=groundShadows(shade,middleSeats*64,wake)
@@ -720,7 +722,7 @@ export function apronDetail(parent,wake){
     for(let i=0;i<candidates.length;i++) {
       const {p,size,key}=candidates[i]
       let a=residents.get(key)
-      const spare=size>=fullPixels||middle++<middleSeats
+      const spare=handheld ? p.incident||i<middleSeats : size>=fullPixels||middle++<middleSeats
       if(!spare||a?.root.visible||!a&&built>=(opening?24:2)){
         if(spare&&!a)pending=true
         if(!p.incident)crowd.add(p,size*2)
@@ -739,11 +741,9 @@ export function apronDetail(parent,wake){
       a.locate(p,inverse)
     }
     marks.finish()
-    // One sweep of the three side windows can contain more than 96
-    // different people. Protect the last sweep or the other two lenses
-    // can evict every newly warmed rig before it is seen a second time.
-    // Size the parked cache to the sightlines we actually visited. An
-    // ordinary scene or porthole set keeps the original 96-person bound.
+    // Protect the last sweep so the other two lenses cannot evict a
+    // newly warmed rig before it is seen a second time. Size the cache
+    // for the sightlines visited during the initial camera passes.
     if(opening)capacity=Math.min(middleSeats*6,Math.max(capacity,residents.size+middleSeats/2))
     while(residents.size>capacity) {
       const key=residents.keys().next().value

@@ -106,10 +106,16 @@ function loadRig(canvas,appearance,flat=false) {
 export function animatePortrait(canvas, time, level, state, shape, npc=state?.game?.hail?.npc) {
   if (!canvas) return
   if (npc) {
-    const rigged=state.settings.rigged!==false
+    const rigged=state.game?.hail?.qwen===true || state.settings.rigged!==false
     if (canvas.npcRigged!==rigged) {
       releasePortrait(canvas)
       canvas.npcRigged=rigged
+    }
+    if (canvas.npcSeed!==npc.seed || canvas.npcCharacter!==npc.character) {
+      releasePortrait(canvas)
+      canvas.npcRigged=rigged
+      canvas.npcSeed=npc.seed
+      canvas.npcCharacter=npc.character
     }
     if (!canvas.rigToken) {
       canvas.width=832

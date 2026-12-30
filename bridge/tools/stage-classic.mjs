@@ -7,7 +7,7 @@ import paths from '../legacy/resources.json' with {type:'json'}
 import { exampleMissions } from '../client/classic-missions.js'
 
 const root = resolve(import.meta.dirname,'../..')
-export async function stageClassic(output, {web=false}={}) {
+export async function stageClassic(output, {web=false,music=true}={}) {
   const sources = {}
   const folders = new Set()
   async function copy(file,name,sha256) {
@@ -26,7 +26,10 @@ export async function stageClassic(output, {web=false}={}) {
       sources[name.slice(8)] = bytes.toString('utf8')
     }
   }
-  for(const [name,sha256] of Object.entries(paths))await copy(join(root,name),name,sha256)
+  for(const [name,sha256] of Object.entries(paths)) {
+    if (!music && /^resources\/music\/.*\.ogg$/i.test(name)) continue
+    await copy(join(root,name),name,sha256)
+  }
   for(const {filename,sha256} of exampleMissions) {
     await copy(join(root,'bridge/examples',filename),'examples/'+filename,sha256)
   }

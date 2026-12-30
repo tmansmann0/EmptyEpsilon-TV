@@ -56,7 +56,7 @@ function shuttle(pass,scale,wake) {
   }
 }
 
-export function createHangar(style,glow,wake) {
+export function createHangar(style,glow,wake,exteriorOnly=false) {
   const approach=[nextVessel(),nextVessel()]
   const root=new T.Group(),bay=new T.Group(),{scale}=hangars[style]
   root.scale.setScalar(scale)
@@ -82,7 +82,9 @@ export function createHangar(style,glow,wake) {
   let sampled,impact,wreck,shadow
   const update=(time,host,distance2,observer,yaw,gpu=false,camera,tick)=>{
     if(outside.ring)outside.ring.rotation.z=time*.021
-    const near=distance2<(scale*78)**2
+    // The phone cockpit uses the carrier hull without loading animated
+    // hangar interiors, traffic, deck crews or their embedded textures.
+    const near=!exteriorOnly && distance2<(scale*78)**2
     if(room)room.visible=field.node.visible=near
     if(!near) {
       selectExterior(camera)

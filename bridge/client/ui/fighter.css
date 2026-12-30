@@ -1,0 +1,361 @@
+.fighter-station {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.fighter-pages {
+  display: flex;
+  gap: var(--gap);
+}
+
+.fighter-pages button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: .35em;
+  min-height: 44px;
+  color: var(--blue);
+  background: var(--surface);
+  border-radius: 4px;
+  font: 700 clamp(15px, 3.6vmin, 24px)/1 var(--display);
+  text-transform: uppercase;
+}
+
+.fighter-pages button:first-child { border-radius: 16px 4px 4px 4px }
+.fighter-pages button:last-child { border-radius: 4px 16px 4px 4px }
+.fighter-pages button[aria-pressed=true] { background: var(--blue); color: var(--ink) }
+.fighter-pages .icon, .fighter-cockpit .btn .icon { width: 1em; height: 1em; flex: none }
+
+.fighter-cockpit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(6px, 1.8vmin, 16px);
+  min-height: 0;
+  overflow-y: auto;
+  --pilot-reading: clamp(14px, 3.2vmin, 20px);
+}
+
+.fighter-scope {
+  display: grid;
+  grid-template-rows: auto minmax(110px, 1fr) auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 6px 6px 6px 18px;
+  border: 1px solid var(--line);
+  background: radial-gradient(ellipse at center, #132844, #090f1b 72%);
+}
+
+.fighter-status, .fighter-lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  color: var(--muted);
+  background: #111a2a;
+  font: 600 var(--pilot-reading)/1.12 var(--display);
+  min-width: 0;
+}
+
+.fighter-status { border-block-end: 1px solid var(--line) }
+.fighter-lock { border-block-start: 1px solid var(--line) }
+.fighter-lock[data-locked=true] { color: var(--gold) }
+.fighter-status strong, .fighter-lock b {
+  flex: 1;
+  min-width: 0;
+  color: var(--paper);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fighter-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65% }
+.fighter-lock .icon { width: 1em; height: 1em }
+.fighter-scope .radar { cursor: crosshair }
+.fighter-scope .zoom { inset-inline-end: 4px; padding-block: 4px }
+.fighter-scope .zoom button { min-width: 44px; min-height: 44px; background: #202c46d9 }
+
+.fighter-controls, .fighter-flight {
+  display: grid;
+  align-content: start;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.fighter-controls > .helm-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 5px;
+  border-radius: 5px;
+  background: #101a2b;
+}
+
+.fighter-controls .helm-stats .stat {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 0 2px;
+  text-align: center;
+  font: 600 var(--pilot-reading)/1.05 var(--display);
+}
+.fighter-controls .helm-stats .stat span { color: var(--muted); font-size: .85em }
+.fighter-controls .helm-stats .stat b { color: var(--paper); white-space: nowrap }
+.fighter-flight {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.fighter-flight > :is(.slider,.fighter-course) {
+  min-width: 0;
+  padding: 4px 5px;
+  border-radius: 4px;
+  background: #101a2b;
+  color: var(--paper);
+  font: 600 var(--pilot-reading)/1.1 var(--display);
+}
+.fighter-flight .slider input { width: 100%; min-height: 44px }
+.fighter-course > span { display: flex; justify-content: space-between; gap: 3px; margin-block-end: 4px }
+.fighter-course b { color: var(--lavender) }
+.fighter-course .helm-trim { margin: 0 }
+.fighter-course .helm-trim button { min-width: 0; min-height: 44px; padding-inline: 2px }
+.fighter-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.fighter-flight .fighter-actions { grid-column: 1 / -1 }
+.fighter-actions :is(.btn,select) {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 5px;
+  border-radius: 4px;
+  text-align: center;
+  font: 700 var(--pilot-reading)/1.04 var(--display);
+}
+.fighter-actions .btn span { min-width: 0 }
+.fighter-actions .btn small { color:inherit; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fighter-launch [data-act=undock] { background: var(--green) }
+.fighter-launch [data-act=stop] { grid-column: 2; background: var(--rose) }
+.fighter-combat [data-act=target] { background: var(--blue) }
+.fighter-combat [data-act=shields] { background: var(--lavender) }
+.fighter-combat [data-act=shields][aria-pressed=true] { background: var(--green) }
+.fighter-combat :is([data-act=loadTube],[data-act=fireTube]) { background: var(--coral) }
+
+@media (max-aspect-ratio: 1/1) {
+  .fighter-cockpit { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(210px, 1fr) auto }
+}
+
+/* Thor lower display. Put a full-travel fader under each thumb, leaving the
+   middle clear for picking targets. Keep launch and combat on separate grids
+   so the stop key stays put when the fighter has fewer weapons. */
+.handheld-console .fighter-cockpit {
+  --rail: clamp(94px, 18vw, 124px);
+  grid-template-columns: var(--rail) minmax(0, 1fr) minmax(0, 2fr) var(--rail);
+  grid-template-rows: auto minmax(166px, 1fr) auto;
+  gap: var(--gap);
+}
+.handheld-console .fighter-controls,
+.handheld-console .fighter-flight,
+.handheld-console .fighter-flight .drive { display: contents }
+.handheld-console .fighter-scope { grid-area: 2 / 2 / 3 / 4; border-radius: 5px }
+.handheld-console .fighter-controls > .helm-stats {
+  grid-area: 1 / 2 / 2 / 4;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  font-variant-numeric: tabular-nums;
+  padding: 3px;
+}
+.handheld-console .fighter-flight .drive > div {
+  grid-area: 1 / 1 / 3 / 2;
+  min-height: 0;
+  padding: 5px 2px 2px;
+  border-radius: 5px;
+  background: #101a2b;
+  --tint: var(--gold);
+}
+.handheld-console .fighter-flight .drive > div:last-child {
+  grid-column: 4;
+  --tint: var(--lavender);
+}
+.handheld-console .fighter-flight .slider input { width: var(--length); --tint: inherit }
+.handheld-console .fighter-flight .slider { min-width: 0; font-size: 16px }
+.handheld-console .fighter-flight .between { gap: 0 }
+.handheld-console .fighter-flight output { font-size: 20px; font-variant-numeric: tabular-nums }
+.handheld-console .fighter-flight .helm-trim button { min-width: 44px }
+.handheld-console .fighter-flight .fighter-launch { grid-area: 3 / 1 / 4 / 3 }
+.handheld-console .fighter-combat {
+  grid-area: 3 / 3 / 4 / 5;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.handheld-console .fighter-actions :is(.btn,select) {
+  gap: 3px;
+  padding: 3px;
+  font-size: clamp(14px, 2.85vw, 17px);
+  overflow-wrap: anywhere;
+}
+.handheld-console .fighter-actions select { width: 100%; background: var(--surface); color: var(--paper) }
+.handheld-console .fighter-combat [data-act=aimMode] { background: var(--surface); color: var(--blue) }
+.handheld-console .fighter-combat [data-act=aimMode][aria-pressed=true] { color: var(--gold) }
+.handheld-console .fighter-combat:has(:nth-child(4)) .icon { display: none }
+
+/* Keep the hardware legend beside its live action. Select always requests
+   the nearest berth, so leave an explicit multi-berth picker unmarked. */
+.handheld-console .fighter-actions [data-act=undock]:enabled { --pad-key: 'SELECT' }
+.handheld-console .fighter-actions [data-act=undock]::before { flex: none; white-space: nowrap }
+.handheld-console .fighter-actions [data-act=stop] { --pad-key: 'L3' }
+.handheld-console .fighter-actions [data-act=target] { --pad-key: 'L2' }
+.handheld-console .fighter-actions [data-act=shields] { --pad-key: 'Y' }
+.handheld-console .fighter-actions :is([data-act=loadTube],[data-act=fireTube]) { --pad-key: 'R2' }
+.handheld-console .fighter-actions .btn::before {
+  content: var(--pad-key, none);
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 4px;
+  line-height: 1;
+  font-size: 12px;
+  letter-spacing: .02em;
+}
+.handheld-console .fighter-actions .icon { display:none }
+.handheld-console .fighter-combat:has(:nth-child(3)) .btn { flex-direction:column; gap:2px }
+
+@media (max-width: 460px) {
+  .handheld-console .fighter-cockpit { grid-template-rows: auto minmax(166px, 1fr) auto auto }
+  .handheld-console .fighter-flight .fighter-launch { grid-column: 1 / -1 }
+  .handheld-console .fighter-combat { grid-area: 4 / 1 / 5 / -1 }
+  .handheld-console .fighter-controls .helm-stats .stat { font-size: 12px }
+  .handheld-console .fighter-pages button { font-size: 14px; gap: 2px }
+}
+
+/* A short lower panel (or an open station strip) still needs the action
+   row in reach. Compress readouts before reducing slider travel. */
+.handheld-console .fighter-station { container: fighter / size }
+@container fighter (max-height: 305px) and (min-width: 450px) {
+  .handheld-console .fighter-cockpit { grid-template-rows: auto minmax(124px, 1fr) auto }
+  .handheld-console .fighter-controls .helm-stats .stat {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .handheld-console .fighter-scope { grid-template-rows: auto minmax(0, 1fr) auto }
+  .handheld-console :is(.fighter-status,.fighter-lock) { padding: 1px 6px; font-size: 13px }
+  .handheld-console .fighter-scope .zoom { padding-block: 0 }
+  .handheld-console .fighter-flight .between { flex-direction: row; font-size: 13px }
+  .handheld-console .fighter-flight output { font-size: 14px }
+  .handheld-console .fighter-flight .drive > div { gap: 0; padding-top: 2px }
+}
+
+/* Phone pilot. Keep the instrument live as a selectable inset while the
+   exterior loads, and keep the toggle clear of the flight and lock controls. */
+.fighter-window { position:relative; min-height:0; overflow:hidden; background:#070d18 }
+.fighter-window .scope, [data-fighter-view], [data-fighter-view] canvas {
+  width:100%; height:100%; display:block;
+}
+[data-fighter-view] {
+  position:absolute; inset:0; display:grid; place-items:center;
+  background:radial-gradient(ellipse at center,#182d4a,#050a13);
+}
+[data-fighter-view] canvas { position:absolute; inset:0; touch-action:none }
+[data-fighter-view] span { z-index:1; pointer-events:none }
+[data-fighter-view]:has([data-ready])::after {
+  content:''; position:absolute; pointer-events:none; width:32px; height:13px;
+  border-inline:2px solid #c0f9ffb8; border-radius:45%; box-shadow:0 0 3px #02102255;
+}
+[data-fighter-view]:has([data-ready]) span { display:none }
+.fighter-window[data-mode=flight] .scope {
+  position:absolute; bottom:3px; right:3px; height:min(42%,122px); width:auto; aspect-ratio:1;
+  border-radius:50%; background:#050915a8;
+}
+.fighter-window[data-mode=flight] .scope :is(.zoom,.scale) { display:none }
+.fighter-view-switch,.fighter-boost {
+  position:absolute; left:5px; min-height:44px; padding:4px 10px; border:1px solid #789cc8;
+  border-radius:6px; font:700 16px/1.1 var(--display); color:#c4deff; background:#0a1427e6;
+  text-transform:uppercase;
+}
+.fighter-view-switch { top:5px }
+.handheld-console .fighter-scope { position:relative }
+.fighter-boost {
+  top:50%; transform:translateY(-50%); padding-inline:6px; font-size:14px;
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.fighter-boost b { display:block; color:var(--green) }
+.fighter-boost[aria-pressed=true] { background:#305785 }
+@container fighter (max-width:470px) {
+  .fighter-boost { top:20%; transform:none; left:1px; font-size:12px; padding:2px }
+}
+
+/* Single-screen pilots can turn and trim with one thumb while using the
+   other for combat. Keep launch and stop above the weapon controls. */
+.fighter-controls .helm-stats:has([data-act=fighterSteering]) {
+  grid-template-columns:repeat(3,minmax(0,1fr)) auto;
+  align-items:center;
+  padding:1px 4px;
+}
+.fighter-controls [data-act=fighterSteering] {
+  min-height:44px;
+  padding:0 10px;
+  color:var(--blue);
+  background:#1b3150;
+  font:700 16px/1 var(--display);
+}
+.fighter-controls[data-stick=true] {
+  grid-template-columns:minmax(0, .81fr) minmax(0,1.19fr);
+  grid-template-rows:auto 1fr 2fr;
+  align-self:center;
+  width:100%;
+  gap:6px;
+}
+.fighter-controls[data-stick=true] .helm-stats { grid-column:1 / -1 }
+.fighter-controls[data-stick=true] .fighter-flight { display:contents }
+.fighter-controls[data-stick=true] .fighter-actions { grid-column:2; gap:6px }
+.fighter-controls[data-stick=true] .fighter-actions .btn { padding:3px; gap:3px }
+.fighter-stick {
+  grid-area:2/1/4/2;
+  position:relative;
+  place-self:center;
+  display:grid;
+  place-items:center;
+  width:min(100%,clamp(128px,36vmin,164px));
+  aspect-ratio:1;
+  border-radius:50%;
+  touch-action:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+  color:#b9daff;
+  background:
+    radial-gradient(circle,#193253 0 27%,#13243c 28% 48%,#1f3b5c 49% 50%,#0e1d31 51% 64%,transparent 65%),
+    repeating-conic-gradient(#7facdf99 0 1deg,#0c1728 1deg 6deg);
+  box-shadow:inset 0 0 0 2px #5279a5;
+}
+.fighter-stick[aria-disabled=true] { opacity:.52 }
+.fighter-stick > span {
+  position:absolute;
+  top:9%;
+  font:700 clamp(12px,3.3vmin,15px)/1 var(--display);
+  text-transform:uppercase;
+}
+.fighter-stick > span:last-child { top:auto; bottom:9% }
+.fighter-stick::before,.fighter-stick::after {
+  content:'';
+  position:absolute;
+  width:7%; height:7%;
+  left:13%;
+  border:solid currentColor;
+  border-width:0 0 3px 3px;
+  transform:rotate(45deg);
+}
+.fighter-stick::after { left:auto; right:13%; transform:rotate(225deg) }
+[data-fighter-knob] {
+  z-index:1;
+  width:39%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:radial-gradient(circle at 50% 37%,#abcfff,#6da5eb 64%,#3a689f 68%);
+  border:2px solid #99c4f9;
+  box-shadow:0 4px 10px #030b17aa,inset 0 0 0 4px #437aba66;
+}
+.fighter-stick:active [data-fighter-knob] { box-shadow:0 0 14px #6dbeffbb }

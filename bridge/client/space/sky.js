@@ -19,8 +19,10 @@ function gradient(stops) {
   return new T.CanvasTexture(canvas)
 }
 
-export function sky(scene,camera) {
-  const dust=texture('nebula')
+export function sky(scene,camera,compact=false) {
+  // Single-screen fighter pilots only need the star field. Skip the lobby
+  // planet, duplicate dust map and six full-size cube faces on mobile.
+  const dust=compact?null:texture('nebula')
   const skyMap=texture('nebula')
   skyMap.wrapS=T.RepeatWrapping
   skyMap.wrapT=T.RepeatWrapping
@@ -60,7 +62,7 @@ export function sky(scene,camera) {
   scene.add(starfield)
   const globe=new T.Group()
   const world=new T.Mesh(new T.SphereGeometry(1,72,48),
-    new T.MeshPhongMaterial({map:texture('veyra'),color:0x96b3c5,specular:0x0a1013,shininess:4,emissive:0x040a18}))
+    new T.MeshPhongMaterial({map:compact?null:texture('veyra'),color:0x96b3c5,specular:0x0a1013,shininess:4,emissive:0x040a18}))
   world.rotation.z=-.38
   const rim=gradient([[0,'#133c8510'],[.61,'#2079bd07'],[.755,'#45beff3a'],
     [.778,'#75daff70'],[.789,'#b2f8ffcf'],[.794,'#52c5ffd1'],[.804,'#49a2fe70'],[.845,'#3477e91e'],[1,'#19458600']])
@@ -76,7 +78,7 @@ export function sky(scene,camera) {
   scene.add(sun,edge,fill)
   const glow=gradient([[0,'#ffffff'],[.04,'#d7edfffd'],[.15,'#85cbff90'],[.34,'#529fff35'],[1,'#1482ff00']])
   const drift=spaceDust(scene,random)
-  const native=sectorSky(scene,camera)
+  const native=compact?()=>null:sectorSky(scene,camera)
   scene.add(camera)
   return {
     glow,
@@ -85,7 +87,7 @@ export function sky(scene,camera) {
       const planet=!game?.classic && game?.objects.find(o=>o.kind==='planet')
       const cube=native(game)
       scene.background=lobby?dust:cube
-      starfield.visible=!game?.classic || scene.userData.skyPending
+      starfield.visible=compact || !game?.classic || scene.userData.skyPending
       far.visible=!lobby
       starfield.position.copy(camera.position)
       globe.visible=lobby || !!planet

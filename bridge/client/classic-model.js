@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {handheldDeck} from './space/mobile-graphics.js'
 import { models } from '../legacy/catalog-data.js'
 import { asset,meshVertices } from './classic-data.js'
 import { applyNativeLight } from './space/native-light.js'
@@ -39,12 +40,32 @@ function resource(table,key,load,dispose) {
     }
   }
 }
+// Some legacy pack entries have .jpg names but contain PNGs. Use their
+// actual dimensions and let the decoder scale them before the WebView
+// retains a bitmap for every hull, normal, specular and lighting map.
+export function packBitmapOptions(bytes,handheld,limit=512) {
+  const options={imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}
+  if(handheld && bytes.byteLength>=24) {
+    const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+    if(data.getUint32(0)===0x89504e47 && data.getUint32(12)===0x49484452) {
+      const w=data.getUint32(16),h=data.getUint32(20),size=Math.max(w,h)
+      if(w && h && size>limit) {
+        options.resizeWidth=Math.max(1,Math.round(limit*w/size))
+        options.resizeHeight=Math.max(1,Math.round(limit*h/size))
+        options.resizeQuality='high'
+      }
+    }
+  }
+  return options
+}
+
 async function decodedTexture(name,color) {
   const bytes=await asset(name)
   const blob=new Blob([bytes],{type:name.toLowerCase().endsWith('.png')?'image/png':'image/jpeg'})
   let image
   if (typeof createImageBitmap==='function') {
-    try {image=await createImageBitmap(blob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'})}
+    const limit=color && typeof __ANDROID_BUILD__!=='undefined' && __ANDROID_BUILD__?768:512
+    try {image=await createImageBitmap(blob,packBitmapOptions(bytes,handheldDeck,limit))}
     catch { /* Fall back to the native image decoder on early WebKit. */ }
   }
   if (!image) {

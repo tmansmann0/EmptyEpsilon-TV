@@ -1,3 +1,4 @@
+import {handheldDeck} from '../mobile-graphics.js'
 import { reserveHulls } from './fleet-model.js'
 
 // Only the TV of a docked start needs these. Loading the phone controller
@@ -75,7 +76,7 @@ export function firstBerth(reserve=preload,display=status){
       indicator.update('Docking bay')
     }else if(!parked){
       if(visit||game||selected!=='docked')stop()
-      if(!game&&selected==='docked')release??=reserve()
+      if(!handheldDeck&&!game&&selected==='docked')release??=reserve()
     }
   }
   function waiting(ms){

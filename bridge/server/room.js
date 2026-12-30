@@ -1,5 +1,6 @@
 import { defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
+import { crewRoleChangeError } from '../client/crew-settings.js'
 import { graphicsDefaults, configureGraphics } from '../client/graphics-settings.js'
 import { randomUUID } from 'node:crypto'
 import { classicBridge } from './sim/classic-crews.js'
@@ -75,7 +76,7 @@ export class Room {
     this.wled=new Wled(config.wled,text=>this.notify(text))
     const hasOpenAI=!!config.liveKey, hasOpenRouter=!!config.key
     const provider=hasOpenRouter?'openrouter':'openai'
-    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,projectionStyle:defaultProjectionStyle,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,
+    this.settings={ai:false,gm:false,gmChat:false,ships:false,duplex:false,voice:true,wled:false,frame:true,projectionStyle:defaultProjectionStyle,camera:'bridge',flightHud:false,rigged:true,tvMic:false,reduced:false,klaxon:true,lockCrewRoles:false,
       ...graphicsDefaults,...audioDefaults,hasOpenAI,hasOpenRouter,hasKey:hasOpenAI||hasOpenRouter,hasLiveKey:hasOpenAI||hasOpenRouter,
       hasWled:!!config.wled,model:config.model,liveModel:config.liveModel,hailLiveModel:config.hailLiveModel||'gpt-live-1.1',
       provider,audioProvider:provider,liveProvider:hasOpenAI?'openai':'openrouter'}
@@ -104,7 +105,7 @@ export class Room {
     const s=this.settings
     const wasPrivateGM=s.gmChat && s.gm && s.ai
     if (s.voice && patch.voice===false && !this.live) this.stopPlayback()
-    for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','flightHud','rigged','reduced','klaxon']) {
+    for (const key of ['ai','gm','gmChat','ships','voice','duplex','wled','frame','flightHud','rigged','reduced','klaxon','lockCrewRoles']) {
       if (typeof patch[key]==='boolean') s[key]=patch[key]
     }
     if (!s.hasKey) s.ai=false
@@ -601,6 +602,9 @@ export class Room {
       return this.sync()
     }
     if (a.type==='role' && roles.includes(a.role)) {
+      const role=this.engine?.classicCrewSeat(client.member.id)?.role??client.member.role
+      const locked=crewRoleChangeError(this,role,a.role)
+      if(locked)return client.error(locked)
       if(a.position!==undefined && (this.replay || !this.engine?.state.classicMulticrew))
         return client.error('Choose a native console during a live mission.')
       if(!this.replay&&this.engine?.state.classicMulticrew) {
@@ -615,7 +619,7 @@ export class Room {
     }
     if (this.replay) return client.error('This is a recording. Continue from this point to take command.')
     if (a.type==='classicBoard' && this.engine && ['lobby','running','paused'].includes(this.status)) {
-      const message=boardShip(this.engine,client.member.id,a)
+      const message=boardShip(this.engine,client.member.id,a,this)
       if(message)return client.error(message)
       if (this.microphone===client) this.stopAudio()
       if (this.pendingDictation?.client===client) this.cancelDictation()

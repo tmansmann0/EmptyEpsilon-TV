@@ -1,7 +1,10 @@
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
+import { crewRoleChangeError } from '../client/crew-settings.js'
 import { graphicsDefaults, graphicsValidators, configureGraphics } from '../client/graphics-settings.js'
 import { maxChartZoom, radarView, defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
-import { classicBridge } from '../server/sim/classic-crews.js'
+import { classicBridge, classicPlayerShips, primaryClassicShip } from '../server/sim/classic-crews.js'
+import { primaryRadio } from '../server/radio-lines.js'
+import { qwenCaller } from '../server/sim/qwen-cast.js'
 import { missionCommand } from '../server/sim/mission-commands.js'
 import { fleetLobby,prepareFleet } from '../server/sim/fleet-lobby.js'
 import { Engine } from '../server/engine.js'
@@ -12,11 +15,16 @@ import { recordings } from '../scenarios/recordings.js'
 import { distress, distressLine } from '../scenarios/impact.js'
 import { specialVoices } from '../client/peoples/catalog.js'
 import { voiceOptions } from '../client/npc.js'
+import { classicConsolePanels } from '../client/classic-roles.js'
 import { explosionStyles, shieldStyles } from '../client/combat-styles.js'
 import { KINDS, MODELS, ORDERS, RELATIONS, SYSTEMS } from '../server/sim/rules.js'
 
 const missions = [tutorial, dawn]
 const roles = ['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']
+const controllerActions = {
+  course:'helm', throttle:'helm', warp:'helm', deckLift:'helm', boost:'helm', strafe:'helm', maneuver:'helm', dock:'helm', undock:'helm',
+  missileAim:'weapons', target:'weapons', fire:'weapons', shields:'weapons', fireTube:'weapons', loadTube:'weapons',
+}
 const capabilities = ['gm', 'ships', 'duplex', 'voice', 'text']
 const catalogue = missions.map(({ id, title, duration, description, ai }) => ({
   id, title, duration, description,
@@ -218,8 +226,9 @@ function classicCheckpoint(data, allowEnded) {
 // neither a connection nor any background timers.
 export class ScriptedSession {
   constructor({ emit = () => {}, error = () => {}, clip = () => {}, silence = () => {},
-    scenario, role = 'captain', name = 'Player', settings, library } = {}) {
+    scenario, role = 'captain', name = 'Player', settings, library, handheld=false } = {}) {
     this.library = library
+    this.handheld = handheld
     this.emit = emit
     this.error = error
     this.clip = clip
@@ -233,9 +242,10 @@ export class ScriptedSession {
     this.status = 'lobby'
     this.settings = {
       ai: false, gm: false, gmChat: false, ships: false, duplex: false, voice: true,
-      wled: false, frame: true, projectionStyle: defaultProjectionStyle, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true,
+      wled: false, frame: true, projectionStyle: defaultProjectionStyle, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true, lockCrewRoles: false,
       ...graphicsDefaults, ...audioDefaults, hasOpenAI: false, hasOpenRouter: false,
       hasKey: false, hasLiveKey: false, hasWled: false,
+      ...(handheld&&{qwenVoice:false,controllerAssist:false}),
     }
     this.engine = null
     this.voiceLine = this.lastStrike = this.playing = null
@@ -269,8 +279,19 @@ export class ScriptedSession {
   configure(patch) {
     if (!patch || typeof patch !== 'object') return
     if (this.settings.voice && patch.voice === false && this.playing) this.stopPlayback()
-    for (const key of ['voice', 'frame', 'flightHud', 'rigged', 'reduced', 'klaxon']) {
+    for (const key of ['voice', 'frame', 'flightHud', 'rigged', 'reduced', 'klaxon', 'lockCrewRoles']) {
       if (typeof patch[key] === 'boolean') this.settings[key] = patch[key]
+    }
+    if (this.handheld) {
+      if (typeof patch.controllerAssist==='boolean') this.settings.controllerAssist=patch.controllerAssist
+      if (typeof patch.qwenVoice==='boolean' && patch.qwenVoice!==this.settings.qwenVoice) {
+        this.settings.qwenVoice=patch.qwenVoice
+        if (this.engine) {
+          this.stopPlayback()
+          this.voiceLine=null
+          this.configureQwen(this.engine)
+        }
+      }
     }
     if (['bridge', 'chase'].includes(patch.camera)) this.settings.camera = patch.camera
     configureGraphics(this.settings,patch)
@@ -281,7 +302,13 @@ export class ScriptedSession {
   buildMission() {
     const scenario=missions.find(m=>m.id===this.selected)??this.library?.build(this.selected)
     if(!scenario)throw Error('Select a valid mission.')
-    return new Engine(scenario,{crew:this.activeSeats??this.crewRoles,multiCrew:!!this.activeSeats})
+    const engine=new Engine(scenario,{crew:this.activeSeats??this.crewRoles,multiCrew:!!this.activeSeats})
+    this.configureQwen(engine)
+    return engine
+  }
+
+  configureQwen(engine) {
+    engine.qwenCast=this.settings.qwenVoice ? (engine.qwenAssignments??=new Map()) : null
   }
 
   discardFleet() {
@@ -338,6 +365,7 @@ export class ScriptedSession {
       if (!(classic ? classicCheckpoint(data,allowEnded) : plainData(data)) || !shape(data, {
         version: checkpointVersion, scenario: text, member: { name: value => text(value) && !!value.trim() && value.length <= 20, role: oneOf(roles) },
         settings: { voice: boolean, frame: boolean, rigged: boolean, reduced: boolean, klaxon: boolean,
+          qwenVoice:optional(boolean),controllerAssist:optional(boolean),lockCrewRoles:optional(boolean),
           camera: optional(oneOf(['bridge', 'chase'])), projectionStyle: optional(validProjectionStyle), flightHud: optional(boolean), volume: number,
           musicVolume: optional(number), effectsVolume: optional(number), missionVolume: optional(number),
           ...Object.fromEntries(Object.entries(graphicsValidators).map(([key,valid])=>[key,key==='quality'?valid:optional(valid)])) },
@@ -372,7 +400,8 @@ export class ScriptedSession {
     this.configure(saved.settings)
     this.status = engine.state.outcome ? 'ended' : 'paused'
     this.started = true
-    const hail = engine.state.hail
+    const hail = primaryRadio(engine)
+    this.configureQwen(engine)
     this.lastStrike = hail?.impact?.id ?? null
     this.voiceLine = hail && !hail.ringing ? hail.lines.at(-1) : null
     this.publish()
@@ -448,16 +477,38 @@ export class ScriptedSession {
       case 'settings':
         this.configure(action.patch)
         if (['bridge','chase'].includes(action.patch?.camera)) this.engine?.useCameraPreference()
+        if (typeof action.patch?.qwenVoice==='boolean' && this.status==='running' && this.handheld) {
+          this.update()
+          return {ok:true}
+        }
         break
-      case 'role':
+      case 'role': {
         if (!roles.includes(action.role)) return this.reject('Select a valid crew role.')
+        const locked=crewRoleChangeError(this,this.member.role,action.role)
+        if(locked)return this.reject(locked)
         this.member.role = action.role
         break
+      }
       default:
         return this.command(action)
     }
     this.publish()
     return { ok: true }
+  }
+
+  controller({control,...payload},member) {
+    const engine=this.engine
+    if (!this.handheld || this.status!=='running' || !engine || engine.state.classicScriptPaused ||
+        !Object.hasOwn(controllerActions,control)) return {ok:false}
+    const seat=engine.classicCrewSeat(member.id)
+    const shipId=engine.state.classicMulticrew ? engine.classicCrewShip(member.id) : undefined
+    if (engine.state.classicMulticrew && (!shipId || seat?.connected===false)) return {ok:false}
+    const role=controllerActions[control], ship=shipId?engine.getObject(shipId):engine.state.player
+    const allowed=engine.state.classic ? classicConsolePanels(ship,member.role,seat?.classicConsole).includes(role) : member.role===role
+    if (!allowed && !this.settings.controllerAssist) return {ok:false}
+    const result=engine.act(role,{...payload,type:control},{shipId,...(seat?.role===role&&{seatId:member.id})})
+    if (result.ok) this.update()
+    return result
   }
 
   command(action, member = this.member) {
@@ -483,6 +534,10 @@ export class ScriptedSession {
   step(dt) {
     if (this.disposed || this.status !== 'running' || !Number.isFinite(dt) || dt <= 0) return
     const previous=this.engine
+    // A handheld starts without Fleet Setup. Let its crew launch the first
+    // ship before Lua can treat an empty initial roster as a defeat.
+    if (this.handheld && previous.state.classic && previous.state.time===0 &&
+      !classicPlayerShips(previous).length && previous.scenario.spawnableTemplates?.(previous).some(ship=>ship.id==='Atlantis')) return
     if (previous.state.classicScriptShutdown) {
       this.dispatch({type:'lobby'})
       return
@@ -492,6 +547,7 @@ export class ScriptedSession {
         const next=this.library.next(previous)
         const crew=previous.state.classicCrews?.map(({id,role,connected})=>({id,role,connected}))
         const engine=new Engine(next,{multiCrew:!!previous.state.classicMulticrew,crew})
+        this.configureQwen(engine)
         this.stopPlayback()
         this.engine=engine
         previous.scenario.dispose?.(previous)
@@ -514,7 +570,7 @@ export class ScriptedSession {
   // Keep recorded dialogue and combat reactions consistent with the host's
   // scripted dialogue. A silenced or unanswered call never speaks.
   checkAudio() {
-    const channel = this.engine.state.hail
+    const channel = primaryRadio(this.engine)
     if (!channel || channel.ringing) {
       if (this.voiceLine || this.playing) this.stopPlayback()
       this.voiceLine = null
@@ -537,12 +593,18 @@ export class ScriptedSession {
     if (this.voiceLine) this.stopPlayback()
     this.voiceLine = line
     delete channel.delivery
-    if (!this.engine.scenario.ai.voice || line.speaker === this.engine.state.player.name) return
+    if (line.speaker === primaryClassicShip(this.engine)?.name) return
+    const experimental=qwenCaller(this.engine,channel)
+    if (!experimental && !this.engine.scenario.ai.voice) return
 
     const greeting = this.engine.scenario.greetings?.[channel.id]
     const url = greeting && line.text === greeting && ['voss', 'nera', 'sela'].includes(channel.voice)
       ? '/assets/voice/' + channel.voice + '.mp3'
       : bank.get(channel.voice + '|' + line.text)
+    if (experimental && this.settings.voice) {
+      this.playing='web-'+ ++this.playCount
+      return {type:'qwen',speaker:experimental.speaker,text:line.text,session:channel.session,playId:this.playing,fallback:url}
+    }
     if (!url) return
     const marks = this.engine.scenario.performances?.[url.split('/').at(-1).slice(0, -4)]
     if (marks) channel.delivery = { at: this.engine.state.time, marks }

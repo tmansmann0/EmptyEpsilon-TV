@@ -8,6 +8,7 @@ import {sectorSky,skyAt} from '../client/space/skybox.js'
 import {changedObserver,liveHull,targetCamera,viewYaw,flightCamera,fleetClock,sample,track} from '../client/space/flight.js'
 import {driveEffects} from '../client/space/drive-effects.js'
 import {screenCamera} from '../client/screens.js'
+import {atmosphereHalo} from '../client/space/scenery.js'
 import {planetLayers,planetMesh} from '../client/space/planet-mesh.js'
 import {tv} from '../client/ui/tv.js'
 
@@ -31,8 +32,8 @@ end
 function update(delta) end
 `}))
 
-test('native globe triangles face outward and share unit surface normals at both detail levels',()=>{
-  for (const level of [3,4]) {
+test('native globe triangles face outward and share unit normals and local texture coordinates at all detail levels',()=>{
+  for (const level of [3,4,5]) {
     const mesh=planetMesh(level)
     const {position,normal,uv}=mesh.attributes
     assert.equal(position.count,24*4**level)
@@ -45,6 +46,8 @@ test('native globe triangles face outward and share unit surface normals at both
       assert.ok(Math.abs(a.lengthSq()-1)<1e-6)
       assert.equal(normal.getX(i),a.x)
       assert.ok(uv.getY(i)>=0 && uv.getY(i)<=1)
+      const longitudes=[uv.getX(i),uv.getX(i+1),uv.getX(i+2)]
+      assert.ok(Math.max(...longitudes)-Math.min(...longitudes)<=.25)
     }
     mesh.dispose()
   }
@@ -80,6 +83,29 @@ test('a camera jump retains the last complete sky until all six new faces are de
   await flush(6)
   assert.equal(globalSky.value,null)
   assert.equal(released,18)
+})
+
+test('the atmospheric rim follows each off-axis camera and fades to zero at the edge',()=>{
+  const parent=new T.Group(),rim=atmosphereHalo(null,new T.Color(),20,24)
+  parent.add(rim)
+  parent.position.set(13,-4,8)
+  parent.rotation.y=.6
+  const camera=new T.PerspectiveCamera()
+  for(const offset of [[0,0,0],[120,40,-30],[-18,0,-20]]){
+    const ray=new T.Vector3(...offset)
+    camera.position.copy(parent.position).add(ray)
+    rim.onBeforeRender(null,null,camera)
+    const distance=ray.length()
+    if(!distance){assert.equal(rim.material.opacity,0);continue}
+    assert.ok(rim.material.opacity>0)
+    assert.ok(rim.getWorldDirection(new T.Vector3()).dot(ray.normalize())>.99999)
+    assert.ok(Math.abs(rim.scale.x-24/Math.sqrt(1-(20/distance)**2))<1e-6)
+  }
+  const colors=rim.geometry.attributes.color
+  assert.equal(colors.getW(0),1)
+  assert.ok(colors.getW(colors.count-1)<1e-6)
+  rim.geometry.dispose()
+  rim.material.dispose()
 })
 
 test('surface and cloud layers switch detail together and adjacent planets share their buffers',()=>{

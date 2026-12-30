@@ -24,7 +24,7 @@
   content: ''; flex: 1; height: 8px;
   background: linear-gradient(to left, var(--rose) 17px, transparent 17px 21px, var(--lavender) 21px);
 }
-[data-key=log] [data-act=close] { grid-column: -2; background: var(--rose); color: var(--ink) }
+[data-key=log] :is([data-act=close],[data-act=back]) { grid-column: -2; background: var(--rose); color: var(--ink) }
 .log-tools { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 6px }
 .log-tools input[type=search], .log-tools select {
   border: none; border-radius: 5px; background: #1a2134;

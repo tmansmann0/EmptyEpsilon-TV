@@ -1,4 +1,5 @@
 import {classicAllowedRoles,classicMultiCrew,classicPlayerShips,primaryClassicShip} from './classic-crews.js'
+import {fighterConsole} from '../../client/classic-roles.js'
 import {driveSet} from '../../client/classic-rules.js'
 import {boardingError} from './mission-commands.js'
 import {newCrewCode} from '../../client/fleet-invite.js'
@@ -82,6 +83,7 @@ export function fleetLobby(engine,planning=false,roomCode) {
   const ships=classicPlayerShips(engine).map(ship=>({
     id:ship.id,name:ship.name,faction:ship.faction,template:ship.classicTemplate,
     joinCode:ship.fleetJoinCode,model:ship.classicModel,
+    ...(fighterConsole(ship)&&{fighter:true}),
     hull:ship.classicHullMax,shields:ship.classicShieldMax,
     impulse:ship.impulseMaxSpeed,
     drives:driveSet(ship.classicWarpDrive,ship.classicJumpDrive),locked:!!ship.classicProperties?.controlCode,

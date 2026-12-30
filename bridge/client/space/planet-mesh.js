@@ -10,7 +10,9 @@ export function planetMesh(level) {
   let n=0
   function vertex(v,hint) {
     v.toArray(xyz,3*n)
-    let u=Math.atan2(-v.z,v.x)/(2*Math.PI)
+    // Longitude at a pole is undefined. Use this triangle's meridian so
+    // its top row samples the local texture instead of streaking to zero.
+    let u=Math.abs(v.y)===1?hint:Math.atan2(-v.z,v.x)/(2*Math.PI)
     if(u<0)u+=1
     if(Math.abs(u-hint)>.5)u+=1
     uv[2*n]=u
@@ -35,8 +37,8 @@ export function planetMesh(level) {
   const ring=[new T.Vector3(1,0,0),new T.Vector3(0,0,-1),new T.Vector3(-1,0,0),new T.Vector3(0,0,1)]
   for(let i=0;i<4;i++) {
     const a=ring[i],b=ring[(i+1)%4]
-    face(north,a,b,i/4,i/4,(i+1)/4,level)
-    face(south,b,a,i/4,(i+1)/4,i/4,level)
+    face(north,a,b,(i+.5)/4,i/4,(i+1)/4,level)
+    face(south,b,a,(i+.5)/4,(i+1)/4,i/4,level)
   }
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.BufferAttribute(xyz,3))
@@ -46,7 +48,7 @@ export function planetMesh(level) {
   return geometry
 }
 
-let near,far,refs=0
+let close,near,far,refs=0
 export function planetLayers() {
   refs++
   const layers=[]
@@ -59,14 +61,16 @@ export function planetLayers() {
       return mesh
     },
     detail(radius,distanceSquared) {
-      const geometry=radius*radius*100<distanceSquared?coarse:(near??=planetMesh(4))
+      const geometry=radius*radius*100<distanceSquared?coarse:
+        radius*radius*16>distanceSquared?(close??=planetMesh(5)):(near??=planetMesh(4))
       for(const layer of layers)layer.geometry=geometry
     },
     dispose() {
       if(--refs)return
+      close?.dispose()
       near?.dispose()
       far?.dispose()
-      near=far=null
+      close=near=far=null
     }
   }
 }

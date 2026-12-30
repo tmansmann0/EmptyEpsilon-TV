@@ -6,6 +6,7 @@ import { canClassicDock } from './classic-flight.js'
 import { clearance, inTransit, laneBusy } from './hangars.js'
 import { hangarView, observerBerth, exitView } from './hangar-view.js'
 import { glassOrder } from './glaziers.js'
+import { fighterConsole } from '../../client/classic-roles.js'
 import { driveSet } from '../../client/classic-rules.js'
 const missileKinds = new Map([['HomingMissile','homing'],['Nuke','nuke'],['EMPMissile','emp'],['HVLI','hvli']])
 // Scan availability is calculated in the same visibility pass as the radar.
@@ -167,6 +168,7 @@ export function flightState(engine,shipId,stationOnly=false,display=false) {
       id:o.id,name:o.name,template:o.classicTemplate,faction:o.faction,locked:!!o.classicProperties?.controlCode,
       drives:driveSet(o.classicWarpDrive,o.classicJumpDrive),
       controlled:o.id===state.classicPrimaryShip,aboard:o===ship,
+      ...(fighterConsole(o)&&{fighter:true}),
       ...(Array.isArray(o.classicAllowedPositions)&&{allowedRoles:classicAllowedRoles(o)}),
     }))
     view.classicControls=(state.classicControls??[]).filter(c=>c.entity===ship.id).map(c=>({...c,entity:'player'}))
@@ -304,6 +306,10 @@ export function syncCrews(engine,crew) {
     const assignment=engine.classicCrewSeat(seat.id)
     seat.role=assignment?.role??seat.role
     if(assignment?.classicConsole) seat.classicConsole=assignment.classicConsole
+    if(assignment?.returnStation) {
+      const {shipId,role}=assignment.returnStation
+      seat.returnStation={shipId,role}
+    } else delete seat.returnStation
     if(assignment?.loss) seat.lossId=assignment.loss.id
     else delete seat.lossId
   }

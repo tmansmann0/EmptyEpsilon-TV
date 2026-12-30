@@ -4,7 +4,7 @@ export const defaultMission = 'legacy-34_cadet'
 export const difficulties = ['Beginner', 'Intermediate', 'Advanced']
 export const crewSizes = Array.from({length:16}, (_,index)=>index+1)
 export const playFilters = [
-  ['all', 'All missions'],
+  ['all', 'All types'],
   ['docking', 'Docking'],
   ['story', 'Story'],
   ['combat', 'Combat'],
@@ -77,7 +77,9 @@ const briefings = {
   '27_liberation': briefing('story', 2, [3,6], fleets, 'exuari kraylor independent', {
     factionLabel:'Random human fleet', duration:'About 30 min', story:3,
   }),
-  '29_surf': briefing('combat', 2, [3,6], 'navy', coalition),
+  '29_surf': briefing('combat', 2, [3,6], 'navy', coalition, {
+    summary:'Defend your bases against increasingly powerful waves of attackers. Fly alone or split the defense across several ships.',
+  }),
   '30_brokenglass': briefing('story', 2, [3,6], 'navy', 'ghosts independent kraylor exuari', {
     docking:true, story:4,
     summary:'Take assignments from stations across the Zeta Belt. Keep the research teams safe and fly a checkpoint patrol through the debris.',
@@ -94,6 +96,7 @@ const briefings = {
   '39_locusts': briefing('combat', 2, [3,6], fleets, 'exuari', {factionLabel:'Random human fleet'}),
   '44_outpost': briefing('story', 3, [4,6], fleets, frontier, {
     factionLabel:'Random human fleet', duration:'1 hr to 5+ hr', story:4,
+    summary:'Keep an isolated outpost alive with a ship that can barely defend itself. Expect a long fight far from home.',
   }),
   '47_scavenger': briefing('story', 3, [4,6], 'independent', 'navy exuari', {
     docking:true, duration:'2+ hr', story:4,

@@ -313,6 +313,11 @@ test('loopback bridge admits crew, relays authorized station actions, enforces a
   assert.equal(restored.me.name,'Helm')
   assert.equal(restored.me.role,'helm')
   assert.equal(restored.me.admin,false)
+  assert.equal(restored.settings.lockCrewRoles,false)
+  await restoredHelm.command({type:'role',role:'science'},isState(s=>s.me?.role==='science'))
+  await admin.command({type:'settings',patch:{lockCrewRoles:true}},isState(s=>s.settings.lockCrewRoles===true))
+  await restoredHelm.command({type:'role',role:'captain'},isError('Crew roles are locked'))
+  await admin.command({type:'settings',patch:{lockCrewRoles:false}},isState(s=>s.settings.lockCrewRoles===false))
   await restoredHelm.command({type:'role',role:'captain'},isState(s=>s.me?.role==='captain'))
   await restoredHelm.command({type:'pause'},isError('Admin access required'))
 
