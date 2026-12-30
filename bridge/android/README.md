@@ -12,11 +12,11 @@ In flight, push the left stick up or down to adjust impulse. Releasing the stick
 
 On the D-pad, left and right strafe, up boosts and down brakes. Ships without strafe get 5° course adjustments. Ships without boost get 5% throttle adjustments. Manual bay flight uses up and down for lift. Press **B** to switch the D-pad to menu focus.
 
-Tap the station picker → **Fly a fighter** → **Fly as Helm** to enter **Single Pilot**. The same picker lets you return to your original ship and station, even when roles are locked. The lower display opens the cockpit with launch and dock controls, radar, throttle, course, shields, and missile load and fire. The controller stays bound to flight and combat across the cockpit’s pages. The same cockpit is available on a phone.
+Tap the station picker → **Fly a fighter** → **Fly as Helm** to enter **Single Pilot**. The same picker lets you return to your original ship and station, even when roles are locked. The top screen follows the local pilot to the fighter and back to the original ship. The lower display opens the cockpit with launch and dock controls, radar, throttle, course, shields, and missile load and fire. The controller stays bound to flight and combat across the cockpit’s pages. The same cockpit is available on a phone.
 
 Players can change roles during play by default. To keep everyone at their assigned stations, turn on **Lock crew roles during missions** in **Mission settings** before launch or **Menu → Crew & invites** during play. Players can still switch between consoles for their role.
 
-**Menu → Settings → Experimental → Qwen Voice** is off initially. When enabled, NPCs use randomly assigned 3D callers and one of the nine preset voices in Qwen3-TTS 0.6B CustomVoice. The two quantized model files download once (860 MB). Comms shows download and synthesis status. An open hail can speak its latest line when the model becomes ready. Choose **On screen** to see the 3D caller.
+**Menu → Settings → Experimental → Qwen Voice** is off initially. When enabled, NPCs use randomly assigned 3D callers and one of the nine preset voices in Qwen3-TTS 0.6B CustomVoice. The two quantized model files download once (860 MB). Comms shows download progress and the phrase being prepared. Keep the hail open. Long messages play in short phrases, with pauses while the CPU generates more speech. An open hail can speak its latest line when the model becomes ready. Choose **On screen** to see the 3D caller.
 
 ## Play online
 

@@ -255,8 +255,17 @@ export class ScriptedSession {
     this.configure(settings)
   }
 
+  // Follow the local console without reassigning the fleet's host ship,
+  // changing its room code, or accepting an observer id from a station.
+  localShipId() {
+    if (!this.handheld || !this.engine?.state.classicMulticrew) return
+    const seat=this.localSeat?.()
+    const ship=seat && this.engine.classicCrewShip(seat)
+    if (ship && ship!==this.engine.state.classicPrimaryShip) return ship
+  }
+
   snapshot() {
-    const game = this.status==='lobby'?null:this.engine?.snapshot(undefined,false,!!this.engine.state.classicMulticrew) || null
+    const game = this.status==='lobby'?null:this.engine?.snapshot(this.localShipId(),false,!!this.engine.state.classicMulticrew) || null
     if (game?.hail) game.hail.pending = false
     return {
       tv: false,
@@ -570,7 +579,8 @@ export class ScriptedSession {
   // Keep recorded dialogue and combat reactions consistent with the host's
   // scripted dialogue. A silenced or unanswered call never speaks.
   checkAudio() {
-    const channel = primaryRadio(this.engine)
+    const local=this.localShipId()
+    const channel = local ? classicBridge(this.engine,local).hail : primaryRadio(this.engine)
     if (!channel || channel.ringing) {
       if (this.voiceLine || this.playing) this.stopPlayback()
       this.voiceLine = null
@@ -593,7 +603,7 @@ export class ScriptedSession {
     if (this.voiceLine) this.stopPlayback()
     this.voiceLine = line
     delete channel.delivery
-    if (line.speaker === primaryClassicShip(this.engine)?.name) return
+    if (line.speaker === (local ? this.engine.getObject(local) : primaryClassicShip(this.engine))?.name) return
     const experimental=qwenCaller(this.engine,channel)
     if (!experimental && !this.engine.scenario.ai.voice) return
 

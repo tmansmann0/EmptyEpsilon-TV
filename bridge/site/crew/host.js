@@ -263,7 +263,13 @@ export async function start(api) {
   function openLink(inviteCode,roomStatus,resume,listen=hostLinks) {
     return listen(inviteCode,{
         status:roomStatus,
-        connected(id,client) { client.code=inviteCode; peers.set(id,client); availability(client) },
+        connected(id,client) {
+          client.code=inviteCode
+          peers.set(id,client)
+          // Only the local BroadcastChannel can select the host's cockpit.
+          if (listen!==hostLinks && api.handheld) send('handheldPeer',id)
+          availability(client)
+        },
         allowLarge:(id,client,packet,length)=>imports.acceptsChunk(id,client,packet)||
           (length<=shipVoicePacketLimit&&!!client.seat&&packet.kind==='command'&&packet.action?.type==='shipVoice')||
           (length<=4096&&packet.kind==='command'&&packet.action?.type==='posting'&&authorizedCast(client)),

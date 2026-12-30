@@ -7,7 +7,7 @@ import {crewInvite} from '../../client/fleet-invite.js'
 import {handheldSession, handheldStation} from './handheld-link.js'
 import {bindHandheldPicker} from './handheld-picker.js'
 import {bindHandheldController} from './handheld-controller.js'
-import {handheldPreferences, qwenSpeech, saveHandheldPreferences} from './qwen-voice.js'
+import {handheldPreferences, playHail, qwenSpeech, saveHandheldPreferences} from './qwen-voice.js'
 
 // Keep WebRTC and the public site separate from the installed host. The TV
 // alone imports the mission engine and the exterior renderer.
@@ -47,14 +47,14 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
     if (!radio || !packet) return
     if (packet.type==='qwen' && handheld && qwen.available) {
       const generation=++voiceGeneration
-      qwen.synthesize(packet).then(url=>{
-        if (generation!==voiceGeneration || last?.game?.hail?.session!==packet.session) return
-        if (!url) {
-          if (packet.fallback) playback({...packet,type:'clip',url:packet.fallback})
-          return
-        }
-        return radio.play({...packet,type:'clip',url})
-      }).catch(()=>onError('Qwen could not read this transmission.'))
+      const current=()=>generation===voiceGeneration && last?.game?.hail?.session===packet.session
+      playHail(qwen,packet,current,(clip,append)=>radio.play(clip,append)).then(played=>{
+        if (played===false && current()) playback({...packet,type:'clip',url:packet.fallback})
+      }).catch(()=>{
+        if (!current()) return
+        api.send({type:'clipEnd',playId:packet.playId})
+        onError('Qwen could not read this transmission.')
+      })
       return
     }
     if (packet.type !== 'clip' || typeof packet.url !== 'string') return

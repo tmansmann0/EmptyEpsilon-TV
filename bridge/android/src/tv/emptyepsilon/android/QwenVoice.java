@@ -42,7 +42,8 @@ final class QwenVoice {
     @JavascriptInterface public String status() {
         Job job = current;
         String activity = job == null ? "idle" : !job.finished ? "synthesizing" : job.wav == null ? "error" : "ready";
-        return phase + ":" + received + ":" + TOTAL + ":" + activity;
+        return phase + ":" + received + ":" + TOTAL + ":" + activity
+            + (job == null ? "" : ":" + job.part + ":" + job.parts);
     }
 
     @JavascriptInterface public synchronized void enable(boolean value) {
@@ -122,19 +123,21 @@ final class QwenVoice {
         }
     }
 
-    @JavascriptInterface public synchronized String speak(String speaker, String line) {
+    @JavascriptInterface public synchronized String speak(String speaker, String line, int part, int parts) {
         if (closed || !enabled || !"ready".equals(phase) || speaker == null || line == null ||
                 !speaker.matches("[a-z_]{1,12}") || !SPEAKERS.contains(" " + speaker + " ") ||
                 line.isEmpty() || line.length() > 4000) return "";
         cancelCurrent();
-        Job job = new Job();
+        Job job = new Job(part, parts);
         current = job;
         executor.execute(() -> render(job, speaker, line));
         return job.id;
     }
 
     private void render(Job job, String speaker, String line) {
-        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        // Keep the UI ahead of speech without confining the inference
+        // workers to Android's background CPU group during an active call.
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT + 2);
         if (job.signal.isCanceled()) return;
         try {
             if (handle == 0) handle = load(new File(directory, TALKER.name).getPath(), new File(directory, CODEC.name).getPath());
@@ -198,6 +201,8 @@ final class QwenVoice {
     private static final class Job {
         final String id = UUID.randomUUID().toString();
         final CancellationSignal signal = new CancellationSignal();
+        final int part, parts;
+        Job(int part, int parts) { this.part = part; this.parts = parts; }
         byte[] wav;
         volatile boolean finished;
     }

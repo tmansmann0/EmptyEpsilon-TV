@@ -150,6 +150,7 @@ export class BrowserRoom {
   attach(session) {
     this.session = session
     session.roomCode=this.room.code
+    if (this.handheld) session.localSeat=()=>this.peers.get(this.handheldPeer)?.id
     session.emit = snapshot => this.publish(snapshot)
     session.clip = this.clip
     session.silence = this.silence

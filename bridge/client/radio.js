@@ -205,7 +205,7 @@ export class Radio {
     this.roomPlaying.add(src)
     src.onended=()=>this.roomPlaying.delete(src)
   }
-  async play(packet) {
+  async play(packet,append=false) {
     if (!this.unlock()) {
       if (packet.playId) this.send({type:'clipEnd',playId:packet.playId})
       return
@@ -217,7 +217,7 @@ export class Radio {
     }
     let buffer
     if (packet.type==='clip') {
-      this.silence()
+      if (!append) this.silence()
       const generation=this.generation
       const response=await fetch(packet.url)
       buffer=await ctx.decodeAudioData(await response.arrayBuffer())

@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ScriptedSession} from './scripted-session.js'
 import {MissionLibrary} from '../legacy/library.js'
-import {qwenSpeech} from './crew/qwen-voice.js'
+import {hailPhrases,playHail,qwenSpeech} from './crew/qwen-voice.js'
 
 test('Qwen casts a repeatable 3D caller and speaks the original text with an assigned speaker',()=>{
   const clips=[]
@@ -87,6 +87,31 @@ test('Qwen waits for the model and speaks only the latest line of the open hail'
   assert.equal(await old,null)
   assert.equal(await latest,'/__qwen/'+id)
   assert.deepEqual(requested,[{speaker:'ryan',text:'Updated greeting'}])
+})
+
+test('long Qwen hails play in order and can be interrupted between phrases',async()=>{
+  const packet={text:'The Ktlitans keep sending harassing ships. Return to base. Stand by.',speaker:'ryan',playId:'last'}
+  const events=[]
+  const voice={async synthesize({text,speaker,part,parts}){
+    assert.equal(speaker,'ryan')
+    assert.equal(parts,3)
+    events.push(text)
+    return '/__qwen/'+part
+  }}
+  await playHail(voice,packet,()=>true,async(clip,append)=>events.push([clip.url,append,clip.playId]))
+  assert.deepEqual(events,[
+    'The Ktlitans keep sending harassing ships.',['/__qwen/1',false,undefined],
+    'Return to base.',['/__qwen/2',true,undefined],
+    'Stand by.',['/__qwen/3',true,'last'],
+  ])
+  events.length=0
+  await playHail(voice,packet,()=>events.length<2,async()=>events.push('played'))
+  assert.deepEqual(events,['The Ktlitans keep sending harassing ships.','played'])
+  const long='A'+'🚀'.repeat(90)
+  const parts=hailPhrases(long)
+  assert.equal(parts.join(''),long)
+  assert.ok(parts.every(part=>part.length<=72 && part.isWellFormed()))
+  assert.equal(await playHail({synthesize:()=>null},{...packet,fallback:'backup.mp3'},()=>true,assert.fail),false)
 })
 
 test('Handheld holds Lua time until the crew launches the first available ship',()=>{

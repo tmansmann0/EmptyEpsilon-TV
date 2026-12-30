@@ -241,12 +241,12 @@ function voiceControls(ui) {
 
 function qwenHailStatus(s,api) {
   if (!s.handheld || !s.game.hail.qwen || s.game.hail.ringing) return ''
-  const {phase,percent,job}=api.qwen?.state??{}
+  const {phase,percent,job,part,parts}=api.qwen?.state??{}
   const message=api.qwen?.available===false || phase==='unavailable' ? 'Qwen Voice · Runtime unavailable' :
     !s.settings.voice ? 'Hail voices are off' :
     phase==='download' || phase==='off' ? `Qwen Voice · Downloading model (${percent??0}%)` :
     phase==='error' ? 'Qwen Voice · Model download failed' :
-    job==='synthesizing' ? 'Qwen Voice · Preparing audio' :
+    job==='synthesizing' ? (parts>1 ? `Qwen Voice · Preparing ${part} of ${parts}` : 'Qwen Voice · Preparing audio') :
     job==='error' ? 'Qwen Voice · Audio unavailable' : ''
   return message ? `<p class="qwen-hail" role="status">${message}</p>` : ''
 }

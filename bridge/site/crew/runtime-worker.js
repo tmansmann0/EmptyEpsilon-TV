@@ -169,6 +169,10 @@ async function dispatch({type,args}) {
     if(room.session.engine!==prior)await save(true).catch(warning)
     return
   }
+  if(type==='handheldPeer') {
+    if (room.handheld) room.handheldPeer=args[0]
+    return
+  }
   if(type==='disconnect') {room.disconnect(args[0]);return save()}
   if(type==='import') {
     const [scripts,peer='tv',seatId]=args

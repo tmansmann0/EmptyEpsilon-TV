@@ -546,6 +546,42 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.equal(restored.room.checkpoint().mission, null)
 })
 
+test('only the local handheld pilot moves the host camera to a fighter and back',()=>{
+  const library=new MissionLibrary()
+  const id=library.add({id:'local-fighter',scripts:[{name:'scenario_local_fighter.lua',source:`
+    function init()
+      PlayerSpaceship():setTemplate("Kiriya"):setCallSign("Carrier"):setFaction("Human Navy")
+      PlayerSpaceship():setTemplate("MP52 Hornet"):setCallSign("Wing"):setFaction("Human Navy"):setPosition(2500,0)
+    end
+  `}]})
+  const b=bridge({library,handheld:true})
+  const {room,join,send,member}=b
+  room.handheldPeer='deck'
+  const pilot=join('deck','helm')
+  send('tv',{type:'select',id})
+  send('tv',{type:'start'})
+  const home=b.state.game.player.id
+  const wing=b.state.game.classicPlayerShips.find(h=>h.name==='Wing')
+  send('deck',{type:'classicBoard',id:wing.id,role:'helm'})
+  room.step(.1)
+  assert.equal(b.state.game.player.id,wing.id)
+  assert.equal(b.state.game.player.id,member('deck').shipId)
+  assert.equal(b.state.game.player.x,room.session.engine.getObject(wing.id).x)
+  assert.equal(room.session.engine.primaryClassicShip().id,home)
+  room.disconnect('deck')
+  assert.equal(b.state.game.player.id,home)
+  room.handheldPeer='newDeck'
+  send('newDeck',{type:'restore',token:pilot.token})
+  assert.equal(b.state.game.player.id,wing.id)
+  send('tv',{type:'resume'})
+  send('newDeck',{type:'classicBoard',id:home,role:'helm'})
+  assert.equal(b.state.game.player.id,home)
+  join('remote','science','Handheld')
+  send('remote',{type:'classicBoard',id:wing.id,role:'helm'})
+  assert.equal(member('remote').shipId,wing.id)
+  assert.equal(b.state.game.player.id,home)
+})
+
 test('locked crew can take fighter Helm, reconnect and return only to their reserved assignment',()=>{
   const library=new MissionLibrary()
   const id=library.add({id:'fighter-duty',scripts:[{name:'scenario_fighter_duty.lua',source:`

@@ -13,6 +13,49 @@ export function saveHandheldPreferences({qwenVoice,controllerAssist}) {
   catch { /* The preferences remain available during this launch. */ }
 }
 
+// A long Lua transmission can take minutes to synthesize on mobile CPUs.
+// Prefer a whole sentence, then a clause or word boundary. Never split UTF-16
+// pairs or let one unbroken token turn into an unbounded native request.
+export function hailPhrases(text) {
+  const parts=[]
+  let rest=text.trim()
+  while (rest) {
+    const limit=parts.length ? 72 : 46
+    const end=rest.length<=limit ? rest.length : limit
+    const prefix=rest.slice(0,end)
+    const sentence=rest.match(/^.*?[.!?…](?=\s|$)|^.*?(?=\n)/u)?.[0]
+    let cut=sentence?.length && sentence.length<=end ? sentence.length : end
+    if (cut===end && rest.length>end && !/\s/u.test(rest[end])) {
+      const clause=Math.max(...[', ',': ','; ',' — '].map(mark=>prefix.lastIndexOf(mark)))
+      const space=prefix.lastIndexOf(' ')
+      if (clause>=12) cut=clause+1
+      else if (space>0) cut=space
+      else if (/[\uD800-\uDBFF]/.test(rest[end-1])) cut--
+    }
+    parts.push(rest.slice(0,cut).trim())
+    rest=rest.slice(cut).trimStart()
+  }
+  return parts
+}
+
+// Android keeps one WAV in memory. Let Web Audio read it before requesting
+// the next phrase, then synthesize ahead while the previous phrase plays.
+export async function playHail(voice,packet,current,play) {
+  const phrases=hailPhrases(packet.text)
+  for (const [index,text] of phrases.entries()) {
+    if (!current()) return
+    const url=await voice.synthesize({...packet,text,part:index+1,parts:phrases.length})
+    if (!current()) return
+    if (!url) {
+      if (!index && packet.fallback) return false
+      throw Error('No speech audio')
+    }
+    const last=index===phrases.length-1
+    await play({type:'clip',url,playId:last?packet.playId:undefined},index>0)
+  }
+  return true
+}
+
 export function qwenSpeech(native) {
   let status='', enabled=false, pending=null, timer
   const refresh=()=>{
@@ -38,8 +81,8 @@ export function qwenSpeech(native) {
   return {
     available:!!native,
     get state() {
-      const [phase,received,total,job]=status.split(':')
-      return {phase,job,percent:Math.max(0,Math.min(100,Math.round(Number(received)/Number(total)*100)))||0}
+      const [phase,received,total,job,part,parts]=status.split(':')
+      return {phase,job,part:Number(part),parts:Number(parts),percent:Math.max(0,Math.min(100,Math.round(Number(received)/Number(total)*100)))||0}
     },
     enable(value,host) {
       value=!!native&&value===true
@@ -59,16 +102,15 @@ export function qwenSpeech(native) {
       // call's latest line while Android installs the model.
       while (pending===request && native.status().startsWith('download:')) await delay(500)
       if (pending!==request) return null
-      const id=native.speak(packet.speaker,packet.text)
+      const id=native.speak(packet.speaker,packet.text,packet.part??1,packet.parts??1)
       if (!id || !/^[0-9a-f-]{36}$/.test(id)) return null
       request.id=id
-      for (let attempt=0;attempt<600 && pending===request;attempt++) {
+      while (pending===request) {
         const result=native.result(id)
         if (result==='ready') return (globalThis.location?.pathname?.startsWith('/EmptyEpsilon-TV/')?'../':'/')+'__qwen/'+id
         if (result!=='pending') return null
         await delay(200)
       }
-      if (pending===request) cancel()
       return null
     },
     cancel,
