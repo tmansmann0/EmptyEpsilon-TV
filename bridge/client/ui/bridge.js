@@ -1,6 +1,7 @@
 import {sectorController} from './gm-map.js'
 import {audioDefaults} from '../audio-settings.js'
 import {graphicsValidators,tuningDefaults} from '../graphics-settings.js'
+import {flatTactical,toggleThorTest} from '../space/thor-diagnostics.js'
 import {canImport,importFiles} from './mission-library.js'
 import {bindSensors} from './classic-sensors.js'
 import {bindManeuvers} from './classic-flight.js'
@@ -55,6 +56,7 @@ let shipLog, graphicsRefresh
 const scopeZoom = scopeController(ui,()=>state,action=>api.send(action))
 const calls=shipVoice({send:action=>api.send(action),change:value=>{ui.voiceCall=value;render()},error:notify})
 window.addEventListener('pagehide',()=>calls.end(false))
+if (globalThis.EpsilonDiagnostics) window.addEventListener('thor-compare',render)
 const api = connect({
   onShipVoice:packet=>void calls.receive(packet),
   onShipLog(packet) {
@@ -96,8 +98,10 @@ const api = connect({
     if (state.selected!==previous?.selected || !state.fleet?.planning || state.me?.shipId!==previous?.me?.shipId)ui.fleetPage=0
     if (ui.stack.at(-1)==='fleetBoard' && state.me?.shipId && state.me.shipId===ui.fleetBoard)ui.stack.pop()
     calls.sync(state)
-    if(state.me?.role!==previous?.me?.role || state.me?.classicConsole!==previous?.me?.classicConsole || state.me?.shipId!==previous?.me?.shipId)
+    if(state.me?.role!==previous?.me?.role || state.me?.classicConsole!==previous?.me?.classicConsole || state.me?.shipId!==previous?.me?.shipId) {
       ui.consolePanel=undefined
+      ui.handheldPane=undefined
+    }
     scopeZoom.sync()
     if (ui.openingMission===state.selected || state.status!=='lobby') ui.openingMission=null
     if (!state.tv && !state.me?.admin) ui.importError=null
@@ -209,7 +213,7 @@ function reconcile(root, next) {
     else if (child.nodeType === Node.TEXT_NODE) {
       if (old.data !== child.data) old.data = child.data
     } else if (old !== activeSlider) {
-      if (old.hasAttribute('data-sector-map')) continue
+      if (old.hasAttribute('data-sector-map') || old.hasAttribute('data-controller-preview')) continue
       if (old.tagName === 'LABEL' && activeSlider && old.contains(activeSlider)) continue
       for (const attr of Array.from(old.attributes)) {
         // The portrait and radar renderers own their backing-store dimensions.
@@ -268,7 +272,7 @@ function render() {
   if (transcript) showLatest(transcript, lastLine)
   if (state.tv) {
     const scope = display.querySelector('#tactical-feed')
-    if (scope) {
+    if (scope && !flatTactical(state)) {
       const width = state.settings.quality === 'low' ? 960 : 1920
       if (scope.width !== width) {
         scope.width = width
@@ -353,6 +357,11 @@ function renderPanel() {
   }
   refreshSector(state)
 }
+window.addEventListener('epsilon-qwen-status',()=>{
+  if (!state) return
+  if (!state.tv && state.game?.hail?.qwen && activeConsolePanel(state,ui)==='comms') render()
+  else if (ui.stack.at(-1)==='experimental') renderPanel()
+})
 
 function finishProjection() {
   if (state?.tv && !state.game?.hail?.onScreen) queueMicrotask(render)
@@ -598,6 +607,10 @@ async function perform({act, value, mode, at},source) {
         ui.missionAction=null
       }
       if (value==='graphics') ui.graphicsPage='rendering'
+      if (value==='controller') {
+        ui.controllerPage='bridge'
+        ui.controllerPractice=false
+      }
       if(value==='originalSetup')ui.openingMission=null
       if (value==='scenario' || value==='originals') {
         ui.importError=null
@@ -636,11 +649,22 @@ async function perform({act, value, mode, at},source) {
       ui.graphicsPage=value
       sheet.scrollTop=0
       break
+    case 'controllerPage':
+    case 'controllerPractice':
+      if (!state.handheld || ui.stack.at(-1)!=='controller') return
+      if (act==='controllerPage') ui.controllerPage=value
+      else ui.controllerPractice=!ui.controllerPractice
+      sheet.scrollTop=0
+      break
     case 'graphics':
       if ((state.tv || state.me?.admin) && Object.hasOwn(graphicsValidators,mode) && graphicsValidators[mode](value))
         return set({[mode]:value})
       return
     case 'resetGraphics': return set({...tuningDefaults})
+    case 'thorDiagnostics': return globalThis.EpsilonDiagnostics?.preview()
+    case 'thorTest':
+      if (!state.remote && (state.tv || state.me?.admin)) toggleThorTest()
+      return
     case 'enableGM': return set({ai: true, gm: true, gmChat: true})
     case 'station':
       if (state.me) {
@@ -655,7 +679,12 @@ async function perform({act, value, mode, at},source) {
       break
     case 'consolePanel':
       ui.consolePanel=value
+      ui.handheldPane=undefined
       ui.place=''
+      break
+    case 'handheldPane':
+      if(!state.handheld)return
+      ui.handheldPane=value
       break
     case 'previewMission':
       ui.browsingMission=value

@@ -10,7 +10,7 @@ const contents = {junction: 'Sparking wires', pipes: 'Coolant pipes', breaker: '
 const shapes = {round: 'Round', long: 'Long porthole', cabin: 'Cabin', wide: 'Wide', square: 'Square'}
 const tests = {identify: 'Identify', grid: 'Grid', alert: 'Alert', damage: 'Damage'}
 const testNames = {...tests, repair: 'Glass repair', panels: 'Open panels', repaired: 'Repaired panels'}
-const allowed = s => (s.tv || s.me?.admin) && s.screens
+const allowed = s => (!s.handheld || s.online) && (s.tv || s.me?.admin) && s.screens
 const dimensions = d => d.width && d.height ? `${d.width} × ${d.height}` : ''
 const aspect = d => d.width && d.height ? d.width / d.height : 16 / 9
 const preset = id => screenPresets.find(p => p.id === id) || screenPresets[0]

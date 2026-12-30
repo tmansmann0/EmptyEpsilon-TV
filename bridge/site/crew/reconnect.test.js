@@ -119,3 +119,35 @@ test('installed phone uses foreground events and a fresh decoder; leave stops au
   assert.deepEqual(sockets[2].sent,[{type:'heartbeat'}])
   b.hide()
 })
+
+test('a fleet station switches ship links without borrowing a desktop or auto-joining a role',async t=>{
+  const b=browser(t,'https://example.test/EmptyEpsilon-TV/join/?handheld='+randomUUID()+'&mode=fleet')
+  const links=[]
+  const api={code:'',ship:'',handheld:true,publish(){},silence(){},error:assert.fail}
+  const station=await start(api,{
+    renderQR:async room=>room,
+    async openLink(code,handlers) {
+      const link={code,handlers,sent:[],send(packet){this.sent.push(packet.action);return true},stop(){this.stopped=true}}
+      links.push(link)
+      return link
+    },
+  })
+  assert.equal(links.length,0)
+  station.selectInvite('ABCD2345')
+  await Promise.resolve()
+  links[0].handlers.connected('relay')
+  assert.deepEqual(links[0].sent,[])
+  const join={type:'join',code:'ABCD2345',role:'helm',name:'Pilot'}
+  station.send(join)
+  assert.deepEqual(links[0].sent,[join])
+  station.selectInvite('ABCD2345')
+  assert.equal(links.length,1)
+  station.selectInvite('ABCD6789')
+  assert.ok(links[0].stopped)
+  assert.equal(links[1].code,'ABCD6789')
+  await Promise.resolve()
+  station.selectInvite('')
+  assert.ok(links[1].stopped)
+  assert.equal(api.code,'')
+  b.hide()
+})

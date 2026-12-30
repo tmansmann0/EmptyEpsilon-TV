@@ -147,7 +147,7 @@ function fleetReadout(game) {
 export function renderReadout(state,stats=local) {
   if(!state.tv || !state.game || !['running','paused'].includes(state.status))return ''
   const data=stats?.read(performance.now())??{reason:'starting'}
-  const backend=data.backend==='webgpu-fsr2'?'WebGPU · FSR 2':data.backend==='webgl'?'WebGL 2':''
+  const backend=data.backend==='canvas2d'?'Tactical 2D only':data.backend==='webgpu-fsr2'?'WebGPU · FSR 2':data.backend==='webgl'?'WebGL 2':''
   const format=(value,digits,unit)=>Number.isFinite(value)?value.toFixed(digits)+unit:'—'
   const field=(title,value)=>'<div><dt>'+title+'</dt><dd>'+value+'</dd></div>'
   const detail=reasons[data.reason]||'Last 4 seconds'

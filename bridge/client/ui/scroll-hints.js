@@ -5,6 +5,7 @@ const regions = [
   '.system-list', '.db-list', '.classic-database article', '.transcript', '.replies',
   '.log-reader', '.gm-log', '.boarding-list', '.sc-list', '.sc-picker', '.sc-fields',
   '.play-list',
+  '.handheld-instruments', '.handheld-instruments .helm-starboard', '.handheld-instruments .monitor',
 ].join(',')
 
 export function scrollHint({clientHeight:h,scrollHeight:total,scrollTop}) {

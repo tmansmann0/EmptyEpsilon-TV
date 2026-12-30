@@ -1,0 +1,301 @@
+.handheld-console.phone {
+  --pad: 7px;
+  --side: 12px;
+  --space: 4px;
+  --gap: 4px;
+  --key: 44px;
+  --word: 16px;
+  --reading: 15px;
+  --round: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 44px 44px minmax(0, 1fr) 44px;
+  height: 100dvh;
+  overflow: hidden;
+}
+.handheld-console > :is(.spine,.dock-rail) { display: none }
+.handheld-console.dock { grid-template-rows: 44px 44px minmax(0, 1fr) }
+.handheld-console.phone > header { display: flex; align-items: center }
+.handheld-console.phone > header .handheld-console-picker {
+  flex: 0 1 auto;
+  min-width: 44px;
+  max-width: 27%;
+  gap: 5px;
+  padding-inline: 8px;
+  border-radius: 18px 4px 4px 4px;
+  font-size: 16px;
+}
+.handheld-console .role-select span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.handheld-console .role-select .icon { flex: none }
+.handheld-console.phone > header :is(.admin-btn,.round) { width: 44px; height: 44px; padding: 0; border-radius: 5px }
+.handheld-console.phone > header .admin-btn .icon { display: block }
+.handheld-console .admin-btn span { display: none }
+.handheld-console.phone > header .handheld-help { background: var(--blue); border-radius: 5px }
+.handheld-console.phone .vitals { min-width: 0; margin: 0 3px; gap: 5px; border: 0; padding: 0; grid-template-columns: repeat(3,minmax(0,1fr)) }
+.handheld-console.phone .vitals .meter { min-width: 0; font-size: 13px; line-height: 1.05 }
+.handheld-console .vitals .between { gap: 2px; align-items: center; flex-direction: column }
+.handheld-console .vitals b { font-variant-numeric: tabular-nums }
+.handheld-console .track { height: 5px }
+.handheld-roles, .handheld-panes { display: grid; gap: 4px; min-width: 0 }
+.handheld-roles { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-row: 2 }
+.handheld-roles button, .handheld-panes button {
+  min-height: 44px; min-width: 0; padding: 2px;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  background: #151d2c; color: var(--tint);
+  font: 700 clamp(11px, 2.85vw, 15px)/1 var(--display);
+  text-transform: uppercase; white-space: nowrap; border-radius: 4px;
+}
+.handheld-roles .icon { width: 1em; height: 1em; flex: none }
+.handheld-roles button:first-child { border-radius: 18px 4px 4px 4px }
+.handheld-roles button:last-child { border-radius: 4px 18px 4px 4px }
+.handheld-roles button[aria-pressed=true], .handheld-panes button[aria-pressed=true] {
+  color: #0b0d17; background: var(--tint);
+}
+.handheld-workbench, .handheld-lobby, .handheld-console > :is(section,.classic-ships) {
+  min-width: 0; min-height: 0; grid-row: 3;
+}
+.handheld-workbench { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 4px }
+.handheld-deck-tabs { display: flex; gap: 8px; grid-row: 1 }
+.handheld-deck-tabs > :is(.segments,.handheld-panes) { flex: 1; min-width: 0; margin: 0 }
+.handheld-deck-tabs .segments { gap: 4px }
+.handheld-deck-tabs .segments button { min-width: 0; min-height: 44px; font-size: 15px; padding-inline: 3px }
+.handheld-deck-tabs .segments .icon { width: 1em; height: 1em; vertical-align: -.1em }
+.handheld-panes { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.handheld-panes button { font-size: 15px; transition: none }
+.handheld-panes button:first-child { border-start-start-radius: 10px }
+.handheld-panes button:last-child { border-start-end-radius: 10px }
+.handheld-workbench[data-station=science]:not(:has(.science-console)) .handheld-panes,
+.handheld-workbench[data-station=comms]:not(:has(.relay)) .handheld-panes { display: none }
+.handheld-workbench:is([data-station=science]:not(:has(.science-console)),[data-station=comms]:not(:has(.relay)))
+  .handheld-deck-tabs:not(:has(.segments)) { display: none }
+.handheld-instruments {
+  grid-row: 2; min-height: 0; min-width: 0;
+  overflow: auto; overscroll-behavior: contain;
+}
+.handheld-instruments > section { min-width: 0 }
+.handheld-instruments > :is(.instruments,.classic-engineering,.comms) { height: 100%; min-height: 0 }
+.handheld-console .handheld-instruments .instruments {
+  gap: 7px;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+}
+.handheld-console .handheld-instruments .instruments > .scope {
+  grid-area: 1 / 1; min-width: 0; min-height: 0; align-self: stretch;
+}
+.handheld-console .handheld-instruments .instruments .scope > :is(svg,.radar) { max-height: 100% }
+.handheld-console .handheld-instruments .instruments > :is(.bank,.helm-port,.helm-starboard) {
+  grid-area: 1 / 2; min-width: 0; min-height: 0;
+}
+.handheld-instruments :is(.bank,.helm-starboard,.system-list,.monitor) {
+  overscroll-behavior: contain;
+}
+.handheld-instruments .instruments .bank { gap: 5px; justify-content: flex-start }
+.handheld-instruments .instruments :is(.bank,.helm-port,.helm-starboard) :is(button:not(.science-expand),select) { min-height: 44px }
+.handheld-instruments .instruments .stat { font-size: 14px }
+
+/* Keep the scope within reach while switching between control banks. */
+.handheld-instruments .classic-helm { --space: 5px; --slot: 4px; --word: 16px; --small: 14px; --key-height: 44px }
+.handheld-deck-tabs > .helm-stats {
+  flex: 1.12; min-width: 0; align-items: center; padding-inline: 4px;
+  background: #101a2b; border-radius: 8px 5px 5px 5px;
+  font: 700 clamp(11px, 2.85vw, 14px)/1.04 var(--display); text-transform: uppercase;
+}
+.handheld-deck-tabs .helm-stats .stat span { font-size: inherit; white-space: nowrap }
+.handheld-deck-tabs .helm-stats .stat b { color: var(--paper); font-variant-numeric: tabular-nums }
+.handheld-console .handheld-instruments .classic-helm { grid-template-rows: minmax(0, 1fr) auto; row-gap: 2px }
+.handheld-console .handheld-instruments .classic-helm > .helm-stats {
+  grid-area: 2 / 1; padding: 6px 2px; background: #101a2b; border-radius: 5px;
+}
+.handheld-console .handheld-instruments .classic-helm > :is(.helm-port,.helm-starboard) { grid-area: 1 / 2 / 3 }
+.handheld-instruments .classic-helm .helm-port { display: grid; grid-template-rows: minmax(0,1fr) 44px; gap: 4px }
+.handheld-instruments .classic-helm .helm-port .bank { grid-area: 1 / 1; overflow-y: auto; display: block }
+.handheld-instruments .classic-helm .helm-starboard { display: flex; gap: 6px; overflow-y: auto }
+.handheld-instruments .classic-helm .helm-starboard > .bank { overflow: visible; flex: none }
+.handheld-instruments .classic-helm .drive { min-height: 0 }
+.handheld-instruments .classic-helm .drive > div { padding: 2px 3px 0; gap: 1px }
+.handheld-instruments .classic-helm .drive .slider { min-height: 0 }
+.handheld-instruments .classic-helm .drive .between { flex-direction: row; font-size: 13px }
+.handheld-console .classic-helm .drive input[type=range] {
+  --axis: to right; --length: 13px; --width: 30px;
+  width: 100%; min-width: 0; height: 39px; min-height: 39px;
+  margin: 0; writing-mode: horizontal-tb; direction: ltr;
+}
+.handheld-console .classic-helm .drive input::-webkit-slider-runnable-track { width: 100%; height: var(--width); background-size: 100% 65% }
+.handheld-console .classic-helm .drive input::-moz-range-track { width: 100%; height: 65% }
+.handheld-instruments .classic-helm .helm-stats .stat span,
+.handheld-instruments .classic-helm .helm-stats .stat { font-size: 13px }
+.handheld-instruments .classic-helm .drive-options .jump-command { grid-template-columns: minmax(0, 1fr) minmax(64px, 42%) }
+.handheld-instruments .classic-helm .helm-reading strong { font-size: 16px }
+.handheld-instruments .classic-weapons { --tap: 44px; --fc: 15px }
+.handheld-instruments .fc-tube { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) }
+.handheld-instruments .fc-tools .fc-aim .icon { display: none }
+.handheld-instruments .fc-tuning :is(button,select) { white-space: normal }
+.handheld-instruments .classic-sensors { --label: 15px; --key-height: 44px }
+.handheld-workbench[data-pane=first] .instruments > :is(
+  .helm-starboard,.fc-port,.weapons > .bank.left,
+  .command > .bank.right,.science-report,.relay > .bank.right
+),
+.handheld-workbench[data-pane=second] .instruments > :is(
+  .helm-port,.fc-stbd,.weapons > .bank.right,
+  .command > .bank.left,.science-console > .bank.left,.relay > .bank.left
+) { display: none }
+.handheld-console .handheld-workbench[data-pane=second] :is(.science-console,.command) > .scope { display: none }
+.handheld-console .handheld-workbench[data-pane=second] :is(.science-console,.command) > :is(.science-report,.bank.right) {
+  grid-area: 1 / 1 / 2 / 3; min-height: 0; width: 100%;
+}
+.handheld-instruments .science-expand { display: none }
+
+/* Read the selected transmission or ship system in the space freed by the tabs. */
+.handheld-console .handheld-instruments .comms {
+  grid-template-columns: minmax(0, .73fr) minmax(0, 1.27fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+}
+.handheld-console .handheld-instruments .comms:not(.incoming) { grid-template-rows: minmax(0,1fr) 44px }
+.handheld-instruments .comms > .transport { grid-column: 1 / -1; gap: 4px }
+.handheld-instruments .comms > .transport .btn { flex: 1; min-width: 0; font-size: 15px; padding-inline: 4px }
+.handheld-instruments .comms :is(.monitor,.answers) { min-width: 0; overflow-y: auto }
+.handheld-instruments .comms .monitor { gap: 4px; justify-content: start }
+.handheld-instruments .comms .monitor > :not(.camera) { flex: none }
+.handheld-instruments .comms .monitor [data-act=relay] { position: static; min-height: 44px; border-radius: 4px }
+.handheld-instruments .comms .monitor .radio-contact { overflow: visible; min-height: auto }
+.handheld-instruments .comms .caller h2 { font-size: 24px; line-height: 1.04; overflow-wrap: anywhere }
+.handheld-instruments .comms .caller p { font-size: 15px }
+.handheld-instruments .comms .radio-data { display: grid; gap: 4px }
+.handheld-instruments .comms .radio-data .stat { flex-direction: row; gap: 6px; font-size: 14px }
+.handheld-instruments .comms .answers { grid-auto-rows: minmax(44px, auto); align-content: center }
+.handheld-instruments .comms :is(.answers,.replies) .btn { min-height: 44px }
+.handheld-instruments .comms .radio-status { font-size: 14px }
+.handheld-instruments .comms .qwen-hail { padding: 5px; font: 600 14px/1.2 Barlow,sans-serif; color: var(--green); background: #142539 }
+.handheld-instruments .comms :is(.dialogue,.exchange) { min-width: 0 }
+.handheld-instruments .comms .transcript { font-size: 15px; line-height: 1.24 }
+.handheld-instruments .comms .choices button { min-height: 44px; font-size: 15px }
+.handheld-instruments .comms .relay-readouts :is(.stat,time) { font-size: 13px }
+.handheld-instruments .comms .relay-readouts time { min-width: 0 }
+.handheld-instruments .classic-engineering {
+  --label: 14px; --key-height: 44px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.handheld-instruments .engineering-tabs { min-width: 0; gap: 4px }
+.handheld-instruments .engineering-tabs :is(.stat,.engineering-energy) { font-size: 13px }
+.handheld-instruments .engineering-tabs .segments { min-width: 0; flex: 1 }
+.handheld-instruments .engineering-tabs .segments button { min-width: 0; min-height: 44px; padding-inline: 4px }
+.handheld-instruments .system-list { --columns: minmax(0, 1fr) 43px }
+.handheld-instruments .system-list > :is(.system-titles,button) > :nth-child(n+3) { display: none }
+.handheld-instruments .system-list button span:first-child { padding-inline-start: 6px; overflow-wrap: normal }
+.handheld-instruments .classic-engineering .allocations {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; max-height: none;
+}
+.handheld-instruments .classic-engineering .allocations h3 { font-size: 18px; overflow-wrap: normal }
+.handheld-instruments .classic-engineering .allocations > .stat { font-size: 14px }
+.handheld-system-vitals { display: flex; justify-content: space-between; gap: 6px; font-size: 14px }
+.handheld-system-vitals .stat { flex: none }
+.handheld-system-vitals b { color: var(--tint) }
+.handheld-instruments :is(.classic-engineering,.engineering) .system { gap: 5px }
+.handheld-instruments .engineering-shields { padding: 8px; gap: 8px }
+.handheld-instruments .engineering-shields :is(.fc-defence,.fc-tuning) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
+.handheld-instruments .engineering-shields .fc-tuning small { grid-column: 1 / -1 }
+.handheld-console .handheld-instruments [data-scroll] {
+  padding-inline-end: 11px;
+  background-position: right 0 top 2px, right 0 bottom 2px, right 3px center;
+  background-size: 9px 7px, 9px 7px, 3px calc(100% - 26px);
+}
+
+.handheld-console .orders { gap: 4px; min-width: 0; grid-row: 4 }
+.handheld-console .orders > button { min-width: 0; font-size: 15px }
+.handheld-console .orders :is(b,strong) { padding-inline: 8px }
+.handheld-console .orders .guidance { display: none }
+.handheld-console .orders strong { flex: 1; justify-content: space-between; margin-left: 4px }
+.handheld-console .orders:has(.hail-shortcut):has(.station-action) > button:first-child { flex-direction: row; min-width: 0 }
+.handheld-console .orders:has(.hail-shortcut):has(.station-action) :is(b,strong) { flex: none; margin: 0; padding-inline: 6px; border-radius: 0; font-size: 13px }
+.handheld-console .orders:has(.hail-shortcut):has(.station-action) b { border-end-start-radius: var(--round) }
+.handheld-console .orders:has(.hail-shortcut):has(.station-action) strong { flex: 1; border-inline-start: 4px solid #080b15 }
+.handheld-console .orders .round { width: 44px }
+.handheld-console .orders .hail-shortcut { font-size: 13px; padding-inline: 5px }
+.handheld-console .orders .hail-shortcut small { display: none }
+.handheld-lobby { display: grid; align-content: start; gap: 6px; overflow: auto; padding: 8px 2px }
+.handheld-lobby h1 { margin: 0 0 5px; font-size: clamp(22px, 6vw, 38px); line-height: 1.05 }
+.handheld-lobby .btn { min-height: 44px }
+.handheld-card { border-color: #6592ba; background: #101e32dd; color: var(--paper) }
+.tv-lobby .handheld-card { padding: 1em; gap: .65em; justify-items: center }
+.handheld-card > .icon { font-size: 2em }
+.handheld-card .btn { width: 100%; min-height: 44px; font-size: max(14px, 1.12em); padding-inline: .4em }
+.handheld-card h2 { color: var(--blue) }
+.handheld-card p { color: var(--muted) }
+.handheld-console :focus-visible, .handheld-bindings :focus-visible,
+[data-handheld-controller-focus] :is(.handheld-console,#sheet) :focus:not(#sheet-title) {
+  outline: 2px solid var(--paper); outline-offset: -3px;
+}
+#sheet:has(.handheld-bindings) {
+  --tint: var(--blue); width: min(520px, calc(100% - 14px)); max-height: calc(100dvh - 12px);
+  scroll-padding-block: 54px 8px;
+}
+#sheet .sheet-body[data-key=controller] { padding: 0 12px 12px }
+#sheet .sheet-body[data-key=controller] > header { padding-block: 5px; gap: 6px }
+.sheet-body[data-key=controller] #sheet-title { font-size: clamp(23px,6vw,29px) }
+.handheld-bindings { display: grid; gap: 5px }
+.controller-setup {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(104px,36%); gap: 6px; align-items: stretch;
+}
+.controller-setup .switch { min-width: 0 }
+.controller-setup .switch:only-child { grid-column: 1 / -1 }
+.handheld-bindings .switch { min-height: 44px; gap: 8px; padding: 4px 9px; border-radius: 7px }
+.handheld-bindings .switch span { min-width: 0; font-size: 16px; line-height: 1.12 }
+.handheld-bindings .switch small { margin-top: 3px; color: #bccbe0; font-size: 13px }
+.handheld-bindings .switch i { flex: none }
+.controller-pages { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px }
+.controller-lesson { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px }
+.controller-lesson > section {
+  display: grid;
+  align-items: start;
+  align-content: start;
+  gap: 4px; padding: 5px 7px;
+  border-inline-start: 2px solid #415678;
+  border-radius: 0 5px 5px 0;
+  background: #131d2e;
+}
+.controller-keys { display: flex; gap: 4px; flex-wrap: wrap }
+.handheld-bindings kbd {
+  display: inline-grid; place-items: center;
+  padding: 3px 6px; min-width: 23px; min-height: 22px;
+  border: 1px solid #516685; border-bottom-width: 2px; border-radius: 5px;
+  background: #202c42; color: var(--paper);
+  font: 700 14px/1.1 var(--display);
+}
+.controller-lesson h3 { color: var(--paper); font: 700 16px/1.08 var(--display); margin: 0 0 1px }
+.sheet-body .controller-lesson p { color: #bccbe0; font: 500 14px/1.2 Barlow,sans-serif; margin: 0 }
+.controller-setup .controller-practice-button { min-width: 0; min-height: 44px; font-size: 15px; padding: 4px 8px; border-radius: 7px }
+.controller-practice-button .icon { width: 1.2em }
+.controller-practice { padding: 7px; background: #131d2e; border-radius: 8px }
+.controller-test-layout { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; align-items: start }
+.controller-test-layout .controller-cluster { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px }
+.controller-test-layout kbd { min-height: 20px; text-align: center; font-size: 13px }
+.controller-test-layout kbd[data-controller-key=aim] { grid-column: span 2 }
+.controller-practice output { display: block; margin-top: 5px; color: var(--green); font-size: 15px; font-weight: 700; text-align: center }
+.sheet-body .controller-practice-note { margin: 0; font-size: 14px }
+.handheld-boarding { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+.handheld-boarding section {
+  max-width: 370px; width: 100%; padding: 18px; border: 1px solid #375571; border-radius: 18px 6px 6px;
+  background: #101e32; display: grid; gap: 8px;
+}
+.handheld-boarding .brand { width: min(68vw, 270px) }
+.handheld-boarding h1 { font-size: 27px }
+.handheld-boarding p { margin: 0; color: var(--muted) }
+
+@media (max-width: 420px) {
+  .handheld-roles button { flex-direction: column; gap: 2px }
+  .handheld-deck-tabs .segments .icon { display: none }
+  .handheld-console .role-select span { display: none }
+  .handheld-instruments .comms .relay-readouts { flex-direction: column; align-items: stretch }
+  .handheld-instruments .comms .relay-readouts::before { display: none }
+  .handheld-instruments .classic-helm .drive .between { font-size: 12px; white-space: nowrap }
+  .handheld-instruments .classic-helm .drive output { font-size: 1em }
+  .handheld-instruments .system-list { --columns: minmax(0, 1fr) 41px }
+  .handheld-instruments .system-list .system-titles { font-size: 12px }
+  .handheld-instruments .system-list button { font-size: 13px }
+  .controller-practice-button .icon { display: none }
+}
+@media (max-width: 365px) {
+  .handheld-console .role-select .icon:last-child { margin: 0 }
+}

@@ -23,6 +23,7 @@ const marks = {
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/>',
   tv: '<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/>',
   phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
+  controller: '<path d="M8 6h8c3 0 4 2 4.8 4.6l1 4.9c.5 2.7-2.2 4.4-4 2.4l-2.3-2.4h-7l-2.3 2.4c-1.8 2-4.5.3-4-2.4l1-4.9C4 8 5 6 8 6Z M7 9v5m-2.5-2.5h5"/><circle cx="15" cy="12" r=".6"/><circle cx="18" cy="10" r=".6"/>',
   shield: '<path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5z"/>',
   beam: '<path d="M13 2L4 14h7l-1 8 10-13h-8z"/>',
   torpedo: '<circle cx="15" cy="9" r="6"/><path d="M4 15l2-2m-3 8 5-5m1 5 2-2"/>',

@@ -12,7 +12,7 @@ const key = code => 'epsilon-tv:web-seat:1:'+code
 
 // The phone never controls its own permissions. The TV acknowledges each
 // join privately before the first public state is delivered.
-export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
+export async function start(api,{openLink=joinLink,renderQR=withQR,autoRole}={}) {
   let screens, speaking, lastMouth = -Infinity
   let seat, token, link, current, timer, pending, connected = false, joining = false
   let reservation, name = '', fallback = false, busyUntil = 0, suspended = false
@@ -24,6 +24,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   const authorizedCast=()=>connected&&pairing==='open'&&!!seat&&['running','paused'].includes(current?.state.status)&&!!current.state.game&&
     current.state.crew.some(member=>member.id===seat&&member.admin&&member.connected!==false)
   const imports=new ImportSender({send:packet=>connected&&link?.send(packet),authorized:authorizedImport})
+  const localJoin=()=>({type:'join',code:api.code,name:'Handheld',role:autoRole})
   async function importScripts(scripts,onProgress) {
     if(waitingImport||imports.active)throw Error('An import is already in progress.')
     if(authorizedImport())return imports.start(scripts,onProgress)
@@ -90,7 +91,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     fleetOffer=undefined
     pairing = supported() ? 'idle' : 'unsupported'
     problem = supported() ? message : incompatible
-    history.replaceState(null,'',location.pathname)
+    history.replaceState(null,'',location.pathname+(api.handheld?location.search:''))
     show()
     document.querySelector('#sheet [data-act=close]')?.click()
   }
@@ -159,6 +160,10 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
         api.silence()
         pairing = 'open'
         show()
+        if (autoRole && packet.reason === 'expired') {
+          pending = localJoin()
+          queueMicrotask(claim)
+        }
       }
     } else if (packet.kind==='shipLog' && seat && packet.page?.type==='shipLog') {
       api.shipLog?.(packet.page)
@@ -252,6 +257,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     reservation = seatMemory(key(code))
     const saved = reservation.load()
     token = !pending && !(ship&&saved.fallback) && saved.token || null
+    if (autoRole && !token && !pending) pending = localJoin()
     name = pending?.name || saved.name
     fallback = !!token && saved.fallback
     renderQR(room).then(invite => {
@@ -307,12 +313,13 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
   addEventListener('pageshow',wake)
   addEventListener('focus',wake)
   document.addEventListener('visibilitychange',() => document.hidden ? suspend() : wake())
-  addEventListener('hashchange',() => {
-    const {code,ship,valid}=crewInvite(location.hash.slice(1))
+  function selectInvite(invite) {
+    const {code,ship,valid}=crewInvite(invite)
     if (code === api.code && ship===api.ship) return
     change()
     if (valid&&isCode(code)) pair(code,ship)
-  })
+  }
+  addEventListener('hashchange',()=>selectInvite(location.hash.slice(1)))
   addEventListener('online',wake)
   if (api.code && supported()) pair(api.code,api.ship)
   else show()
@@ -324,5 +331,5 @@ export async function start(api,{openLink=joinLink,renderQR=withQR}={}) {
     lastMouth = now
     link?.send({kind:'mouth',session:speaking,level,shape})
   }
-  return {send,retry,change:() => change(),sound:show,envelope,importScripts}
+  return {send,retry,selectInvite,change:() => change(),sound:show,envelope,importScripts}
 }

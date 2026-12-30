@@ -1,3 +1,5 @@
+import {handheldSession} from '../crew/handheld-link.js'
+import {displayMemory,routeHandheld,shipChannel} from '../crew/handheld-online.js'
 import {byId,pair,dimensions,notice,wake,display,hide} from '../../client/ui/receiver-page.js'
 import {screenConfig} from '../../client/screens.js'
 import {joinLink,supported} from '../crew/link.js'
@@ -12,6 +14,9 @@ const label=/^[\w-]{1,32}$/.test(slot||'')?slot:'default'
 const key=()=> 'epsilon-tv:web-projector:1:'+code+':'+label+(fleetMode?':fleet':'')
 let code=codeOf(location.hash.slice(1)),link,generation=0,retry,attempts=0
 let current,layout,pose,clock,paired=false,connected=false,relayed=false,resize
+const handheld=handheldSession()
+const pairing=displayMemory(handheld,memory)
+const notifyStation=handheld && fleetMode ? shipChannel(handheld) : null
 const fleet=fleetMode?fleetDisplay(send,choose):null
 if(fleet) {
   input.setAttribute('aria-label','Multiplayer code')
@@ -30,12 +35,13 @@ function stop() {
 function choose(message) {
   stop()
   fleet?.reset()
+  notifyStation?.('')
   code=''
   paired=false
   attempts=0
   history.replaceState(null,'',location.pathname+location.search)
   form.hidden=false
-  change.hidden=true
+  change.hidden=!handheld
   byId('separate').hidden=true
   notice(fleet?'Join multiplayer':'Connect a display',message || (fleet?'Enter the code from the host’s Multiplayer lobby.':'Use the eight-character room code from the main TV.'))
   input.focus()
@@ -59,10 +65,12 @@ function redraw() {
 }
 function receive(packet) {
   if(!byId('retry').hidden)return
+  if (packet.kind==='fleetDisplayReady') notifyStation?.(packet.invite?.code)
+  if (packet.kind==='fleetDisplayOffer') notifyStation?.('')
   if(fleet?.receive({...packet,type:packet.kind}))return
   switch(packet.kind) {
     case 'screenToken':
-      if(!packet.token || /^[a-f0-9]{64}$/.test(packet.token))memory.save(key(),packet.token||null)
+      if(!packet.token || /^[a-f0-9]{64}$/.test(packet.token))pairing.save(key(),packet.token||null)
       return
     case 'screenPending':
       if(!/^[A-HJ-NP-Z]{4}$/.test(packet.code))return fail('protocol')
@@ -72,7 +80,7 @@ function receive(packet) {
       return notice('Pair this display','On the main TV or admin phone, open Settings → Screens & projectors. Choose the code above.',packet.code)
     case 'screenMoved':
       stop()
-      byId('separate').hidden=false
+      byId('separate').hidden=!!handheld
       return notice('Display open elsewhere','Another window is using this view. Choose a separate screen to pair a second window.')
     case 'screenLayout':
       if(!packet.screen?.config || !Number.isFinite(packet.screen.testAge))return fail('protocol')
@@ -116,7 +124,7 @@ function receive(packet) {
       return redraw()
     }
     case 'closed':
-      memory.save(key(),null)
+      pairing.save(key(),null)
       return choose('This TV closed its room. Enter a new code to connect again.')
     case 'error':return notice('Waiting for the TV',String(packet.message||'').slice(0,180))
   }
@@ -136,7 +144,7 @@ async function connect() {
         if(epoch!==generation)return
         connected=true
         relayed=mode==='relay'
-        send({type:'screenHello',token:memory.load(key()),...dimensions(),...(fleet&&{fleetCode:code})})
+        send({type:'screenHello',token:pairing.load(key()),...dimensions(),...(fleet&&{fleetCode:code})})
         void wake()
       },
       message(packet){if(epoch===generation)receive(packet)},
@@ -155,7 +163,8 @@ form.addEventListener('submit',e=>{
   void connect()
 })
 change.onclick=()=>{
-  if(fleet&&code)memory.save(key(),null)
+  if(handheld)return routeHandheld('offline')
+  if(fleet&&code)pairing.save(key(),null)
   choose()
 }
 window.addEventListener('pagehide',stop)
@@ -164,6 +173,16 @@ window.addEventListener('resize',()=>{
   resize=setTimeout(()=>{if(connected)send({type:'screenSize',...dimensions()})},160)
 })
 window.addEventListener('online',()=>{if(!connected&&isCode(code))void connect()})
+if(handheld) {
+  document.body.dataset.handheld='true'
+  change.textContent='Return offline'
+  byId('fullscreen').hidden=true
+}
 if(!supported()) notice('Browser unavailable',incompatible)
-else if(isCode(code))void connect()
+else if(handheld && params.get('mode')==='crew' && isCode(code) && !pairing.load(key())) {
+  input.value=code
+  form.hidden=false
+  change.hidden=false
+  notice('Join as crew','Choose a station in Controls. To use this screen as a display too, connect it and ask the host to approve pairing.')
+} else if(isCode(code))void connect()
 else choose()

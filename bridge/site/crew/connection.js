@@ -1,12 +1,21 @@
+import {routeHandheld,shipChannel,remoteCommand} from './handheld-online.js'
 import {Radio} from '../../client/radio.js'
 import {speechLevel, articulation} from '../../client/performance.js'
 import {isCode, nonce} from './protocol.js'
 import {crewInvite} from '../../client/fleet-invite.js'
+import {handheldSession, handheldStation} from './handheld-link.js'
+import {bindHandheldController} from './handheld-controller.js'
+import {handheldPreferences, qwenSpeech, saveHandheldPreferences} from './qwen-voice.js'
 
 // Keep WebRTC and the public site separate from the installed host. The TV
 // alone imports the mission engine and the exterior renderer.
 export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) {
   const tv = document.body.dataset.client === 'tv'
+  const handheld = handheldSession()
+  const requestedMode=handheld && new URLSearchParams(location.search).get('mode')
+  const mode=['host','crew','fleet','display'].includes(requestedMode)?requestedMode:null
+  const remote=!!mode && mode!=='host'
+  const qwen = qwenSpeech(handheld && !remote ? window.EpsilonQwen : null)
   let radio, controller, last, audioReady = false, muted = false, warned = false
   function refreshSound() {
     const ready = radio?.ctx?.state === 'running'
@@ -26,8 +35,27 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
       warned=true
     }
   }
+  let voiceGeneration=0
+  function silence() {
+    voiceGeneration++
+    qwen.cancel()
+    radio?.silence()
+  }
   function playback(packet) {
-    if (!radio || !packet || packet.type !== 'clip' || typeof packet.url !== 'string') return
+    if (!radio || !packet) return
+    if (packet.type==='qwen' && handheld && qwen.available) {
+      const generation=++voiceGeneration
+      qwen.synthesize(packet).then(url=>{
+        if (generation!==voiceGeneration || last?.game?.hail?.session!==packet.session) return
+        if (!url) {
+          if (packet.fallback) playback({...packet,type:'clip',url:packet.fallback})
+          return
+        }
+        return radio.play({...packet,type:'clip',url})
+      }).catch(()=>onError('Qwen could not read this transmission.'))
+      return
+    }
+    if (packet.type !== 'clip' || typeof packet.url !== 'string') return
     const name = packet.url.split('/').at(-1)
     if (!/^[a-z0-9_-]+\.mp3$/i.test(name)) return
     // Only play files included with this build, even on untrusted links.
@@ -36,7 +64,8 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
   }
   const initial = crewInvite(location.hash.slice(1))
   const api = {
-    tv,code:initial.valid&&isCode(initial.code) ? initial.code : '',ship:initial.valid?initial.ship:'',unlock,
+    tv,handheld,mode,qwen,code:initial.valid&&isCode(initial.code) ? initial.code : '',ship:initial.valid?initial.ship:'',unlock,
+    handheldSettings:handheld ? handheldPreferences(qwen.available) : null,
     fleetMode:!tv&&new URLSearchParams(location.search).get('fleet')==='1',
     get muted() { return muted },
     get audioReady() { return audioReady },
@@ -45,15 +74,20 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
     importScripts(scripts,onProgress) {
       return controller?.importScripts?.(scripts,onProgress) ?? Promise.reject(Error('Reconnect to the TV before importing.'))
     },
-    audio:onAudio, error:onError, shipLog:onShipLog, shipVoice:onShipVoice, cast:onCast, playback, silence:() => radio?.silence(),
+    audio:onAudio, error:onError, shipLog:onShipLog, shipVoice:onShipVoice, cast:onCast, playback, silence,
     publish(state) {
+      if (remote) state={...state,settings:{...state.settings,controllerAssist:false,qwenVoice:false}}
       last = state
+      if (handheld && typeof state.settings?.qwenVoice==='boolean') {
+        qwen.enable(state.settings.qwenVoice,tv)
+        if (tv) saveHandheldPreferences(state.settings)
+      }
       if (state.settings && radio) {
         radio.setVolume(state.settings.volume / 100)
         if (tv && audioReady) radio.updateTV(state)
         if (audioReady && (tv || state.me?.role === 'comms')) radio.updateSignal(state)
       }
-      onState({...state,audioReady,tv})
+      onState({...state,audioReady,tv,...(handheld&&{handheld:true,online:!!mode,remote})})
     },
   }
   try {
@@ -61,12 +95,13 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
       if (tv && action.type === 'clipEnd') api.send(action)
     }, message => setTimeout(() => { if (!audioReady) onError(message) },600), (samples,bins,rate) => {
       const level = !samples || muted || !radio.volume ? 0 : speechLevel(samples)
-      const shape = level && last?.settings?.rigged ? articulation(bins,rate) : null
+      const shape = level && (last?.settings?.rigged||last?.game?.hail?.qwen) ? articulation(bins,rate) : null
       onAudio(level ? samples : null,level,shape)
       controller?.envelope?.(level,shape)
     })
     radio.tv = tv
   } catch { /* Pairing and text dialogue work even with audio disabled. */ }
+  if (handheld && !tv) bindHandheldController({state:()=>last,send:action=>api.send(remote?remoteCommand(action):action)})
 
   document.addEventListener('submit',event => {
     if (event.target.id !== 'connect-lobby') return
@@ -80,6 +115,7 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
       return
     }
     const display=event.submitter?.value==='display'
+    if (handheld) return routeHandheld(fleet?'fleet':display?'display':'crew',code+(ship&&!display?'.'+ship:''))
     const url=new URL(display||fleet?'../screen/':'../join/',location.href)
     url.hash=display||fleet||!ship?code:code+'.'+ship
     if (display) url.searchParams.set('slot',nonce().slice(0,16))
@@ -90,6 +126,8 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
     const button = event.target.closest('button[data-crew]')
     if (!button || button.disabled) return
     const command = button.dataset.crew
+    if (handheld && command==='host-online') return routeHandheld('host')
+    if (mode && (command==='offline' || command==='change')) return routeHandheld('offline')
     if (command === 'unlock') {
       // The DOM reconciler can reuse this button for Mute as soon as
       // Web Audio starts. Never dispatch the original click a second time.
@@ -105,12 +143,25 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
       if (tv && confirm('Close this room for the whole crew? This ends the mission.')) controller?.close()
     } else if (command === 'retry' || command === 'change') {
       controller?.[command]?.()
+    } else if (command === 'local-board' && !tv && handheld && isCode(api.code)) {
+      controller?.send({type:'join',code:api.code,name:'Handheld',role:'helm'})
+    } else if (command === 'qwen-retry' && handheld) {
+      qwen.retry()
     }
   })
   if (tv) window.addEventListener('pageshow',event => { if (event.persisted) location.reload() })
   const module = tv ? import('./host.js') : import('./device.js')
   module.then(async m => {
-    controller = await m.start(api)
+    controller = await m.start(api,!tv&&handheld&&!remote ? {
+      openLink: (_code,handlers) => handheldStation(handheld,handlers),
+      autoRole: 'helm',
+      renderQR: async room => room,
+    } : undefined)
+    if (mode==='fleet' && !tv) shipChannel(handheld,controller.selectInvite)
+    if (mode) window.addEventListener('epsilon-online-leave',()=>{
+      if (tv) void controller.close()
+      else if (remote && last?.me) controller.send({type:'leave'})
+    },{once:true})
     if (audioReady) controller.sound?.()
   }).catch(error => {
     console.warn('Could not initialize the bridge',error)

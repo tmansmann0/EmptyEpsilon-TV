@@ -2,10 +2,10 @@ import {playerShips, missionShortcut} from './mission-library.js'
 import {stationActions} from './mission-tray.js'
 import {classicRoleAllowed, missionConsoleName} from '../classic-roles.js'
 import {brand, icon} from './icons.js'
-import {activeBulletin, control, esc, launchMenu, meter, mission, outcome, lossNotice, roster, stationPicker, stations} from './shared.js'
-import {station} from './stations.js'
+import {activeBulletin, control, disabled, esc, launchMenu, meter, mission, outcome, lossNotice, roles, roster, stationPicker, stations} from './shared.js'
+import {activeConsolePanel, consolePanelPicker, crewConsolePanels, hasEngineeringShields, station} from './stations.js'
 import {shipDestroyed} from '../ship-loss.js'
-import {selfDestruct} from './classic-flight.js'
+import {helmReadouts, selfDestruct} from './classic-flight.js'
 import {displayShortcut} from './screens-ui.js'
 import {fleetButton,fleetDetail,shipAccessField} from './fleet-lobby.js'
 import {fleetJoinPage} from './fleet-join.js'
@@ -58,9 +58,14 @@ function waiting(s,ui) {
 function header(s, ui, playing) {
   const me = s.me, role = me?.role
   const p = s.game?.player
-  const title = me && (missionConsoleName(me.classicConsole) || stations[role][0])
+  const consoleName = missionConsoleName(me?.classicConsole)
+  const nativeConsole=consoleName && consoleName!==stations[role][0]
+  const title = me && (consoleName || stations[role][0])
   return `<header>
-    ${me ? `<button class="role-select" data-act="open" data-value="station" aria-label="Change station, currently ${esc(title)}">
+    ${me && s.handheld ? `<button class="role-select handheld-console-picker" data-act="open" data-value="station"
+      aria-label="Change station, currently ${esc(title)}" title="Choose a bridge console">
+      ${icon('crew')}${nativeConsole?`<span>${esc(consoleName)}</span>`:''}${icon('down')}
+    </button>` : me ? `<button class="role-select" data-act="open" data-value="station" aria-label="Change station, currently ${esc(title)}">
       ${icon(role)}<span>${esc(title)}${s.game?.classicMulticrew && s.me.shipId && s.game.classicPlayerShips?.length>1?`<small class="aboard-name"> ${esc(p.name)}</small>`:''}</span>${icon('down')}
     </button>` : brand()}
     ${playing ? `<div class="vitals">
@@ -68,7 +73,8 @@ function header(s, ui, playing) {
       ${meter(p.shieldsUp ? 'Shield ↑' : 'Shield ↓', p.shields, p.shieldsUp ? 'blue' : 'muted')}
       ${meter('Energy', p.energy, 'gold')}
     </div>` : '<i class="stripe"></i>'}
-    ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin">${icon('tv')} ${s.replay?'Replay':'Admin'}${ui.unread ? '<i aria-label="New GM message"></i>' : ''}${playing && s.screens?.pending.length ? '<i class="pairing-dot" aria-label="Display waiting to pair"></i>' : ''}</button>` : ''}
+    ${me?.admin ? `<button class="admin-btn" data-act="open" data-value="admin" aria-label="${s.replay?'Replay':'Admin'}">${icon('tv')} <span>${s.replay?'Replay':'Admin'}</span>${ui.unread ? '<i aria-label="New GM message"></i>' : ''}${playing && s.screens?.pending.length ? '<i class="pairing-dot" aria-label="Display waiting to pair"></i>' : ''}</button>` : ''}
+    ${s.handheld && me ? control('open', 'controller', 'Controller guide', 'controller', 'handheld-help') : ''}
     ${s.roomMic || s.callMic || ui.dictating ? '<span class="mic-record" role="status" title="Microphone recording">● REC</span>' : ''}
     ${control('open', 'settings', 'Settings', 'settings')}
   </header>`
@@ -109,15 +115,64 @@ function orders(s, ui) {
   </footer>`
 }
 
+function handheldRoles(s) {
+  const ship=(s.fleet?.ships??s.game?.classicPlayerShips)?.find(ship=>ship.id===s.me.shipId)
+  return `<nav class="handheld-roles" aria-label="Bridge stations">${roles.map(role=> {
+    const allowed = ship?.allowedRoles ? ship.allowedRoles.includes(role) :
+      !s.game?.classic || s.game.classicWaiting || classicRoleAllowed(s.game.player,role)
+    const name=role==='engineering'?'Eng':stations[role][0]
+    return `<button data-act="station" data-value="${role}" data-role="${role}" aria-label="${stations[role][0]}"
+      aria-pressed="${s.me.role===role}"${disabled(!allowed)}>${icon(role)}<span>${name}</span></button>`
+  }).join('')}</nav>`
+}
+
+const handheldPanes = {
+  captain: ['Command','Briefing'], helm: ['Flight','Navigation'], weapons: ['Targeting','Tubes'],
+  science: ['Sensors','Report'], comms: ['Contacts','Tools'],
+}
+
+function handheldStation(s,ui,api) {
+  const kind=activeConsolePanel(s,ui)
+  const panels=crewConsolePanels(s)
+  const helmInTabs=kind==='helm' && panels.length===1
+  const panes=kind==='engineering' && hasEngineeringShields(s) ? ['Systems','Shields'] : handheldPanes[kind]
+  const active=ui.handheldPane===kind
+  const pages=panes?`<div class="handheld-panes" role="group" aria-label="Station pages">
+      ${panes.map((label,index)=>`<button data-act="handheldPane" data-value="${index?kind:''}"
+        aria-pressed="${active===!!index}">${label}</button>`).join('')}
+    </div>`:''
+  return `<div class="handheld-workbench" data-pane="${active?'second':'first'}" data-station="${kind}">
+    ${panels.length>1 || pages ? `<div class="handheld-deck-tabs">
+      ${helmInTabs?helmReadouts(s.game):''}${panels.length>1?consolePanelPicker(panels,kind):''}${pages}
+    </div>`:''}
+    <div class="handheld-instruments" data-key="${kind}-${active?'second':'first'}">${station(s,ui,api,{compactDeck:true,externalReadouts:helmInTabs})}</div>
+  </div>`
+}
+
+function handheldLobby(s) {
+  const scenario=mission(s)
+  return `<section class="handheld-lobby">
+    <h1>${esc(scenario.title)}</h1>
+    ${s.me.admin?`<button class="btn" data-act="open" data-value="originals">${icon('mission')} Choose mission</button>
+      ${fleetButton(s)}`:'<p role="status">Waiting for the host to launch</p>'}
+    <button class="btn soft" data-act="open" data-value="briefing">Mission briefing</button>
+    <button class="btn soft" data-act="open" data-value="controller">${icon('controller')} Controller guide</button>
+    ${s.me.admin?`<button class="btn" data-act="start"${disabled(s.loading)}>${icon('play')} ${s.loading?'Starting…':'Start mission'}</button>`:''}
+  </section>`
+}
+
 export function phone(s, ui, api) {
   const me = s.me, role = me?.role || ui.role
   if (!me && api.fleetMode)return fleetJoinPage(s,ui,api)
   const playing = me && s.status === 'running'
   const layout = !me || s.status === 'lobby' ? 'dock boarding' : playing ? 'console' : 'dock'
-  return `<div class="phone ${layout}" data-role="${role}" data-key="${me ? role + s.status : 'join'}" data-alert="${shipDestroyed(s.game)?'red':s.game?.alert || 'green'}">
+  const local = s.handheld && me
+  return `<div class="phone ${layout}${local?' handheld-console':''}" data-role="${role}" data-key="${me ? role + s.status : 'join'}" data-alert="${shipDestroyed(s.game)?'red':s.game?.alert || 'green'}">
     ${header(s, ui, playing)}
+    ${local?handheldRoles(s):''}
     <div class="spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    ${!me ? join(s, ui, api) : s.status === 'lobby' ? waiting(s,ui) : playing && s.game.classicWaiting ? playerShips(s) : playing ? station(s, ui, api) : outcome(s)}
+    ${!me ? join(s, ui, api) : s.status === 'lobby' ? local?handheldLobby(s):waiting(s,ui) : playing && s.game.classicWaiting ? playerShips(s) :
+      playing ? local?handheldStation(s,ui,api):station(s, ui, api) : outcome(s)}
     ${playing ? orders(s, ui) : '<div class="dock-rail"><i></i><i></i><i></i></div>'}
     ${playing && !s.game.classicWaiting ? lossNotice(s.game,s.settings.reduced):''}
     ${playing && s.game.classic ? selfDestruct(s.game, ui, role) : ''}

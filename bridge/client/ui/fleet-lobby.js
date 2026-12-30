@@ -19,7 +19,7 @@ export function shipAccessField() {
 }
 
 export function fleetButton(s) {
-  if (s.status!=='lobby' || !(s.tv||s.me?.admin) || !mission(s)?.legacy ||
+  if (s.handheld && !s.online || s.status!=='lobby' || !(s.tv||s.me?.admin) || !mission(s)?.legacy ||
       !fleetRulesFor(s.selected,s.classicOptions?.values).enabled)return ''
   return `<button class="btn soft" data-act="${s.fleet?.planning?'open':'prepareFleet'}" data-value="fleet"${disabled(s.loading)}>
     ${icon('crew')} Multiplayer</button>`
@@ -231,7 +231,7 @@ export function fleetInvitation(s,{artwork=false}={}) {
 
 export function roomAdmin(s,controls,invitation) {
   return `<div class="bridge-room"><div class="bridge-room-controls">${controls}${fleetInvitation(s)}</div>
-    <div class="bridge-room-invite">${invitation}</div><div class="bridge-room-fleet">${fleetRoster(s,{manage:true})}</div></div>`
+    <div class="bridge-room-invite">${invitation}</div><div class="bridge-room-fleet">${fleetRoster(s,{manage:!s.handheld||s.online})}</div></div>`
 }
 
 export function fleetPanel(s,ui,invitation) {

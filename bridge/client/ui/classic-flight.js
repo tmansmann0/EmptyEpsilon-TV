@@ -210,20 +210,28 @@ function trim(type,value,step,off) {
   }).join('')}</div>`
 }
 
-export function helm(g,ui,focus=selection(g,'helm',ui)) {
+export function helmReadouts(g) {
+  const p=g.player
+  const impulse=g.classic?Math.round((p.impulseActual||0)*100)+'%':rangeLabel(g,p.impulseSpeed??p.speed)+'/s'
+  const fault=g.classic&&p.classicSystems?.impulse&&!effectiveness(p,p.classicSystems.impulse)
+  return `<div class="helm-stats" aria-label="Flight readouts">
+    ${stat('Heading',degrees(p.heading))}
+    ${stat('Speed',g.classic?flightSpeed(p):rangeLabel(g,p.speed)+'/s')}
+    ${stat('Impulse',fault?'Offline':impulse)}
+  </div>`
+}
+
+export function helm(g,ui,focus=selection(g,'helm',ui),{compact=false,externalReadouts=false}={}) {
   const p=g.player
   const locked=!!(p.docked||p.docking),delayed=locked||p.jumpDelay>0
   const throttle=Math.round(p.throttle),course=(Math.round(p.course)%360+360)%360
-  const impulse=g.classic?Math.round((p.impulseActual||0)*100)+'%':rangeLabel(g,p.impulseSpeed??p.speed)+'/s'
-  const fault=g.classic&&p.classicSystems?.impulse&&!effectiveness(p,p.classicSystems.impulse)
   const drive=drives(g,ui,locked)
-  return `<section class="instruments helm classic-helm${drive.extra?' dual-drive':''}">
+  const readouts=externalReadouts?'':helmReadouts(g)
+  const stop=action('stop','All stop','',locked)
+  const nav=navigation(g,focus,locked)
+  return `<section class="instruments helm classic-helm${drive.extra&&!compact?' dual-drive':''}">
     <div class="helm-port">
-      <div class="helm-stats">
-        ${stat('Heading',degrees(p.heading))}
-        ${stat('Speed',g.classic?flightSpeed(p):rangeLabel(g,p.speed)+'/s')}
-        ${stat('Impulse',fault?'Offline':impulse)}
-      </div>
+      ${compact?'':readouts}
       <div class="bank left">
         <div class="drive">
           <div>${fader('throttle','Throttle',throttle,-100,100,g.classic?1:5,'%',delayed)}
@@ -231,14 +239,17 @@ export function helm(g,ui,focus=selection(g,'helm',ui)) {
           <div>${fader('course','Course',course,0,359,1,'°',locked)}
             ${trim('course',course,5,locked)}</div>
         </div>
-        ${action('stop','All stop','',locked)}
+        ${compact?'':stop}
       </div>
+      ${compact?stop:''}
     </div>
     ${radar(g,false,'helm',ui)}
-    ${drive.extra?`<div class="bank drive-options extra-drive">${drive.extra}</div>`:''}
+    ${compact?readouts:''}
+    ${drive.extra&&!compact?`<div class="bank drive-options extra-drive">${drive.extra}</div>`:''}
     <div class="helm-starboard">
+      ${compact?nav:''}
       <div class="bank drive-options">${drive.main}</div>
-      ${navigation(g,focus,locked)}
+      ${compact?drive.extra:nav}
     </div>
   </section>`
 }
@@ -401,7 +412,7 @@ export function glassServiceButton(p) {
   return action('serviceGlass',icon('repair')+(job.active?'Sealing glass · ':'Repair windows · ')+job.count,'',job.active)
 }
 
-function allocations(p, key, max, crew, number) {
+function allocations(p, key, max, crew, number, compact) {
   const sys = p.classicSystems[key]
   const properties = p.classicProperties || {}
   const limit = !p.classicHasCoolant && !p.classicSystems.reactor ? 100 : 300
@@ -412,6 +423,7 @@ function allocations(p, key, max, crew, number) {
     <h3>${symbol(key)}${esc(systemName(key))}</h3>
     ${glassServiceButton(p)}
     ${output}
+    ${compact?`<div class="handheld-system-vitals">${stat('Integrity',pct(sys.health))}${stat('Heat',pct(sys.heat))}</div>`:''}
     ${systemEffects(p,key,sys)}
     ${p.classicHasCoolant&&sys.heat>=90?'<p class="overheat-warning">'+icon('alert')+' Overheat risk</p>':''}
     ${sys.hacked > 0 ? stat('Hacked', pct(sys.hacked)) : ''}
@@ -472,7 +484,7 @@ function crewControls(p, crew, number) {
   </div>`
 }
 
-export function engineering(g, ui) {
+export function engineering(g, ui, {compact=false}={}) {
   const p = g.player
   const keys = Object.keys(p.classicSystems || {})
   if (!keys.length) return '<section>'+ (glassServiceButton(p)||'No controllable systems on this ship.')+'</section>'
@@ -493,7 +505,7 @@ export function engineering(g, ui) {
       ${p.classicProperties?.canSelfDestruct && !p.classicSelfDestruct?.active ?
         '<button class="scuttle" data-act="destructArm" aria-label="Self-destruct controls" title="Self-destruct controls">' + icon('alert') + '</button>' : ''}
     </div>
-    ${deck ? deckPlan(p, crew) + crewControls(p, crew, number) : systemList(p, key) + allocations(p, key, max, crew, number)}
+    ${deck ? deckPlan(p, crew) + crewControls(p, crew, number) : systemList(p, key) + allocations(p, key, max, crew, number, compact)}
   </section>`
 }
 

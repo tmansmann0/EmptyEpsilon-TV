@@ -15,6 +15,7 @@ if (relay.protocol !== 'wss:' && !(relay.protocol === 'ws:' && ['localhost','127
 if (relay.pathname !== '/v1' || relay.username || relay.password || relay.search || relay.hash)
   throw Error('Use the bare room service WebSocket URL ending in /v1.')
 const output = resolve(process.argv[2] || join(root,'dist/pages'))
+const android = process.argv.includes('--android',3)
 await mkdir(output,{recursive:true})
 if ((await readdir(output)).some(name=>name!=='.git')) {
   throw Error('Choose an empty target directory. Existing files are never removed by the site build.')
@@ -56,7 +57,7 @@ const crew = {
       const file=relative(root,path).replaceAll('\\','/')
       if (file.startsWith('node_modules/') || file.includes('/node_modules/')) return
       const browser = /^(client|scenarios|site|legacy)\//.test(file) && file !== 'client/connection.js'
-      const simulation = /^server\/(engine|cast|sim\/[^/]+)\.js$/.test(file)
+      const simulation = /^server\/(engine|cast|radio-lines|sim\/[^/]+)\.js$/.test(file)
       if (!browser && !simulation) throw Error('Unexpected host module: '+file)
       let contents=assets(await read(file))
       if (file==='client/portraits.js') {
@@ -80,14 +81,15 @@ const result = await build({
     'client/ui/peoples':'client/ui/peoples.js',
     'client/ui/cast':'client/ui/cast.js', 'projector/check':'site/projector/check.js',
   },
-  plugins:[crew],external:['module','url'], define:{__RELAY_URL__:JSON.stringify(relay.href),process:'undefined'},
+  plugins:[crew],external:['module','url'],
+  define:{__RELAY_URL__:JSON.stringify(relay.href),__ANDROID_BUILD__:JSON.stringify(android),process:'undefined'},
 })
 for (const expected of ['site/crew/connection.js','site/crew/room.js','site/crew/ui.js','server/engine.js','scenarios/dawn.js','scenarios/tutorial.js']) {
   if (!Object.hasOwn(result.metafile.inputs,expected)) throw Error('Missing browser module: '+expected)
 }
 
 await put('.nojekyll','')
-await stageClassic(join(output,'classic'),{web:true})
+await stageClassic(join(output,'classic'),{web:true,music:!android})
 await copy('node_modules/wasmoon/LICENSE','vendor/wasmoon/LICENSE.txt')
 await copy('node_modules/wasmoon/dist/glue.wasm','scripts/glue.wasm')
 await copy('../LICENSE','LICENSE.txt')
@@ -139,7 +141,8 @@ await put('npc/index.html',archive
   .replace('href="./peoples.css"', 'href="../peoples/peoples.css"'))
 const receiver=await consolePage('client/screen.html','screen/receiver',await read('site/projector/viewer.css'))
 await put('screen/index.html',receiver)
-const consoleHTML=await consolePage('client/index.html','tv/bridge',await read('site/crew/crew.css'))
+const consoleStyles=await read('site/crew/crew.css')+(android?'\n'+await read('android/handheld.css'):'')
+const consoleHTML=await consolePage('client/index.html','tv/bridge',consoleStyles)
 for (const [mode,title] of [['tv','Host on TV'],['join','Join crew']]) {
   await put(mode+'/index.html',consoleHTML
     .replace('<title>','<title>'+title+' · ')

@@ -5,9 +5,11 @@ const metric=(n,digits=1)=>Number.isFinite(n)?n.toFixed(digits):'—'
 export const dimensions=size=>size?.width && size?.height ? size.width+'×'+size.height : '—'
 
 export function rendererName(settings,data) {
+  if (data?.backend==='canvas2d') return 'Test · Tactical 2D only'
   if (data?.backend==='failed') return 'Graphics unavailable'
   if (!data || data.backend==='starting') return 'Starting renderer'
   if (data.backend==='webgpu-fsr2') return 'FSR 2 · '+(fsrModes[settings.fsrPreset]??fsrModes.quality).name
+  if (settings.thorCompare) return 'Test · WebGL 2'
   return settings.quality==='fsr2'?'WebGL 2 · FSR unavailable':'WebGL 2'
 }
 

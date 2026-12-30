@@ -33,7 +33,7 @@ export function fleetDisplay(send,reenter) {
     ready=null
     invite.hidden=true
     notice(data.title||'Join multiplayer',
-      choice?'Choose a ship for this desktop’s main screen.':data.templates.length?'Add a ship for this desktop’s main screen.':'All main screens are assigned.')
+      choice?'Choose a ship for this main screen.':data.templates.length?'Add a ship for this main screen.':'All main screens are assigned.')
     picker.hidden=false
     picker.innerHTML=`
       ${data.ships.length?`<form id="fleet-display-pick">
@@ -81,7 +81,7 @@ export function fleetDisplay(send,reenter) {
       } else if(packet.type==='fleetDisplayReady') {
         ready=packet
         picker.hidden=true
-        notice(packet.name,'Share this code with your crew. This screen goes live when the host starts the mission.',prettyCrewCode(packet.invite?.code??''))
+        notice(packet.name,document.body.dataset.handheld?'Join this ship in Controls. Other crew can use this code.':'Share this code with your crew. This screen goes live when the host starts the mission.',prettyCrewCode(packet.invite?.code??''))
         if(packet.invite?.url) {
           invite.href=packet.invite.url
           invite.hidden=false

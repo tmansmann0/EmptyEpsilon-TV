@@ -7,15 +7,19 @@ import {Frames, isCode, newCode, nonce, validNonce, write} from './protocol.js'
 import {incompatible, info, memory, withQR} from './room-info.js'
 import {ImportReceiver} from './import-transfer.js'
 import {fleetOffer} from '../../client/fleet-invite.js'
+import {directoryKeys,deviceOnly} from './handheld-online.js'
+import {handheldHost} from './handheld-link.js'
 
 const checkpoint = 'epsilon-tv:web-room:1'
 const retryMessage = 'Reconnecting to the room directory. Keep this TV open and check your internet connection.'
 
 export async function start(api) {
+  const offline=api.handheld && !api.mode
   const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload'
   const saved = reload && memory.load(checkpoint)
-  const code = isCode(saved?.code) ? saved.code : newCode()
-  const resumeKey = validNonce(saved?.resumeKey) ? saved.resumeKey : nonce()
+  const code = api.handheld && isCode(api.code) ? api.code : isCode(saved?.code) ? saved.code : newCode()
+  const keys=api.mode==='host'?directoryKeys(code):null
+  const resumeKey = keys ? keys(code) : validNonce(saved?.resumeKey) ? saved.resumeKey : nonce()
   api.code = code
   // Streams never share a delta base across ships. Changing ship, leaving
   // admin or reconnecting always starts with a fresh, sanitized frame.
@@ -155,6 +159,9 @@ export async function start(api) {
       else peers.get(peer)?.send({kind:'error',message})
     },
     clip(packet) {
+      // The Android WebViews share one speaker and one native model.
+      // Start synthesis on the host, which already has the latest hail.
+      if (api.handheld && packet.type==='qwen') return api.playback(packet)
       if (last.game?.hail?.onScreen && api.audioReady) return api.playback(packet)
       // One speaker per channel. On a TV awaiting a user gesture, the
       // Comms station can handle the first spoken hail instead.
@@ -183,7 +190,8 @@ export async function start(api) {
     api.error('The simulation stopped. Reload this TV tab to reopen the room.')
   }
   const params=new URLSearchParams(location.search)
-  send('start',{info:room,scenario:params.get('mission'),initial:location.search.slice(0,2048),saved})
+  send('start',{info:room,scenario:params.get('mission'),initial:location.search.slice(0,2048),saved,
+    ...(api.handheld&&{handheld:true,settings:{quality:'low',musicVolume:0,...api.handheldSettings}})})
 
   function show() {
     if (last && !closed) api.publish({...last,tv:true,pairing,problem,loading,screens:screens.snapshot(),
@@ -252,8 +260,8 @@ export async function start(api) {
     send('command',peer,action)
   }
 
-  function openLink(inviteCode,roomStatus,resume) {
-    return hostLinks(inviteCode,{
+  function openLink(inviteCode,roomStatus,resume,listen=hostLinks) {
+    return listen(inviteCode,{
         status:roomStatus,
         connected(id,client) { client.code=inviteCode; peers.set(id,client); availability(client) },
         allowLarge:(id,client,packet,length)=>imports.acceptsChunk(id,client,packet)||
@@ -263,6 +271,8 @@ export async function start(api) {
           if(imports.receive(id,client,packet))return
           if(screens.receive(id,client,packet))return
           if (packet.kind === 'command') {
+            if (listen===hostLinks && deviceOnly(packet.action))
+              return client.send({kind:'error',message:'Use the controls for your assigned station.'})
             client.deflate=packet.deflate===true
             if(packet.action?.type==='join'&&packet.action.code!==inviteCode)
               return client.send({kind:'error',message:'Check the room code on the TV.'})
@@ -288,7 +298,7 @@ export async function start(api) {
   }
 
   function syncShipLinks() {
-    if(!supported())return
+    if(offline||!supported())return
     const live=new Set(last.fleet?.ships.map(ship=>ship.joinCode)??[])
     if(last.fleet?.joinCode)live.add(last.fleet.joinCode)
     const seats=new Set(last.crew.map(member=>member.id))
@@ -304,7 +314,7 @@ export async function start(api) {
     for(const alias of live) {
       if(!isCode(alias)||alias===code||shipLinks.has(alias))continue
       const restored=savedShipLinks.get(alias)
-      const link={resume:restored?.resume??nonce(),seats:new Set(restored?.seats.filter(id=>seats.has(id)))}
+      const link={resume:keys?.(alias)??restored?.resume??nonce(),seats:new Set(restored?.seats.filter(id=>seats.has(id)))}
       shipLinks.set(alias,link)
       openLink(alias,()=>{},link.resume).then(connections=>{
         if(closed||shipLinks.get(alias)!==link)connections.stop()
@@ -321,14 +331,18 @@ export async function start(api) {
     status('opening')
     links?.stop()
     try {
-      const next = await openLink(code,status,resumeKey)
+      const listen = offline ? (_code,handlers) => handheldHost(api.handheld,handlers) : hostLinks
+      const next = await openLink(code,status,resumeKey,listen)
       if (closed || attempt !== generation) next.stop()
       else links = next
     } catch { status('failed') }
   }
 
   await ready
-  withQR(room).then(invite => {
+  // Remote directory retries must never drop the local player's controls.
+  const local=api.mode==='host' ? await openLink(code,()=>{},null,
+    (_code,handlers)=>handheldHost(api.handheld,handlers)) : null
+  if (!offline) withQR(room).then(invite => {
     send('qr',invite.qr)
   }).catch(() => api.error('QR image unavailable. Join with the room code.'))
   import('../../client/space/view.js').then(async ({createView}) => {
@@ -370,6 +384,7 @@ export async function start(api) {
     clearInterval(safety)
     screens.close()
     worker.terminate()
+    local?.stop()
     links?.stop()
     for(const link of shipLinks.values())link.connections?.stop()
     shipLinks.clear()
@@ -409,7 +424,7 @@ export async function start(api) {
       // Allow encrypted goodbye packets to reach the socket before teardown.
       await Promise.race([Promise.all(active.map(c=>c.link.flush())),new Promise(resolve=>setTimeout(resolve,350))])
       stop()
-      location.replace('../')
+      if (!api.handheld) location.replace('../')
     },
   }
 }

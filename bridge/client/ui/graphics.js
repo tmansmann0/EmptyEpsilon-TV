@@ -1,5 +1,6 @@
 import {frameLimit,fsrModes,graphicsDefaults,resolutions,tuningDefaults} from '../graphics-settings.js'
 import {localRenderStats} from '../space/render-stats.js'
+import {thorComparing} from '../space/thor-diagnostics.js'
 import {dimensions,performanceLine,rendererName} from '../space/performance-hud.js'
 import {icon} from './icons.js'
 
@@ -30,12 +31,23 @@ function hudToggle(s) {
 }
 
 export function graphicsEntry(state) {
-  if (!state.tv && !state.me?.admin) return ''
+  const diagnostics=globalThis.EpsilonDiagnostics?
+    '<button class="btn soft" data-act="thorDiagnostics">Local diagnostics</button>':''
+  if (!state.tv && !state.me?.admin) return diagnostics
+  if (diagnostics && !state.remote && thorComparing()) return `<section class="graphics-entry">
+    <strong>1080p / 60 fps comparison active</strong>
+    <small>High quality, 100% scale, MSAA off, detailed HUD. Fly in Front (3D) and Tactical (2D only) for 10 seconds each, then copy the report.</small>
+    ${diagnostics}
+    <button class="btn soft" data-act="thorTest">End test and restore graphics</button>
+  </section>`
   const s={...graphicsDefaults,...state.settings}
   return `<section class="graphics-entry" aria-label="TV graphics">
     ${select(s,'quality','Graphics quality',qualities)}
     ${s.resolution!=='preset' || s.frameLimit!=='preset'?'<small>Custom limits apply across presets.</small>':''}
     ${hudToggle(s)}
+    ${diagnostics && !state.remote?`<button class="btn soft" data-act="thorTest">Test 1080p / 60 fps</button>
+    <small>Compare Front (3D) with Tactical (2D only) on this device.</small>`:''}
+    ${diagnostics}
     <button class="btn soft" data-act="open" data-value="graphics">${icon('settings')} Advanced graphics ${icon('right')}</button>
   </section>`
 }
