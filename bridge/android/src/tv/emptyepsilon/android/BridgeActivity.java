@@ -177,7 +177,8 @@ public final class BridgeActivity extends Activity implements DisplayManager.Dis
     @Override public void onBackPressed() {
         WebView active = lower != null || singleStation ? station : main;
         if (active == null) return;
-        active.evaluateJavascript("(function(){const d=document.querySelector('#sheet[open]');" +
+        active.evaluateJavascript("(function(){const picker=document.querySelector('dialog.handheld-picker[open]');" +
+            "if(picker){picker.close();return true}const d=document.querySelector('#sheet[open]');" +
             "if(!d)return false;d.querySelector('[data-act=back],[data-act=close]')?.click();return true})()", handled -> {
             if ("true".equals(handled) || !foreground) return;
             if (lower == null && singleStation) switchDeck();

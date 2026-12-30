@@ -97,7 +97,7 @@ export function exterior(scene,camera,{porthole=false,borrowHangar,compact=false
   const contacts=new Map()
   const player={},pose={},eyePosition={}
   const location=new T.Vector3()
-  let pilot,own,hud,stamp=0,eyeTime=0
+  let pilot,own,hud,stamp=0,eyeTime=0,launchHost
   function spawn(o) {
     let mesh
     if (o.classicType==='Mine') {
@@ -117,7 +117,9 @@ export function exterior(scene,camera,{porthole=false,borrowHangar,compact=false
     const gapLimit=relayed?.95:.35
     shipsClock.receive(relayed?game?.time:undefined)
     combat.sync(game,gapLimit)
+    if (!game || pilot?.current?.id!==game.player.id)launchHost=undefined
     syncPilot(game)
+    if (!compact && !porthole && game?.player.berth?.host)launchHost=game.player.berth.host
     let far=700
     stamp++
     for (const o of game?.legacyScenery||[]) field.include(o,stamp)
@@ -139,9 +141,17 @@ export function exterior(scene,camera,{porthole=false,borrowHangar,compact=false
         contacts.set(o.id,c)
       }
       c.tick=track(c.tick,o,game.time,gapLimit)
+      // A pilot often turns away for a few seconds after launch. Keep
+      // one recently visited deck in approach range, detached so Three
+      // skips its matrix updates. Drop it normally on departure or reset.
+      if (launchHost===o.id && (!hangars[o.hangar] ||
+        Math.hypot(o.x-game.player.x,o.y-game.player.y)>78*hangars[o.hangar].scale))launchHost=undefined
       if (game.classic && c.mesh && !c.mesh.visible && game.time-c.lastSeen>5) {
-        remove(scene,c.mesh)
-        c.mesh=null
+        if (launchHost===o.id) c.mesh.removeFromParent()
+        else {
+          remove(scene,c.mesh)
+          c.mesh=null
+        }
       }
       c.stamp=stamp
     }
@@ -149,6 +159,7 @@ export function exterior(scene,camera,{porthole=false,borrowHangar,compact=false
     field.prune(stamp)
     for (const [key,{mesh,stamp:seen}] of contacts) {
       if (seen===stamp) continue
+      if(key===launchHost)launchHost=undefined
       remove(scene,mesh)
       contacts.delete(key)
     }
@@ -248,6 +259,7 @@ export function exterior(scene,camera,{porthole=false,borrowHangar,compact=false
       if (!o.hangar && o.classicModel && (o.kind==='ship' || o.kind==='station') &&
           ships.draw(c,location,pose.heading,speed,game.time,distance2<(radius*(low?30:82))**2)) continue
       const mesh=c.mesh??=spawn(o)
+      if(!mesh.parent)scene.add(mesh)
       mesh.visible=true
       mesh.position.copy(location)
       mesh.rotation.y=-rad(pose.heading)

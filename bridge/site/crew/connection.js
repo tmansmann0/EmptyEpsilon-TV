@@ -5,6 +5,7 @@ import {speechLevel, articulation} from '../../client/performance.js'
 import {isCode, nonce} from './protocol.js'
 import {crewInvite} from '../../client/fleet-invite.js'
 import {handheldSession, handheldStation} from './handheld-link.js'
+import {bindHandheldPicker} from './handheld-picker.js'
 import {bindHandheldController} from './handheld-controller.js'
 import {handheldPreferences, qwenSpeech, saveHandheldPreferences} from './qwen-voice.js'
 
@@ -103,6 +104,7 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
     })
     radio.tv = tv
   } catch { /* Pairing and text dialogue work even with audio disabled. */ }
+  if (handheld && !tv) bindHandheldPicker()
   if (handheld && !tv) bindHandheldController({state:()=>last,send:action=>api.send(remote?remoteCommand(action):action)})
 
   document.addEventListener('submit',event => {

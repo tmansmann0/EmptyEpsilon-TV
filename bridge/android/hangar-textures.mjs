@@ -72,7 +72,7 @@ function prepare(directory) {
     }
     const java=join(process.env.JAVA_HOME,'bin','java')
     const tool=fileURLToPath(new URL('./TextureScale.java',import.meta.url))
-    execFileSync(java,['-Djava.awt.headless=true','-Xmx384m',tool,'512',tmp],{stdio:'inherit'})
+    execFileSync(java,['-Djava.awt.headless=true','-Xmx384m',tool,'768',tmp],{stdio:'inherit'})
     for(const {path,files} of models) {
       const images=new Map([...files].map(([i,file])=>[i,readFileSync(file)]))
       const model=readModel(readFileSync(path))

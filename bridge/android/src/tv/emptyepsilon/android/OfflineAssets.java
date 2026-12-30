@@ -72,10 +72,14 @@ final class OfflineAssets {
     }
 
     private WebResourceResponse rangedAsset(WebResourceRequest request, String file, String mime) throws IOException {
+        String slice = file.endsWith(".pack") ? request.getUrl().getQueryParameter("slice") : null;
         String range = null;
         for (Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
             if ("Range".equalsIgnoreCase(header.getKey())) range = header.getValue();
         }
+        // Chromium may apply a second seek to intercepted Range responses.
+        // A pack slice is its own URL and starts at offset zero for WebView.
+        if (slice != null) range = "bytes=" + slice;
         try (AssetFileDescriptor descriptor = assets.openFd(file)) {
             long size = descriptor.getLength();
             Map<String, String> headers = new HashMap<>();
@@ -92,7 +96,7 @@ final class OfflineAssets {
                 headers.put("Content-Range", "bytes */" + size);
                 return response(416, "Range Not Satisfiable", mime, null, headers);
             }
-            headers.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
+            if (slice == null) headers.put("Content-Range", "bytes " + start + "-" + end + "/" + size);
             headers.put("Content-Length", Long.toString(end - start + 1));
             InputStream stream = assets.open(file, AssetManager.ACCESS_RANDOM);
             try {
@@ -102,7 +106,8 @@ final class OfflineAssets {
                 throw error;
             }
             // Asset streams end at their own entry boundary. Bound the requested slice too.
-            return response(206, "Partial Content", mime, new Slice(stream, end - start + 1), headers);
+            return response(slice == null ? 206 : 200, slice == null ? "Partial Content" : "OK",
+                mime, new Slice(stream, end - start + 1), headers);
         }
     }
 
@@ -143,6 +148,10 @@ final class OfflineAssets {
         Slice(InputStream stream, long remaining) {
             this.stream = stream;
             this.remaining = remaining;
+        }
+
+        @Override public int available() throws IOException {
+            return (int)Math.min(remaining, stream.available());
         }
 
         @Override public int read() throws IOException {

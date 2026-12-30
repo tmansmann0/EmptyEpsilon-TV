@@ -191,7 +191,7 @@ export async function start(api) {
   }
   const params=new URLSearchParams(location.search)
   send('start',{info:room,scenario:params.get('mission'),initial:location.search.slice(0,2048),saved,
-    ...(api.handheld&&{handheld:true,settings:{quality:'high',resolution:'1080',frameLimit:'60',antialias:'off',musicVolume:0,...api.handheldSettings}})})
+    ...(api.handheld&&{handheld:true,settings:{quality:'high',resolution:'native',frameLimit:'60',antialias:'on',musicVolume:0,...api.handheldSettings}})})
 
   function show() {
     if (last && !closed) api.publish({...last,tv:true,pairing,problem,loading,screens:screens.snapshot(),

@@ -1,3 +1,28 @@
+.handheld-picker {
+  width: min(90vw, 440px);
+  max-height: 88dvh;
+  margin: auto;
+  padding: 10px;
+  background: #0b1421;
+  color: var(--paper);
+  border: 1px solid #455871;
+  border-radius: 20px;
+}
+.handheld-picker[open] { display: grid; grid-template-rows: auto minmax(0,1fr); gap: 8px }
+.handheld-picker::backdrop { background: #02050bd9 }
+.handheld-picker header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-left:8px }
+.handheld-picker strong { font: 700 21px var(--display); overflow-wrap:anywhere }
+.handheld-picker > div { overflow:auto; overscroll-behavior:contain }
+.handheld-picker button {
+  min-height:44px; padding:7px 16px; border-radius:8px;
+  border:1px solid transparent; font-size:17px; background:#19273d; color:var(--paper)
+}
+.handheld-picker header button { color:var(--gold); border-radius:24px }
+.handheld-picker > div button { display:block; width:100%; text-align:left; overflow-wrap:anywhere }
+.handheld-picker > div button + button { margin-top:5px }
+.handheld-picker [aria-pressed=true] { background:var(--green); color:var(--ink) }
+.handheld-picker button:focus-visible { outline:2px solid var(--gold); outline-offset:-3px }
+
 .handheld-console.phone {
   --pad: 7px;
   --side: 12px;

@@ -35,6 +35,34 @@ test('Android batches distant deckhands and retires old rigs across camera sweep
   assert.ok(rigs.children.length<=48)
 })
 
+test('WebView reads nonzero hull offsets without applying a second HTTP range',async t=>{
+  const previous=globalThis.__ANDROID_BUILD__
+  globalThis.__ANDROID_BUILD__=true
+  t.after(()=>{
+    if(previous===undefined)delete globalThis.__ANDROID_BUILD__
+    else globalThis.__ANDROID_BUILD__=previous
+  })
+  const model='LindwurmFighter/LindwurmFighterHull.model'
+  const seen=[]
+  const {asset,meshVertices}=await import('../client/classic-data.js?android-slice')
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(options?.headers?.Range,undefined)
+    const request=new URL(url,'https://appassets.androidplatform.net')
+    const name=request.pathname.split('/').pop()
+    assert.ok(packs.includes(name))
+    const [start,end]=request.searchParams.get('slice').split('-').map(Number)
+    const bytes=readFileSync(new URL('../../packs/'+name,import.meta.url)).subarray(start,end+1)
+    seen.push([start,end])
+    // Android WebView 109 can combine duplicate length headers.
+    return new Response(bytes,{headers:{'Content-Length':bytes.length+', '+bytes.length}})
+  })
+  const data=await asset(model)
+  assert.ok(meshVertices(model,data).length>0)
+  assert.equal(seen.length,packs.length+1)
+  assert.ok(seen.slice(0,-1).every(([start,end])=>start===0 && end===65535))
+  assert.ok(seen.at(-1)[0]>0)
+})
+
 test('Android scales large packed PNGs by their header, including legacy .jpg entries',()=>{
   let resized=0,misnamed=0
   for(const pack of packs) {
@@ -55,6 +83,10 @@ test('Android scales large packed PNGs by their header, including legacy .jpg en
         resized++
         assert.equal(Math.max(opts.resizeWidth,opts.resizeHeight),512)
         assert.equal(opts.resizeWidth*h,opts.resizeHeight*w)
+        if(Math.max(w,h)>768){
+          const color=packBitmapOptions(entry,true,768)
+          assert.equal(Math.max(color.resizeWidth,color.resizeHeight),768)
+        }
       }
     }
   }

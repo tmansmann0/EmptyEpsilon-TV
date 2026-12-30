@@ -119,7 +119,10 @@ export async function createView(canvas) {
     dirty=true
   }
   function resize() {
-    const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight)
+    // clientWidth rounds CSS pixels before DPR scaling, which can make
+    // the compositor resample an otherwise native fullscreen canvas.
+    const rect=canvas.getBoundingClientRect()
+    const w=Math.max(1,rect.width),h=Math.max(1,rect.height)
     camera.aspect=w/h
     camera.updateProjectionMatrix()
     const {settings}=state
