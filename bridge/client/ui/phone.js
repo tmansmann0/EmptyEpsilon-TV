@@ -174,8 +174,7 @@ function handheldLobby(s) {
   const scenario=mission(s)
   return `<section class="handheld-lobby">
     <h1>${esc(scenario.title)}</h1>
-    ${s.me.admin?`<button class="btn" data-act="open" data-value="originals">${icon('mission')} Choose mission</button>
-      ${fleetButton(s)}`:'<p role="status">Waiting for the host to launch</p>'}
+    ${s.me.admin?fleetButton(s):'<p role="status">Waiting for the host to launch</p>'}
     <button class="btn soft" data-act="open" data-value="connectLobby">${icon('crew')} Connect to lobby</button>
     <button class="btn soft" data-act="open" data-value="briefing">Mission briefing</button>
     <button class="btn soft" data-act="open" data-value="controller">${icon('controller')} Controller guide</button>

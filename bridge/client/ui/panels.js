@@ -4,7 +4,7 @@ import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
 import {graphicsEntry,graphicsPanel} from './graphics.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
-import {playerShips, fighterPicker, pilotChoices, returnStation, originals, moreMissions, originalSetup, missionGM} from './mission-library.js'
+import {canChooseMission, playerShips, fighterPicker, pilotChoices, returnStation, originals, moreMissions, originalSetup, missionGM} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
@@ -56,7 +56,8 @@ function bridgeMenu(s, ui, hosted) {
       paused && empty ? '<p role="status">Reconnect a station to resume.</p>' : ''}
     ${primary}
     <nav class="menu menu-links" aria-label="Bridge menu">
-      ${s.status==='lobby' && manage ? link('scenario','mission','Choose mission') + fleetButton(s) :
+      ${s.status==='lobby' && manage ?
+        (canChooseMission(s) ? link('scenario','mission','Choose mission') : link('briefing','mission','Mission briefing')) + fleetButton(s) :
         link('missionMenu','mission',ui.unread && manage ? 'Mission · New GM message' : 'Mission')}
       ${mainScreenEntry(s)}
       ${link('crew','crew','Crew &amp; invites')}
@@ -254,7 +255,9 @@ function microphones(s, ui, api) {
 }
 
 export function panel(s, ui, api, {hosted=false}={}) {
-  const id = ui.stack.at(-1)
+  const requested = ui.stack.at(-1)
+  const missionPicker = ['scenario','originals','moreMissions','originalSetup'].includes(requested)
+  const id = missionPicker && !canChooseMission(s) ? 'briefing' : requested
   if (ui.stack.includes('screens')) return screenPanel(s, ui)
   if (id === 'log') return shipLogPanel(ui.stack.length > 1)
   const panels = {

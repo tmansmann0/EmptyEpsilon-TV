@@ -23,6 +23,31 @@ test('one menu on every joined phone or handheld, including while waiting for re
   }
 })
 
+test('the Android viewscreen owns mission selection, while its station can read and launch',()=>{
+  const lower={...admin,status:'lobby',game:null,handheld:true}
+  const upper={...lower,me:null,tv:true}
+  const adminPhone={...lower,handheld:false}
+  for(const s of [lower,{...lower,online:true}]) {
+    for(const html of [phone(s,{},{}),page(browser,s,'admin')]) {
+      assert.doesNotMatch(html,/data-value="(originals|scenario|moreMissions|originalSetup)"/)
+      assert.match(html,/data-value="briefing"/)
+      assert.match(html,/data-act="start"/)
+    }
+    for(const key of ['scenario','originals','moreMissions','originalSetup']) {
+      const stale=page(browser,s,key)
+      assert.doesNotMatch(stale,/previewMission|data-scripts|mission-config/)
+      assert.match(stale,/Mission briefing/)
+    }
+  }
+  for(const s of [upper,adminPhone]) {
+    assert.ok(links(page(browser,s,'admin')).includes('scenario'))
+    const play=page(browser,s,'scenario')
+    assert.match(play,/data-act="previewMission"/)
+    assert.match(play,/data-act="original"/)
+    assert.match(play,/data-scripts="files"/)
+  }
+})
+
 for (const [host,panel] of [['installed',installed],['browser',browser]]) {
   const show = (s,...path) => page(panel,s,'admin',...path)
   test(host+' crew can navigate local controls while the mission continues or waits',()=>{

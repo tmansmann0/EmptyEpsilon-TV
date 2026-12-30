@@ -115,8 +115,21 @@
   --play-accent: #a8f0df;
   --play-surface: #131f30;
 }
+/* Bound Play to the usable display. Only the catalog and the briefing
+   scroll, so the action for the current mission stays in reach. */
+#sheet:has(.play-catalog) { height: min(94dvh, 840px); overflow: hidden }
+.sheet-body:has(.play-catalog) {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.play-catalog { display: flex; flex-direction: column; min-height: 0 }
+.play-catalog .library-error { margin: 0 0 8px; max-height: 12dvh; overflow-y: auto }
+.play-filters { display: contents }
+.play-filter-toggle { display: none }
 .play-tools { position: relative; display: flex; gap: 9px; margin-bottom: 16px }
-.play-tools input, .play-tools select, .play-import > summary {
+.play-tools input, .play-tools select, .play-filter-toggle, .play-import > summary {
   min-height: 44px;
   padding: 8px 13px;
   color: #edf4fa;
@@ -125,7 +138,7 @@
   border-radius: 9px;
   font: 600 16px/1.2 Barlow, sans-serif;
 }
-.play-tools input { flex: 1; min-width: 0 }
+.play-tools input { flex: 1; min-width: 0; text-overflow: ellipsis }
 .play-tools input::placeholder { color: var(--play-muted); opacity: 1 }
 .play-tools select { flex: 0 0 auto; width: auto; max-width: min(44%,220px) }
 .play-import > summary {
@@ -155,10 +168,35 @@
 .play-import > div > p { width: 100%; margin: 0 0 4px; font-size: 15px }
 .play-import .btn { flex: 1; font-size: 16px; min-height: 44px; padding: 8px 12px; cursor: pointer }
 .play-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1.65fr) minmax(245px, 1fr);
-  align-items: start;
   gap: 18px;
+}
+.play-layout .play-preview {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.play-body {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-color: var(--play-accent) var(--play-line);
+}
+.play-body > * { flex: none }
+.play-body .play-cover { flex: 1 0 auto; min-height: min(30dvh, 290px) }
+.play-body .play-factions { padding-bottom: 13px }
+@media (min-width: 701px) {
+  .play-body .play-factions:has(> :first-child li:nth-child(4)) { grid-template-columns: 1.6fr 1fr }
+  .play-body .play-side:only-child { grid-column: 1 / -1 }
+}
+@media (min-height: 701px) and (max-height: 800px) {
+  .play-body .play-cover-copy { padding: 20px }
+  .play-body h3 { font-size: 46px }
+  .play-body .play-cover p { max-width: 56ch; font-size: 17px }
 }
 .play-preview {
   position: relative;
@@ -280,7 +318,10 @@
 .play-side ul { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 5px 0 0; padding: 0; list-style: none }
 .play-side li { display: flex; align-items: center; gap: 5px; font: 600 14px/1.18 Barlow, sans-serif }
 .play-side li img { flex: none; width: 22px; height: 22px; object-fit: contain }
-.play-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 13px 14px 14px }
+.play-actions {
+  display: flex; gap: 8px; padding: 10px 14px 12px;
+  border-top: 1px solid var(--play-line);
+}
 .play-actions .btn { min-height: 46px; padding: 8px 17px; border-radius: 8px; font-size: 19px }
 .play-continue { background: var(--play-accent); color: #091c23 }
 .play-list {
@@ -289,9 +330,7 @@
   grid-auto-rows: max-content;
   gap: 6px;
   align-content: start;
-  /* Let the preview size the grid row, then fill it with the scrolling catalog. */
-  contain: size;
-  align-self: stretch;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   overflow-y: auto;
   scrollbar-color: var(--play-accent) var(--play-line);
@@ -329,44 +368,124 @@
 .play-selected { display: flex; flex: none }
 .play-empty { grid-column: 1 / -1; padding: 24px 0; text-align: center }
 #sheet .play-menu :focus-visible { outline: 2px solid #b5fff0; outline-offset: -2px }
-@media (max-width: 850px) {
-  .play-tools { flex-wrap: wrap }
-  .play-tools input { flex-basis: 100% }
+@media (max-width: 850px), (max-height: 520px) {
+  .play-tools { flex-wrap: wrap; gap: 6px }
+  .play-filter-toggle { display: flex; align-items: center; gap: 5px }
+  .play-filter-toggle .icon { width: 17px; height: 17px }
+  .play-filter-toggle[aria-expanded=true] { color: var(--play-accent); border-color: currentColor }
+  .play-filter-toggle[aria-expanded=true] .icon { transform: rotate(180deg) }
+  .play-filters { display: none; order: 1; flex-basis: 100%; min-width: 0; gap: 6px }
+  .play-filter-toggle[aria-expanded=true] + .play-filters { display: flex }
+  .play-tools select { min-width: 0; flex: 1; max-width: none; padding-inline: 6px }
+  #play-category { flex-grow: 1.35 }
 }
 @media (max-width: 700px) {
   #sheet:has(.play-menu) { width: calc(100% - 16px); border-radius: 14px }
   .sheet-body:has(.play-menu) { padding: 0 12px 14px }
   .sheet-body:has(.play-menu) > header { padding: 6px 0 }
   .sheet-body:has(.play-menu) #sheet-title { font-size: 30px }
-  .play-layout { grid-template-columns: 1fr; gap: 12px }
-  .play-list { contain: none; overflow: visible }
   .play-cover { min-height: 218px }
   .play-facts { gap: 10px 13px; padding: 11px 13px }
 }
-@media (max-width: 640px) {
-  .play-tools { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 6px }
-  .play-tools input { grid-column: 1 / -1; width: 100% }
-  .play-tools select { width: 100%; min-width: 0; max-width: none; padding-inline: 8px }
-}
 @media (max-width: 430px) {
-  .play-tools { margin-bottom: 11px }
-  .play-tools select { font-size: 15px }
-  .play-import > summary { padding-inline: 8px; gap: 5px; font-size: 15px }
+  .play-tools input { padding-inline: 8px }
+  .play-tools select, .play-filter-toggle, .play-import > summary { font-size: 14px; padding-inline: 6px; gap: 4px }
+  .play-import > summary .icon { width: 16px; height: 16px }
+  .play-import > summary span span { display: none }
+  .play-body .play-facts dt span { display: none }
+  .play-body .play-facts dd { font-size: 14px }
   .play-more { padding-inline: 9px; font-size: 15px }
   .play-more .icon { display: none }
-  .play-facts div { flex: 1 1 40% }
-  .play-factions { grid-template-columns: 1fr }
+  .mission-config .play-facts div { flex: 1 1 40% }
+  .mission-config .play-factions { grid-template-columns: 1fr }
 }
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
   .sheet-body:has(.play-menu) { padding: 0 13px 13px }
   .sheet-body:has(.play-menu) > header { padding: 4px 0 }
   .sheet-body:has(.play-menu) #sheet-title { font-size: 27px }
-  .play-tools { margin-bottom: 8px }
   .play-cover { min-height: 182px }
   .play-cover h3 { font-size: 32px }
   .play-cover-copy { padding: 13px }
 }
 
+/* Short landscape views include the 960 × 540 Thor viewscreen. */
+@media (max-height: 700px), (max-width: 850px) {
+  #sheet:has(.play-catalog) {
+    height: min(100dvh - 12px, 840px);
+    max-height: calc(100dvh - 12px);
+    width: min(100% - 14px, 1170px);
+    border-radius: 14px;
+  }
+  .sheet-body:has(.play-catalog) { padding: 0 12px 10px }
+  .sheet-body:has(.play-catalog) > header { padding: 5px 0; gap: 7px }
+  .sheet-body:has(.play-catalog) #sheet-title { font-size: 29px }
+  .play-layout { gap: 10px; grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr) }
+  .play-tools { margin-bottom: 9px }
+  .play-body .play-cover { min-height: min(26dvh, 205px) }
+  .play-body .play-cover-copy { padding: 14px 16px }
+  .play-body h3 { font-size: clamp(27px, 4vw, 40px) }
+  .play-body .play-cover p { max-width: 54ch; font-size: 15px; line-height: 1.26; margin: 6px 0 0 }
+  .play-body .play-facts { padding: 8px 12px; gap: 6px 10px }
+  .play-body .play-facts dd { margin-top: 1px; font-size: 16px }
+  .play-body .play-factions { padding: 8px; gap: 6px; grid-template-columns: 1fr 1.25fr }
+  .play-body .play-side:only-child { grid-column: 1 / -1 }
+  .play-body .play-side { padding: 7px 9px }
+  .play-body .play-side:has(p) h4 { display: inline }
+  .play-body .play-side p { display: inline; margin-left: 4px; font-size: 13px }
+  .play-body .play-side ul { gap: 4px 9px; margin-top: 4px }
+  .play-body .play-side li { gap: 4px }
+  .play-body .play-side li img { width: 18px; height: 18px }
+  .play-actions { gap: 6px; padding: 7px 8px 8px }
+  .play-actions .btn { min-height: 44px; padding: 6px 8px; font-size: 18px }
+  .play-row { min-height: 56px; gap: 8px }
+  .play-thumbnail { width: clamp(48px, 7.6vw, 76px) }
+  .play-row-copy strong { font-size: 18px }
+}
+@media (max-width: 700px) {
+  .play-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58fr) minmax(0, 42fr) }
+  .play-body .play-cover { min-height: min(19dvh, 185px) }
+  .play-body .play-cover-copy { padding: 12px }
+  .play-body .play-cover::after { background: linear-gradient(0deg, #070e19, #070e1980 78%, transparent) }
+  .play-body .play-facts { padding: 7px 9px; gap: 5px 8px }
+  .play-body .play-facts dt, .play-body .play-side h4 { font-size: 10px; letter-spacing: .035em }
+  .play-body .play-side { padding: 6px }
+  .play-body .play-side li { font-size: 13px }
+  .play-thumbnail { width: 70px }
+}
+@media (max-width: 700px) and (min-height: 521px) and (max-height: 740px) {
+  .play-layout { grid-template-rows: minmax(0, 64fr) minmax(0, 36fr) }
+}
+@media (max-height: 520px) and (min-width: 520px) and (max-width: 700px) {
+  .play-layout { grid-template-columns: minmax(0, 1.4fr) minmax(191px, 1fr); grid-template-rows: minmax(0, 1fr) }
+  .play-thumbnail { width: 45px }
+}
+
+
+/* Put search in the title row on short viewscreens. The catalog and
+   the alert below the controls always span the full dialog. */
+@media (min-width: 701px) and (max-height: 520px) {
+  .sheet-body:has(.play-tools) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 7px;
+    padding-top: 6px;
+  }
+  .sheet-body:has(.play-tools) > header, .play-catalog:has(.play-tools) { display: contents }
+  .sheet-body:has(.play-tools) > header > [data-act=back] { grid-area: 1 / 1 }
+  .sheet-body:has(.play-tools) #sheet-title { grid-area: 1 / 2; padding-right: 6px }
+  .play-tools { grid-area: 1 / 3; margin: 0 }
+  .play-more { grid-area: 1 / 4 }
+  .sheet-body:has(.play-tools) > header > [data-act=close] { grid-area: 1 / 5 }
+  .play-catalog .library-error { grid-area: 2 / 1 / 3 / -1 }
+  .play-tools ~ .play-layout { grid-area: 3 / 1 / 4 / -1; align-self: stretch; margin-top: 8px }
+  .play-layout { grid-template-columns: minmax(0, 1.75fr) minmax(238px, 1fr) }
+  .play-body .play-cover-copy { padding: 12px 14px }
+  .play-body .play-facts { padding-block: 6px }
+  .play-body .play-side { padding: 6px 7px }
+  .play-body .play-side li { font-size: 13px }
+  .play-body .play-side ul { gap: 3px 6px }
+}
 
 /* Mission settings uses the same briefing and faction art as Play. */
 #sheet:has(.mission-config) { width: min(calc(100% - 36px), 1170px) }

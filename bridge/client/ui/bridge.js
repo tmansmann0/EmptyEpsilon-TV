@@ -375,6 +375,9 @@ function renderPanel() {
       const focus = target ?? sheet.querySelector('#sheet-title')
       focus.focus({preventScroll:true})
       if (row) row.scrollIntoView({block:'nearest'})
+      // Center the current mission so a scrollbar appearing after layout
+      // cannot clip it when long titles wrap onto an extra line.
+      sheet.querySelector('.play-row[aria-pressed=true]')?.scrollIntoView({block:'center'})
     }
     if(focused && !changed && document.activeElement!==focused)
       (focused.isConnected?focused:document.querySelector('#sheet-title'))?.focus({preventScroll:true})
@@ -651,6 +654,7 @@ async function perform({act, value, mode, at},source) {
       if(value==='originalSetup')ui.openingMission=null
       if (value==='scenario' || value==='originals') {
         ui.importError=null
+        ui.playFiltersOpen=false
         ui.missionFilter=ui.missionCategory=ui.missionCrew=''
         ui.missionQuery=ui.browsingMission=''
       }
@@ -730,14 +734,15 @@ async function perform({act, value, mode, at},source) {
       if(!state.handheld)return
       ui.handheldPane=value
       break
+    case 'playFilters':
+      ui.playFiltersOpen=!ui.playFiltersOpen
+      return renderPanel()
     case 'previewMission':
       ui.browsingMission=value
       renderPanel()
-      if (matchMedia('(max-width: 700px)').matches) {
-        const title=sheet.querySelector('#play-mission-title')
-        title?.focus({preventScroll:true})
-        sheet.querySelector('#play-preview')?.scrollIntoView({block:'start'})
-      }
+      // Only the briefing changes. Keep the selected row in its list.
+      if (matchMedia('(max-width: 700px)').matches)
+        sheet.querySelector('#play-mission-title')?.focus({preventScroll:true})
       return
     case 'original':
       if (!canImport(state)) return
@@ -771,6 +776,7 @@ async function perform({act, value, mode, at},source) {
       return api.send({type:'moveRepair',crew,x,y})
     }
     case 'select':
+      if (!canImport(state)) return
       api.send({type: 'select', id: value, mode})
       ui.stack.pop()
       break
@@ -850,7 +856,7 @@ document.addEventListener('click', event => {
 document.addEventListener('input', ({target}) => {
   if (target.id === 'original-search') {
     ui.missionQuery=target.value
-    return renderPanel()
+    return refreshCatalog()
   }
   if (target.id === 'gm-message') ui.gmDraft = target.value
   if (target.hasAttribute('data-playhead')) {activeSlider=target;previewTime(target);return}
@@ -860,14 +866,16 @@ document.addEventListener('input', ({target}) => {
   target.closest('label').querySelector('output').textContent = target.value + target.dataset.unit
 })
 
+function refreshCatalog() {
+  renderPanel()
+  sheet.querySelector('.play-row[aria-pressed=true]')?.scrollIntoView({block:'center'})
+}
+
 const playFilterKeys = {'play-filter':'missionFilter','play-category':'missionCategory','play-crew':'missionCrew'}
 document.addEventListener('change', ({target}) => {
   if (Object.hasOwn(playFilterKeys,target.id)) {
     ui[playFilterKeys[target.id]]=target.value
-    renderPanel()
-    const list=sheet.querySelector('.play-list')
-    if(list)list.scrollTop=0
-    return
+    return refreshCatalog()
   }
   if (target.dataset.classicRule) {
     if (!target.checkValidity()) return target.reportValidity()

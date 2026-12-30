@@ -114,7 +114,7 @@ async function consolePage(name, dest, extraCSS='') {
   const html=await read(name)
   const links=/<link rel="stylesheet" href="\/ui\/([^"]+\.css)">/g
   const sheets=await Promise.all([...html.matchAll(links)].map(m=>read('client/ui/'+m[1])))
-  const css=sheets.join('\n').replaceAll('/fonts/','../fonts/')+'\n'+extraCSS
+  const css=assets(sheets.join('\n')).replaceAll('/fonts/','../fonts/')+'\n'+extraCSS
   await put(dest+'.css',css)
   return assets(html)
     .replace(links,'')

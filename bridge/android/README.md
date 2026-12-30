@@ -2,7 +2,7 @@
 
 This build hosts the bridge on the device, including the bundled Lua missions and their game assets. It works offline on Android 11 or newer with an up-to-date Android System WebView.
 
-On the AYN Thor, enable both panels in Android and launch EmptyEpsilon TV from the top screen. The top screen shows the mission lobby and viewscreen. The lower screen has all six LCARS stations, a station picker, and mission-specific commands. Helm and Weapons split their controls into two banks so the scope and touch controls can stay usable together.
+On the AYN Thor, enable both panels in Android and launch EmptyEpsilon TV from the top screen. Use **Play** on the top screen to choose a mission. **Mission settings** stays below the preview as you browse. The lower lobby shows the selection and its briefing so you can launch from either screen. The lower screen has all six LCARS stations, a station picker, and mission-specific commands. Helm and Weapons split their controls into two banks so the scope and touch controls can stay usable together.
 
 On a one-screen device, use **Controls** and **Viewscreen** to switch. The two views share the same running mission.
 

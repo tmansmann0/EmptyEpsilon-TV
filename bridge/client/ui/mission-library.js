@@ -9,12 +9,18 @@ import { icon } from './icons.js'
 import { fleetButton, openFleetStations } from './fleet-lobby.js'
 import { templates, models } from '../../legacy/catalog-data.js'
 
+// On Android the station is paired with its own host viewscreen.
+// An admin phone joining from the web can still manage missions.
+export function canChooseMission(s) {
+  return !!(s.tv || (!s.handheld && s.me?.admin))
+}
+
 export function canImport(s) {
-  return !!(s.status==='lobby' && !s.replay && !s.loading && (s.tv || s.me?.admin))
+  return s.status==='lobby' && !s.replay && !s.loading && canChooseMission(s)
 }
 
 export function missionShortcut(s,compact=false) {
-  if(!s.me?.admin || s.tv || s.status!=='lobby' || s.replay)return ''
+  if(!canChooseMission(s) || s.tv || s.status!=='lobby' || s.replay)return ''
   return `<button class="${compact?'mission-entry':'btn soft'}" data-act="open" data-value="originals">
     ${icon('mission')} <span>Mission library</span> <small>Browse &amp; import</small> ${icon('right')}
   </button>`
@@ -96,18 +102,20 @@ function missionFacts(m,showDuration=true) {
   if (!m.crew) return ''
   return `<dl class="play-facts">
     ${m.level ? `<div><dt>Difficulty</dt><dd>${difficulty(m)}</dd></div>` : ''}
-    <div><dt>Recommended crew</dt><dd>${icon('crew')} ${esc(m.crew)}</dd></div>
+    <div><dt aria-label="Recommended crew"><span>Recommended </span>crew</dt><dd>${icon('crew')} ${esc(m.crew)}</dd></div>
     ${showDuration && m.duration ? `<div><dt>Time</dt><dd>${esc(m.duration)}</dd></div>` : ''}
-    ${m.story ? `<div><dt>Story rating</dt><dd class="play-rating">${m.story}<span> / 5</span></dd></div>` : ''}
+    ${m.story ? `<div><dt aria-label="Story rating">Story<span> rating</span></dt><dd class="play-rating">${m.story}<span> / 5</span></dd></div>` : ''}
   </dl>`
 }
 
 function playPreview(m, s) {
   const available = canImport(s)
   return `<article class="play-preview" id="play-preview" aria-labelledby="play-mission-title">
-    ${missionHero(m,'play-mission-title')}
-    ${missionFacts(m)}
-    ${factionBrief(m)}
+    <div class="play-body" data-key="${esc(m.id)}" tabindex="0" role="region" aria-labelledby="play-mission-title">
+      ${missionHero(m,'play-mission-title')}
+      ${missionFacts(m)}
+      ${factionBrief(m)}
+    </div>
     <div class="play-actions">
       <button class="btn play-continue" data-act="${m.legacy?'original':'select'}" data-value="${esc(m.id)}" data-mode="scripted"${disabled(!available)}>
         ${icon(m.legacy?'settings':'check')} ${m.legacy?'Mission settings':m.id===s.selected&&!s.settings?.ai?'Keep this mission':'Select mission'}
@@ -143,22 +151,28 @@ export function originals(s,ui={}) {
   })
   const active = ui.browsingMission || s.selected || defaultMission
   const current = matches.find(m=>m.id===active) || matches[0]
-  return `<div class="play-menu">
+  const filterCount = [filter !== 'all',category,crew].filter(Boolean).length
+  return `<div class="play-menu play-catalog">
     <div class="play-tools">
-      <input id="original-search" type="search" placeholder="Search missions or factions" aria-label="Search missions or factions"
+      <input id="original-search" type="search" placeholder="Mission or faction" aria-label="Search missions or factions"
         value="${esc(ui.missionQuery || '')}" autocomplete="off" spellcheck="false">
-      <select id="play-filter" aria-label="Filter missions">
-        ${playFilters.map(([id,label])=>`<option value="${id}"${filter===id?' selected':''}>${label}</option>`).join('')}
-      </select>
-      <select id="play-category" aria-label="Filter by original mission category">
-        <option value=""${!category?' selected':''}>All categories</option>
-        ${categories.map(label=>`<option value="${esc(label)}"${category===label?' selected':''}>${esc(label)}</option>`).join('')}
-      </select>
-      <select id="play-crew" aria-label="Filter by total crew size">
-        <option value=""${!crew?' selected':''}>Any crew size</option>
-        ${crewSizes.map(size=>`<option value="${size}"${crew===size?' selected':''}>${size} ${size===1?'player':'players'}</option>`).join('')}
-      </select>
-      ${allowed ? `<details class="play-import"><summary>Import Lua ${icon('down')}</summary>
+      <button class="play-filter-toggle" data-act="playFilters" aria-expanded="${!!ui.playFiltersOpen}" aria-controls="play-filters">
+        Filters${filterCount?' · '+filterCount:''} ${icon('down')}
+      </button>
+      <div class="play-filters" id="play-filters">
+        <select id="play-filter" aria-label="Filter missions">
+          ${playFilters.map(([id,label])=>`<option value="${id}"${filter===id?' selected':''}>${label}</option>`).join('')}
+        </select>
+        <select id="play-category" aria-label="Filter by original mission category">
+          <option value=""${!category?' selected':''}>Category</option>
+          ${categories.map(label=>`<option value="${esc(label)}"${category===label?' selected':''}>${esc(label)}</option>`).join('')}
+        </select>
+        <select id="play-crew" aria-label="Filter by total crew size">
+          <option value=""${!crew?' selected':''}>Crew size</option>
+          ${crewSizes.map(size=>`<option value="${size}"${crew===size?' selected':''}>${size} ${size===1?'player':'players'}</option>`).join('')}
+        </select>
+      </div>
+      ${allowed ? `<details class="play-import"><summary aria-label="Import Lua"><span>Import<span> Lua</span></span> ${icon('down')}</summary>
         <div>
           <p>Choose a Lua mission and its helpers, or their folder.</p>
           <label class="btn soft" tabindex="0" role="button">Select files<input hidden type="file" multiple data-scripts="files"></label>
@@ -180,7 +194,7 @@ export function moreMissions(s,ui={}) {
   const groups = moreMissionGroups(s)
   const active = ui.browsingMission || s.selected
   const current = groups.flatMap(([,missions])=>missions).find(m=>m.id===active) || groups[0][1][0]
-  return `<div class="play-menu">
+  return `<div class="play-menu play-catalog">
     <div class="play-layout">
       ${playPreview(current,s)}
       <section class="play-list" aria-label="More missions catalog" tabindex="0">

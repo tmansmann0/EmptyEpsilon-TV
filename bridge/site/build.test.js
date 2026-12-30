@@ -30,6 +30,9 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
   const run = () => execFileSync(process.execPath, [build, out], {stdio:'pipe'})
   run()
   const files = new Set(await readdir(out, {recursive:true}))
+  const styles = await readFile(join(out,'tv/bridge.css'),'utf8')
+  assert.ok(styles.includes('../client/assets/nebula.webp') && files.has('client/assets/nebula.webp'),
+    'the mission preview fallback resolves under the project URL')
   for (const {filename:name} of exampleMissions) {
     assert.deepEqual(await readFile(join(out,'classic/examples',name)),
       await readFile(new URL('../examples/'+name,import.meta.url)))
