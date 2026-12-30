@@ -134,7 +134,8 @@ function fleetMarks(marks,p,scale,focus,pixel) {
 
 // North is positive Y. The outer ring always has SVG radius 100, so pointer
 // input and drawing use the same transform. Original maps have ten steps per u.
-export function radar(g, wide = false, role = '', ui = {}) {
+export function radar(g, wide = false, role = '', ui = {}, pilot = false) {
+  if (ui.externalRadar) return ''
   const p = scopeOrigin(g, role, ui)
   const focus = role && role !== 'captain' ? selection(g, role, ui)?.id :
     (role==='captain' && ui.focus?.captain) || g.target || p.destination
@@ -215,7 +216,7 @@ export function radar(g, wide = false, role = '', ui = {}) {
   const grid = g.classic && short && radius >= 20 && radius <= 100
     ? Array.from({length:Math.ceil(radius / 10) - 1}, (_, i) => `<circle r="${(i + 1) * 10 * scale}"/>`).join('')
     : '<circle r="75"/><circle r="50"/><circle r="25"/>'
-  const svg = `<svg class="radar" viewBox="${wide ? '-196 -119 392 238' : '-121 -118 242 236'}" role="img" aria-label="Tactical radar, north up. Outer ring ${scaleLabel}.${wide?'':' Pinch, scroll or use the zoom buttons to change range.'}" data-range="${radius}" data-scope="${role}">
+  const svg = `<svg class="radar" viewBox="${wide ? '-196 -119 392 238' : '-121 -118 242 236'}" role="img" aria-label="Tactical radar, north up. Outer ring ${scaleLabel}.${pilot?' Tap a contact to lock or open space to steer.':''}${wide?'':' Pinch, scroll or use the zoom buttons to change range.'}" data-range="${radius}" data-scope="${role}"${pilot?' data-pilot':''}>
     <defs>
       <radialGradient id="scope-fill"><stop stop-color="#213b52"/><stop offset=".75" stop-color="#102234"/><stop offset="1" stop-color="#081321"/></radialGradient>
       <clipPath id="sensor"><circle r="100"/></clipPath>
@@ -250,20 +251,20 @@ export function tapScope(event, svg, s, ui, api) {
   const role = svg.dataset.scope
   if (!role) return
   const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse())
-  tapRadarPoint(point,role,Number(svg.dataset.range),s.game,ui,api)
+  tapRadarPoint(point,role,Number(svg.dataset.range),s.game,ui,api,svg.hasAttribute('data-pilot'))
 }
 
 // A contact picked from the list needs the same detailed track as a radar
 // tap when its ship moves outside the nearest contacts in a crowded sector.
-export function focusContact(game,role,id,ui,api) {
+export function focusContact(game,role,id,ui,api,explicitPanel=false) {
   const sparse=game.classicMarks
   if (sparse?.length && (sparse.some(o=>o.id===id) || game.objects.some(o=>o.id===id)))
-    api.send({type:'classicTrack',id})
+    api.send({type:'classicTrack',id,...(explicitPanel&&{panel:role})})
   if (role==='weapons') api.send({type:'target',id})
   else ui.focus[role]=id
 }
 
-export function tapRadarPoint({x,y},role,radius,game,ui,api) {
+export function tapRadarPoint({x,y},role,radius,game,ui,api,pilot=false) {
   // Resolve overlapping hit areas against actual contact centers. Repeated
   // taps in a tight cluster cycle through its ships, even at identical positions.
   const p = scopeOrigin(game, role, ui), k = radius / 100
@@ -290,9 +291,9 @@ export function tapRadarPoint({x,y},role,radius,game,ui,api) {
   if (role==='weapons' && game.classic && Number.isFinite(p.classicMissileAim)) {
     api.send({type:'missileAim',heading:Math.round(Math.atan2(x,-y)*180/Math.PI+360)%360})
   } else if (id) {
-    focusContact(game,role,id,ui,api)
+    focusContact(game,role,id,ui,api,pilot)
   } else if (role === 'captain') delete ui.focus.captain
-  else if (role === 'helm') {
+  else if (role === 'helm' || pilot && !p.docked && !p.docking) {
     api.send({type:'course', heading: Math.round(Math.atan2(x, -y) * 180 / Math.PI + 360) % 360})
   } else if (role === 'weapons') api.send({type:'target', id:null})
 }

@@ -134,6 +134,17 @@ test('bundled fleet setup follows the scenario and its selected starting fleet',
   assert.equal(snapshot.fleet.ships.length,3)
   assert.equal(snapshot.fleet.spawnable.length,0)
 
+  const berth='open-berth'
+  choose(berth)
+  assert.equal(button(),'')
+  const location=snapshot.classicOptions.settings.findIndex(entry=>entry.id==='Location')
+  run({type:'classicOption',id:berth,key:location,value:1})
+  stage()
+  assert.deepEqual(snapshot.fleet.ships.map(ship=>ship.name),['Skylark','Halcyon','Merlin'])
+  assert.equal(snapshot.fleet.shipLimit,3)
+  assert.equal(snapshot.fleet.spawnable.length,0)
+  assert.equal(new Set(snapshot.fleet.ships.map(ship=>ship.joinCode)).size,3)
+
   choose('legacy-60_captureflag')
   stage()
   assert.deepEqual(snapshot.fleet.factions,['Human Navy'])

@@ -56,6 +56,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR,autoRole}={})
   function show() {
     const state = current?.state
     const me = state?.crew.find(c => c.id === seat)
+    api.crewScreen?.connected(connected && pairing==='open' && !!me)
     if (me && pairing !== 'open') {
       shield.querySelector('p').textContent = problem || 'Keep the TV on this page. Your station is reserved for 15 minutes.'
       if (!shield.open) shield.showModal()
@@ -67,6 +68,7 @@ export async function start(api,{openLink=joinLink,renderQR=withQR,autoRole}={})
   }
   function disconnect() {
     ++epoch
+    api.crewScreen?.connected(false)
     api.shipVoice?.(null)
     clearTimeout(timer)
     imports.cancel('The TV disconnected during the import. Try again.',false)

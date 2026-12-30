@@ -1,3 +1,4 @@
+import {stationReserved} from '../crew-settings.js'
 import {audioDefaults, isVolume} from '../audio-settings.js'
 import {icon} from './icons.js'
 
@@ -21,6 +22,13 @@ export const clock = time => [Math.floor(time / 60), Math.floor(time % 60)].map(
 export const missionClock = time => String(Math.floor(time / 3600)).padStart(2, '0') + ':' + clock(time % 3600)
 export const degrees = n => String(Math.round(n + 360) % 360).padStart(3, '0') + '°'
 export const disabled = value => value ? ' disabled' : ''
+
+export function crewRoleSwitch(s) {
+  if (s.replay || !(s.tv || s.me?.admin)) return ''
+  return `<button class="switch crew-role-switch" role="switch" aria-checked="${s.settings?.lockCrewRoles===true}" data-act="setting" data-value="lockCrewRoles">
+    <span>Lock crew roles during missions<small>Crew can still fly fighters and switch mission consoles.</small></span><i></i>
+  </button>`
+}
 
 export function activeBulletin({classicMessage, time}) {
   return classicMessage && time - classicMessage.at < classicMessage.timeout ? classicMessage : null
@@ -73,10 +81,10 @@ export function stationPicker(s, selected) {
   return `<div class="station-grid">${roles.filter(role=>!allowed||allowed.includes(role)).map(role => {
     const [title, detail] = stations[role]
     const count = s.crew.filter(c => c.role === role && (!s.me?.shipId||s.me.shipId===c.shipId)).length
-    const reserved=!!s.fleet && !!ship && s.crew.some(c=>c.id!==s.me?.id && c.shipId===ship.id && c.role===role)
+    const reserved=!!s.fleet && !!ship && stationReserved(s,ship.id,role)
     return `<button type="button" class="tile" data-act="station" data-value="${role}" data-role="${role}" aria-pressed="${role === selected}"${disabled(reserved)}>
       <div>${icon(role)} <b>${title}</b></div>
-      <small>${reserved?'Reserved':count ? count + ' on duty' : detail}</small>${role === selected ? icon('check') : ''}
+      <small>${reserved?'Reserved':role==='helm' && ship?.fighter?'Fighter pilot':count ? count + ' on duty' : detail}</small>${role === selected ? icon('check') : ''}
     </button>`
   }).join('')}</div>`
 }

@@ -17,6 +17,19 @@ export const ORDNANCE = Object.freeze({
 });
 export const tubeScale = tube => tube.size==='large' ? 2 : tube.size==='small' ? .5 : 1;
 export const tubeAllows = (tube,type) => typeof type==='string' && Object.hasOwn(ORDNANCE,type) && tube['allow_'+type]!==false;
+
+export function quickMissileCommand(ship) {
+  const tubes=ship.classicWeaponTubes??[];
+  const ready=tubes.findIndex(tube=>tube?.state==='loaded');
+  if (ready>=0) return {type:'fireTube',tube:ready};
+  for (const ammo of ['homing','hvli','emp']) {
+    if (!(ship.classicWeaponStorage?.[ammo]>0)) continue;
+    const tube=tubes.findIndex(tube=>tube?.state==='empty' && tubeAllows(tube,ammo));
+    if (tube>=0) return {type:'loadTube',tube,ammo};
+  }
+  return null;
+}
+
 export const tubeBearing = (ship,tube) => ((ship.heading + (tube.direction ?? 0)) % 360 + 360) % 360;
 export const muzzle = (ship,mount) => {
   const [forward=0,right=0] = mount.position ?? [];

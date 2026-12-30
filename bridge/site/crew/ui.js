@@ -1,9 +1,4 @@
-import {screenEntry} from '../../client/ui/screens-ui.js'
-import {cameraSetting,projectionSetting,mainScreenEntry,combatEntry} from '../../client/ui/screen-controls.js'
-import {renderReadout} from '../../client/space/render-stats.js'
-import {graphicsEntry} from '../../client/ui/graphics.js'
-import {missionShortcut} from '../../client/ui/mission-library.js'
-import {fleetButton,fleetPanel,roomAdmin,shipAccessField} from '../../client/ui/fleet-lobby.js'
+import {fleetButton,fleetPanel,shipAccessField} from '../../client/ui/fleet-lobby.js'
 import {fleetJoinPage} from '../../client/ui/fleet-join.js'
 import {controllerGuide} from './controller-guide.js'
 export {bindMainScreen} from '../../client/ui/tv.js'
@@ -11,7 +6,7 @@ import {tv as originalTV} from '../../client/ui/tv.js'
 import {phone as originalPhone} from '../../client/ui/phone.js'
 import {panel as originalPanel} from '../../client/ui/panels.js'
 import {brand, icon} from '../../client/ui/icons.js'
-import {audioControls, control, disabled, esc, mission, roles, stationPicker, stations} from '../../client/ui/shared.js'
+import {control, disabled, esc, mission, roles, stationPicker, stations} from '../../client/ui/shared.js'
 import {codeOf, pretty} from './protocol.js'
 
 function invitation(s) {
@@ -74,6 +69,10 @@ function choose(s) {
 }
 
 function connectLobby(s) {
+  if (s.handheld && s.online) return `<div class="connect-lobby">
+    ${lobbyInvite(s)}
+    <button class="btn soft" type="button" data-crew="offline">${icon('leave')} Return offline</button>
+  </div>`
   return `<form id="connect-lobby" class="connect-lobby">
     ${s.handheld?`<button class="btn" type="button" data-crew="host-online">${icon('tv')} Host online</button>`:''}
     <label>Room code<input name="code" required maxlength="22" placeholder="ABCD EFGH"
@@ -94,7 +93,7 @@ export function tv(s, ui, outgoing) {
       ${!s.audioReady && !ui.muted
         ? `<button class="enable-audio" data-crew="unlock">${icon('volume')} Enable sound</button>`
         : control('mute', ui.muted ? 'mute' : 'volume', ui.muted ? 'Unmute audio' : 'Mute audio')}
-      ${control('open', 'crew', 'Manage crew', 'admin')}
+      ${control('open', 'crew', 'Crew & invites', 'crew')}
       ${document.fullscreenEnabled ? control('fullscreen', document.fullscreenElement ? 'shrink' : 'fullscreen', 'Toggle fullscreen') : ''}
     </div>
     <nav class="launch" aria-label="Mission controls">
@@ -102,7 +101,7 @@ export function tv(s, ui, outgoing) {
         <h2>${icon('pause')} Mission paused</h2>
         <p>${s.handheld?'Open Controls to reconnect the station.':'Reconnect a phone or scan the code to rejoin the crew.'}</p>
       </section>` : start(s)}
-      ${s.online?'<button data-crew="offline">Return offline</button>':`<button data-act="open" data-value="connectLobby">${icon('crew')} Connect to lobby</button>`}
+      <button data-act="open" data-value="connectLobby">${icon('crew')} Connect to lobby</button>
       ${empty?'':choose(s)+fleetButton(s)}
       <button data-act="open" data-value="settings">${icon('settings')} Settings</button>
       ${empty ? `<button data-act="open" data-value="end">${icon('leave')} Return to lobby</button>` : ''}
@@ -118,7 +117,7 @@ function join(s, ui, api) {
   const pending = s.pairing === 'opening' || s.pairing === 'retrying'
   const fixed = code && (linked || pending)
   const note = s.problem || (pending ? 'Connecting to the TV…' :
-    linked && s.crew.length ? 'You can switch stations during play.' : 'The first phone using the host room code gets admin controls.')
+    linked && s.crew.length ? 'You can switch stations during play unless the host locks crew roles.' : 'The first phone using the host room code gets admin controls.')
   return `<div class="phone dock boarding" data-role="${ui.role}" data-key="join">
     <header>
       <a href="../" aria-label="EmptyEpsilon TV home">${brand()}</a><i class="stripe"></i>
@@ -162,61 +161,13 @@ export function phone(s, ui, api) {
       <p role="status">${esc(s.problem|| (ready?'Your viewscreen is ready.':'Connecting to the viewscreen…'))}</p>
       ${ready?'<button class="btn" data-crew="local-board">Take Helm</button>':
         retry?'<button class="btn soft" data-crew="retry">Reconnect</button>':''}
+      <button class="btn soft" data-act="open" data-value="connectLobby">${icon('crew')} Connect to lobby</button>
     </section></div>`
   }
   if (!s.me) return api.fleetMode?fleetJoinPage(s,ui,api):join(s, ui, api)
   if (s.handheld || s.status !== 'lobby') return originalPhone(s, ui, api)
   const lobby = {...s, room: {...s.room, code: pretty(s.room.code)}}
   return originalPhone(lobby, ui, api).replace('<small>Scripted · Offline</small>', '<small>Scripted</small>')
-}
-
-function admin(s) {
-  const playing = s.status === 'running' && !s.game?.classicScriptPaused
-  const active = s.status === 'running' || s.status === 'paused'
-  const controls = `<div class="menu">
-    ${s.status === 'lobby' ? `<div class="launch-menu">${choose(s)}${start(s)}</div>${fleetButton(s)}` : `
-      <h3>${esc(mission(s).title)}</h3>
-      ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}"${disabled(!playing && !s.crew.some(c => c.connected))}>
-        ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
-      <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
-    ${s.game?.classicGM ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
-    ${missionShortcut(s)}
-    ${mainScreenEntry(s)}
-    ${combatEntry(s)}
-    ${screenEntry(s)}
-    ${active ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
-    <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
-  </div>`
-  return roomAdmin(s,controls,lobbyInvite(s))
-}
-
-function settings(s, ui) {
-  const st = s.settings
-  const toggle = (key, label) => `<button class="switch" role="switch" aria-checked="${!!st[key]}" data-act="setting" data-value="${key}"><span>${label}</span><i></i></button>`
-  return `<section class="settings">
-    ${renderReadout(s)}
-    ${graphicsEntry(s)}
-    ${(!s.handheld || s.online) && (s.tv || s.me) ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Invite crew · ${esc(pretty(s.room.code))}</button>` : ''}
-    ${combatEntry(s)}
-    <h3>This device</h3>
-    ${s.handheld ? `<button class="btn soft" data-act="open" data-value="controller">${icon('controller')} Controller guide</button>` : ''}
-    <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
-    ${s.tv || s.me?.admin ? `
-      ${screenEntry(s)}
-      <h3>Main screen</h3>
-      ${toggle('frame', 'Ship window frame')}
-      ${projectionSetting(s)}
-      ${toggle('reduced', 'Reduce motion and flicker')}${toggle('rigged', '3D characters<small>Off uses 2D portraits and animated calls.</small>')}
-      ${cameraSetting(s)}
-      <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
-      ${toggle('voice', s.handheld?'Hail voices':'Recorded voices')}${toggle('klaxon', 'Red alert klaxon')}
-      ${audioControls(st,{music:!s.handheld})}` : ''}
-    ${s.handheld && !s.remote && (s.tv || s.me?.admin) ? `
-      <button class="btn soft" data-act="open" data-value="experimental">Experimental ${icon('right')}</button>`:''}
-    ${s.online ? '<button class="btn soft leave" data-crew="offline">Return offline</button>' : ''}
-    ${s.tv && !s.handheld ? '<button class="btn soft leave" data-crew="close-room">Close room</button>' : ''}
-    ${s.me && (!s.handheld || s.remote) ? '<button class="btn soft leave" data-act="leave">Leave crew</button>' : ''}
-  </section>`
 }
 
 function invite(s) {
@@ -249,12 +200,11 @@ function experimental(s,ui,api) {
 export function panel(s, ui, api) {
   const id = ui.stack.at(-1)
   const panels = {
-    admin: ['Admin menu', admin], settings: ['Settings', settings],
     invite: ['Invite crew', invite], connectLobby: ['Connect to lobby', connectLobby],
     fleet: ['Multiplayer', (s,ui)=>fleetPanel(s,ui,invitation(s))],
     ...(s.handheld&&{experimental:['Experimental',experimental],controller:['Controller guide',controllerGuide]}),
   }
-  if (!Object.hasOwn(panels, id)) return originalPanel(s, ui, api)
+  if (!Object.hasOwn(panels, id)) return originalPanel(s, ui, api, {hosted:true})
   const [title, contents] = panels[id]
   return `<div class="sheet-body" data-key="${id}"><header>
     ${ui.stack.length > 1 ? control('back', 'right', 'Back') : ''}

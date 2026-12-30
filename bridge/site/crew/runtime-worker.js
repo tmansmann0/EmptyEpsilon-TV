@@ -199,8 +199,9 @@ async function dispatch({type,args}) {
     }
   }
   if(action?.type==='lobby' && room.session.engine?.state.classic)await save(true).catch(warning)
-  room.receive(peer,action)
-  if(['start','pause','resume','lobby','select','join','leave','role','classicOption','posting'].includes(action?.type))await save().catch(warning)
+  const result=room.receive(peer,action)
+  if(['start','pause','resume','lobby','select','join','leave','role','classicOption','posting'].includes(action?.type) ||
+      result.ok && action?.type==='settings' && typeof action.patch?.lockCrewRoles==='boolean')await save().catch(warning)
 }
 
 // Serialized delivery prevents an incoming start from racing an import,

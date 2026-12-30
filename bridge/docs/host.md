@@ -3,13 +3,23 @@
 ## Getting a crew aboard
 
 1. Start the installed TV app or run `npm start` from the repository's `bridge` directory after `npm ci`. For development, open [the local TV display](http://localhost:8080/tv) on the host. Click once to enable browser sound if needed.
-2. Use the same trusted Wi-Fi or wired LAN on all devices. Scan the join code with a phone camera, or open [epsilon.local](http://epsilon.local:8080/) and enter the four letters. If local names fail, use the numeric URL in Settings. Only the host can open the TV page.
+2. Use the same trusted Wi-Fi or wired LAN on all devices. Scan the join code with a phone camera, or open [epsilon.local](http://epsilon.local:8080/) and enter the four letters. If local names fail, use the numeric URL under **Crew & invites → Invite crew**. Only the host can open the TV page.
 3. Pick any of the six stations. The first person to join gets **Admin** and can pick a scenario, start, pause, resume and return to the lobby from the phone. A sleeping phone or dropped connection reserves its seat and assigned ship for 15 minutes, and automatically reconnects when its tab returns. Reloading or reopening the room QR code in the same browser also reclaims an unambiguous offline seat. Admin passes to the next connected player after 30 seconds away, or immediately on an explicit departure. Use the station selector to change roles during play. A single person can work through the training mission this way.
 4. Open **Play** and start **Cadet Patrol** for a guided first mission. Pause the mission for breaks.
+
+Players can change roles during play by default. To keep everyone at their assigned stations, turn on **Lock crew roles during missions** in **Mission settings** before launch or **Menu → Crew & invites** during play. Players can still switch between consoles for their role.
 
 For Linux installation, startup, network changes, HTTPS and troubleshooting see [the TV box guide](linux.md). The room code is for local play. Do not expose the server to the internet. Anyone with the code on this network can join. Start a fresh host session for a new code.
 
 ## Flying the ship
+
+### Flying a fighter from a phone
+
+During a mission, tap your station name, then **Fly a fighter** and **Fly as Helm** beside an available fighter. You can also join the fighter's crew room code directly and choose **Helm**. Only missions with pilotable fighters offer this option. Even with crew roles locked, you can fly and return. Tap your station name, then **Return to** with your original station and ship. In a fleet with exclusive stations, your regular seat stays reserved while you fly.
+
+On a phone, **Single Pilot** opens a cockpit with its own forward camera. Drag the stick sideways to steer and up or down to adjust throttle. Release to hold course and throttle. When braking to zero, recenter before reversing. Tap **All stop** to brake or **Sliders** for precise control. Tap **Radar** to expand the chart, then tap a contact to lock or open space to steer. Tap **Camera** to return. If you only see flight controls, open the station picker and choose **Single Pilot** if the mission allows it.
+
+The forward view uses the fighter’s own contacts. The carrier keeps its main screen. For slower phones, the cockpit lowers its rendering resolution first and can fall back to full radar. Radar, launch and weapon controls work while the scene loads.
 
 Tap the station name to see the current ship and its drive type in a Lua mission. The ship list and **Mission GM controls → Add a player ship** also show the installed drives. Helm hides controls for absent drives. An installed drive stays visible if it needs power, repairs or a clear route.
 
@@ -39,7 +49,7 @@ The bridge has a physical forward window. The pilot's view continues behind ever
 
 Other directions, third person, charts and calls open inside a light border spanning 80% of the window's width and height. The surround still shows the view ahead. The projection goes dark if Sensors lose all power, the system is destroyed or the ship runs out of energy. The selected feed returns automatically when the ship can power it again.
 
-On the TV or an admin phone, open **Settings → Main screen → Projection animation**. The default, **Dome lift**, lights the lens in the lower window lip and raises the image from its base. The blue beam stays active while the image is on screen. Opening and returning to the forward window each take a third of a second. The closing edge follows the opening path in reverse.
+On the TV or an admin phone, open **Settings → Display → Projection animation**. The default, **Dome lift**, lights the lens in the lower window lip and raises the image from its base. The blue beam stays active while the image is on screen. Opening and returning to the forward window each take a third of a second. The closing edge follows the opening path in reverse.
 
 When you switch directly between calls, charts or camera views, the projector stays lit. The next picture appears as soon as it’s ready. A green afterimage fades over 100 ms, and you can switch again immediately. The metal frame reflects the picture and its afterimage as they change. **Front window** closes the projection with the selected animation.
 
@@ -47,25 +57,25 @@ In **Comms**, switch **Screen** off to keep the call connected. The caller and w
 
 The three other styles use projectors in the sloping sides. **Light curtain** opens from a horizontal line, **Twin sweep** brings the two sides together and **Raster scan** draws the picture from the top down. Turn on **Ship window frame** to see the hardware and beams. The two spinning lamps in the upper corners indicate red alert independently.
 
-During flight, use **Captain → Main screen**, open **Admin → Main screen** on the same ship, or press **Escape** on the TV and choose **Main screen**. Clicking, tapping or scrolling the picture leaves the camera alone.
+During flight, use **Captain → Main screen**, open **Menu → Main screen** on the same ship, or press **Escape** on the TV and choose **Main screen**. Clicking, tapping or scrolling the picture leaves the camera alone.
 
 - Choose **First person** for the view from the bridge or **Third person** to see the ship from outside. Select **Front**, **Left**, **Right** or **Rear** in either camera. **Target** follows the contact selected at Weapons.
 - Choose **Tactical**, **Long range** or **Strategic** for a radar view if the mission allows it. Select a camera or a direction to return to space. Comms can temporarily cover the selected view with a call.
-- Each ship keeps its own selection. The TV follows the ship chosen by the host. **Settings → Flight camera** sets the default and applies it to the ship on TV. Enable **Reduce motion and flicker** for immediate camera changes.
+- Each ship keeps its own selection. The TV follows the ship chosen by the host. **Settings → Display → Flight camera** sets the default and applies it to the ship on TV. Enable **Reduce motion and flicker** for immediate camera changes.
 
 With the TV menus closed, press **Home** for the forward window. Use the arrow keys for direction, **F** to switch camera, **T** for target, **Tab** for tactical radar, **Q** for long range and **W** for the strategic map.
 
-Tap **Screens & projectors** in the admin phone lobby, or open it from **Admin** while flying. You can also use Settings on the TV. Copy or share the display link, open it on the projector and tap the matching four letters on your phone. A pending request changes the lobby button to **Pair display**. You can choose a preset, change the camera position, adjust alignment and run the display checks from your phone. Follow the [projection and alignment guide](screens.md) to choose a wall, set up a 1080p projector or try the isolated damage and repair tests.
+Tap **Screens & projectors** in the admin phone lobby, or open **Menu → Settings → Screens & projectors** on the admin phone or TV while flying. Copy or share the display link, open it on the projector and tap the matching four letters on your phone. A pending request changes the lobby button to **Pair display**. You can choose a preset, change the camera position, adjust alignment and run the display checks from your phone. Follow the [projection and alignment guide](screens.md) to choose a wall, set up a 1080p projector or try the isolated damage and repair tests.
 
 ## TV graphics and performance
 
-On the TV or admin phone, open **Settings → Performance HUD**. The overlay is off by default. It appears on the main TV during a mission. In **Advanced graphics**, choose a corner and **Compact** or **Detailed**. On a phone, open the **Performance HUD** tab inside that panel.
+On the TV or admin phone, open **Settings → Graphics → Performance HUD**. The overlay is off by default. It appears on the main TV during a mission. In **Advanced graphics**, choose a corner and **Compact** or **Detailed**. On a phone, open the **Performance HUD** tab inside that panel.
 
 Compact shows frames per second and a rolling four-second graph. Each bar is the longest frame in that slice of time. Tall bars indicate stutters. The dashed line marks 33 ms, roughly the time available for one frame at 30 fps. The HUD measures frames the game submits. Your display may refresh at a different rate.
 
 Detailed adds the frame limit, 95th-percentile frame time, simulation speed, state updates per second, render size, output size and renderer. Lua missions with a world object list also show CPU ships and projectiles. A simulation near 1.00× is running in real time. A single state update can carry several simulation steps. After switching views or resolution, give the HUD a second to collect new frames.
 
-**Settings → Graphics quality** keeps the four quick choices. Auto adapts up to 1920 pixels wide. Low uses up to 960 pixels and targets 30 fps. High allows 3840 pixels. FSR 2 reconstructs up to 1920 pixels wide by default. The presets target 60 fps in flight unless Low or the lower Auto tiers are active.
+**Settings → Graphics → Graphics quality** keeps the four quick choices. Auto adapts up to 1920 pixels wide. Low uses up to 960 pixels and targets 30 fps. High allows 3840 pixels. FSR 2 reconstructs up to 1920 pixels wide by default. The presets target 60 fps in flight unless Low or the lower Auto tiers are active.
 
 Use **Advanced graphics → Rendering** to adjust the main TV during play.
 
@@ -83,7 +93,7 @@ The optional window surround, graphics quality, volume, alarm, reduced motion, p
 
 - The CRT affects projected images only. The physical view stays clear even when the signal breaks up. Power diverted from Sensors, low reserves and hull damage degrade the image and console lights. Hits can briefly knock the feed out of sync. **Reduce motion and flicker** suppresses shaking, flashing and moving interference. It also selects steady WLED scenes.
 - In a browser room, select **Enable sound** on the TV before launching. If you launched from the phone first, click the TV view once. This enables audio and leaves the camera unchanged. Music, ship effects and Lua cues play on the main screen. The auxiliary displays stay silent. For glass and panel effects on the TV speakers, open the paired display’s **Effects** tab and turn on **Sound on main TV**. Adjust **Ship effects** in the TV mix.
-- **Settings → Sound mix** controls master volume, music, ship effects and Lua mission audio. Set any channel to zero to mute it. The soundtrack switches between five ambient and five combat tracks using the mission’s threat estimate. It softens during calls, radio messages and red alert. Lua’s `playSoundFile` uses the mission channel, so quieting the score leaves instructions audible. Engine pitch follows actual impulse, and weapons and explosions are positioned relative to the ship.
+- **Settings → Audio → Sound mix** controls master volume, music, ship effects and Lua mission audio. Set any channel to zero to mute it. The soundtrack switches between five ambient and five combat tracks using the mission’s threat estimate. It softens during calls, radio messages and red alert. Lua’s `playSoundFile` uses the mission channel, so quieting the score leaves instructions audible. Engine pitch follows actual impulse, and weapons and explosions are positioned relative to the ship.
 - The TV edition includes 116 recorded voice files in addition to the original game's 208 scenario clips. **Voice playback** plays recorded or generated speech. **Live two-way voice** opens a separate duplex conversation. The playing device measures the character's speech for the other monitor. Room sound and crew audio never drive the actor's lips.
 - **3D characters** enables animated faces, gestures and lighting. Switch it off for 2D portraits with speech-driven poses. Generated officers use representative portraits in 2D. The 3D version reflects individual features. Check [the character studio](http://localhost:8080/cast.html) or [the faction archive](http://localhost:8080/peoples.html) before play.
 
@@ -97,7 +107,7 @@ Hail another player ship and have its Comms station select **Answer** to open **
 
 Text channels without a caller keep the transcript and reply buttons. **On screen** appears when the mission supplies a portrait, an officer is assigned, or the installed host can create a caller. Player and human GM chats stay text-only. A character appears on Comms and the TV only while the call is on screen. Turn off **Screen** to clear both pictures or **End hail** to close the channel.
 
-For Lua missions on an installed host, configure a provider and turn on **Settings → Enable AI**. Putting a crewed ship or station on screen creates a consistent officer if the mission has no caller. Lua still controls the conversation and the result of each reply. **Read on-screen dialogue aloud** sends the officer's current line to your selected speech provider, which may incur charges. Taking the call off screen stops that narration. Returning to the same line does not read it twice. The GitHub Pages host supports assigned characters and scripted text without provider keys.
+For Lua missions on an installed host, configure a provider and turn on **Settings → Scenario features → Enable AI**. Putting a crewed ship or station on screen creates a consistent officer if the mission has no caller. Lua still controls the conversation and the result of each reply. **Read on-screen dialogue aloud** sends the officer's current line to your selected speech provider, which may incur charges. Taking the call off screen stops that narration. Returning to the same line does not read it twice. The GitHub Pages host supports assigned characters and scripted text without provider keys.
 
 During a live voice call, you can switch the picture off and keep talking at Comms. A hit on the other vessel can interrupt the signal and the speaker. The ship receives the weapon, damage and firing-time affiliation, including friendly fire.
 
@@ -107,7 +117,7 @@ You can switch screens during a recorded line or a Live response. The receiving 
 
 ### Microphones and recording
 
-- On the TV, open **Settings → This device**, choose **Find microphones**, select the preferred device and enable **Share host microphones**. A local browser permission prompt may appear. Only the TV can share its microphones. Sharing ends on reload or disconnect.
+- On the TV, open **Settings → Microphones**, choose **Find microphones**, select the preferred device and enable **Share host microphones**. A local browser permission prompt may appear. Only the TV can share its microphones. Sharing ends on reload or disconnect.
 - At Comms, choose **Comms microphone → Host** or a named host input. This works with a phone connected over ordinary LAN HTTP. To use **This device**, open the phone page with [trusted HTTPS](linux.md#enable-phone-microphones-with-https), then select a local input. End a call or finish dictation before switching. Headphones can reduce echo.
 - Sharing permits Comms to use a host input for an active call or dictation. Recording the whole room is a separate choice. Enable **Record bridge conversation** on the TV to capture the selected host microphone during play. Let everyone in the room know before turning this on. The room track stays on the host. A microphone used for a call or dictation also goes to its selected voice provider.
 - **Active microphone audio is saved.** This includes both halves of a Live call, player dictation and any enabled room track. Guests can hear the recordings during a bridge replay. Leave capture off and use the text controls when the crew wants to avoid recording their voices.
@@ -126,7 +136,7 @@ The TV host saves each mission as it runs, including offline missions. There is 
 
 1. From the lobby, the admin or TV opens **Saved sessions**. Choose **Replay** or **Event log**. Click an event to jump just before it, or scrub and use the 15-second controls. The host replays the recorded state and original speech without running the models again. TV controls are hidden during flight. Press Escape on the TV or use the admin phone.
 2. Pause before an ending and choose **Continue as new session** to start a branch. The earlier recording stays intact. The new crew can take stations, change course and open new calls. Live microphone capture must be started again.
-3. During a mission open **Admin → NPC editor**. Customize an officer or load an exported JSON file, audition their voice and assign them to a new ship or an available posting. In a crowded sector choose **Find vessel** and search by ship, faction or officer. An assignment preserves the receiving vessel’s faction, orders and hull. Named leads, uncrewed objects and active calls are reserved. Export JSON to share a design. **Roster** searches all saved officers by name, species or voice. An operator can deliberately reuse a character from another branch.
+3. During a mission open **Menu → Mission → NPC editor**. Customize an officer or load an exported JSON file, audition their voice and assign them to a new ship or an available posting. In a crowded sector choose **Find vessel** and search by ship, faction or officer. An assignment preserves the receiving vessel’s faction, orders and hull. Named leads, uncrewed objects and active calls are reserved. Export JSON to share a design. **Roster** searches all saved officers by name, species or voice. An operator can deliberately reuse a character from another branch.
 4. An AI game master can search by name or key with `findCaptain` and appoint a returning captain with `cast`. The automated history follows the selected branch. It includes earlier encounters, surviving ships, attacks, negotiations and mission outcomes. Current scenario rules still determine what can happen.
 
 This is a simulation replay with recorded audio. It tracks the playback order of streamed speech, so a seek can resume partway through a word. If a speaker was cut off, the replay respects the interruption. Rendering, frame cadence and speaker latency can vary by device. A host interruption leaves the last committed checkpoint available. If storage fails, a warning appears and the game can continue without recording further changes.
@@ -185,7 +195,7 @@ These are new interpretations of the same characters. The setup never sends an a
 
 ## Co-directing a mission
 
-On the first player's device, enable **AI game master** and **Admin GM chat**. During a supporting mission, open **Admin → GM chat** to privately discuss the next scene. Try “If we've earned a break, have a neutral rescue ship offer cover while the ferry crosses.” Only the admin receives the transcript. A successful tool action can affect the whole crew. The chat is discarded when admin ownership changes or the mission ends.
+On the first player's device, enable **AI game master** and **Admin GM chat**. During a supporting mission, open **Menu → Mission → GM chat** to privately discuss the next scene. Try “If we've earned a break, have a neutral rescue ship offer cover while the ferry crosses.” Only the admin receives the transcript. A successful tool action can affect the whole crew. The chat is discarded when admin ownership changes or the mission ends.
 
 The story controls the acts, admissible player choices, evidence, clocks and endings. The GM can add encounters, give a new ship a faction and orders, make a broadcast or adjust NPC aggression and shields within limits. It cannot change a crew decision or award victory. Both shipped scenarios use `assist: false`. A scenario author can opt into a plausible opening for a crew in trouble with `assist: true`. It still requires the crew to act.
 

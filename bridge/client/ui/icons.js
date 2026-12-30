@@ -31,6 +31,7 @@ const marks = {
   flip: '<path d="M4 8h16l-4-4M20 16H4l4 4"/>',
   send: '<path d="M3 3l18 9-18 9 2-9zM5 12h10"/>',
   leave: '<path d="M9 4H3v16h6m7-13 5 5-5 5M8 12h13"/>',
+  menu: '<path d="M3 5h18M3 12h18M3 19h18"/>',
   log: '<path d="M5 5h14M5 12h14M5 19h9"/>',
   chat: '<path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4v-5a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2zM7 9h10M7 13h6"/>',
 }

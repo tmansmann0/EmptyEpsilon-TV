@@ -61,7 +61,7 @@ export function applyDifferences(base,edits) {
 
 const engineFields=['state','story','projectiles','eventId','hailId','markId','lastPlayerHit','burst','dockOffset','resupply','logBooks']
 const directorFields=['remaining','cursor','nextGM','nextShip','cooldown','distress']
-const choices=['ai','gm','ships','duplex','voice','rigged','frame','projectionStyle',...Object.keys(graphicsDefaults),'klaxon','reduced','camera','flightHud']
+const choices=['ai','gm','ships','duplex','voice','rigged','frame','projectionStyle',...Object.keys(graphicsDefaults),'klaxon','reduced','camera','flightHud','lockCrewRoles']
 const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>own(o,k)).map(k=>[k,o[k]]))
 
 function checkpoint(room,copy=true) {

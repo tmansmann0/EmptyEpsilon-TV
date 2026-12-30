@@ -6,6 +6,7 @@ import {joinLink,supported} from '../crew/link.js'
 import {codeOf,expand,isCode} from '../crew/protocol.js'
 import {incompatible,memory} from '../crew/room-info.js'
 import {fleetDisplay} from '../../client/ui/fleet-display.js'
+import {startCrewView} from './crew-view.js'
 
 const form=byId('room'), input=byId('room-code'), change=byId('change')
 const params=new URLSearchParams(location.search)
@@ -15,6 +16,7 @@ const key=()=> 'epsilon-tv:web-projector:1:'+code+':'+label+(fleetMode?':fleet':
 let code=codeOf(location.hash.slice(1)),link,generation=0,retry,attempts=0
 let current,layout,pose,clock,paired=false,connected=false,relayed=false,resize
 const handheld=handheldSession()
+const crewMode=handheld && params.get('mode')==='crew'
 const pairing=displayMemory(handheld,memory)
 const notifyStation=handheld && fleetMode ? shipChannel(handheld) : null
 const fleet=fleetMode?fleetDisplay(send,choose):null
@@ -133,6 +135,7 @@ function send(action) {
   if(!link?.send({kind:'projector',action}))fail('closed')
 }
 async function connect() {
+  if (crewMode) return
   stop()
   const epoch=generation
   form.hidden=true
@@ -178,11 +181,10 @@ if(handheld) {
   change.textContent='Return offline'
   byId('fullscreen').hidden=true
 }
-if(!supported()) notice('Browser unavailable',incompatible)
-else if(handheld && params.get('mode')==='crew' && isCode(code) && !pairing.load(key())) {
-  input.value=code
-  form.hidden=false
+if(crewMode) {
+  form.hidden=true
   change.hidden=false
-  notice('Join as crew','Choose a station in Controls. To use this screen as a display too, connect it and ask the host to approve pairing.')
-} else if(isCode(code))void connect()
+  startCrewView(handheld)
+} else if(!supported()) notice('Browser unavailable',incompatible)
+else if(isCode(code))void connect()
 else choose()

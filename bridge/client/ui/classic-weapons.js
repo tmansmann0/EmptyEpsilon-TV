@@ -139,14 +139,15 @@ export function weapons(g,ui) {
   const manual=Number.isFinite(p.classicMissileAim)
   const canTune=g.classicFrequencies!==false&&(p.classicBeamWeapons?.length || p.classicShieldMax?.length)
   const tune=canTune&&ui.tuneWeapons
+  const beamOnly=ui.externalRadar && !p.classicWeaponTubes?.length
   const sight=!p.classicWeaponTubes?.length?'':`<button class="fc-aim" data-act="aimMode" aria-pressed="${manual}">
     ${icon('weapons')}<span>${manual?'Manual':'Auto aim'}</span><b>${manual?degrees(p.classicMissileAim):focus?bearing(p,focus):'Lock'}</b></button>`
   return `<section class="instruments classic-weapons">
-    <div class="bank fc-port">${magazine(p,ui)}</div>
+    <div class="bank fc-port">${beamOnly?targetPanel(g,focus,manual,ui):magazine(p,ui)}</div>
     ${radar(g,false,'weapons',ui)}
     <div class="bank fc-stbd">
       <div class="fc-tools">${sight}${canTune?`<button data-act="tuneWeapons" title="Beam and shield frequencies" aria-label="Beam and shield frequencies" aria-pressed="${!!tune}">${tune?icon('close'):'THz'}</button>`:''}</div>
-      ${tune?frequencies(p,ui):`${targetPanel(g,focus,manual,ui)}${beams(p,g)}`}
+      ${tune?frequencies(p,ui):`${beamOnly?'':targetPanel(g,focus,manual,ui)}${beams(p,g)}`}
       ${shieldBank(p,tune)}
     </div>
   </section>`

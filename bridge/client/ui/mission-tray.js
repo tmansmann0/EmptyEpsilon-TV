@@ -25,7 +25,7 @@ export function syncMissionActions(s,ui,reset=false) {
 }
 
 export function missionConsolePicker(s) {
-  if(s.replay || s.status!=='running') return ''
+  if(s.replay || !['running','paused'].includes(s.status)) return ''
   const {role,classicConsole}=s.me
   const choices=missionConsoleChoices(s.game,role,classicConsole)
   if(choices.length<2) return ''

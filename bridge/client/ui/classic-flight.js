@@ -141,7 +141,7 @@ function thrusters(p,locked,classic) {
     </div>`
 }
 
-function docking(g,locked,dest) {
+function docking(g,locked,dest,launch=false) {
   const p=g.player
   if(p.docked && p.classicProperties?.canDock===false)return action('undock','Undocking disabled','',true)
   if (p.berth) {
@@ -150,7 +150,7 @@ function docking(g,locked,dest) {
     return action('undock',({parked:'Launch',enter:'Abort approach',abort:'Backing out',launch:'Launching'})[phase],
       '',phase==='launch'||phase==='abort')
   }
-  if(locked)return action('undock',p.docking?'Cancel dock':'Undock')
+  if(locked)return action('undock',p.docking?'Cancel dock':launch&&p.internalDocked?'Launch':'Undock')
   if(p.classicProperties?.canDock===false)return ''
   const bays=g.objects.filter(o=>!o.outOfRange && o.hull!==0 && (g.classic ? o.classicDockable===true :
     (o.kind==='station'&&o.relation!=='hostile'||o.kind==='ship'&&o.relation==='ally') && distance(p,o)<=10))
@@ -210,14 +210,44 @@ function trim(type,value,step,off) {
   }).join('')}</div>`
 }
 
-export function helmReadouts(g) {
+export function helmReadouts(g,extra='') {
   const p=g.player
   const impulse=g.classic?Math.round((p.impulseActual||0)*100)+'%':rangeLabel(g,p.impulseSpeed??p.speed)+'/s'
   const fault=g.classic&&p.classicSystems?.impulse&&!effectiveness(p,p.classicSystems.impulse)
   return `<div class="helm-stats" aria-label="Flight readouts">
     ${stat('Heading',degrees(p.heading))}
     ${stat('Speed',g.classic?flightSpeed(p):rangeLabel(g,p.speed)+'/s')}
-    ${stat('Impulse',fault?'Offline':impulse)}
+    ${stat('Impulse',fault?'Offline':impulse)}${extra}
+  </div>`
+}
+
+function flightFaders(g,throttle,course,locked,delayed) {
+  return `<div class="drive">
+    <div>${fader('throttle','Throttle',throttle,-100,100,g.classic?1:5,'%',delayed)}
+      ${trim('throttle',throttle,10,delayed)}</div>
+    <div>${fader('course','Course',course,0,359,1,'°',locked)}
+      ${trim('course',course,5,locked)}</div>
+  </div>`
+}
+
+export function fighterFlightControls(g,ui,handheld=false) {
+  const p=g.player
+  const locked=!!(p.docked||p.docking)
+  const throttle=Math.round(p.throttle??0)
+  const course=(Math.round(p.course??p.heading)%360+360)%360
+  return `<div class="fighter-flight">
+    ${handheld?flightFaders(g,throttle,course,locked,locked||p.jumpDelay>0):!ui.fighterSliders?`
+    <div class="fighter-stick" data-key="flight-stick" role="group"
+      aria-label="Flight stick. Up and down adjust throttle. Left and right turn. Release to hold. Switch to sliders for precise control."
+      aria-disabled="${!!(locked||p.berth?.phase==='parked'||p.berth?.phase==='launch'||p.apronExit)}">
+      <span>+ Throttle</span><i data-fighter-knob></i><span>− Throttle</span>
+    </div>`:`
+    ${fader('throttle','Throttle',throttle,-100,100,1,'%',locked||p.jumpDelay>0)}
+    <div class="fighter-course"><span>Course <b>${degrees(course)}</b></span>${trim('course',course,5,locked)}</div>`}
+    <div class="fighter-actions fighter-launch">
+      ${docking(g,locked,selection(g,'helm',ui),true)}
+      ${action('stop','All stop','',locked)}
+    </div>
   </div>`
 }
 
@@ -233,12 +263,7 @@ export function helm(g,ui,focus=selection(g,'helm',ui),{compact=false,externalRe
     <div class="helm-port">
       ${compact?'':readouts}
       <div class="bank left">
-        <div class="drive">
-          <div>${fader('throttle','Throttle',throttle,-100,100,g.classic?1:5,'%',delayed)}
-            ${trim('throttle',throttle,10,delayed)}</div>
-          <div>${fader('course','Course',course,0,359,1,'°',locked)}
-            ${trim('course',course,5,locked)}</div>
-        </div>
+        ${flightFaders(g,throttle,course,locked,delayed)}
         ${compact?'':stop}
       </div>
       ${compact?stop:''}

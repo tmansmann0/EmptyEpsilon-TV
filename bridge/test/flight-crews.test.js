@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { boardShip, boardingError, stationChangeError } from '../server/sim/mission-commands.js';
 import { Engine } from '../server/engine.js';
 import { visualGame } from '../server/sim/screen-scene.js';
 import { classicAllowedRoles, classicBridge, classicCrewRoles, classicNativePositionAllowed, classicObserverAnchor, classicObserverView, classicPlayerShips } from '../server/sim/classic-crews.js';
@@ -36,6 +37,27 @@ const act = (engine, shipId, role, action) => {
   const result = engine.act(role, action, {shipId});
   assert.ok(result.ok, result.error);
 };
+
+test('a flight assignment holds the original station even through a roster refresh or fighter loss', () => {
+  const e=testWorld({fleetRules:{enabled:true}});
+  const room={status:'running',settings:{lockCrewRoles:true}};
+  const wing=e.getObject('blue');
+  wing.classicDockPort={dock_class:'Starfighter'};
+  e.setClassicCrews([seat('pilot','science','player'),seat('other','weapons','player')]);
+  assert.equal(boardShip(e,'pilot',{id:'blue',role:'helm'},room),null);
+  const crew=[{id:'pilot',role:'helm'},{id:'other',role:'weapons'}];
+  syncCrews(e,crew);
+  assert.deepEqual(crew[0].returnStation,{shipId:'player',role:'science'});
+  assert.match(stationChangeError(e,'other','science'),/reserved/);
+  assert.match(boardingError(e,e.state.player,null,'science'),/reserved/);
+  assert.match(boardShip(e,'other',{id:'blue',role:'helm'},room),/reserved/);
+  wing.hull=0;
+  syncCrews(e,crew);
+  assert.equal(crew[0].shipId,null);
+  assert.equal(boardShip(e,'pilot',{id:'player',role:'science'},room),null);
+  assert.equal(e.classicCrewSeat('pilot').returnStation,undefined);
+  assert.equal(e.classicCrewSeat('pilot').role,'science');
+});
 
 test('player hails open private ship chat and authorize only those Comms seats for audio', () => {
   const e=testWorld();

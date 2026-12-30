@@ -37,6 +37,7 @@
 .role-select .icon { width: 1em; height: 1em }
 .role-select .icon:last-child { margin-left: auto; width: .7em; stroke-width: 2.8 }
 .phone > header .admin-btn { flex: none; background: var(--gold); padding: 0 .88em }
+.phone:not(.handheld-console) > header .admin-btn:last-child { border-radius: 0 var(--round) var(--round) 0 }
 .admin-btn i { width: .5em; height: .5em; border-radius: 100%; background: var(--ink) }
 .phone > header .round, .orders .round { flex: none; color: var(--ink); background: var(--accent); border-radius: 0 var(--round) var(--round) 0; width: calc(var(--key) * 1.26); height: auto; padding-right: .2em }
 .phone > header .round { background: var(--rose) }

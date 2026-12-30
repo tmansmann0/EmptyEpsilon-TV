@@ -1,5 +1,6 @@
 import { validProjectionStyle } from '../../client/main-screen.js'
 import { audioDefaults, isVolume } from '../../client/audio-settings.js'
+import { crewRoleChangeError } from '../../client/crew-settings.js'
 import { graphicsValidators } from '../../client/graphics-settings.js'
 import { mapSelection } from '../../server/sim/classic-gm.js'
 import { boardShip, stationChangeError } from '../../server/sim/mission-commands.js'
@@ -74,7 +75,7 @@ function rosterPage(engine,search='',offset=0) {
 const isBoolean = value => typeof value === 'boolean'
 const settingValidators = {
   projectionStyle: validProjectionStyle,
-  qwenVoice:isBoolean, controllerAssist:isBoolean,
+  qwenVoice:isBoolean, controllerAssist:isBoolean, lockCrewRoles:isBoolean,
   voice: isBoolean, frame: isBoolean, camera: value => ['bridge', 'chase'].includes(value), flightHud: isBoolean, reduced: isBoolean, rigged: isBoolean, klaxon: isBoolean,
   ...graphicsValidators,
   ...Object.fromEntries(Object.keys(audioDefaults).map(key => [key, isVolume])),
@@ -397,7 +398,7 @@ export class BrowserRoom {
     }
     if (action.type === 'leave') return this.remove(seat)
     if (action.type === 'classicBoard') {
-      const message=boardShip(this.session.engine,seat.id,action)
+      const message=boardShip(this.session.engine,seat.id,action,this.session)
       if (message) return this.reject(peer,message)
       seat.role=this.session.engine.classicCrewSeat(seat.id).role
       this.publish()
@@ -405,6 +406,9 @@ export class BrowserRoom {
     }
     if (action.type === 'role') {
       if (!roles.includes(action.role)) return this.reject(peer, 'Select a valid crew role.')
+      const role=this.session.engine?.classicCrewSeat(seat.id)?.role??seat.role
+      const locked=crewRoleChangeError(this.session,role,action.role)
+      if(locked)return this.reject(peer,locked)
       if (action.position!==undefined && !this.session.engine?.state.classicMulticrew)
         return this.reject(peer,'Choose a native console during a live mission.')
       if (this.session.engine?.state.classicMulticrew) {
@@ -441,7 +445,7 @@ export class BrowserRoom {
   restore(data) {
     if (this.session.started || this.seats.size || !record(data) || data.version !== checkpointVersion ||
         data.code !== this.room.code || !validSettings(data.settings) ||
-        Object.keys(settingValidators).some(key => !['camera', 'flightHud', 'projectionStyle','qwenVoice','controllerAssist'].includes(key) &&
+        Object.keys(settingValidators).some(key => !['camera', 'flightHud', 'projectionStyle','qwenVoice','controllerAssist','lockCrewRoles'].includes(key) &&
           (key === 'quality' || !Object.hasOwn(graphicsValidators,key)) && !Object.hasOwn(data.settings,key)) ||
         !Array.isArray(data.seats) || data.seats.length > maxCrew) return false
     // Check mission and roster before committing either. Restored peers will

@@ -331,11 +331,11 @@ export function hasEngineeringShields(s) {
     missionConsole(player,s.me.role,s.me.classicConsole)==='engineering+')
 }
 
-export function station(s, ui, api, {compactDeck=false,externalReadouts=false}={}) {
+export function station(s, ui, api, {compactDeck=false,externalReadouts=false,hideConsolePicker=false}={}) {
   const kind=activeConsolePanel(s,ui)
   const panels=crewConsolePanels(s)
   const controls=stationPanel(s,ui,api,kind,compactDeck,externalReadouts)
-  if(compactDeck || panels.length<2)return controls
+  if(compactDeck || hideConsolePicker || panels.length<2)return controls
   return `<div class="combined-console">
     ${consolePanelPicker(panels,kind)}${controls}
   </div>`

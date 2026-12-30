@@ -1,16 +1,17 @@
 import {missionConsolePicker, missionTray} from './mission-tray.js'
+import {crewRolesLocked} from '../crew-settings.js'
 import {sectorMap} from './gm-map.js'
 import {renderReadout} from '../space/render-stats.js'
 import {graphicsEntry,graphicsPanel} from './graphics.js'
 import {cameraSetting,projectionSetting,mainScreenEntry,mainScreenPanel,combatEntry,combatPanel} from './screen-controls.js'
-import {playerShips,missionShortcut, originals, moreMissions, originalSetup, missionGM} from './mission-library.js'
+import {playerShips, fighterPicker, pilotChoices, returnStation, originals, moreMissions, originalSetup, missionGM} from './mission-library.js'
 import {icon} from './icons.js'
 import {selection} from './scope.js'
 import {archive,journal,playback} from './archive.js'
 import {screenEntry, screenPanel} from './screens-ui.js'
-import {activeBulletin, clock, audioControls, control, disabled, esc, joinCard, launchMenu, mission, missionClock, roster, stationPicker} from './shared.js'
+import {activeBulletin, clock, audioControls, control, crewRoleSwitch, disabled, esc, joinCard, mission, missionClock, roster, stationPicker} from './shared.js'
 import {shipLogPanel} from './log.js'
-import {fleetButton,fleetPanel,fleetDetail,fleetCrewPanel,fleetBoardPanel,roomAdmin} from './fleet-lobby.js'
+import {fleetButton,fleetPanel,fleetDetail,fleetCrewPanel,fleetBoardPanel,fleetRoster,fleetInvitation} from './fleet-lobby.js'
 import {fleetInvite} from '../fleet-invite.js'
 
 const hints = {
@@ -22,28 +23,73 @@ const hints = {
   comms: 'Select a contact and tap Hail. Screen shares the call with the TV. Relay keeps the call open while you place a probe or waypoint. To change a route, select a waypoint, choose Move waypoint and tap the radar.',
 }
 
-function admin(s, ui) {
-  if (s.replay) return playback(s, screenEntry(s))
-  const playing = s.status === 'running' && !s.game?.classicScriptPaused
-  const active = s.status === 'running' || s.status === 'paused'
-  const controls = `<div class="menu">
+const managesRoom = s => s.tv || s.me?.admin
+const inMission = s => !s.replay && ['running','paused'].includes(s.status)
+const link = (id, symbol, label) =>
+  `<button class="btn soft" data-act="open" data-value="${id}">${icon(symbol)} ${label}</button>`
+
+function bridgeMenu(s, ui, hosted) {
+  const manage = managesRoom(s)
+  const active = inMission(s)
+  const paused = active && (s.status === 'paused' || s.game?.classicScriptPaused)
+  const empty = hosted && !s.crew.some(c => c.connected !== false)
+  const role = s.tv ? 'Host' : manage ? 'Admin' : 'Crew'
+  const status = s.replay ? 'Replay' : active ? (paused ? 'Paused' : 'In flight') : s.status === 'lobby' ? 'Lobby' : 'Mission ended'
+  if (s.replay && manage) return playback(s, screenEntry(s) + link('settings','settings','Settings') + link('crew','crew','Crew &amp; invites'))
+
+  // Opening the menu is local. Only the explicit pause / resume action changes the room clock.
+  let primary = ''
+  if (active && manage) {
+    primary = `<button class="btn" data-act="${paused ? 'resume' : 'pause'}"${disabled(paused && empty)}>
+      ${icon(paused ? 'play' : 'pause')} ${paused ? 'Resume' : 'Pause'} mission</button>`
+  } else if (manage && s.status === 'lobby') {
+    primary = `<button class="btn" data-act="start"${disabled(empty || s.loading)}>${icon('play')} ${s.loading?'Starting…':'Start mission'}</button>`
+  } else if (manage && s.status === 'ended') {
+    primary = `<button class="btn" data-act="lobby">${icon('leave')} Return to lobby</button>`
+  } else {
+    primary = `<button class="btn" data-act="close">${icon('right')} ${paused || s.status==='ended' ? 'Back to overview' : s.status==='lobby' ? 'Back to lobby' : 'Back to station'}</button>`
+  }
+  return `<div class="bridge-menu">
+    <div class="menu-state" data-paused="${!!paused}"><b>${status}</b><span>${esc(mission(s)?.title)}</span><small>${role}</small></div>
     ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
-    ${s.status === 'lobby' ? launchMenu(s)+fleetButton(s) : `
-      <h3>${esc(mission(s).title)}</h3>
-      ${active ? `<button class="btn" data-act="${playing ? 'pause' : 'resume'}">
-        ${icon(playing ? 'pause' : 'play')} ${playing ? 'Pause' : 'Resume'} mission</button>` : ''}
-      <button class="btn soft" data-act="${active ? 'open' : 'lobby'}" data-value="end">${icon('leave')} Return to lobby</button>`}
-    ${s.status==='lobby'?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
-    ${s.game?.classicGM && !s.replay ? '<button class="btn soft" data-act="open" data-value="missionGM">Mission GM controls</button>' : ''}
-    ${missionShortcut(s)}
-    ${mainScreenEntry(s)}
-    ${combatEntry(s)}
-    ${screenEntry(s)}
-    ${active && !s.replay ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
-    ${s.me?.admin && !mission(s).ai?.actors ? `<button class="btn soft" data-act="open" data-value="gmChat">${icon('chat')} GM chat${ui.unread ? ' · New' : ''}</button>` : ''}
-    <button class="btn soft" data-act="open" data-value="settings">${icon('settings')} Settings</button>
+    ${paused && !manage ? '<p role="status">Waiting for the host or admin to resume.</p>' :
+      paused && empty ? '<p role="status">Reconnect a station to resume.</p>' : ''}
+    ${primary}
+    <nav class="menu menu-links" aria-label="Bridge menu">
+      ${s.status==='lobby' && manage ? link('scenario','mission','Choose mission') + fleetButton(s) :
+        link('missionMenu','mission',ui.unread && manage ? 'Mission · New GM message' : 'Mission')}
+      ${mainScreenEntry(s)}
+      ${link('crew','crew','Crew &amp; invites')}
+      ${link('settings','settings',manage && s.screens?.pending.length ? 'Settings · Pair display' : 'Settings')}
+      ${!hosted && manage && s.status==='lobby' ? '<button class="btn soft" data-act="archive">Saved sessions</button>' : ''}
+    </nav>
   </div>`
-  return roomAdmin(s,controls,joinCard(s.room))
+}
+
+function missionMenu(s, ui, hosted) {
+  const manage = managesRoom(s) && !s.replay
+  return `<div class="menu menu-links">
+    ${s.me && s.game ? link('orders','mission','Mission orders') : link('briefing','mission','Mission briefing')}
+    ${s.me && s.game ? link('log','log','Ship’s log') : ''}
+    ${manage && s.game?.classicGM ? link('missionGM','captain','Mission GM controls') : ''}
+    ${manage && inMission(s) ? `<button class="btn soft" data-act="cast">${icon('crew')} NPC editor</button>` : ''}
+    ${manage && !hosted && s.me?.admin && !mission(s).ai?.actors ? link('gmChat','chat',ui.unread?'GM chat · New':'GM chat') : ''}
+    ${manage && inMission(s) ? link('end','leave','End mission') : ''}
+  </div>`
+}
+
+function crewMenu(s, hosted) {
+  const manage = managesRoom(s)
+  return `<div class="menu menu-links">
+    ${s.me && !s.replay ? link('station','helm',crewRolesLocked(s)?'Crew &amp; consoles':'Change station') : ''}
+    ${!s.handheld || s.online ? link('invite','phone','Invite crew') : link('connectLobby','phone','Connect to lobby')}
+    ${crewRoleSwitch(s)}
+    ${fleetInvitation(s)}
+    ${fleetRoster(s,{manage:manage && (!s.handheld || s.online)})}
+    ${s.online ? '<button class="btn soft leave" data-crew="offline">Return offline</button>' : ''}
+    ${hosted && s.tv && !s.handheld ? '<button class="btn soft leave" data-crew="close-room">Close room</button>' : ''}
+    ${s.me && (!s.handheld || s.remote) ? link('leaveCrew','leave','Leave crew') : ''}
+  </div>`
 }
 
 function gmChat(s) {
@@ -88,7 +134,54 @@ function connectLobby(s) {
   </div>`
 }
 
-function settings(s, ui, api) {
+function settings(s, ui, hosted) {
+  const manage = managesRoom(s)
+  return `<div class="menu menu-links settings">
+    ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
+    ${manage ? link('audio','volume','Audio') : soundSwitch(ui)}
+    ${!hosted ? link('microphones','mic','Microphones') : ''}
+    ${s.handheld ? link('controller','controller','Controller guide') : ''}
+    ${manage ? link('display','tv','Display') + link('video','settings','Graphics') : graphicsEntry(s)}
+    ${combatEntry(s)}
+    ${screenEntry(s)}
+    ${manage && !hosted ? link('features','mission','Scenario features') : ''}
+    ${manage && hosted && s.handheld && !s.remote ? link('experimental','science','Experimental') : ''}
+    ${s.tv && !ui.stack.includes('admin') ? link('crew','crew','Crew &amp; invites') : ''}
+    ${!hosted && s.tv && s.status==='lobby' ? '<button class="btn soft" data-act="archive">Saved sessions</button>' : ''}
+    ${!hosted && s.tv && globalThis.location?.pathname==='/tv' ? '<a class="btn soft" href="/live-lab.html" target="_blank" rel="noopener">Live Comms Lab ↗</a>' : ''}
+  </div>`
+}
+
+function soundSwitch(ui) {
+  return `<button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound on this device</span><i></i></button>`
+}
+
+function toggle(s, key, label, checked = !!s.settings[key]) {
+  return `<button class="switch" role="switch" aria-checked="${checked}" data-act="setting" data-value="${key}"><span>${label}</span><i></i></button>`
+}
+
+function audio(s, ui, hosted) {
+  return `<section class="settings">
+    ${soundSwitch(ui)}
+    <h3>Bridge audio</h3>
+    ${hosted ? toggle(s,'voice',s.handheld?'Hail voices':'Recorded voices') : ''}
+    ${toggle(s,'klaxon','Red alert klaxon')}
+    ${audioControls(s.settings,{music:!s.handheld})}
+  </section>`
+}
+
+function displaySettings(s) {
+  return `<section class="settings">
+    ${toggle(s,'frame','Ship window frame',s.settings.frame!==false)}
+    ${projectionSetting(s)}
+    ${cameraSetting(s)}
+    ${toggle(s,'flightHud','Heading and target overlay')}
+    ${toggle(s,'reduced','Reduce motion and flicker')}
+    ${toggle(s,'rigged','3D characters<small>Off uses 2D portraits and animated calls.</small>')}
+  </section>`
+}
+
+function scenarioFeatures(s) {
   const st = s.settings
   const {ai:flags,legacy} = mission(s)
   const options = [
@@ -109,16 +202,7 @@ function settings(s, ui, api) {
     ['audioProvider', 'Speech & transcription'],
     ['liveProvider', 'Live hails'],
   ]
-  const bridge = `<h3>Main screen</h3>
-    <button class="switch" role="switch" aria-checked="${st.frame !== false}" data-act="setting" data-value="frame"><span>Ship window frame</span><i></i></button>
-    ${projectionSetting(s)}
-    <button class="switch" role="switch" aria-checked="${!!st.reduced}" data-act="setting" data-value="reduced"><span>Reduce motion and flicker</span><i></i></button>
-    <button class="switch" role="switch" aria-checked="${!!st.rigged}" data-act="setting" data-value="rigged"><span>3D characters<small>Off uses 2D portraits and animated calls.</small></span><i></i></button>
-    ${cameraSetting(s)}
-      <button class="switch" role="switch" aria-checked="${!!st.flightHud}" data-act="setting" data-value="flightHud"><span>Heading and target overlay</span><i></i></button>
-    <button class="switch" role="switch" aria-checked="${!!st.klaxon}" data-act="setting" data-value="klaxon"><span>Red alert klaxon</span><i></i></button>
-    ${audioControls(st)}
-    <h3>Scenario features</h3>
+  return `<section class="settings">
     ${flags.choices ? '<p>Lua may ask your provider to choose one written outcome. This sends the question and supplied scene details and may incur charges. Offline play uses the authored fallback.</p>' : ''}
     ${flags.actors ? '<p>Designated officers can answer in character. The GM can approve only actions the mission author allowed. Choose Live during a hail to connect your microphone. Dialogue, scene details and enabled audio go to your providers and may incur charges.</p>' :
       legacy && st.hasKey && !flags.choices ? '<p>Enable AI to give ships and stations a caller when you put them on screen. With voice playback on, the host sends their scripted lines to your speech provider. Usage may incur charges.</p>' : ''}
@@ -136,18 +220,13 @@ function settings(s, ui, api) {
           ${st.hasOpenRouter ? `<option value="openrouter" ${st[key] === 'openrouter' ? 'selected' : ''}>OpenRouter</option>` : ''}
         </select>
       </label>`).join('')}
-      <p class="models">${[st.model, flags.actors ? st.hailLiveModel : st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}`
+      <p class="models">${[st.model, flags.actors ? st.hailLiveModel : st.liveModel].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
+  </section>`
+}
+
+function microphones(s, ui, api) {
+  const st = s.settings
   return `<section class="settings">
-    ${s.storageWarning ? `<p role="alert">${esc(s.storageWarning)}</p>` : ''}
-    ${renderReadout(s)}
-    ${graphicsEntry(s)}
-    ${s.tv || s.me ? `<button class="btn soft" data-act="open" data-value="invite">${icon('phone')} Join QR · ${esc(s.room.code)}</button>` : ''}
-    ${s.status==='lobby' && (s.tv||s.me?.admin)?'<button class="btn soft" data-act="archive">Saved sessions</button>':''}
-    ${s.tv && globalThis.location?.pathname==='/tv' ? '<a class="btn soft" href="/live-lab.html" target="_blank" rel="noopener">Live Comms Lab ↗</a>' : ''}
-    ${screenEntry(s)}
-    ${combatEntry(s)}
-    <h3>This device</h3>
-    <button class="switch" role="switch" aria-checked="${!ui.muted}" data-act="mute"><span>Sound</span><i></i></button>
     ${s.me?.role==='comms' ? `<label class="select-label">Comms microphone
       <select id="mic-source"${disabled(api.live || ui.dictating)}>
         <option value="device" ${!api.tvMic ? 'selected' : ''}>This device</option>
@@ -171,17 +250,19 @@ function settings(s, ui, api) {
       <span>Record bridge conversation<small>Use the selected host mic while this mission runs. Everyone in the room should know audio is kept on this host indefinitely. No AI receives this room track.</small></span><i></i>
     </button>` : ''}
     ${s.storageWarning ? '' : '<p>Sessions and active mic audio are stored on this host without automatic deletion. The admin can replay them on the bridge.</p>'}
-    ${s.tv || s.me?.admin ? bridge : ''}
-    ${s.me ? '<button class="btn soft leave" data-act="leave">Leave crew</button>' : ''}
   </section>`
 }
 
-export function panel(s, ui, api) {
+export function panel(s, ui, api, {hosted=false}={}) {
   const id = ui.stack.at(-1)
   if (ui.stack.includes('screens')) return screenPanel(s, ui)
-  if (id === 'log') return shipLogPanel()
+  if (id === 'log') return shipLogPanel(ui.stack.length > 1)
   const panels = {
-    admin: [s.replay?'Replay controls':'Admin menu', admin],
+    admin: [s.replay && managesRoom(s) ? 'Replay controls' : 'Menu', () => bridgeMenu(s,ui,hosted)],
+    missionMenu: ['Mission', () => missionMenu(s,ui,hosted)],
+    crew: ['Crew &amp; invites', () => crewMenu(s,hosted)],
+    leaveCrew: ['Leave crew?', () => `<p>Your station will be available to other players.</p>
+      <div class="menu"><button class="btn" data-act="back">Stay aboard</button><button class="btn soft" data-act="leave">Leave crew</button></div>`],
     archive:['Saved sessions',archive],
     journal:['Recorded events',journal],
     database: ['Science database', () => {
@@ -198,7 +279,12 @@ export function panel(s, ui, api) {
       <p>${esc(s.game.guidance?.[s.me.role])}</p>
       <details><summary>Station controls ${icon('down')}</summary><p>${hints[s.me.role]}</p></details>`],
     gmChat: ['GM chat', gmChat],
-    settings: ['Settings', settings],
+    settings: ['Settings', () => settings(s,ui,hosted)],
+    microphones: ['Microphones', microphones],
+    audio: ['Audio', () => audio(s,ui,hosted)],
+    display: ['Display', displaySettings],
+    video: ['Graphics', () => `<section class="settings">${renderReadout(s)}${graphicsEntry(s)}</section>`],
+    features: ['Scenario features', scenarioFeatures],
     graphics: ['Advanced graphics', graphicsPanel],
     mainScreen: ['Main screen', mainScreenPanel],
     combatStyles: ['Shields &amp; explosions', combatPanel],
@@ -215,12 +301,17 @@ export function panel(s, ui, api) {
     missionGM: ['Game master', missionGM],
     gmMap: ['Sector map', sectorMap],
     originalActions: ['Mission',missionTray],
-    station: ['Change station', () => s.fleet?.planning?fleetDetail(s,ui):playerShips(s) +
-      stationPicker(s, s.me.role) + missionConsolePicker(s) + '<h3>Crew</h3>' + roster(s)],
+    fighters: ['Fly a fighter',()=>fighterPicker(s)],
+    station: [crewRolesLocked(s)?'Crew &amp; consoles':'Change station', () => s.fleet?.planning?fleetDetail(s,ui):
+      returnStation(s) + (pilotChoices(s).length?`<div class="menu">${link('fighters','helm','Fly a fighter')}</div>`:'') +
+      (crewRolesLocked(s)?'<p class="crew-role-note">Crew roles are locked for this mission.</p>':stationPicker(s,s.me.role)) +
+      missionConsolePicker(s) + playerShips(s) + '<h3>Crew</h3>' + roster(s)],
     end: ['End mission?', () => `<p>Returning to the lobby ends this mission for everyone.</p>
-      <div class="menu"><button class="btn" data-act="back">Keep playing</button><button class="btn soft" data-act="lobby">End mission</button></div>`],
+      <div class="menu"><button class="btn" data-act="back">Cancel</button><button class="btn soft" data-act="lobby">End mission</button></div>`],
   }
-  const [title, contents] = panels[id]
+  const restricted = ['audio','display','video','graphics','features','end','archive','journal','missionGM','gmMap']
+  const [title, contents] = !managesRoom(s) && restricted.includes(id)
+    ? ['Menu', () => '<p>Only the host or admin can use these controls.</p>'] : panels[id]
   const more = ['scenario','originals'].includes(id) ? `<button class="play-more" data-act="open" data-value="moreMissions">More missions ${icon('right')}</button>` : ''
   return `<div class="sheet-body" data-key="${id}"><header>
     ${ui.stack.length > 1 ? control('back', 'right', 'Back') : ''}

@@ -85,7 +85,7 @@ final class ThorController {
 
     private void button(String key,boolean down,boolean repeat) {
         boolean changed=down ? pressed.add(key) : pressed.remove(key);
-        if (changed || repeat) send.accept("{\"key\":\""+key+"\",\"down\":"+down+"}");
+        if (changed || repeat) send.accept("{\"key\":\""+key+"\",\"down\":"+down+",\"repeat\":"+repeat+"}");
     }
 
     private void axes() {
@@ -93,7 +93,7 @@ final class ThorController {
     }
 
     void reset() {
-        pressed.clear();
+        for (String key : new HashSet<>(pressed)) button(key,false,false);
         x=y=aimX=aimY=hatX=hatY=0;
         l2=r2=false;
         axes();

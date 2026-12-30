@@ -1,14 +1,41 @@
 import {classicBoardingAllowed,classicRoleAllowed,classicStationTaken} from './classic-crews.js'
+import {fighterConsole,missionConsoleAllowed} from '../../client/classic-roles.js'
+import {crewRoleChangeError,crewRolesLocked} from '../../client/crew-settings.js'
 import {gmMapCommand} from './classic-gm.js'
 import {classicGMChannel} from './classic-comms.js'
 // The connection supplies the authenticated seat id. A client cannot submit
 // somebody else's seat id or bypass a scenario's ship access code.
-export function boardShip(engine,seatId,action) {
+export function boardShip(engine,seatId,action,room={}) {
   const ship=engine?.getObject(action.id)
   const seat=seatId&&engine?.classicCrewSeat(seatId)
-  const error=boardingError(engine,ship,seat,action.role??seat?.role,action.code)
+  const role=action.role??seat?.role
+  const home=seat?.returnStation
+  const returning=home && home.shipId===ship?.id && home.role===role
+  const pilot=role==='helm' && fighterConsole(ship)
+  // The temporary Helm seat never changes the station the host locked.
+  // Neither the destination's class nor the return role comes from the peer.
+  if(!pilot && !returning) {
+    const locked=crewRoleChangeError(room,home?.role??seat?.role,role)
+    if(locked)return locked
+    if(home && crewRolesLocked(room))return 'Return to your assigned station first.'
+  }
+  const previous=seat?.shipId && {shipId:seat.shipId,role:seat.role,classicConsole:seat.classicConsole}
+  const error=boardingError(engine,ship,seat,role,action.code)
   if(error)return error
-  if(!seat || !engine.selectClassicCrewShip(seatId,ship.id,action.role??undefined))return 'That station is no longer assigned.'
+  if(!seat)return 'That station is no longer assigned.'
+  const reserve=pilot && previous && !home && (seat.shipId!==ship.id || previous.role!=='helm') && room.status!=='lobby'
+  if(reserve)seat.returnStation=previous
+  if(!engine.selectClassicCrewShip(seatId,ship.id,role)) {
+    if(reserve)delete seat.returnStation
+    return 'That station is no longer assigned.'
+  }
+  if(returning) {
+    delete seat.returnStation
+    if(home.classicConsole && missionConsoleAllowed(ship,role,home.classicConsole))seat.classicConsole=home.classicConsole
+    else if(!home.classicConsole)delete seat.classicConsole
+  } else if(pilot) {
+    seat.classicConsole=pilot
+  } else delete seat.returnStation
   engine.record('board',{seat:seatId,shipId:ship.id})
   return null
 }
@@ -18,7 +45,7 @@ export function boardingError(engine,ship,seat,role,controlCode) {
     return 'Select a live player ship.'
   const code=ship.classicProperties?.controlCode
   if (!classicBoardingAllowed(engine,ship.id,seat))return 'This mission manages its own player ship.'
-  if(code && (typeof controlCode!=='string'||controlCode.toLowerCase()!==code))return 'Incorrect ship control code.'
+  if(code && seat?.shipId!==ship.id && (typeof controlCode!=='string'||controlCode.toLowerCase()!==code))return 'Incorrect ship control code.'
   if(!classicRoleAllowed(ship,role))return 'Choose an available station for this ship.'
   if(classicStationTaken(engine,ship.id,role,seat?.id))return 'That station is already reserved on this ship.'
   return null

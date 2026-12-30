@@ -4,6 +4,7 @@ import {driveName} from '../classic-rules.js'
 import {fleetInvite,prettyCrewCode,shipInvite} from '../fleet-invite.js'
 import {fleetRulesFor} from '../fleet-policy.js'
 import {missionBriefing} from '../mission-catalog.js'
+import {crewRolesLocked,stationReserved} from '../crew-settings.js'
 import {icon} from './icons.js'
 import {disabled,esc,mission,roles,stations} from './shared.js'
 
@@ -38,22 +39,23 @@ function crewList(s,crew,manage) {
 }
 
 export function openFleetStations(s,ship) {
-  return (ship.allowedRoles??roles).filter(role=>!s.crew.some(member=>
-    member.shipId===ship.id && member.id!==s.me?.id && member.role===role))
+  const locked=crewRolesLocked(s)
+  return (ship.allowedRoles??roles).filter(role=>(!locked || role===s.me?.role) && !stationReserved(s,ship.id,role))
 }
 
 function boardingForm(s,ship,editing=false) {
   if (!s.me || s.me.shipId===ship.id)return ''
   if (ship.allowedRoles?.length===0) return '<div class="fleet-ship-detail">No crew stations</div>'
   const available=openFleetStations(s,ship)
-  if (!available.length) return '<div class="fleet-ship-detail">All stations reserved</div>'
+  if (!available.length) return `<div class="fleet-ship-detail">${crewRolesLocked(s)?'Assigned role unavailable':'All stations reserved'}</div>`
   const current=s.fleet.ships.find(candidate=>candidate.id===s.me.shipId)
+  const preferred=ship.fighter && available.includes('helm')?'helm':s.me.role
   const label=current?(current.faction===ship.faction?'Switch ship':'Switch team'):'Board ship'
   if (!editing)return `<button class="btn fleet-board" data-act="fleetBoard"
     data-value="${esc(ship.id)}" aria-label="${s.me.shipId?'Switch to':'Board'} ${esc(ship.name)}">${label} ${icon('right')}</button>`
   return `<form class="fleet-board" data-ship="${esc(ship.id)}">
-    <select name="seat" aria-label="Station on ${esc(ship.name)}">${available.map(role=>
-      `<option value="${esc(role)}"${s.me.role===role?' selected':''}>${esc(stations[role]?.[0])}</option>`).join('')}</select>
+    ${crewRolesLocked(s)?'':`<select name="seat" aria-label="Station on ${esc(ship.name)}">${available.map(role=>
+      `<option value="${esc(role)}"${preferred===role?' selected':''}>${ship.fighter&&role==='helm'?'Helm · Fighter pilot':esc(stations[role]?.[0])}</option>`).join('')}</select>`}
     ${ship.locked?`<input type="password" name="passcode" placeholder="Ship control code" aria-label="Ship control code for ${esc(ship.name)}" maxlength="120" required autocomplete="off">`:''}
     <button class="btn" type="submit" aria-label="${s.me.shipId?'Switch to':'Board'} ${esc(ship.name)}">
       ${label} ${icon('right')}</button>
@@ -70,7 +72,8 @@ function crewSlots(s,ship) {
       aria-label="Crew roster for ${esc(ship.name)}">${aboard.length} aboard ${icon('right')}</button>
   </div><div class="fleet-slot-list">${roles.map(role=>{
     const assigned=aboard.filter(member=>member.role===role)
-    const available=supported.includes(role)
+    const away=s.crew.find(c=>c.returnStation?.shipId===ship.id && c.returnStation.role===role)
+    const available=supported.includes(role) && !away
     const active=own&&s.me.role===role
     const names=assigned.map(member=>member.name).join(', ')
     const reserved=assigned[0]?.connected===false
@@ -78,10 +81,10 @@ function crewSlots(s,ship) {
     const content=`<span class="fleet-slot-title">${icon(role)} <b>${stations[role][0]}</b></span>
       <span class="fleet-slot-status">
         ${assigned.length?`<strong class="fleet-slot-name">${esc(assigned[0].name)}</strong>
-          <i class="fleet-link-state" data-connected="${!reserved}" role="img" aria-label="${reserved?'Reconnecting':'Connected'}"></i>`:`<small>${available?'Open':'Unavailable'}</small>`}
+          <i class="fleet-link-state" data-connected="${!reserved}" role="img" aria-label="${reserved?'Reconnecting':'Connected'}"></i>`:`<small>${away?'On flight duty':available?'Open':'Unavailable'}</small>`}
         ${assigned.length>1?`<small class="fleet-slot-extra">+${assigned.length-1}</small>`:''}
       </span>`
-    return own&&available?`<button ${attributes} data-act="fleetStation" data-value="${role}" aria-pressed="${active}"${disabled(!active&&assigned.length>0)}>${content}</button>`:
+    return own&&available&&!crewRolesLocked(s)?`<button ${attributes} data-act="fleetStation" data-value="${role}" aria-pressed="${active}"${disabled(!active&&assigned.length>0)}>${content}</button>`:
       `<div ${attributes}>${content}</div>`
   }).join('')}</div></section>`
 }
@@ -113,7 +116,7 @@ function shipCard(s,ship,own,reference) {
       <header>
         <p>${faction?`<img class="fleet-emblem" src="${esc(faction.icon)}" alt="">`:icon('helm')}
           <span>${esc(ship.faction||'Independent')}</span></p>
-        <h3 title="${esc(ship.name)}">${esc(ship.name)}</h3><small title="${esc(ship.template)}">${esc(ship.template)}</small>
+        <h3 title="${esc(ship.name)}">${esc(ship.name)}</h3><small title="${esc(ship.template)}">${ship.fighter?'Fighter · ':''}${esc(ship.template)}</small>
         <span class="fleet-standing" data-relation="${esc(relationship??'neutral')}">${standing}</span></header>
       <div class="fleet-model">${ship.model?`<ee-ship-preview data-key="${esc(ship.model+(s.settings?.reduced?'-still':''))}" data-model="${esc(ship.model)}"
         data-turntable data-fleet-preview${s.settings?.reduced?' data-reduced-motion':''}></ee-ship-preview>`:''}</div>
@@ -194,7 +197,7 @@ export function fleetRoster(s,{manage=false}={}) {
       const status=relation==='own'?(s.me?.shipId===ship.id?'Your ship':'Main ship'):{ally:'Allied',hostile:'Hostile',neutral:'Neutral'}[relation]
       return `<article class="fleet-ship" data-key="${esc(ship.id)}" data-relation="${esc(relation)}">
         <header>${faction?`<img src="${esc(faction.icon)}" width="35" height="35" alt="">`:icon('helm')}
-          <div><h4>${esc(ship.name)}</h4><p>${esc(ship.faction || 'Independent')}${ship.template?` · ${esc(ship.template)}`:''}</p></div>
+          <div><h4>${esc(ship.name)}</h4><p>${esc(ship.faction || 'Independent')}${ship.fighter?' · Fighter':''}${ship.template?` · ${esc(ship.template)}`:''}</p></div>
           <span>${esc(status||'Neutral')}</span></header>
         ${ship.drives?`<div class="fleet-ship-detail">${esc(driveName(ship.drives))}${ship.locked?' · Code required':''}</div>`:''}
         ${crewList(s,members,manage)}

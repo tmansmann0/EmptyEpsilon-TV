@@ -178,17 +178,17 @@ public final class BridgeActivity extends Activity implements DisplayManager.Dis
         WebView active = lower != null || singleStation ? station : main;
         if (active == null) return;
         active.evaluateJavascript("(function(){const d=document.querySelector('#sheet[open]');" +
-            "if(!d)return false;d.querySelector('[data-act=close]')?.click();return true})()", handled -> {
+            "if(!d)return false;d.querySelector('[data-act=back],[data-act=close]')?.click();return true})()", handled -> {
             if ("true".equals(handled) || !foreground) return;
             if (lower == null && singleStation) switchDeck();
             else if (!mode.equals("offline")) {
                 if (active == main || main == null) leaveOnline();
                 else main.evaluateJavascript("(function(){const d=document.querySelector('#sheet[open]');" +
-                    "if(!d)return false;d.querySelector('[data-act=close]')?.click();return true})()", closed -> {
+                    "if(!d)return false;d.querySelector('[data-act=back],[data-act=close]')?.click();return true})()", closed -> {
                     if (!"true".equals(closed) && foreground) leaveOnline();
                 });
             } else if (lower != null && main != null) main.evaluateJavascript(
-                "document.querySelector('#sheet[open] [data-act=close]')?.click()", null);
+                "document.querySelector('#sheet[open]')?.querySelector('[data-act=back],[data-act=close]')?.click()", null);
             else moveTaskToBack(true);
         });
     }

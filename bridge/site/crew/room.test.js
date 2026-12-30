@@ -97,6 +97,58 @@ test('the last departure pauses a mission and the next crew resumes deliberately
   assert.equal(b.state.status, 'paused')
 })
 
+test('handheld hosts allow role changes by default and preserve an opt-in lock on reload', () => {
+  const b = bridge({handheld:true})
+  const pilot = b.join('pilot','helm')
+  b.send('tv',{type:'start'})
+  assert.equal(b.state.settings.lockCrewRoles,false)
+  b.send('pilot',{type:'role',role:'science'})
+  assert.equal(b.member('pilot').role,'science')
+  b.send('tv',{type:'settings',patch:{lockCrewRoles:true}})
+  b.reject('pilot',{type:'role',role:'helm'},/roles are locked/)
+  const restored = bridge({handheld:true})
+  assert.ok(restored.room.restore(b.room.checkpoint()))
+  restored.send('returning',{type:'restore',token:pilot.token})
+  restored.reject('returning',{type:'role',role:'helm'},/roles are locked/)
+})
+
+test('hosts can lock roles at launch while allowing console changes and same-role boarding', () => {
+  const library = new MissionLibrary()
+  const id = library.add({id:'role-lock',scripts:[{name:'scenario_role_lock.lua',source:`
+    function init()
+      PlayerSpaceship():setTemplate("Atlantis"):setCallSign("Aster"):setFaction("Human Navy")
+      PlayerSpaceship():setTemplate("Phobos M3P"):setCallSign("Beacon"):setFaction("Human Navy"):setPosition(2500,0)
+    end
+  `}]})
+  const b = bridge({library})
+  const {room,join,send,reject,member} = b
+  join('host','captain')
+  const pilot=join('pilot','science')
+  assert.equal(b.state.settings.lockCrewRoles,false)
+  send('host',{type:'settings',patch:{lockCrewRoles:true}})
+  send('pilot',{type:'role',role:'helm'})
+  send('tv',{type:'select',id})
+  send('host',{type:'start'})
+  const wing=b.state.game.classicPlayerShips.find(ship=>ship.name==='Beacon')
+  reject('pilot',{type:'role',role:'weapons'},/roles are locked/)
+  reject('pilot',{type:'classicBoard',id:wing.id,role:'weapons'},/roles are locked/)
+  reject('pilot',{type:'settings',patch:{lockCrewRoles:false}},/Admin/)
+  send('pilot',{type:'role',role:'helm',position:'tactical'})
+  assert.equal(member('pilot').classicConsole,'tactical')
+  send('pilot',{type:'classicBoard',id:wing.id})
+  assert.equal(member('pilot').shipId,wing.id)
+  send('host',{type:'pause'})
+  room.disconnect('pilot')
+  send('returning',{type:'restore',token:pilot.token})
+  reject('returning',{type:'role',role:'weapons'},/roles are locked/)
+  send('host',{type:'settings',patch:{lockCrewRoles:false}})
+  send('returning',{type:'role',role:'weapons'})
+  assert.equal(member('returning').role,'weapons')
+  const restored=bridge({library})
+  assert.ok(restored.room.restore(room.checkpoint()))
+  assert.equal(restored.state.settings.lockCrewRoles,false)
+})
+
 test('multiplayer boards Lua ships before launch and honors station reservations', () => {
   const library = new MissionLibrary()
   const id = library.add({id:'fleet-test',scripts:[{name:'scenario_fleet_test.lua',source:`
@@ -466,6 +518,8 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   const previous = bridge(), legacy = structuredClone(checkpoint)
   delete legacy.settings.projectionStyle
   delete legacy.mission.settings.projectionStyle
+  delete legacy.settings.lockCrewRoles
+  delete legacy.mission.settings.lockCrewRoles
   for (const key of Object.keys(graphics)) {
     delete legacy.settings[key]
     delete legacy.mission.settings[key]
@@ -473,6 +527,7 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.equal(previous.room.restore(legacy), true)
   for (const key of Object.keys(graphics)) assert.equal(previous.state.settings[key], graphicsDefaults[key], key)
   assert.equal(previous.state.settings.projectionStyle, 'lift')
+  assert.equal(previous.state.settings.lockCrewRoles,false)
   assert.ok(restored.state.crew.every(seat => !seat.connected))
   assert.ok(restored.state.crew.find(seat => seat.id === admin.id).admin)
   restored.reject('captain', { type: 'resume' }, /Join/)
@@ -489,4 +544,45 @@ test('TV reload restores progress and private reservations; recorded dialogue fo
   assert.equal(restored.state.game, null)
   assert.equal(restored.state.crew.length, 3)
   assert.equal(restored.room.checkpoint().mission, null)
+})
+
+test('locked crew can take fighter Helm, reconnect and return only to their reserved assignment',()=>{
+  const library=new MissionLibrary()
+  const id=library.add({id:'fighter-duty',scripts:[{name:'scenario_fighter_duty.lua',source:`
+    function init()
+      PlayerSpaceship():setTemplate("Kiriya"):setCallSign("Carrier"):setFaction("Human Navy")
+      PlayerSpaceship():setTemplate("MP52 Hornet"):setCallSign("Wing"):setFaction("Human Navy"):setPosition(2500,0):setControlCode("amber")
+      PlayerSpaceship():setTemplate("Atlantis"):setCallSign("Other"):setFaction("Human Navy"):setPosition(-2500,0)
+    end
+  `}]})
+  const b=bridge({library})
+  const {send,join,reject,member,room}=b
+  join('host','captain')
+  const pilot=join('pilot','science')
+  send('tv',{type:'select',id})
+  send('host',{type:'settings',patch:{lockCrewRoles:true}})
+  send('host',{type:'start'})
+  const home=member('pilot').shipId
+  const {classicPlayerShips:ships}=b.state.game
+  const wing=ships.find(h=>h.name==='Wing')
+  assert.equal(wing.fighter,true)
+  const other=ships.find(h=>h.name==='Other')
+  send('pilot',{type:'role',role:'science',position:'operations'})
+  const fly={type:'classicBoard',id:wing.id,role:'helm'}
+  reject('pilot',fly,/code/)
+  reject('pilot',{...fly,id:other.id},/roles are locked/)
+  send('pilot',{...fly,code:'amber'})
+  assert.equal(member('pilot').classicConsole,'single')
+  assert.deepEqual(member('pilot').returnStation,{shipId:home,role:'science'})
+  reject('pilot',{type:'role',role:'weapons'},/roles are locked/)
+  reject('pilot',{...fly,id:home},/roles are locked/)
+  reject('pilot',{...fly,id:other.id,role:'science'},/assigned station/)
+  room.disconnect('pilot')
+  send('rejoined',{type:'restore',token:pilot.token})
+  assert.equal(member('rejoined').returnStation.shipId,home)
+  send('rejoined',{type:'classicBoard',id:home,role:'science'})
+  assert.equal(member('rejoined').role,'science')
+  assert.equal(member('rejoined').classicConsole,'operations')
+  assert.equal(member('rejoined').returnStation,undefined)
+  reject('rejoined',{type:'role',role:'helm'},/roles are locked/)
 })

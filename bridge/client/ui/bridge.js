@@ -1,5 +1,7 @@
 import {sectorController} from './gm-map.js'
 import {audioDefaults} from '../audio-settings.js'
+import {fighterPilot} from '../classic-roles.js'
+import {crewRolesLocked} from '../crew-settings.js'
 import {graphicsValidators,tuningDefaults} from '../graphics-settings.js'
 import {flatTactical,toggleThorTest} from '../space/thor-diagnostics.js'
 import {canImport,importFiles} from './mission-library.js'
@@ -11,6 +13,8 @@ import {previewTime} from './archive.js'
 import {tv,bindMainScreen} from './tv.js'
 import {radarView, sameHail} from '../main-screen.js'
 import {phone} from './phone.js'
+import {bindFighterStick} from './fighter-stick.js'
+import {fighterView} from './fighter-view.js'
 import {stationActions, syncMissionActions} from './mission-tray.js'
 import {activeConsolePanel} from './stations.js'
 import {panel} from './panels.js'
@@ -19,7 +23,7 @@ import {screenControls} from './screens-ui.js'
 import {paintTactical} from './tactical.js'
 import {signalState,remoteImpact,reception} from '../signal.js'
 import {animatePortrait, releasePortrait} from '../portraits.js'
-import {focusContact,tapScope} from './scope.js'
+import {focusContact,tapRadarPoint,tapScope} from './scope.js'
 import {bindScopeZoom,scopeController} from './scope-zoom.js'
 import {bindScrollHints} from './scroll-hints.js'
 import {fleetPageSize} from './fleet-lobby.js'
@@ -54,6 +58,7 @@ function notify(message) {
 
 let shipLog, graphicsRefresh
 const scopeZoom = scopeController(ui,()=>state,action=>api.send(action))
+const updateFighterView=fighterView(display,ui,render,notify,action=>api.send(action))
 const calls=shipVoice({send:action=>api.send(action),change:value=>{ui.voiceCall=value;render()},error:notify})
 window.addEventListener('pagehide',()=>calls.end(false))
 if (globalThis.EpsilonDiagnostics) window.addEventListener('thor-compare',render)
@@ -102,6 +107,15 @@ const api = connect({
       ui.consolePanel=undefined
       ui.handheldPane=undefined
     }
+    // Follow the authoritative seat change. Never reset a pilot's radar
+    // choice on an ordinary update, or close a failed boarding prompt.
+    if(fighterPilot(state.game,state.me) && (state.me.shipId!==previous?.me?.shipId ||
+        !fighterPilot(previous?.game,previous?.me))) {
+      ui.fighterRadar=false
+      ui.consolePanel='helm'
+      ui.handheldPane=undefined
+      if(ui.stack.at(-1)==='fighters')ui.stack=[]
+    }
     scopeZoom.sync()
     if (ui.openingMission===state.selected || state.status!=='lobby') ui.openingMission=null
     if (!state.tv && !state.me?.admin) ui.importError=null
@@ -131,8 +145,8 @@ const api = connect({
       const sameSeat = !!previous && state.me?.id === previous.me?.id
       const fleetSetup = ui.stack.at(-1)==='fleet' && sameSeat && state.status==='lobby' &&
         previous.status==='lobby' && state.selected===previous.selected
-      const pauseMenu = ui.stack.at(-1)==='admin' && sameSeat && ['running','paused'].includes(state.status) &&
-        ['running','paused'].includes(previous.status) && !state.replay && !previous.replay
+      const pauseMenu = ui.stack.at(-1)==='admin' && sameSeat && state.status==='paused' &&
+        previous.status==='running' && !state.replay && !previous.replay
       if (!readingLog && !fleetSetup && !((pauseMenu || ui.stack.includes('screens') || mapping) && (state.tv || state.me?.admin))) ui.stack = []
       ui.place = ''
       ui.relay = ''
@@ -144,6 +158,9 @@ const api = connect({
       }
       window.scrollTo(0, 0)
     }
+    // Lua can pause the simulation without changing the room's running status.
+    if (ui.stack.at(-1)==='admin' && previous?.game?.classicScriptPaused && !state.game?.classicScriptPaused &&
+        state.status==='running' && !state.replay) ui.stack=[]
     if (state.game?.classicWaiting && ui.stack.at(-1)==='originalActions') ui.stack.pop()
     syncMissionActions(state,ui,state.me?.id!==previous?.me?.id ||
       state.me?.role!==previous?.me?.role || state.me?.classicConsole!==previous?.me?.classicConsole || state.me?.shipId!==previous?.me?.shipId ||
@@ -173,7 +190,7 @@ const api = connect({
 bindMainScreen(()=>state,api)
 const send = api.send.bind(api)
 api.send = action => {
-  if (action.type==='classicTrack') {
+  if (action.type==='classicTrack' && !action.panel) {
     const panel=activeConsolePanel(state,ui)
     if(panel && panel!==state.me?.role)return send({...action,panel})
   }
@@ -181,7 +198,18 @@ api.send = action => {
 }
 bindRangeCommit(document)
 bindScopeZoom(display,scopeZoom.change,render)
+if (api.crewScreen) api.crewScreen.input=({role,ship,type,x,y,radius,factor})=>{
+  if (state?.status!=='running' || ui.stack.length || state.game?.player?.id!==ship ||
+      activeConsolePanel(state,ui)!==role) return
+  if (type==='zoom' && (factor===2 || factor===.5)) scopeZoom.change(role,factor)
+  else if (type==='pan' && role==='comms' && Number.isFinite(x) && Number.isFinite(y)) ui.relayCenter={x,y}
+  else if (type==='tap' && Number.isFinite(radius) && radius>0 && Math.hypot(x,y)<=101)
+    tapRadarPoint({x,y},role,radius,state.game,ui,api)
+  else return
+  render()
+}
 bindManeuvers(action=>api.send(action))
+bindFighterStick(display,()=>state,ui,action=>api.send(action))
 bindSensors(ui,()=>state,action=>api.send(action),render)
 const refreshSector = sectorController(sheet,api,notify)
 const screens = screenControls({sheet, ui, send: action => api.send(action), notify, refresh: renderPanel})
@@ -213,7 +241,7 @@ function reconcile(root, next) {
     else if (child.nodeType === Node.TEXT_NODE) {
       if (old.data !== child.data) old.data = child.data
     } else if (old !== activeSlider) {
-      if (old.hasAttribute('data-sector-map') || old.hasAttribute('data-controller-preview')) continue
+      if (old.hasAttribute('data-sector-map') || old.hasAttribute('data-controller-preview') || old.hasAttribute('data-fighter-view') || old.hasAttribute('data-fighter-knob')) continue
       if (old.tagName === 'LABEL' && activeSlider && old.contains(activeSlider)) continue
       for (const attr of Array.from(old.attributes)) {
         // The portrait and radar renderers own their backing-store dimensions.
@@ -260,6 +288,7 @@ function render() {
   const lastLine = display.querySelector('.transcript')?.lastElementChild?.textContent || ''
   if (ui.stack.at(-1) === 'gmChat') ui.unread = false
   if (ui.stack.at(-1) === 'orders') ui.readBulletin = state.game?.classicMessage
+  api.crewScreen?.show(state,ui,activeConsolePanel(state,ui))
   const html = state.tv ? tv(state, ui, signal?.projectedHail) : phone(state, ui, api)
   // The 3D world and radio run on their own clocks. Identical bridge markup
   // needs no template parsing, DOM traversal or style work on a new tick.
@@ -268,6 +297,7 @@ function render() {
     if (!state.tv) stationHints()
     lastDisplayHTML = html
   }
+  updateFighterView(state)
   const transcript = display.querySelector('.transcript')
   if (transcript) showLatest(transcript, lastLine)
   if (state.tv) {
@@ -309,7 +339,7 @@ function renderPanel() {
     clearTimeout(graphicsRefresh)
     graphicsRefresh=undefined
   }
-  if (state.tv && ui.stack.at(-1)==='graphics') graphicsRefresh=setTimeout(renderPanel,500)
+  if (state.tv && ['graphics','video'].includes(ui.stack.at(-1))) graphicsRefresh=setTimeout(renderPanel,500)
   const activePanel=ui.stack.at(-1)
   const docked=activePanel==='originalActions' && !state.tv && wideMissionTray.matches
   const changedDock=sheet.hasAttribute('data-mission-dock')!==docked
@@ -321,7 +351,8 @@ function renderPanel() {
     shipLog = null
   }
   if (ui.stack.length) {
-    const changed = sheet.firstElementChild?.dataset.key !== activePanel || changedDock
+    const priorPanel = sheet.firstElementChild?.dataset.key
+    const changed = priorPanel !== activePanel || changedDock
     const focused=activePanel==='originalActions' && sheet.contains(document.activeElement) ? document.activeElement : null
     const lastRadio = new Map(Array.from(sheet.querySelectorAll('[data-radio-log]'),node=>
       [node.dataset.radioLog,node.lastElementChild?.textContent || '']))
@@ -337,7 +368,13 @@ function renderPanel() {
     if (!sheet.open) docked ? sheet.show() : sheet.showModal()
     if (changed) {
       sheet.scrollTop = 0
-      document.querySelector('#sheet-title').focus({preventScroll: true})
+      // Restore the selected row when returning from a submenu. Start on
+      // the primary action so Start → A works without a D-pad detour.
+      const row = [...sheet.querySelectorAll('.menu-links > button[data-value]')].find(button=>button.dataset.value===priorPanel)
+      const target = row ?? sheet.querySelector('.bridge-menu > .btn:enabled, .menu-links > button:enabled')
+      const focus = target ?? sheet.querySelector('#sheet-title')
+      focus.focus({preventScroll:true})
+      if (row) row.scrollIntoView({block:'nearest'})
     }
     if(focused && !changed && document.activeElement!==focused)
       (focused.isConnected?focused:document.querySelector('#sheet-title'))?.focus({preventScroll:true})
@@ -608,7 +645,7 @@ async function perform({act, value, mode, at},source) {
       }
       if (value==='graphics') ui.graphicsPage='rendering'
       if (value==='controller') {
-        ui.controllerPage='bridge'
+        ui.controllerPage='flight'
         ui.controllerPractice=false
       }
       if(value==='originalSetup')ui.openingMission=null
@@ -644,7 +681,7 @@ async function perform({act, value, mode, at},source) {
       try { await api.armTVMic(!state.settings.tvMic) }
       finally { ui.arming = false; render() }
       return
-    case 'setting': return set({[value]: !state.settings[value]})
+    case 'setting': return set({[value]: !state.settings?.[value]})
     case 'graphicsPage':
       ui.graphicsPage=value
       sheet.scrollTop=0
@@ -663,11 +700,12 @@ async function perform({act, value, mode, at},source) {
     case 'resetGraphics': return set({...tuningDefaults})
     case 'thorDiagnostics': return globalThis.EpsilonDiagnostics?.preview()
     case 'thorTest':
-      if (!state.remote && (state.tv || state.me?.admin)) toggleThorTest()
+      if (!state.remote && (state.tv || state.me?.admin) && !toggleThorTest()) notify('Device storage unavailable.')
       return
     case 'enableGM': return set({ai: true, gm: true, gmChat: true})
     case 'station':
       if (state.me) {
+        if(crewRolesLocked(state))return
         api.send({type: 'role', role: value})
         ui.stack = []
       } else ui.role = value
@@ -676,6 +714,12 @@ async function perform({act, value, mode, at},source) {
       if(!state.me || state.replay)return
       api.send({type:'role',role:state.me.role,position:value})
       ui.stack=[]
+      break
+    case 'fighterSteering':
+      ui.fighterSliders=!ui.fighterSliders
+      break
+    case 'fighterView':
+      ui.fighterRadar=!ui.fighterRadar
       break
     case 'consolePanel':
       ui.consolePanel=value
@@ -919,8 +963,8 @@ document.addEventListener('keydown', event => {
     event.preventDefault()
     event.target.querySelector('input[type="file"]')?.click()
   }
-  if (event.key === 'Escape' && (state?.tv || state?.me?.admin) && !sheet.open &&
-      (['running','paused','ended'].includes(state.status) || state.replay)) {
+  if (event.key === 'Escape' && !event.repeat && (state?.tv || state?.me) && !sheet.open &&
+      !document.querySelector('dialog[open]') && (['running','paused','ended'].includes(state.status) || state.replay)) {
     event.preventDefault()
     perform({act: 'open', value: 'admin'})
   }

@@ -20,8 +20,8 @@ import { deckViews } from '../main-screen.js'
 const {degToRad:rad,clamp}=T.MathUtils
 const sizes={epsilon:2.7,crown:6.4,hearthline:3.6,lantern:2.8,patrol:1.6,collector:4.2}
 
-function vessel(o,key,glow,wake) {
-  if (o.hangar) return createHangar(o.hangar,glow,wake)
+function vessel(o,key,glow,wake,compact=false) {
+  if (o.hangar) return createHangar(o.hangar,glow,wake,compact)
   if (!o.classicModel && o.classicType==='ScanProbe') o={...o,classicModel:'SensorBuoyMKI'}
   if (!o.classicModel && o.classicType==='Artifact') o={...o,classicModel:'artifact1'}
   const original=o.classicModel && classicModel(o)
@@ -82,8 +82,8 @@ function remove(scene,mesh) {
 
 // A single sector per output, even when a bulkhead divides it into many windows.
 // Auxiliary displays only change the camera and what sits between it and the crew.
-export function exterior(scene,camera,{porthole=false,borrowHangar}={}) {
-  const background=sky(scene,camera)
+export function exterior(scene,camera,{porthole=false,borrowHangar,compact=false}={}) {
+  const background=sky(scene,camera,compact)
   const fx=effects(scene,background.glow)
   const combat=ordnance(scene,camera,background.glow)
   const rig=flightCamera(camera,porthole),manualEye=handCamera()
@@ -105,7 +105,7 @@ export function exterior(scene,camera,{porthole=false,borrowHangar}={}) {
         color:0x7bb5ff,blending:T.AdditiveBlending,depthWrite:false}))
       mesh.userData.dispose=()=>mesh.material.dispose()
       mesh.userData.update=time=>{mesh.scale.setScalar(.55+.12*Math.sin(time*5))}
-    } else mesh=landmark(o,scene.userData.wake) || vessel(o,o.model,background.glow,scene.userData.wake)
+    } else mesh=landmark(o,scene.userData.wake) || vessel(o,o.model,background.glow,scene.userData.wake,compact)
     mesh.userData.ready?.then(()=>scene.userData.wake?.())
     scene.add(mesh)
     return mesh

@@ -94,10 +94,21 @@ export function missionConsoleAllowed(ship,role,position) {
   return classicRoleAllowed(ship,role) && layouts[role].includes(position) && classicNativePositionAllowed(ship,position)
 }
 
+export const isStarfighter = ship => ship?.classicType==='PlayerSpaceship' && ship.classicDockPort?.dock_class==='Starfighter'
+
+export function fighterConsole(ship) {
+  if(isStarfighter(ship))return ['single','tactical'].find(position=>missionConsoleAllowed(ship,'helm',position))
+}
+
 export function missionConsole(ship,role,selected) {
   if(!Object.hasOwn(layouts,role))return undefined
   if(selected && missionConsoleAllowed(ship,role,selected))return selected
   return layouts[role].find(position=>missionConsoleAllowed(ship,role,position))
+}
+
+export function fighterPilot(game,member) {
+  return Boolean(game?.classic && !game.classicWaiting && member?.role==='helm' && isStarfighter(game.player) &&
+    ['single','tactical'].includes(missionConsole(game.player,member.role,member.classicConsole)))
 }
 
 export function missionConsoleChoices(game,role,selected) {

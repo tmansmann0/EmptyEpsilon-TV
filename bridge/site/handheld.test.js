@@ -7,11 +7,10 @@ import {qwenSpeech} from './crew/qwen-voice.js'
 
 test('Qwen casts a repeatable 3D caller and speaks the original text with an assigned speaker',()=>{
   const clips=[]
-  const session=new ScriptedSession({scenario:'tutorial',handheld:true,clip:packet=>clips.push(packet)})
+  const session=new ScriptedSession({scenario:'tutorial',role:'comms',handheld:true,clip:packet=>clips.push(packet)})
   assert.equal(session.start().ok,true)
   assert.equal(session.settings.qwenVoice,false)
   session.dispatch({type:'settings',patch:{qwenVoice:true}})
-  session.dispatch({type:'role',role:'comms'})
   assert.equal(session.dispatch({type:'hail',id:'academy'}).ok,true)
   assert.equal(session.dispatch({type:'screen',enabled:true}).ok,true)
   const first=session.snapshot().game.hail
@@ -161,4 +160,28 @@ test('a late or restarted station receives only a validated ship code',async t=>
   assert.equal(await new Promise(resolve=>shipChannel(session,resolve)),'ABCD2345')
   offer('https://example.org')
   assert.equal(await new Promise(resolve=>shipChannel(session,resolve)),'')
+})
+
+test('controller commands preserve independent classic thrusters and helm authority',()=>{
+  const library=new MissionLibrary()
+  const id=library.add({id:'controller-test',scripts:[{name:'scenario_controller_test.lua',source:
+    'function init() PlayerSpaceship():setTemplate("Atlantis"):setFaction("Human Navy") end'}]})
+  const session=new ScriptedSession({scenario:id,library,handheld:true,role:'helm'})
+  assert.equal(session.start().ok,true)
+  const move=fields=>session.controller({control:'maneuver',...fields},session.member)
+  assert.ok(move({boost:1}).ok)
+  assert.ok(move({strafe:-1}).ok)
+  assert.ok(move({boost:0}).ok)
+  const combat=session.snapshot().game.player.classicCombat
+  assert.equal(combat.boostRequest,0)
+  assert.equal(combat.strafeRequest,-1)
+  assert.equal(move({strafe:2}).ok,false)
+  assert.ok(move({strafe:0}).ok)
+  const station=new ScriptedSession({scenario:'tutorial',handheld:true,role:'science'})
+  assert.equal(station.start().ok,true)
+  const strafe={control:'strafe',direction:1}
+  assert.equal(station.controller(strafe,station.member).ok,false)
+  station.dispatch({type:'settings',patch:{controllerAssist:true}})
+  assert.ok(station.controller(strafe,station.member).ok)
+  assert.equal(station.member.role,'science')
 })

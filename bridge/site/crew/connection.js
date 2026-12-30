@@ -1,4 +1,5 @@
 import {routeHandheld,shipChannel,remoteCommand} from './handheld-online.js'
+import {crewStation} from './crew-screen.js'
 import {Radio} from '../../client/radio.js'
 import {speechLevel, articulation} from '../../client/performance.js'
 import {isCode, nonce} from './protocol.js'
@@ -66,6 +67,7 @@ export function connect({onState,onError,onAudio,onShipLog,onShipVoice,onCast}) 
   const api = {
     tv,handheld,mode,qwen,code:initial.valid&&isCode(initial.code) ? initial.code : '',ship:initial.valid?initial.ship:'',unlock,
     handheldSettings:handheld ? handheldPreferences(qwen.available) : null,
+    crewScreen:!tv && mode==='crew' ? crewStation(handheld) : null,
     fleetMode:!tv&&new URLSearchParams(location.search).get('fleet')==='1',
     get muted() { return muted },
     get audioReady() { return audioReady },

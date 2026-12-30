@@ -1,4 +1,5 @@
 import { audioDefaults, configureAudio } from '../client/audio-settings.js'
+import { crewRoleChangeError } from '../client/crew-settings.js'
 import { graphicsDefaults, graphicsValidators, configureGraphics } from '../client/graphics-settings.js'
 import { maxChartZoom, radarView, defaultProjectionStyle, validProjectionStyle } from '../client/main-screen.js'
 import { classicBridge, classicPlayerShips, primaryClassicShip } from '../server/sim/classic-crews.js'
@@ -21,7 +22,7 @@ import { KINDS, MODELS, ORDERS, RELATIONS, SYSTEMS } from '../server/sim/rules.j
 const missions = [tutorial, dawn]
 const roles = ['captain', 'helm', 'weapons', 'engineering', 'science', 'comms']
 const controllerActions = {
-  course:'helm', throttle:'helm', warp:'helm', deckLift:'helm', boost:'helm', dock:'helm', undock:'helm',
+  course:'helm', throttle:'helm', warp:'helm', deckLift:'helm', boost:'helm', strafe:'helm', maneuver:'helm', dock:'helm', undock:'helm',
   missileAim:'weapons', target:'weapons', fire:'weapons', shields:'weapons', fireTube:'weapons', loadTube:'weapons',
 }
 const capabilities = ['gm', 'ships', 'duplex', 'voice', 'text']
@@ -241,7 +242,7 @@ export class ScriptedSession {
     this.status = 'lobby'
     this.settings = {
       ai: false, gm: false, gmChat: false, ships: false, duplex: false, voice: true,
-      wled: false, frame: true, projectionStyle: defaultProjectionStyle, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true,
+      wled: false, frame: true, projectionStyle: defaultProjectionStyle, camera: 'bridge', flightHud: false, rigged: true, tvMic: false, reduced: false, klaxon: true, lockCrewRoles: false,
       ...graphicsDefaults, ...audioDefaults, hasOpenAI: false, hasOpenRouter: false,
       hasKey: false, hasLiveKey: false, hasWled: false,
       ...(handheld&&{qwenVoice:false,controllerAssist:false}),
@@ -278,7 +279,7 @@ export class ScriptedSession {
   configure(patch) {
     if (!patch || typeof patch !== 'object') return
     if (this.settings.voice && patch.voice === false && this.playing) this.stopPlayback()
-    for (const key of ['voice', 'frame', 'flightHud', 'rigged', 'reduced', 'klaxon']) {
+    for (const key of ['voice', 'frame', 'flightHud', 'rigged', 'reduced', 'klaxon', 'lockCrewRoles']) {
       if (typeof patch[key] === 'boolean') this.settings[key] = patch[key]
     }
     if (this.handheld) {
@@ -364,7 +365,7 @@ export class ScriptedSession {
       if (!(classic ? classicCheckpoint(data,allowEnded) : plainData(data)) || !shape(data, {
         version: checkpointVersion, scenario: text, member: { name: value => text(value) && !!value.trim() && value.length <= 20, role: oneOf(roles) },
         settings: { voice: boolean, frame: boolean, rigged: boolean, reduced: boolean, klaxon: boolean,
-          qwenVoice:optional(boolean),controllerAssist:optional(boolean),
+          qwenVoice:optional(boolean),controllerAssist:optional(boolean),lockCrewRoles:optional(boolean),
           camera: optional(oneOf(['bridge', 'chase'])), projectionStyle: optional(validProjectionStyle), flightHud: optional(boolean), volume: number,
           musicVolume: optional(number), effectsVolume: optional(number), missionVolume: optional(number),
           ...Object.fromEntries(Object.entries(graphicsValidators).map(([key,valid])=>[key,key==='quality'?valid:optional(valid)])) },
@@ -481,10 +482,13 @@ export class ScriptedSession {
           return {ok:true}
         }
         break
-      case 'role':
+      case 'role': {
         if (!roles.includes(action.role)) return this.reject('Select a valid crew role.')
+        const locked=crewRoleChangeError(this,this.member.role,action.role)
+        if(locked)return this.reject(locked)
         this.member.role = action.role
         break
+      }
       default:
         return this.command(action)
     }

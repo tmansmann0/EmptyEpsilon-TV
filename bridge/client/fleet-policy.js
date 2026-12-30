@@ -14,6 +14,7 @@ const limits=new Map([
 
 export function fleetRulesFor(id,settings={}) {
   const fixed={enabled:true,manualLimit:0}
+  if (id==='open-berth') return settings.Location==='Carrier'?fixed:{enabled:false,manualLimit:0}
   if (id==='legacy-33_early') return Number(settings.Ships)>1?fixed:{enabled:false,manualLimit:0}
   if (id==='legacy-60_captureflag') return {enabled:true,manualLimit:32,paired:true}
   // Dense terrain seeds perform more bridge reads during generation.

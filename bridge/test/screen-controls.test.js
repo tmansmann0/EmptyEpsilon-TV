@@ -21,8 +21,9 @@ test('screens are available to admins and TV from settings, mission and replay',
     const s = {...state, ...access}
     for (const menu of ['settings', 'admin']) {
       const render = snapshot => panel(snapshot, {...ui, stack: [menu]}, {})
-      assert.match(render(s), entry)
-      assert.match(render({...s, status: 'running'}), entry)
+      const destination = menu==='admin' ? /data-value="settings"/ : entry
+      assert.match(render(s), destination)
+      assert.match(render({...s, status: 'running'}), destination)
       assert.match(render({...s, game: {}, replay: {at: 0, duration: 3000, id: 'one', crew: []}}), entry)
       assert.doesNotMatch(render({...state, me: {role: 'helm', admin: false}}), entry)
     }
