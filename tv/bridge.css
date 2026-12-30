@@ -160,6 +160,52 @@ body:has(#sheet[open]) { overflow: hidden }
 #sheet-title { font-size: 30px; flex: 1; outline: none }
 [data-act=back] .icon { transform: rotate(180deg) }
 .sheet-body p { color: #ced8eb; margin: 12px 0 }
+/* Keep the current simulation state separate from the local navigation. */
+.bridge-menu { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) }
+.bridge-menu > p { margin: 0; font-size: 15px }
+.menu-state {
+  display: flex; align-items: center; gap: 10px; color: var(--paper);
+  padding: 0 0 12px; border-bottom: 1px solid var(--line);
+}
+.menu-state b, .menu-state small {
+  font: 600 17px/1.1 var(--display); text-transform: uppercase; letter-spacing: .05em; flex: none;
+}
+.menu-state b { color: var(--green) }
+.menu-state[data-paused=true] b { color: var(--gold) }
+.menu-state span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bridge-menu > .btn { border-radius: 24px 6px 6px 24px }
+.bridge-menu > [data-act=resume] { background: var(--green) }
+.menu-links { gap: 8px; grid-template-columns: minmax(0,1fr) }
+.menu-links > .btn {
+  --tint: var(--blue);
+  justify-content: flex-start; text-align: left; min-height: 50px; font-size: 20px;
+  padding: 10px 15px; border-radius: 6px 24px 24px 6px; border-left: 6px solid var(--tint);
+}
+.menu-links > [data-act=open]::after {
+  content: ''; margin-left: auto; width: 7px; height: 7px; flex: none;
+  border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg);
+}
+.menu-links > :is([data-value=missionMenu],[data-value=scenario],[data-value=orders]) { --tint: var(--lavender) }
+.menu-links > :is([data-value=crew],[data-value=invite]) { --tint: var(--green) }
+.menu-links > :is([data-value=settings],[data-value=controller]) { --tint: var(--gold) }
+.menu-links > :is([data-value=end],[data-value=leaveCrew],.leave) { --tint: var(--coral) }
+.sheet-body:has(.menu-links) > header { padding-block: 10px }
+.sheet-body:has(.menu-links) > header [data-act=back] { background: var(--lavender); color: var(--ink) }
+.sheet-body:has(.menu-links) #sheet-title { font-size: clamp(22px,6vw,30px) }
+.menu-links > button { scroll-margin-block: 72px 8px }
+@media (orientation: landscape) and (max-height: 560px) {
+  #sheet:has(.menu-links) { width: min(calc(100% - 16px), 680px); max-height: calc(100dvh - 12px) }
+  .sheet-body:has(.menu-links) { padding: 0 16px 12px }
+  .sheet-body:has(.menu-links) > header { padding-block: 5px }
+  .bridge-menu, .menu-links { gap: 6px }
+  .menu-state { padding-bottom: 6px }
+  .bridge-menu > .btn, .menu-links > .btn { min-height: 44px; padding-block: 7px }
+}
+@media (min-width: 450px) and (max-height: 560px) {
+  .menu-links { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .menu-links > :not(.btn), .menu-links > .btn:last-child:nth-child(odd) { grid-column: 1 / -1 }
+  .menu-links > .btn { font-size: 18px; padding-inline: 9px 13px; gap: 7px }
+}
 #sheet:has(.bridge-room) { width: min(calc(100% - 20px), 940px) }
 .bridge-room {
   display: grid;
@@ -969,6 +1015,7 @@ body[data-mode=phone] .fleet-slot { height: 38px }
 .role-select .icon { width: 1em; height: 1em }
 .role-select .icon:last-child { margin-left: auto; width: .7em; stroke-width: 2.8 }
 .phone > header .admin-btn { flex: none; background: var(--gold); padding: 0 .88em }
+.phone:not(.handheld-console) > header .admin-btn:last-child { border-radius: 0 var(--round) var(--round) 0 }
 .admin-btn i { width: .5em; height: .5em; border-radius: 100%; background: var(--ink) }
 .phone > header .round, .orders .round { flex: none; color: var(--ink); background: var(--accent); border-radius: 0 var(--round) var(--round) 0; width: calc(var(--key) * 1.26); height: auto; padding-right: .2em }
 .phone > header .round { background: var(--rose) }
@@ -1762,7 +1809,7 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   content: ''; flex: 1; height: 8px;
   background: linear-gradient(to left, var(--rose) 17px, transparent 17px 21px, var(--lavender) 21px);
 }
-[data-key=log] [data-act=close] { grid-column: -2; background: var(--rose); color: var(--ink) }
+[data-key=log] :is([data-act=close],[data-act=back]) { grid-column: -2; background: var(--rose); color: var(--ink) }
 .log-tools { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 6px }
 .log-tools input[type=search], .log-tools select {
   border: none; border-radius: 5px; background: #1a2134;
@@ -2617,8 +2664,21 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   --play-accent: #a8f0df;
   --play-surface: #131f30;
 }
+/* Bound Play to the usable display. Only the catalog and the briefing
+   scroll, so the action for the current mission stays in reach. */
+#sheet:has(.play-catalog) { height: min(94dvh, 840px); overflow: hidden }
+.sheet-body:has(.play-catalog) {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.play-catalog { display: flex; flex-direction: column; min-height: 0 }
+.play-catalog .library-error { margin: 0 0 8px; max-height: 12dvh; overflow-y: auto }
+.play-filters { display: contents }
+.play-filter-toggle { display: none }
 .play-tools { position: relative; display: flex; gap: 9px; margin-bottom: 16px }
-.play-tools input, .play-tools select, .play-import > summary {
+.play-tools input, .play-tools select, .play-filter-toggle, .play-import > summary {
   min-height: 44px;
   padding: 8px 13px;
   color: #edf4fa;
@@ -2627,7 +2687,7 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   border-radius: 9px;
   font: 600 16px/1.2 Barlow, sans-serif;
 }
-.play-tools input { flex: 1; min-width: 0 }
+.play-tools input { flex: 1; min-width: 0; text-overflow: ellipsis }
 .play-tools input::placeholder { color: var(--play-muted); opacity: 1 }
 .play-tools select { flex: 0 0 auto; width: auto; max-width: min(44%,220px) }
 .play-import > summary {
@@ -2657,10 +2717,35 @@ body[data-mode=phone] .fleet-slot { height: 38px }
 .play-import > div > p { width: 100%; margin: 0 0 4px; font-size: 15px }
 .play-import .btn { flex: 1; font-size: 16px; min-height: 44px; padding: 8px 12px; cursor: pointer }
 .play-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1.65fr) minmax(245px, 1fr);
-  align-items: start;
   gap: 18px;
+}
+.play-layout .play-preview {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.play-body {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-color: var(--play-accent) var(--play-line);
+}
+.play-body > * { flex: none }
+.play-body .play-cover { flex: 1 0 auto; min-height: min(30dvh, 290px) }
+.play-body .play-factions { padding-bottom: 13px }
+@media (min-width: 701px) {
+  .play-body .play-factions:has(> :first-child li:nth-child(4)) { grid-template-columns: 1.6fr 1fr }
+  .play-body .play-side:only-child { grid-column: 1 / -1 }
+}
+@media (min-height: 701px) and (max-height: 800px) {
+  .play-body .play-cover-copy { padding: 20px }
+  .play-body h3 { font-size: 46px }
+  .play-body .play-cover p { max-width: 56ch; font-size: 17px }
 }
 .play-preview {
   position: relative;
@@ -2681,7 +2766,7 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   object-fit: cover;
   object-position: 50% 45%;
 }
-.play-art-placeholder { background: #0b182b url('/assets/nebula.webp') center / cover }
+.play-art-placeholder { background: #0b182b url('../client/assets/nebula.webp') center / cover }
 .play-cover::after {
   content: '';
   position: absolute;
@@ -2782,7 +2867,10 @@ body[data-mode=phone] .fleet-slot { height: 38px }
 .play-side ul { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 5px 0 0; padding: 0; list-style: none }
 .play-side li { display: flex; align-items: center; gap: 5px; font: 600 14px/1.18 Barlow, sans-serif }
 .play-side li img { flex: none; width: 22px; height: 22px; object-fit: contain }
-.play-actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 13px 14px 14px }
+.play-actions {
+  display: flex; gap: 8px; padding: 10px 14px 12px;
+  border-top: 1px solid var(--play-line);
+}
 .play-actions .btn { min-height: 46px; padding: 8px 17px; border-radius: 8px; font-size: 19px }
 .play-continue { background: var(--play-accent); color: #091c23 }
 .play-list {
@@ -2791,9 +2879,7 @@ body[data-mode=phone] .fleet-slot { height: 38px }
   grid-auto-rows: max-content;
   gap: 6px;
   align-content: start;
-  /* Let the preview size the grid row, then fill it with the scrolling catalog. */
-  contain: size;
-  align-self: stretch;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   overflow-y: auto;
   scrollbar-color: var(--play-accent) var(--play-line);
@@ -2831,44 +2917,124 @@ body[data-mode=phone] .fleet-slot { height: 38px }
 .play-selected { display: flex; flex: none }
 .play-empty { grid-column: 1 / -1; padding: 24px 0; text-align: center }
 #sheet .play-menu :focus-visible { outline: 2px solid #b5fff0; outline-offset: -2px }
-@media (max-width: 850px) {
-  .play-tools { flex-wrap: wrap }
-  .play-tools input { flex-basis: 100% }
+@media (max-width: 850px), (max-height: 520px) {
+  .play-tools { flex-wrap: wrap; gap: 6px }
+  .play-filter-toggle { display: flex; align-items: center; gap: 5px }
+  .play-filter-toggle .icon { width: 17px; height: 17px }
+  .play-filter-toggle[aria-expanded=true] { color: var(--play-accent); border-color: currentColor }
+  .play-filter-toggle[aria-expanded=true] .icon { transform: rotate(180deg) }
+  .play-filters { display: none; order: 1; flex-basis: 100%; min-width: 0; gap: 6px }
+  .play-filter-toggle[aria-expanded=true] + .play-filters { display: flex }
+  .play-tools select { min-width: 0; flex: 1; max-width: none; padding-inline: 6px }
+  #play-category { flex-grow: 1.35 }
 }
 @media (max-width: 700px) {
   #sheet:has(.play-menu) { width: calc(100% - 16px); border-radius: 14px }
   .sheet-body:has(.play-menu) { padding: 0 12px 14px }
   .sheet-body:has(.play-menu) > header { padding: 6px 0 }
   .sheet-body:has(.play-menu) #sheet-title { font-size: 30px }
-  .play-layout { grid-template-columns: 1fr; gap: 12px }
-  .play-list { contain: none; overflow: visible }
   .play-cover { min-height: 218px }
   .play-facts { gap: 10px 13px; padding: 11px 13px }
 }
-@media (max-width: 640px) {
-  .play-tools { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 6px }
-  .play-tools input { grid-column: 1 / -1; width: 100% }
-  .play-tools select { width: 100%; min-width: 0; max-width: none; padding-inline: 8px }
-}
 @media (max-width: 430px) {
-  .play-tools { margin-bottom: 11px }
-  .play-tools select { font-size: 15px }
-  .play-import > summary { padding-inline: 8px; gap: 5px; font-size: 15px }
+  .play-tools input { padding-inline: 8px }
+  .play-tools select, .play-filter-toggle, .play-import > summary { font-size: 14px; padding-inline: 6px; gap: 4px }
+  .play-import > summary .icon { width: 16px; height: 16px }
+  .play-import > summary span span { display: none }
+  .play-body .play-facts dt span { display: none }
+  .play-body .play-facts dd { font-size: 14px }
   .play-more { padding-inline: 9px; font-size: 15px }
   .play-more .icon { display: none }
-  .play-facts div { flex: 1 1 40% }
-  .play-factions { grid-template-columns: 1fr }
+  .mission-config .play-facts div { flex: 1 1 40% }
+  .mission-config .play-factions { grid-template-columns: 1fr }
 }
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
   .sheet-body:has(.play-menu) { padding: 0 13px 13px }
   .sheet-body:has(.play-menu) > header { padding: 4px 0 }
   .sheet-body:has(.play-menu) #sheet-title { font-size: 27px }
-  .play-tools { margin-bottom: 8px }
   .play-cover { min-height: 182px }
   .play-cover h3 { font-size: 32px }
   .play-cover-copy { padding: 13px }
 }
 
+/* Short landscape views include the 960 × 540 Thor viewscreen. */
+@media (max-height: 700px), (max-width: 850px) {
+  #sheet:has(.play-catalog) {
+    height: min(100dvh - 12px, 840px);
+    max-height: calc(100dvh - 12px);
+    width: min(100% - 14px, 1170px);
+    border-radius: 14px;
+  }
+  .sheet-body:has(.play-catalog) { padding: 0 12px 10px }
+  .sheet-body:has(.play-catalog) > header { padding: 5px 0; gap: 7px }
+  .sheet-body:has(.play-catalog) #sheet-title { font-size: 29px }
+  .play-layout { gap: 10px; grid-template-columns: minmax(0, 1.6fr) minmax(220px, 1fr) }
+  .play-tools { margin-bottom: 9px }
+  .play-body .play-cover { min-height: min(26dvh, 205px) }
+  .play-body .play-cover-copy { padding: 14px 16px }
+  .play-body h3 { font-size: clamp(27px, 4vw, 40px) }
+  .play-body .play-cover p { max-width: 54ch; font-size: 15px; line-height: 1.26; margin: 6px 0 0 }
+  .play-body .play-facts { padding: 8px 12px; gap: 6px 10px }
+  .play-body .play-facts dd { margin-top: 1px; font-size: 16px }
+  .play-body .play-factions { padding: 8px; gap: 6px; grid-template-columns: 1fr 1.25fr }
+  .play-body .play-side:only-child { grid-column: 1 / -1 }
+  .play-body .play-side { padding: 7px 9px }
+  .play-body .play-side:has(p) h4 { display: inline }
+  .play-body .play-side p { display: inline; margin-left: 4px; font-size: 13px }
+  .play-body .play-side ul { gap: 4px 9px; margin-top: 4px }
+  .play-body .play-side li { gap: 4px }
+  .play-body .play-side li img { width: 18px; height: 18px }
+  .play-actions { gap: 6px; padding: 7px 8px 8px }
+  .play-actions .btn { min-height: 44px; padding: 6px 8px; font-size: 18px }
+  .play-row { min-height: 56px; gap: 8px }
+  .play-thumbnail { width: clamp(48px, 7.6vw, 76px) }
+  .play-row-copy strong { font-size: 18px }
+}
+@media (max-width: 700px) {
+  .play-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58fr) minmax(0, 42fr) }
+  .play-body .play-cover { min-height: min(19dvh, 185px) }
+  .play-body .play-cover-copy { padding: 12px }
+  .play-body .play-cover::after { background: linear-gradient(0deg, #070e19, #070e1980 78%, transparent) }
+  .play-body .play-facts { padding: 7px 9px; gap: 5px 8px }
+  .play-body .play-facts dt, .play-body .play-side h4 { font-size: 10px; letter-spacing: .035em }
+  .play-body .play-side { padding: 6px }
+  .play-body .play-side li { font-size: 13px }
+  .play-thumbnail { width: 70px }
+}
+@media (max-width: 700px) and (min-height: 521px) and (max-height: 740px) {
+  .play-layout { grid-template-rows: minmax(0, 64fr) minmax(0, 36fr) }
+}
+@media (max-height: 520px) and (min-width: 520px) and (max-width: 700px) {
+  .play-layout { grid-template-columns: minmax(0, 1.4fr) minmax(191px, 1fr); grid-template-rows: minmax(0, 1fr) }
+  .play-thumbnail { width: 45px }
+}
+
+
+/* Put search in the title row on short viewscreens. The catalog and
+   the alert below the controls always span the full dialog. */
+@media (min-width: 701px) and (max-height: 520px) {
+  .sheet-body:has(.play-tools) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 7px;
+    padding-top: 6px;
+  }
+  .sheet-body:has(.play-tools) > header, .play-catalog:has(.play-tools) { display: contents }
+  .sheet-body:has(.play-tools) > header > [data-act=back] { grid-area: 1 / 1 }
+  .sheet-body:has(.play-tools) #sheet-title { grid-area: 1 / 2; padding-right: 6px }
+  .play-tools { grid-area: 1 / 3; margin: 0 }
+  .play-more { grid-area: 1 / 4 }
+  .sheet-body:has(.play-tools) > header > [data-act=close] { grid-area: 1 / 5 }
+  .play-catalog .library-error { grid-area: 2 / 1 / 3 / -1 }
+  .play-tools ~ .play-layout { grid-area: 3 / 1 / 4 / -1; align-self: stretch; margin-top: 8px }
+  .play-layout { grid-template-columns: minmax(0, 1.75fr) minmax(238px, 1fr) }
+  .play-body .play-cover-copy { padding: 12px 14px }
+  .play-body .play-facts { padding-block: 6px }
+  .play-body .play-side { padding: 6px 7px }
+  .play-body .play-side li { font-size: 13px }
+  .play-body .play-side ul { gap: 3px 6px }
+}
 
 /* Mission settings uses the same briefing and faction art as Play. */
 #sheet:has(.mission-config) { width: min(calc(100% - 36px), 1170px) }
@@ -3742,6 +3908,368 @@ body:has(#sheet[data-mission-dock][open]) .vitals { margin-inline: 12px }
   .destruct .authorization b { display: block }
   .destruct input { max-width: 84px; padding-inline: .2em }
 }
+
+.fighter-station {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.fighter-pages {
+  display: flex;
+  gap: var(--gap);
+}
+
+.fighter-pages button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: .35em;
+  min-height: 44px;
+  color: var(--blue);
+  background: var(--surface);
+  border-radius: 4px;
+  font: 700 clamp(15px, 3.6vmin, 24px)/1 var(--display);
+  text-transform: uppercase;
+}
+
+.fighter-pages button:first-child { border-radius: 16px 4px 4px 4px }
+.fighter-pages button:last-child { border-radius: 4px 16px 4px 4px }
+.fighter-pages button[aria-pressed=true] { background: var(--blue); color: var(--ink) }
+.fighter-pages .icon, .fighter-cockpit .btn .icon { width: 1em; height: 1em; flex: none }
+
+.fighter-cockpit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(6px, 1.8vmin, 16px);
+  min-height: 0;
+  overflow-y: auto;
+  --pilot-reading: clamp(14px, 3.2vmin, 20px);
+}
+
+.fighter-scope {
+  display: grid;
+  grid-template-rows: auto minmax(110px, 1fr) auto;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 6px 6px 6px 18px;
+  border: 1px solid var(--line);
+  background: radial-gradient(ellipse at center, #132844, #090f1b 72%);
+}
+
+.fighter-status, .fighter-lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  color: var(--muted);
+  background: #111a2a;
+  font: 600 var(--pilot-reading)/1.12 var(--display);
+  min-width: 0;
+}
+
+.fighter-status { border-block-end: 1px solid var(--line) }
+.fighter-lock { border-block-start: 1px solid var(--line) }
+.fighter-lock[data-locked=true] { color: var(--gold) }
+.fighter-status strong, .fighter-lock b {
+  flex: 1;
+  min-width: 0;
+  color: var(--paper);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fighter-status span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65% }
+.fighter-lock .icon { width: 1em; height: 1em }
+.fighter-scope .radar { cursor: crosshair }
+.fighter-scope .zoom { inset-inline-end: 4px; padding-block: 4px }
+.fighter-scope .zoom button { min-width: 44px; min-height: 44px; background: #202c46d9 }
+
+.fighter-controls, .fighter-flight {
+  display: grid;
+  align-content: start;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.fighter-controls > .helm-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 5px;
+  border-radius: 5px;
+  background: #101a2b;
+}
+
+.fighter-controls .helm-stats .stat {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 0 2px;
+  text-align: center;
+  font: 600 var(--pilot-reading)/1.05 var(--display);
+}
+.fighter-controls .helm-stats .stat span { color: var(--muted); font-size: .85em }
+.fighter-controls .helm-stats .stat b { color: var(--paper); white-space: nowrap }
+.fighter-flight {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.fighter-flight > :is(.slider,.fighter-course) {
+  min-width: 0;
+  padding: 4px 5px;
+  border-radius: 4px;
+  background: #101a2b;
+  color: var(--paper);
+  font: 600 var(--pilot-reading)/1.1 var(--display);
+}
+.fighter-flight .slider input { width: 100%; min-height: 44px }
+.fighter-course > span { display: flex; justify-content: space-between; gap: 3px; margin-block-end: 4px }
+.fighter-course b { color: var(--lavender) }
+.fighter-course .helm-trim { margin: 0 }
+.fighter-course .helm-trim button { min-width: 0; min-height: 44px; padding-inline: 2px }
+.fighter-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.fighter-flight .fighter-actions { grid-column: 1 / -1 }
+.fighter-actions :is(.btn,select) {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 5px;
+  border-radius: 4px;
+  text-align: center;
+  font: 700 var(--pilot-reading)/1.04 var(--display);
+}
+.fighter-actions .btn span { min-width: 0 }
+.fighter-actions .btn small { color:inherit; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fighter-launch [data-act=undock] { background: var(--green) }
+.fighter-launch [data-act=stop] { grid-column: 2; background: var(--rose) }
+.fighter-combat [data-act=target] { background: var(--blue) }
+.fighter-combat [data-act=shields] { background: var(--lavender) }
+.fighter-combat [data-act=shields][aria-pressed=true] { background: var(--green) }
+.fighter-combat :is([data-act=loadTube],[data-act=fireTube]) { background: var(--coral) }
+
+@media (max-aspect-ratio: 1/1) {
+  .fighter-cockpit { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(210px, 1fr) auto }
+}
+
+/* Thor lower display. Put a full-travel fader under each thumb, leaving the
+   middle clear for picking targets. Keep launch and combat on separate grids
+   so the stop key stays put when the fighter has fewer weapons. */
+.handheld-console .fighter-cockpit {
+  --rail: clamp(94px, 18vw, 124px);
+  grid-template-columns: var(--rail) minmax(0, 1fr) minmax(0, 2fr) var(--rail);
+  grid-template-rows: auto minmax(166px, 1fr) auto;
+  gap: var(--gap);
+}
+.handheld-console .fighter-controls,
+.handheld-console .fighter-flight,
+.handheld-console .fighter-flight .drive { display: contents }
+.handheld-console .fighter-scope { grid-area: 2 / 2 / 3 / 4; border-radius: 5px }
+.handheld-console .fighter-controls > .helm-stats {
+  grid-area: 1 / 2 / 2 / 4;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  font-variant-numeric: tabular-nums;
+  padding: 3px;
+}
+.handheld-console .fighter-flight .drive > div {
+  grid-area: 1 / 1 / 3 / 2;
+  min-height: 0;
+  padding: 5px 2px 2px;
+  border-radius: 5px;
+  background: #101a2b;
+  --tint: var(--gold);
+}
+.handheld-console .fighter-flight .drive > div:last-child {
+  grid-column: 4;
+  --tint: var(--lavender);
+}
+.handheld-console .fighter-flight .slider input { width: var(--length); --tint: inherit }
+.handheld-console .fighter-flight .slider { min-width: 0; font-size: 16px }
+.handheld-console .fighter-flight .between { gap: 0 }
+.handheld-console .fighter-flight output { font-size: 20px; font-variant-numeric: tabular-nums }
+.handheld-console .fighter-flight .helm-trim button { min-width: 44px }
+.handheld-console .fighter-flight .fighter-launch { grid-area: 3 / 1 / 4 / 3 }
+.handheld-console .fighter-combat {
+  grid-area: 3 / 3 / 4 / 5;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.handheld-console .fighter-actions :is(.btn,select) {
+  gap: 3px;
+  padding: 3px;
+  font-size: clamp(14px, 2.85vw, 17px);
+  overflow-wrap: anywhere;
+}
+.handheld-console .fighter-actions select { width: 100%; background: var(--surface); color: var(--paper) }
+.handheld-console .fighter-combat [data-act=aimMode] { background: var(--surface); color: var(--blue) }
+.handheld-console .fighter-combat [data-act=aimMode][aria-pressed=true] { color: var(--gold) }
+.handheld-console .fighter-combat:has(:nth-child(4)) .icon { display: none }
+
+/* Keep the hardware legend beside its live action. Select always requests
+   the nearest berth, so leave an explicit multi-berth picker unmarked. */
+.handheld-console .fighter-actions [data-act=undock]:enabled { --pad-key: 'SELECT' }
+.handheld-console .fighter-actions [data-act=undock]::before { flex: none; white-space: nowrap }
+.handheld-console .fighter-actions [data-act=stop] { --pad-key: 'L3' }
+.handheld-console .fighter-actions [data-act=target] { --pad-key: 'L2' }
+.handheld-console .fighter-actions [data-act=shields] { --pad-key: 'Y' }
+.handheld-console .fighter-actions :is([data-act=loadTube],[data-act=fireTube]) { --pad-key: 'R2' }
+.handheld-console .fighter-actions .btn::before {
+  content: var(--pad-key, none);
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  padding: 1px 4px;
+  line-height: 1;
+  font-size: 12px;
+  letter-spacing: .02em;
+}
+.handheld-console .fighter-actions .icon { display:none }
+.handheld-console .fighter-combat:has(:nth-child(3)) .btn { flex-direction:column; gap:2px }
+
+@media (max-width: 460px) {
+  .handheld-console .fighter-cockpit { grid-template-rows: auto minmax(166px, 1fr) auto auto }
+  .handheld-console .fighter-flight .fighter-launch { grid-column: 1 / -1 }
+  .handheld-console .fighter-combat { grid-area: 4 / 1 / 5 / -1 }
+  .handheld-console .fighter-controls .helm-stats .stat { font-size: 12px }
+  .handheld-console .fighter-pages button { font-size: 14px; gap: 2px }
+}
+
+/* A short lower panel (or an open station strip) still needs the action
+   row in reach. Compress readouts before reducing slider travel. */
+.handheld-console .fighter-station { container: fighter / size }
+@container fighter (max-height: 305px) and (min-width: 450px) {
+  .handheld-console .fighter-cockpit { grid-template-rows: auto minmax(124px, 1fr) auto }
+  .handheld-console .fighter-controls .helm-stats .stat {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .handheld-console .fighter-scope { grid-template-rows: auto minmax(0, 1fr) auto }
+  .handheld-console :is(.fighter-status,.fighter-lock) { padding: 1px 6px; font-size: 13px }
+  .handheld-console .fighter-scope .zoom { padding-block: 0 }
+  .handheld-console .fighter-flight .between { flex-direction: row; font-size: 13px }
+  .handheld-console .fighter-flight output { font-size: 14px }
+  .handheld-console .fighter-flight .drive > div { gap: 0; padding-top: 2px }
+}
+
+/* Phone pilot. Keep the instrument live as a selectable inset while the
+   exterior loads, and keep the toggle clear of the flight and lock controls. */
+.fighter-window { position:relative; min-height:0; overflow:hidden; background:#070d18 }
+.fighter-window .scope, [data-fighter-view], [data-fighter-view] canvas {
+  width:100%; height:100%; display:block;
+}
+[data-fighter-view] {
+  position:absolute; inset:0; display:grid; place-items:center;
+  background:radial-gradient(ellipse at center,#182d4a,#050a13);
+}
+[data-fighter-view] canvas { position:absolute; inset:0; touch-action:none }
+[data-fighter-view] span { z-index:1; pointer-events:none }
+[data-fighter-view]:has([data-ready])::after {
+  content:''; position:absolute; pointer-events:none; width:32px; height:13px;
+  border-inline:2px solid #c0f9ffb8; border-radius:45%; box-shadow:0 0 3px #02102255;
+}
+[data-fighter-view]:has([data-ready]) span { display:none }
+.fighter-window[data-mode=flight] .scope {
+  position:absolute; bottom:3px; right:3px; height:min(42%,122px); width:auto; aspect-ratio:1;
+  border-radius:50%; background:#050915a8;
+}
+.fighter-window[data-mode=flight] .scope :is(.zoom,.scale) { display:none }
+.fighter-view-switch,.fighter-boost {
+  position:absolute; left:5px; min-height:44px; padding:4px 10px; border:1px solid #789cc8;
+  border-radius:6px; font:700 16px/1.1 var(--display); color:#c4deff; background:#0a1427e6;
+  text-transform:uppercase;
+}
+.fighter-view-switch { top:5px }
+.handheld-console .fighter-scope { position:relative }
+.fighter-boost {
+  top:50%; transform:translateY(-50%); padding-inline:6px; font-size:14px;
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.fighter-boost b { display:block; color:var(--green) }
+.fighter-boost[aria-pressed=true] { background:#305785 }
+@container fighter (max-width:470px) {
+  .fighter-boost { top:20%; transform:none; left:1px; font-size:12px; padding:2px }
+}
+
+/* Single-screen pilots can turn and trim with one thumb while using the
+   other for combat. Keep launch and stop above the weapon controls. */
+.fighter-controls .helm-stats:has([data-act=fighterSteering]) {
+  grid-template-columns:repeat(3,minmax(0,1fr)) auto;
+  align-items:center;
+  padding:1px 4px;
+}
+.fighter-controls [data-act=fighterSteering] {
+  min-height:44px;
+  padding:0 10px;
+  color:var(--blue);
+  background:#1b3150;
+  font:700 16px/1 var(--display);
+}
+.fighter-controls[data-stick=true] {
+  grid-template-columns:minmax(0, .81fr) minmax(0,1.19fr);
+  grid-template-rows:auto 1fr 2fr;
+  align-self:center;
+  width:100%;
+  gap:6px;
+}
+.fighter-controls[data-stick=true] .helm-stats { grid-column:1 / -1 }
+.fighter-controls[data-stick=true] .fighter-flight { display:contents }
+.fighter-controls[data-stick=true] .fighter-actions { grid-column:2; gap:6px }
+.fighter-controls[data-stick=true] .fighter-actions .btn { padding:3px; gap:3px }
+.fighter-stick {
+  grid-area:2/1/4/2;
+  position:relative;
+  place-self:center;
+  display:grid;
+  place-items:center;
+  width:min(100%,clamp(128px,36vmin,164px));
+  aspect-ratio:1;
+  border-radius:50%;
+  touch-action:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+  color:#b9daff;
+  background:
+    radial-gradient(circle,#193253 0 27%,#13243c 28% 48%,#1f3b5c 49% 50%,#0e1d31 51% 64%,transparent 65%),
+    repeating-conic-gradient(#7facdf99 0 1deg,#0c1728 1deg 6deg);
+  box-shadow:inset 0 0 0 2px #5279a5;
+}
+.fighter-stick[aria-disabled=true] { opacity:.52 }
+.fighter-stick > span {
+  position:absolute;
+  top:9%;
+  font:700 clamp(12px,3.3vmin,15px)/1 var(--display);
+  text-transform:uppercase;
+}
+.fighter-stick > span:last-child { top:auto; bottom:9% }
+.fighter-stick::before,.fighter-stick::after {
+  content:'';
+  position:absolute;
+  width:7%; height:7%;
+  left:13%;
+  border:solid currentColor;
+  border-width:0 0 3px 3px;
+  transform:rotate(45deg);
+}
+.fighter-stick::after { left:auto; right:13%; transform:rotate(225deg) }
+[data-fighter-knob] {
+  z-index:1;
+  width:39%;
+  aspect-ratio:1;
+  border-radius:50%;
+  background:radial-gradient(circle at 50% 37%,#abcfff,#6da5eb 64%,#3a689f 68%);
+  border:2px solid #99c4f9;
+  box-shadow:0 4px 10px #030b17aa,inset 0 0 0 4px #437aba66;
+}
+.fighter-stick:active [data-fighter-knob] { box-shadow:0 0 14px #6dbeffbb }
 
 /* Shared Science and Relay controls */
 .classic-sensors, .classic-database, .classic-scan, .classic-hack {
