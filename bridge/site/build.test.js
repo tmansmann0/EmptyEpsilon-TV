@@ -105,7 +105,7 @@ test('Pages build works under a project URL and keeps the LAN host private', asy
       assert.ok(html.includes(`Local multiplayer · v${version}<`), 'download section version')
       for (const content of [html, readme]) assert.ok(content.includes(`${release}/EmptyEpsilon-Cast-Kit-2D-3D.zip`))
       assert.ok(html.includes(`href="${release}/EmptyEpsilon-Cast-Kit-2D-3D.zip.sha256"`), 'cast kit digest')
-      for (const target of ['macos-arm64.zip','macos-x64.zip','windows-x64.zip','windows-arm64.zip','linux-offline.tar.xz','linux.tar.gz']) {
+      for (const target of ['macos-arm64.zip','macos-x64.zip','windows-x64.zip','windows-arm64.zip','android-thor-test.apk','linux-offline.tar.xz','linux.tar.gz']) {
         const url = `${release}/EmptyEpsilon-TV-${version}-${target}`
         assert.ok(html.includes(`href="${url}"`),target)
         assert.ok(html.includes(`href="${url}.sha256"`),target+' digest')

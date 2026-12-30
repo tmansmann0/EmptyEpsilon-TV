@@ -1,6 +1,6 @@
 # EmptyEpsilon TV
 
-**[Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/)** · **[Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/)** · [Windows, macOS and Linux downloads](https://tmansmann0.github.io/EmptyEpsilon-TV/#host) · [Try the projector](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) · [Cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/)
+**[Host on TV](https://tmansmann0.github.io/EmptyEpsilon-TV/tv/)** · **[Join crew](https://tmansmann0.github.io/EmptyEpsilon-TV/join/)** · [Windows, macOS, Linux and Android downloads](https://tmansmann0.github.io/EmptyEpsilon-TV/#host) · [Try the projector](https://tmansmann0.github.io/EmptyEpsilon-TV/projector/) · [Cast studio](https://tmansmann0.github.io/EmptyEpsilon-TV/cast/)
 
 Fly a starship together. One browser runs the mission and fills the TV with a view from the bridge. Everyone else takes a station on a phone or tablet.
 
@@ -32,12 +32,12 @@ Open **Play** in the lobby to browse the 40 original scenarios. On the TV or adm
 
 ## Install a local host
 
-[Download version 0.3.12 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.12) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
+[Download version 0.3.34 and its checksums](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/tag/tv-v0.3.34) to play offline on your LAN, save and replay sessions, pair projectors or enable optional AI and room lighting.
 
 - **macOS** · Choose Apple silicon or Intel, extract the archive and open **EmptyEpsilon TV.app**. [Mac guide](bridge/docs/desktop.md#macos)
 - **Windows** · Choose x64 or ARM64, extract the whole folder and launch **EmptyEpsilon TV.exe**. [Windows guide](bridge/docs/desktop.md#windows)
 - **Linux** · The offline archive includes Node and the game dependencies for x86-64 and ARM64. Install Chromium on the TV box and follow the [offline installation guide](bridge/docs/linux.md#install-from-the-offline-archive). To build the archive yourself, use `./bridge/linux/build.sh --offline`.
-- **Android / AYN Thor** · Build a sideloadable APK for offline play. The Thor uses its top panel for the viewscreen and its lower touchscreen for bridge stations. [Android build and testing guide](bridge/android/README.md)
+- **Android / AYN Thor** · Install the [test APK](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-android-thor-test.apk) for offline or online play on Android 11 or newer. The Thor uses its top panel for the viewscreen and its lower touchscreen for bridge stations. [Android build and testing guide](bridge/android/README.md)
 
 On the installed host, open **Settings → Live Comms Lab** to rehearse calls with the cast, preview voices or simulate damage. [Lab setup and requirements](bridge/docs/host.md#live-comms-lab) cover the optional online services.
 
@@ -97,7 +97,7 @@ From Comms, answer a hail and put it on screen to see the caller. The three lead
 
 ![Lead actor comparison in the working studio](bridge/docs/character-studio.webp)
 
-The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
+The [faction archive](https://tmansmann0.github.io/EmptyEpsilon-TV/peoples/) covers eight species and eleven factions. Hear the cast, rotate the ships and export an officer to the in-game editor. It also runs on [an installed host](http://localhost:8080/peoples.html) or from the [offline 2D and 3D cast kit](https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-Cast-Kit-2D-3D.zip). See [race, faction and character packages](bridge/docs/peoples/README.md) for the file format and voice tools.
 
 [Meet Tavi Kel](https://tmansmann0.github.io/EmptyEpsilon-TV/npc/#skandar), a four-armed Skandar. Try the four outfits and the Tavi and Loren voices. Hails use a close-up 3D portrait. The cast kit also includes a [full-body rig for Blender and a GLB model](bridge/docs/peoples/README.md#posing-the-four-armed-skandar).
 

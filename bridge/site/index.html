@@ -9,7 +9,7 @@
   <meta property="og:description" content="Open the bridge on your TV and scan the QR code with your phones. Fly the USS Epsilon together in your browsers. No install needed.">
   <meta property="og:image" content="https://tmansmann0.github.io/EmptyEpsilon-TV/docs/main-screen.webp">
   <meta property="og:type" content="website">
-  <meta name="description" content="Play a co-op starship game on your TV and phones. Host a crew in your browser with no install or download the offline host for macOS, Windows or Linux.">
+  <meta name="description" content="Play a co-op starship game on your TV and phones. Host a crew in your browser with no install or download the offline host for macOS, Windows, Linux or Android.">
   <link rel="icon" href="./client/assets/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./client/assets/icon-180.png">
   <link rel="preload" href="./fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -167,8 +167,8 @@
           <a class="button launch" href="./npc/">Create an NPC <svg aria-hidden="true"><use href="#right"/></svg></a>
           <a class="guide" href="./peoples/">Faction archive <svg aria-hidden="true"><use href="#right"/></svg></a>
           <div class="cast-kit">
-            <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-Cast-Kit-2D-3D.zip">Cast kit · ZIP <svg aria-hidden="true"><use href="#download"/></svg></a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-Cast-Kit-2D-3D.zip.sha256" aria-label="SHA-256 for the cast kit">SHA-256</a>
+            <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-Cast-Kit-2D-3D.zip">Cast kit · ZIP <svg aria-hidden="true"><use href="#download"/></svg></a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-Cast-Kit-2D-3D.zip.sha256" aria-label="SHA-256 for the cast kit">SHA-256</a>
           </div>
         </div>
       </div>
@@ -176,37 +176,48 @@
 
     <section class="wrap section setup" id="host" aria-labelledby="host-title">
       <div>
-        <p class="kicker">Local multiplayer · v0.3.12</p>
-        <h2 id="host-title">Desktop downloads</h2>
-        <p>Host offline on your local network, pair projectors or add optional online AI. The host saves sessions and audio from active microphones for replay.</p>
+        <p class="kicker">Local multiplayer · v0.3.34</p>
+        <h2 id="host-title">App downloads</h2>
+        <p>Host a game on your computer or play on Android. Desktop hosts can pair projectors and save sessions with microphone audio for replay.</p>
         <div class="platforms">
+          <div class="platform" id="android">
+            <div>
+              <h3>Android</h3>
+              <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/android/README.md" aria-label="Setup guide for Android and AYN Thor">Setup guide <svg aria-hidden="true"><use href="#external"/></svg></a>
+            </div>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-android-thor-test.apk" aria-label="Download Android test APK for AYN Thor">
+              <svg aria-hidden="true"><use href="#download"/></svg>AYN Thor test <span>APK</span>
+            </a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-android-thor-test.apk.sha256" aria-label="SHA-256 for Android test APK">SHA-256</a>
+            <span class="architectures">Android 11+ · 64-bit · Dual screen support</span>
+          </div>
           <div class="platform" id="macos">
             <div>
               <h3>macOS</h3>
               <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/desktop.md#macos" aria-label="Install guide for macOS">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
             </div>
-            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-macos-arm64.zip" aria-label="Download for macOS, Apple silicon, ZIP">
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-macos-arm64.zip" aria-label="Download for macOS, Apple silicon, ZIP">
               <svg aria-hidden="true"><use href="#download"/></svg>Apple silicon <span>ZIP</span>
             </a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-macos-arm64.zip.sha256" aria-label="SHA-256 for macOS, Apple silicon">SHA-256</a>
-            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-macos-x64.zip" aria-label="Download for macOS, Intel, ZIP">
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-macos-arm64.zip.sha256" aria-label="SHA-256 for macOS, Apple silicon">SHA-256</a>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-macos-x64.zip" aria-label="Download for macOS, Intel, ZIP">
               <svg aria-hidden="true"><use href="#download"/></svg>Intel <span>ZIP</span>
             </a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-macos-x64.zip.sha256" aria-label="SHA-256 for macOS, Intel">SHA-256</a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-macos-x64.zip.sha256" aria-label="SHA-256 for macOS, Intel">SHA-256</a>
           </div>
           <div class="platform" id="windows">
             <div>
               <h3>Windows</h3>
               <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/desktop.md#windows" aria-label="Install guide for Windows">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
             </div>
-            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-windows-x64.zip" aria-label="Download for Windows, x64, ZIP">
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-windows-x64.zip" aria-label="Download for Windows, x64, ZIP">
               <svg aria-hidden="true"><use href="#download"/></svg>x64 <span>ZIP</span>
             </a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-windows-x64.zip.sha256" aria-label="SHA-256 for Windows, x64">SHA-256</a>
-            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-windows-arm64.zip" aria-label="Download for Windows, ARM64, ZIP">
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-windows-x64.zip.sha256" aria-label="SHA-256 for Windows, x64">SHA-256</a>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-windows-arm64.zip" aria-label="Download for Windows, ARM64, ZIP">
               <svg aria-hidden="true"><use href="#download"/></svg>ARM64 <span>ZIP</span>
             </a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-windows-arm64.zip.sha256" aria-label="SHA-256 for Windows, ARM64">SHA-256</a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-windows-arm64.zip.sha256" aria-label="SHA-256 for Windows, ARM64">SHA-256</a>
           </div>
           <div class="platform" id="linux">
             <div>
@@ -214,14 +225,14 @@
               <span class="architectures">x86-64 &amp; ARM64</span>
               <a class="guide" href="https://github.com/tmansmann0/EmptyEpsilon-TV/blob/master/bridge/docs/linux.md" aria-label="Install guide for Linux">Install guide <svg aria-hidden="true"><use href="#external"/></svg></a>
             </div>
-            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-linux-offline.tar.xz" aria-label="Download for Linux, x86-64 and ARM64, offline installer, TAR.XZ">
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-linux-offline.tar.xz" aria-label="Download for Linux, x86-64 and ARM64, offline installer, TAR.XZ">
               <svg aria-hidden="true"><use href="#download"/></svg>Offline install <span>TAR.XZ</span>
             </a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-linux-offline.tar.xz.sha256" aria-label="SHA-256 for Linux, x86-64 and ARM64, offline">SHA-256</a>
-            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-linux.tar.gz" aria-label="Download for Linux with Node.js and npm installed, requires internet access, TAR.GZ">
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-linux-offline.tar.xz.sha256" aria-label="SHA-256 for Linux, x86-64 and ARM64, offline">SHA-256</a>
+            <a class="package" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-linux.tar.gz" aria-label="Download for Linux with Node.js and npm installed, requires internet access, TAR.GZ">
               <svg aria-hidden="true"><use href="#download"/></svg>Needs Node.js <span>TAR.GZ</span>
             </a>
-            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.12/EmptyEpsilon-TV-0.3.12-linux.tar.gz.sha256" aria-label="SHA-256 for Linux with Node.js">SHA-256</a>
+            <a class="checksum" href="https://github.com/tmansmann0/EmptyEpsilon-TV/releases/download/tv-v0.3.34/EmptyEpsilon-TV-0.3.34-linux.tar.gz.sha256" aria-label="SHA-256 for Linux with Node.js">SHA-256</a>
           </div>
         </div>
       </div>
