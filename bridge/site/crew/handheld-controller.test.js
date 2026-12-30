@@ -61,15 +61,29 @@ test('stick trims from live impulse, coasts on release, brakes at zero and requi
 })
 
 test('simultaneous course, throttle, independent missile aim and ship-dependent steering',t=>{
-  const {player,axes,tick}=cockpit(t)
-  axes(100,-60,100,0)
-  assert.equal(player.classicMissileAim,90)
+  const {player,axes,tick,key}=cockpit(t)
+  axes(100,-60,0,0)
+  assert.equal(player.course,0)
+  axes(0,-60,100,0)
+  tick()
+  assert.equal(player.classicMissileAim,undefined)
   assert.ok(player.course>0 && player.throttle>0)
-  const held=player.throttle
-  axes(100,0,0,100)
+  const held=player.throttle, course=player.course
+  axes()
+  key('r3')
+  tick()
+  axes(0,0,0,100)
   tick()
   assert.equal(player.throttle,held)
   assert.equal(player.classicMissileAim,180)
+  axes(0,0,-100,0)
+  tick()
+  key('r3',false)
+  tick()
+  assert.equal(player.course,course)
+  axes()
+  axes(0,0,-100,0)
+  assert.notEqual(player.course,course)
   const turn=rotationRate=>stickCourse({heading:0,course:0,rotationRate},100)
   assert.ok(turn(60)>turn(10))
   assert.equal(stickCourse({heading:0,course:90},100),90)
@@ -78,11 +92,15 @@ test('simultaneous course, throttle, independent missile aim and ship-dependent 
 test('hold, combine and independently release thrusters, including manual bay lift',t=>{
   const {player,key,calls}=cockpit(t)
   key('left')
-  key('r3')
+  key('up')
   key('left',false)
-  key('r3',false)
+  key('up',false)
   assert.deepEqual(calls.map(({control,strafe,boost})=>[control,strafe,boost]),
     [['maneuver',-1,undefined],['maneuver',undefined,1],['maneuver',0,undefined],['maneuver',undefined,0]])
+  player.throttle=52
+  key('down')
+  assert.equal(player.throttle,0)
+  key('down',false)
   player.manual={lift:0}
   key('down')
   window.dispatchEvent(new Event('blur'))
@@ -114,8 +132,34 @@ test('D-pad trim detent, unsupported thrusters, TV bursts, dialog and focus navi
   state.dialog=false
   state.game.classic=false
   key('right')
-  key('r3')
+  key('up')
   assert.deepEqual(calls.slice(-2).map(a=>a.control),['strafe','boost'])
+})
+
+test('Select respects native docking clearance beyond the ordinary station radius',t=>{
+  const {state,player,key,calls}=cockpit(t)
+  Object.assign(player,{x:0,y:0})
+  state.game.objects=[{x:2,y:0,id:'no'},{x:24,y:0,id:'far',classicDockable:true},
+    {x:20,y:0,id:'bay',classicDockable:true},{x:1,y:0,id:'lost',classicDockable:true,outOfRange:true}]
+  key('select')
+  assert.equal(calls[0].id,'bay')
+  state.game.classic=false
+  state.game.objects=[{x:20,y:0,id:'station',kind:'station',relation:'ally'}]
+  key('select')
+  assert.equal(calls.length,1)
+})
+
+test('Y sends the next shield state only when the generator is ready',t=>{
+  const {player,key,calls}=cockpit(t)
+  key('y')
+  player.classicShieldMax=[50]
+  player.classicCalibration=2
+  key('y')
+  player.classicCalibration=0
+  key('y')
+  player.shieldsUp=true
+  key('y')
+  assert.deepEqual(calls.map(a=>[a.control,a.enabled]),[['shields',true],['shields',false]])
 })
 
 test('remote or paused stations cannot gain helm from local assist',t=>{
@@ -131,7 +175,7 @@ test('remote or paused stations cannot gain helm from local assist',t=>{
   assert.equal(calls.length,0)
   state.status='running'
   key('up')
-  assert.equal(calls[0].value,5)
+  assert.equal(calls[0].boost,1)
 })
 
 test('Start opens the same menu at a remote station and B goes back one level',t=>{

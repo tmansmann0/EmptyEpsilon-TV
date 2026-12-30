@@ -1,11 +1,13 @@
 import {BufferAttribute} from 'three'
+import {handheldDeck} from '../mobile-graphics.js'
 
 // The middle distance still uses the character's own skin, face, clothing,
 // bones and attachments. Only simplify triangles smaller than a pixel.
 // Work once per rig, before the first upload. Multiple projectors can then
 // draw different ranges of the same buffer without rebuilding the model.
-export const rigPixels=5.5
-export const fullPixels=16
+// Use the animated crowd batch until an actor warrants an individual rig.
+export const rigPixels=handheldDeck?18:5.5
+export const fullPixels=handheldDeck?32:16
 let cells,keys
 let remap=new Uint32Array(0)
 

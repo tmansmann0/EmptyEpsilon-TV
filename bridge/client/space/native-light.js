@@ -46,9 +46,14 @@ export function planetLight(material,tint) {
     lightVectors(shader)
     shader.uniforms.atmosphere={value:tint}
     shader.fragmentShader='uniform vec3 atmosphere;\n'+shader.fragmentShader.replace('#include <envmap_fragment>',`
-      float light=max(0.,dot(vEye,normal));
+      // At close range the eye ray varies across the globe. Restrict
+      // atmospheric scattering to the limb and keep the terrain readable.
+      float facing=clamp(dot(normalize(vViewPosition),normal),0.,1.);
+      float light=max(0.,dot(vSun,normal));
       vec3 base=sRGBTransferOETF(diffuseColor).rgb;
-      outgoingLight=sRGBTransferEOTF(vec4(mix(atmosphere,base,light),1.)).rgb;
+      vec3 surface=base*(.54+.46*light);
+      float haze=pow(1.-facing,2.6);
+      outgoingLight=sRGBTransferEOTF(vec4(mix(surface,atmosphere,haze),1.)).rgb;
     `)
   }
 }

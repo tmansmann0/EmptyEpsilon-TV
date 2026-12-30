@@ -87,6 +87,10 @@ final class ThorDiagnostics {
         long now = SystemClock.elapsedRealtime();
         if (now < nextSample) return;
         nextSample = now + 500;
+        // Keep device profiling opt-in and omit the mission and player context.
+        int metrics = line.indexOf("quality=");
+        if (metrics >= 0 && android.util.Log.isLoggable("EpsilonFrames", android.util.Log.DEBUG))
+            android.util.Log.d("EpsilonFrames", line.substring(metrics));
         String bucket = line.contains(" comparison ") ? "Comparison " + view : view;
         append(bucket, 4, line);
     }

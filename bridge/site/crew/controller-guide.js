@@ -32,24 +32,23 @@ function bindings(game,page) {
   if(page==='combat')return [
     ['L2',classic?'Next target · auto aim':'Next target'],
     ['R2',!tubes?'No tubes fitted':classic?'Load, then fire':'Fire torpedo'],
-    ['Right stick',classic&&tubes?'Aim missiles':'Aim unavailable'],
+    ['R3 + R',classic&&tubes?'Hold R3 and aim':'Aim unavailable'],
     ['X',classic?'Lock nearest hostile':'Fire beam'],
     ['Y',equipped&&!p.classicShieldMax?.length?'No shields fitted':'Toggle shields'],
   ]
   return [
     ['L ↕',!p||reverse?'Throttle · release to hold':'Forward throttle only'],
-    ['L ↔','Turn · tilt for fine control'],
+    ['R ↔','Course · tilt for fine turns'],
     ['L3','All stop'],
-    ['D-pad ↕',lift?'Hold to lift or descend':'Throttle ±5%'],
+    ['D-pad ↕',lift?'Hold to lift or descend':!p||boost?'↑ Boost · ↓ Brake':'Throttle ±5%'],
     ['D-pad ↔',!p?'Strafe or turn ±5°':strafe?hold+'strafe':'Course ±5°'],
-    ['R3',!p?'Boost if equipped':boost?hold+'boost':'No boost fitted'],
     ['Select',p?.docking?'Cancel dock':p?.docked||p?.berth?'Launch / undock':'Request docking'],
   ]
 }
 
 function hint(game,page) {
   if(page==='bridge')return 'Press B to use the D-pad in menus. Press B again or touch the console to fly.'
-  if(page==='combat')return game?.classic===false?'Use L2 to pick a target before firing.':'Equipped beams fire automatically on a locked target in range.'
+  if(page==='combat')return game?.classic===false?'Use L2 to pick a target before firing.':'Weapons alone can aim with the right stick. L2 restores auto aim.'
   return !game?.player||flightControls(game).reverse?'To reverse, slow to zero, center the left stick, then pull down again.':'Center the left stick to hold throttle. Click it to stop.'
 }
 

@@ -202,7 +202,8 @@
 
 /* Keep the hardware legend beside its live action. Select always requests
    the nearest berth, so leave an explicit multi-berth picker unmarked. */
-.handheld-console .fighter-actions [data-act=undock] { --pad-key: 'SELECT' }
+.handheld-console .fighter-actions [data-act=undock]:enabled { --pad-key: 'SELECT' }
+.handheld-console .fighter-actions [data-act=undock]::before { flex: none; white-space: nowrap }
 .handheld-console .fighter-actions [data-act=stop] { --pad-key: 'L3' }
 .handheld-console .fighter-actions [data-act=target] { --pad-key: 'L2' }
 .handheld-console .fighter-actions [data-act=shields] { --pad-key: 'Y' }

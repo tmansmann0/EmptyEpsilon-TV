@@ -1,5 +1,6 @@
 import {ORDNANCE, quickMissileCommand} from '../classic-ballistics.js'
 import {fighterFlightControls, helmReadouts} from './classic-flight.js'
+import {shieldButton} from './classic-weapons.js'
 import {icon} from './icons.js'
 import {distance, objects, radar, rangeLabel, selection} from './scope.js'
 import {degrees, disabled, esc} from './shared.js'
@@ -51,7 +52,7 @@ export function fighterCockpit(g,ui,handheld=false) {
         <button class="fighter-view-switch" data-act="fighterView">${ui.fighterRadar?'Camera':'Radar'}</button>
       </div>`}
       ${boost?`<button data-thrust="boost" class="fighter-boost" aria-label="Hold to boost"
-        aria-pressed="${p.classicCombat.boostRequest>0}"${disabled(docked||p.docking||launching)}>R3 · Boost <b>${Math.round(p.classicCombat.charge*100)}%</b></button>`:''}
+        aria-pressed="${p.classicCombat.boostRequest>0}"${disabled(docked||p.docking||launching)}>${p.manual?'':'↑ · '}Boost <b>${Math.round(p.classicCombat.charge*100)}%</b></button>`:''}
       <div class="fighter-lock" data-locked="${Boolean(target)}">${icon('weapons')}
         <b>${target?esc(target.name||'Contact'):'No target lock'}</b>
         ${target?`<span>${rangeLabel(g,distance(p,target))}</span>`:''}
@@ -62,7 +63,7 @@ export function fighterCockpit(g,ui,handheld=false) {
       ${fighterFlightControls(g,ui,handheld)}
       <div class="fighter-actions fighter-combat">
         ${action('target','Next target',{value:next?.id,off:!next||next.id===g.target})}
-        ${p.classicShieldMax?.length?action('shields',icon('shield')+(p.shieldsUp?'Shields up':'Shields down'),{pressed:!!p.shieldsUp,off:p.classicCalibration>0}):''}
+        ${p.classicShieldMax?.length?shieldButton(p):''}
         ${missileButton(p)}
         ${aim||handheld&&p.classicWeaponTubes?.length?action('aimMode',aim?'Manual '+degrees(p.classicMissileAim):'Auto aim',{pressed:aim}):''}
       </div>

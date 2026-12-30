@@ -8,7 +8,9 @@ On a one-screen device, use **Controls** and **Viewscreen** to switch. The two v
 
 On the Thor, use the D-pad and A/B to operate menus. The shoulder buttons cycle console pages or available stations. Tap the gamepad icon on the bottom screen to see the controller guide and try inputs without moving the ship. Turn on **Flight Assist** in that guide to use steering, aiming, shields and missiles at every station.
 
-In flight, push the left stick up or down to adjust impulse. Releasing the stick holds that setting. An opposite input brakes to zero, then release and push again to reverse. The D-pad trims impulse, adjusts course or strafes on equipped ships, and controls lift inside a bay. Press **B** to switch the D-pad to menu focus.
+In flight, push the left stick up or down to adjust impulse. Releasing the stick holds that setting. An opposite input brakes to zero, then release and push again to reverse. Tilt the right stick left or right to turn. If you also control Weapons, hold **R3** and point the right stick to aim missiles. Center the stick after releasing **R3** to steer again. With Weapons alone you can aim directly. **L2** restores automatic aim.
+
+On the D-pad, left and right strafe, up boosts and down brakes. Ships without strafe get 5° course adjustments. Ships without boost get 5% throttle adjustments. Manual bay flight uses up and down for lift. Press **B** to switch the D-pad to menu focus.
 
 Tap the station picker → **Fly a fighter** → **Fly as Helm** to enter **Single Pilot**. The same picker lets you return to your original ship and station, even when roles are locked. The lower display opens the cockpit with launch and dock controls, radar, throttle, course, shields, and missile load and fire. The controller stays bound to flight and combat across the cockpit’s pages. The same cockpit is available on a phone.
 
@@ -31,6 +33,14 @@ For an online ship-to-ship voice call, grant Android microphone access when star
 On the Thor hosting the mission, open **Menu → Settings → Graphics → Test 1080p / 60 fps**. This selects High quality, 100% render scale, MSAA off, and the detailed Performance HUD on this device. Run the same mission with **Front** and **Tactical** views for at least 10 seconds each. During the test, Tactical is a flat chart and stops 3D draws. In **Graphics**, choose **Local diagnostics → Copy report**. The report keeps the comparison samples and shows the actual resolution, frame rate, and frame times for each view. Use **End test and restore graphics** to return to your usual settings.
 
 If the app exits, reopen it and copy the report. It contains recent WebView exits, graphics failures, the last uncaught Java stack, and any previous process exit reasons Android made available. Hold the physical Back button to open diagnostics when a web screen is unavailable. The report stays on the device until you copy and share it.
+
+## Flight deck memory
+
+The Thor can have free system RAM while its 32-bit WebView renderer runs out of address space. Both screens share that renderer. The Android package keeps the four original game archives seekable so a request for a 64 KiB directory reads only that range. Keep `-0 pack` in the Android packaging command because `AssetManager.openFd` requires uncompressed entries.
+
+The APK limits embedded hangar images to 512 pixels on the longest edge. Android and mobile browsers also scale packed PNG hull maps during decoding, defer secondary camera uploads, batch distant ships, and keep up to eight detailed foreground crew per crowd plus emergency contact poses. The mobile deck keeps the main service roads, taxi traffic and the pilot’s boarding sequence. It omits background passenger routines and side districts. Desktop browsers keep the full deck. The Thor defaults to High at 1080p with a 60 fps cap and MSAA off.
+
+To check a build on the Thor, open **More missions → Open Berth**, set **Location** to **Carrier**, launch from Helm, then dock with Halcyon again. Leave the deck running for several minutes and repeat the cycle. Also check the **Orbital** start at Lantern Quay. Watch for a renderer restart in **Local diagnostics**.
 
 ## Build an APK
 

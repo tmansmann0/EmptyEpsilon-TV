@@ -1,3 +1,4 @@
+import {handheldDeck} from './mobile-graphics.js'
 import { shipDestroyed } from '../ship-loss.js'
 import { lowDetail, outputSize } from '../graphics-settings.js'
 import { forwardBreak } from './forward-break.js'
@@ -17,7 +18,7 @@ import { buildConsole } from './console.js'
 import { powerState, practicals } from './practicals.js'
 
 function createStage(quality,deckScene) {
-  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'})
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:!handheldDeck,powerPreference:'high-performance'})
   const node=renderer.domElement
   node.style.removeProperty('display')
   node.id='viewscreen'
@@ -62,6 +63,9 @@ function createStage(quality,deckScene) {
     return true
   }
   function prepare(game) {
+    // A second GL context must not upload a complete copy of the deck
+    // for cameras that the handheld pilot may never open.
+    if(handheldDeck)return
     if(!game.player.berth)primed=false
     if(!deckScene?.prepare||warmFailed||primed)return
     try {
@@ -188,7 +192,7 @@ export function viewscreen(windowCamera,deckScene) {
     }
   }
   function prime(i,game,settings,ms,time,reduced,budget){
-    if(failed||windowCamera.coordinateSystem!==T.WebGLCoordinateSystem)return false
+    if(handheldDeck||failed||windowCamera.coordinateSystem!==T.WebGLCoordinateSystem)return false
     try{
       if(!stage){
         stage=createStage(settings.quality,deckScene)

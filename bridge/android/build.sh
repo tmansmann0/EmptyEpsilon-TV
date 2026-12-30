@@ -32,12 +32,13 @@ trap 'rm -rf -- "$staging"' EXIT
 
 mkdir -p "$staging"/{assets,classes,dex,res/drawable-nodpi}
 node "$bridge/site/build.mjs" "$staging/assets/game" --android
+node "$here/hangar-textures.mjs" "$staging/assets/game/client/assets/hangar"
 bash "$here/qwen/build.sh" "$staging" "$sdk"
 cp "$bridge/client/assets/icon-192.png" "$staging/res/drawable-nodpi/bridge_icon.png"
 "$tools/aapt2" compile --dir "$staging/res" -o "$staging/res.zip"
 "$tools/aapt2" link -o "$staging/unsigned.apk" -I "$platform" --manifest "$here/AndroidManifest.xml" \
   --version-code "$version_code" --version-name "$version" -A "$staging/assets" -R "$staging/res.zip" \
-  -0 mp3 -0 wav -0 ogg -0 mp4
+  -0 mp3 -0 wav -0 ogg -0 mp4 -0 pack
 "$JAVA_HOME/bin/javac" --release 8 -classpath "$platform" -d "$staging/classes" \
   "$here"/src/tv/emptyepsilon/android/*.java
 "$JAVA_HOME/bin/jar" cf "$staging/classes.jar" -C "$staging/classes" .

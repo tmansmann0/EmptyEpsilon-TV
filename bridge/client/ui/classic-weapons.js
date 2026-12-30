@@ -100,6 +100,12 @@ function beams(p,g) {
     <div class="fc-strip">${icon('beam')}<b>${status}</b><div class="fc-charge">${rate}</div></div>${selector}</div>`
 }
 
+export function shieldButton(p,style='') {
+  const delay=p.classicCalibration??0
+  const action=delay>0?'Retuning '+Math.ceil(delay)+'s':p.shieldsUp?'Lower shields':'Raise shields'
+  return `<button class="btn${style}" data-act="shields" data-key="shields" aria-pressed="${!!p.shieldsUp}"${disabled(delay>0)}>${icon('shield')}${action}</button>`
+}
+
 function shieldBank(p,tune) {
   if(!p.classicShieldMax?.length)return ''
   const power=p.classicShieldLevels.map((q,i)=>{
@@ -108,10 +114,8 @@ function shieldBank(p,tune) {
     const name=count===1?'All':count===2?(i?'Rear':'Front'):String(i+1)
     return `<span title="${Math.ceil(q)} of ${p.classicShieldMax[i]}" style="--charge:${100*f}%;--bar:var(--${f<=.2?'coral':f<=.5?'gold':'blue'})">${name} ${pct(100*f)}</span>`
   }).join('')
-  const delay=p.classicCalibration??0
   return `<div class="fc-defence">${tune?'':'<div class="fc-levels" aria-label="Shield strength by sector">'+power+'</div>'}
-    <button class="btn" data-act="shields" aria-pressed="${!!p.shieldsUp}"${disabled(delay>0)}>${icon('shield')}
-      ${delay>0?'Retuning '+Math.ceil(delay)+'s':'Shields '+(p.shieldsUp?'up':'down')}</button></div>`
+    ${shieldButton(p)}</div>`
 }
 
 function frequencies(p,ui,shieldsOnly = false) {

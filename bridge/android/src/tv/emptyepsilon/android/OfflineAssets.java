@@ -60,8 +60,10 @@ final class OfflineAssets {
         String file = "game" + path;
         String mime = mime(file);
         try {
-            if (mime.startsWith("audio/") || mime.startsWith("video/")) {
-                return media(request, file, mime);
+            // The JS pack reader retains the whole response on a 200. Honor its
+            // byte ranges so the renderer only holds the requested meshes and maps.
+            if (file.endsWith(".pack") || mime.startsWith("audio/") || mime.startsWith("video/")) {
+                return rangedAsset(request, file, mime);
             }
             return response(200, "OK", mime, assets.open(file, AssetManager.ACCESS_STREAMING), Collections.emptyMap());
         } catch (IOException | NumberFormatException e) {
@@ -69,7 +71,7 @@ final class OfflineAssets {
         }
     }
 
-    private WebResourceResponse media(WebResourceRequest request, String file, String mime) throws IOException {
+    private WebResourceResponse rangedAsset(WebResourceRequest request, String file, String mime) throws IOException {
         String range = null;
         for (Map.Entry<String, String> header : request.getRequestHeaders().entrySet()) {
             if ("Range".equalsIgnoreCase(header.getKey())) range = header.getValue();

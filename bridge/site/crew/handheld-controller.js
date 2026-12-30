@@ -56,6 +56,7 @@ const contacts = (game,hostileOnly=true) => game.objects.filter(object=>!object.
 
 export function bindHandheldController({state,send}) {
   let axes=[0,0,0,0], aim, clock, stopUntilNeutral=false
+  let aiming=false,centerRight=false
   const practice=()=>document.querySelector('#sheet[open] [data-controller-practice=true]')
   const owns=(s,role)=>s.game.classic ?
     classicConsolePanels(s.game.player,s.me.role,s.me.classicConsole).includes(role) : s.me.role===role
@@ -98,6 +99,7 @@ export function bindHandheldController({state,send}) {
   }
   function cancelInput() {
     axes=[0,0,0,0]
+    aiming=centerRight=false
     for (const key of held.keys()) release(key)
     clearInterval(clock)
     clock=null
@@ -110,13 +112,15 @@ export function bindHandheldController({state,send}) {
   }
   function sample() {
     const s=state(), p=s?.game?.player
-    if (!p || p.id!==shipId || dialog() || (!axes.some(Boolean) && !held.size)) return cancelInput()
-    const [x,y,rx,ry]=axes
+    if (!p || p.id!==shipId || dialog() || (!axes.some(Boolean) && !held.size && !aiming)) return cancelInput()
+    const [,y,rx,ry]=axes
+    const manualAim=capable('weapons') && s.game.classic && p.classicWeaponTubes?.length &&
+      (aiming || !capable('helm'))
     if (capable('helm') && free(p)) {
       const controls=flightControls(s.game)
       for (const [key,{axis}] of held) if (!controls[axis]) release(key)
-      if (x) {
-        const heading=stickCourse(p,x)
+      if (rx && !manualAim && !centerRight) {
+        const heading=stickCourse(p,rx)
         if (heading!==p.course) drive('course',{heading})
       }
       if (y && !stopUntilNeutral && !(p.jumpDelay>0)) {
@@ -129,7 +133,7 @@ export function bindHandheldController({state,send}) {
       for (const key of held.keys()) release(key)
       if (y) stopUntilNeutral=true
     }
-    if (capable('weapons') && s.game.classic && p.classicWeaponTubes?.length && (rx||ry)) {
+    if (manualAim && !centerRight && (rx||ry)) {
       const next=headings([rx,ry])
       if (next!==aim || p.classicMissileAim!==next) drive('missileAim',{heading:next})
       aim=next
@@ -140,8 +144,7 @@ export function bindHandheldController({state,send}) {
     const g=state().game,p=g.player
     if (!free(p) || held.has(key)) return
     const controls=flightControls(g)
-    if (key==='r3') {
-      if (!controls.boost) return
+    if (key==='up' && controls.boost && !controls.lift) {
       if (g.classic) hold(key,'boost',1)
       else drive('boost')
     } else if (key==='left'||key==='right') {
@@ -152,6 +155,9 @@ export function bindHandheldController({state,send}) {
     } else {
       const direction=key==='up'?1:-1
       if (controls.lift) hold(key,'lift',direction)
+      // The engine only supports forward boost. Down brakes rather
+      // than sending a negative boost request or engaging reverse.
+      else if (key==='down' && controls.boost) combat('l3')
       else if (!(p.jumpDelay>0)) {
         const value=trimImpulse(g,Math.round(p.throttle??0),direction)
         if (value!==p.throttle) drive('throttle',{value})
@@ -171,17 +177,26 @@ export function bindHandheldController({state,send}) {
       stopUntilNeutral=!!axes[1]
       return
     }
-    if (key==='r3' && capable('helm')) return flightButton(key)
+    if (key==='r3' && capable('weapons') && g.classic && p.classicWeaponTubes?.length) {
+      startSampling()
+      aiming=true
+      return
+    }
     if (key==='select' && capable('helm')) {
       if (p.docked||p.docking||p.berth) { drive('undock');return }
-      const near=g.objects.filter(o=>!o.outOfRange && (g.classic?o.classicDockable:o.kind==='station'&&o.relation!=='hostile'))
-        .map(o=>[o,Math.hypot(o.x-p.x,o.y-p.y)]).filter(([,d])=>d<=10).sort((a,b)=>a[1]-b[1])[0]
-      if (near) drive('dock',{id:near[0].id})
+      // Classic clearance already accounts for the carrier's size and
+      // approach lane. A fixed center-to-center cutoff blocks valid bays.
+      const distance=o=>Math.hypot(o.x-p.x,o.y-p.y)
+      const near=g.objects.filter(o=>!o.outOfRange && o.hull!==0 && (g.classic?o.classicDockable:
+        o.kind==='station'&&o.relation!=='hostile'&&distance(o)<=10))
+        .sort((a,b)=>distance(a)-distance(b))[0]
+      if (near && !p.warp && !p.warpLevel && !(p.jumpDelay>0)) drive('dock',{id:near.id})
       return
     }
     if (!capable('weapons')) return
     if (key==='y') {
-      if (!g.classic || p.classicShieldMax?.length) drive('shields',{enabled:!p.shieldsUp})
+      if (!g.classic || p.classicShieldMax?.length && !(p.classicCalibration>0))
+        drive('shields',{enabled:!p.shieldsUp})
       return
     }
     if (key==='l2' || key==='x') {
@@ -261,7 +276,15 @@ export function bindHandheldController({state,send}) {
     const analog=Array.isArray(data?.axes) && data.axes.length===4 && data.axes.every(n=>Number.isFinite(n)&&Math.abs(n)<=100)
     if (!analog && typeof data?.key!=='string') return
     if (analog && !data.axes[1]) stopUntilNeutral=false
-    if (!analog && !data.down) release(data.key)
+    if (analog && !data.axes[2] && !data.axes[3]) centerRight=false
+    if (!analog && !data.down) {
+      if (data.key==='r3' && aiming) {
+        // Releasing the aim modifier must never execute a turn.
+        aiming=false
+        centerRight=!!(axes[2]||axes[3])
+      }
+      release(data.key)
+    }
     if (dialog() && clock!=null) cancelInput()
     const panel=practice()
     if (panel) {

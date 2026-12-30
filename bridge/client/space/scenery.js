@@ -15,13 +15,43 @@ function texture(path) {
   return map
 }
 
+// A screen-aligned sprite is concentric only on the optical axis. Aim
+// the halo plane along the ray to the globe and match the cone tangent
+// to the surface. Run per draw since the portholes share this scene.
+export function atmosphereHalo(map,tint,radius,outer) {
+  const geometry=new T.RingGeometry(0,1,96,20)
+  const pos=geometry.attributes.position,colors=[]
+  const edge=radius/outer
+  for(let i=0;i<pos.count;i++){
+    const r=Math.hypot(pos.getX(i),pos.getY(i))
+    const t=T.MathUtils.smoothstep(r,edge,1)
+    colors.push(1,1,1,(1-t)**2)
+  }
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4))
+  const rim=new T.Mesh(geometry,new T.MeshBasicMaterial({map,color:tint,vertexColors:true,
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
+  const eye=new T.Vector3(),center=new T.Vector3()
+  rim.frustumCulled=false
+  rim.onBeforeRender=(_renderer,_scene,camera)=>{
+    camera.getWorldPosition(eye)
+    rim.getWorldPosition(center)
+    const d2=center.distanceToSquared(eye)
+    if(d2<=radius*radius){rim.material.opacity=0;return}
+    rim.material.opacity=.76
+    rim.scale.setScalar(outer/Math.sqrt(1-radius*radius/d2))
+    rim.lookAt(eye)
+    rim.updateMatrixWorld()
+  }
+  return rim
+}
+
 function planet(o,wake) {
   const group=new T.Group()
   const radius=o.radius??50
   const path=name=>/^planets\/[a-z0-9-]+\.png$/i.test(name)
   const glow=path(o.atmosphereTexture)
   const tint=new T.Color().fromArray(o.atmosphereColor || (glow ? [1,1,1] : [0,0,0]))
-  let clouds,globe
+  let clouds,globe,rim
   function layer(file,size,cloud) {
     globe??=planetLayers()
     const surface=globe.layer(new T.MeshPhongMaterial({map:sceneryTexture(file,wake),
@@ -34,10 +64,9 @@ function planet(o,wake) {
   if (path(o.surfaceTexture) && radius>0) layer(o.surfaceTexture,radius,false)
   if (path(o.cloudTexture) && (o.cloudRadius??radius*1.05)>0)
     clouds=layer(o.cloudTexture,o.cloudRadius??radius*1.05,true)
-  if (glow) {
-    const rim=new T.Sprite(new T.SpriteMaterial({map:sceneryTexture(o.atmosphereTexture,wake),color:tint,
-      transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}))
-    rim.scale.setScalar(2*(o.atmosphereRadius??radius*1.2))
+  const outer=o.atmosphereRadius??radius*1.2
+  if (glow && outer>radius) {
+    rim=atmosphereHalo(sceneryTexture(o.atmosphereTexture,wake),tint,radius,outer)
     group.add(rim)
   }
   group.userData.update=(time,object,distanceSquared)=>{
@@ -48,6 +77,7 @@ function planet(o,wake) {
   }
   group.userData.dispose=()=>{
     globe?.dispose()
+    rim?.geometry.dispose()
     for (const {material} of group.children) {
       material.map.userData.release()
       material.dispose()

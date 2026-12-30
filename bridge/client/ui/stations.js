@@ -1,7 +1,7 @@
 import {hasHailVideo, sectorAt} from '../main-screen.js'
 import {classicConsolePanels, missionConsole} from '../classic-roles.js'
 import {screenControls} from './screen-controls.js'
-import {weapons as classicWeapons, engineeringShields} from './classic-weapons.js'
+import {weapons as classicWeapons, engineeringShields, shieldButton} from './classic-weapons.js'
 import {helm as classicHelm, engineering as classicEngineering, flightSpeed} from './classic-flight.js'
 import {science as classicScience, relay as classicRelay, scienceReport} from './classic-sensors.js'
 import {camera, cap, control, degrees, disabled, esc, meter, missionClock, pct, plotButton, relayReadouts, stations} from './shared.js'
@@ -126,7 +126,7 @@ function weapons(g, ui) {
     ${radar(g, false, 'weapons', ui)}
     <div class="bank right">
       ${frequencies('shield', 'Shield frequency', p.shieldFrequency)}
-      ${toggle('shields', 'Shields', p.shieldsUp, 'shield')}
+      ${shieldButton(p,' toggle')}
       ${frequencies('beam', 'Beam frequency', p.beamFrequency)}
       ${selector('Beam target', 'subsystem', [['hull','Hull'],['engines','Engines'],['weapons','Weapons']], p.subsystem)}
       ${fire('beam')}

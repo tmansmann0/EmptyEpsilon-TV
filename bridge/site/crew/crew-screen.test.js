@@ -78,6 +78,20 @@ test('only a single-screen fighter pilot opens a 3D canvas. Thor keeps cockpit r
   assert.equal(nextFighterTarget(s.game).id,'enemy')
 })
 
+test('fighter controls show the next shield action on both displays',()=>{
+  const {game}=mission(),ui={focus:{},stack:[]}
+  game.player.classicShieldMax=[50]
+  for(const handheld of [false,true]){
+    game.player.shieldsUp=false
+    assert.match(fighterCockpit(game,ui,handheld),/data-act="shields"[^>]+aria-pressed="false"[^]*?Raise shields/)
+    game.player.shieldsUp=true
+    assert.match(fighterCockpit(game,ui,handheld),/data-act="shields"[^>]+aria-pressed="true"[^]*?Lower shields/)
+    game.player.classicCalibration=1.1
+    assert.match(fighterCockpit(game,ui,handheld),/data-act="shields"[^>]+disabled[^]*?Retuning 2s/)
+    game.player.classicCalibration=0
+  }
+})
+
 test('fighter selection respects native pilot permissions, occupied seats and role locks',async()=>{
   const {pilotChoices,fighterPicker}=await import('../../client/ui/mission-library.js')
   const {fighterConsole}=await import('../../client/classic-roles.js')
